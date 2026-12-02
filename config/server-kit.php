@@ -1,0 +1,244 @@
+<?php
+
+use PaulBonnette\ServerKit\Health\Checks;
+use PaulBonnette\ServerKit\Servers\ServerList;
+
+/*
+|--------------------------------------------------------------------------
+| server-kit (WORK IN PROGRESS: do not use on servers you care about yet)
+|--------------------------------------------------------------------------
+|
+| How settings are resolved for one server:
+|   1. everything in this file,
+|   2. then 'role_overrides' for the server's role (e.g. 'pi'),
+|   3. then 'overrides' for the server's name.
+| Override keys use dot notation ('firewall.strict' => false). Two special
+| keys edit the rule list instead of replacing it:
+|   'firewall.rules.add'    => [ [rule], [rule] ]
+|   'firewall.rules.remove' => [ 3306, '6001:6002' ]   (by port)
+|
+*/
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Servers
+    |--------------------------------------------------------------------------
+    | Read from .env:
+    |   LSK_1_NAME=production      LSK_1_HOST=203.0.113.9   LSK_1_USER=deploy
+    |   LSK_1_PORT=22              LSK_1_PATH=/var/www/app  LSK_1_URL=https://example.com
+    |   LSK_1_ROLE=laravel|pi      LSK_1_TAGS=web,production
+    |   LSK_1_IDENTITY=~/.ssh/id_ed25519   (optional key file)
+    | You can also list servers here directly, keyed by name, with the same
+    | keys in lower case: 'web-2' => ['host' => '...', 'role' => 'laravel'].
+    */
+    'servers' => ServerList::fromEnv(),
+
+    'ssh' => [
+        'binary' => env('SERVER_KIT_SSH', 'ssh'),
+        'options' => [
+            'BatchMode' => 'yes',
+            'ConnectTimeout' => '10',
+            // 'accept-new' trusts a server's key the first time you connect and
+            // refuses if it changes later. Use 'yes' to require known_hosts.
+            'StrictHostKeyChecking' => 'accept-new',
+        ],
+        'timeout' => 90,  // seconds for one server's whole health run
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Standards: what a correctly set up server looks like
+    |--------------------------------------------------------------------------
+    */
+    'standards' => [
+
+        // Any of these is accepted. 'id' and 'version' come from /etc/os-release.
+        'os' => [
+            ['id' => 'ubuntu', 'version' => '26.04'],
+        ],
+
+        'php' => [
+            'version' => '8.4',          // minimum major.minor
+            'extensions' => [
+                'bcmath', 'ctype', 'curl', 'dom', 'fileinfo', 'intl', 'mbstring',
+                'openssl', 'pdo', 'tokenizer', 'xml', 'zip',
+            ],
+        ],
+
+        'composer' => true,
+        'node' => null,                 // e.g. '24' (minimum major); null = don't check
+
+        // systemd units that must be active.
+        'services' => ['nginx', 'php8.4-fpm', 'cron'],
+
+        'resources' => [
+            'disks' => ['/'],
+            'max_disk_used_percent' => 85,
+            'max_memory_used_percent' => 90,
+            'max_load_per_cpu' => 2.0,
+        ],
+
+        'updates' => [
+            'max_pending_security' => 0,      // more than this = fail
+            'max_pending' => 20,              // more than this = warning
+            'max_reboot_pending' => '7 days', // reboot waiting longer = fail
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Security
+    |--------------------------------------------------------------------------
+    */
+    'security' => [
+        'ssh_password_login' => false,
+        'ssh_root_login' => false,      // false = 'no' or 'prohibit-password' accepted
+        'fail2ban' => true,
+        'unattended_upgrades' => true,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Firewall (ufw)
+    |--------------------------------------------------------------------------
+    | Each rule names a port (or 'from:to' range), a protocol, and exactly who
+    | may connect. Sources are names from 'sources' or raw IPs / CIDR ranges.
+    */
+    'firewall' => [
+        'default_incoming' => 'deny',
+
+        'sources' => [
+            'any' => ['0.0.0.0/0', '::/0'],
+            // 'office' => ['203.0.113.10'],
+            // 'home'   => ['198.51.100.25'],
+            // 'lan'    => ['192.168.1.0/24'],
+        ],
+
+        'rules' => [
+            ['port' => 22, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'SSH: narrow this to your IPs'],
+            ['port' => 80, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'HTTP'],
+            ['port' => 443, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'HTTPS'],
+        ],
+
+        // true = any allow rule on the server that isn't listed above fails.
+        'strict' => true,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Laravel application (role 'laravel')
+    |--------------------------------------------------------------------------
+    | LSK_n_PATH is the app folder. If it contains a 'current' symlink
+    | (zero-downtime layout) that is used.
+    */
+    'app' => [
+        'expect_env' => 'production',
+        'debug_must_be_off' => true,
+        'scheduler' => true,            // a cron entry or systemd timer runs schedule:run
+        'queue_workers' => 0,           // minimum running queue:work / horizon processes
+        'http_path' => '/up',           // must answer 200 (null = skip)
+        'certificate_min_days' => 14,   // TLS certificate on LSK_n_URL (null = skip)
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Backups
+    |--------------------------------------------------------------------------
+    | Newest file under 'path' must be younger than 'max_age'. false = no check.
+    */
+    'backups' => false,
+    // 'backups' => ['path' => '/var/backups/myapp', 'max_age' => '26 hours'],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Scheduled jobs (systemd)
+    |--------------------------------------------------------------------------
+    | Oneshot services started by a timer: the last run must have succeeded
+    | and finished within the given age.
+    |   'jobs' => ['sensor-upload.service' => '15 minutes'],
+    */
+    'jobs' => [],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Checks to run for each role
+    |--------------------------------------------------------------------------
+    */
+    'roles' => [
+        'laravel' => [
+            Checks\OperatingSystem::class,
+            Checks\PendingUpdates::class,
+            Checks\RebootRequired::class,
+            Checks\DiskSpace::class,
+            Checks\Memory::class,
+            Checks\Load::class,
+            Checks\TimeSync::class,
+            Checks\Firewall::class,
+            Checks\SshConfig::class,
+            Checks\Fail2ban::class,
+            Checks\UnattendedUpgrades::class,
+            Checks\Services::class,
+            Checks\Php::class,
+            Checks\Composer::class,
+            Checks\Node::class,
+            Checks\AppEnvironment::class,
+            Checks\Scheduler::class,
+            Checks\QueueWorkers::class,
+            Checks\Jobs::class,
+            Checks\BackupAge::class,
+            Checks\HttpOk::class,
+            Checks\Certificate::class,
+        ],
+        'pi' => [
+            Checks\OperatingSystem::class,
+            Checks\PendingUpdates::class,
+            Checks\RebootRequired::class,
+            Checks\DiskSpace::class,
+            Checks\Memory::class,
+            Checks\Load::class,
+            Checks\TimeSync::class,
+            Checks\Firewall::class,
+            Checks\SshConfig::class,
+            Checks\Fail2ban::class,
+            Checks\UnattendedUpgrades::class,
+            Checks\Services::class,
+            Checks\Jobs::class,
+            Checks\BackupAge::class,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Role overrides
+    |--------------------------------------------------------------------------
+    */
+    'role_overrides' => [
+        'pi' => [
+            'standards.os' => [
+                ['id' => 'debian', 'version' => '12'],     // Raspberry Pi OS 64-bit (Bookworm)
+                ['id' => 'debian', 'version' => '13'],     // Raspberry Pi OS 64-bit (Trixie)
+                ['id' => 'raspbian', 'version' => '12'],   // 32-bit
+            ],
+            'standards.services' => ['ssh'],
+            'firewall.rules' => [
+                ['port' => 22, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'SSH: narrow this to your IPs'],
+            ],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Per-server overrides (keyed by server name)
+    |--------------------------------------------------------------------------
+    */
+    'overrides' => [
+        // 'staging' => [
+        //     'app.expect_env' => 'staging',
+        //     'app.debug_must_be_off' => false,
+        //     'firewall.rules.add' => [['port' => 8080, 'proto' => 'tcp', 'from' => ['office']]],
+        //     'firewall.rules.remove' => [80],
+        // ],
+    ],
+];

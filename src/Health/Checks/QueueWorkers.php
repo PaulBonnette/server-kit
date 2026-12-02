@@ -1,0 +1,35 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Health\Checks;
+
+use PaulBonnette\ServerKit\Health\Check;
+use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Servers\Server;
+
+class QueueWorkers extends Check
+{
+    public function name(): string { return 'queue'; }
+
+    public function category(): string { return 'laravel'; }
+
+    public function applies(Server $server): bool
+    {
+        return (int) $server->setting('app.queue_workers', 0) > 0;
+    }
+
+    public function command(Server $server): ?string
+    {
+        return "pgrep -fc 'artisan (queue:work|horizon)' || true";
+    }
+
+    public function evaluate(Server $server, ?Output $output): Result
+    {
+        $running = (int) trim($output->text);
+        $want = (int) $server->setting('app.queue_workers', 0);
+
+        return $running < $want
+            ? Result::fail("{$running} queue workers running (expected {$want})")
+            : Result::ok("{$running} queue workers running");
+    }
+}

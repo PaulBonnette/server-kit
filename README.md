@@ -1,0 +1,146 @@
+# server-kit
+
+> [!WARNING]
+> **Work in progress. Do not use this yet.**
+> server-kit is new and incomplete. Commands, config and behaviour will change without notice, and it has not been tested on servers other than the author's. Don't rely on it to tell you a server is healthy or secure, and don't point it at servers you care about. It is published so the work is visible, not because it is ready. The [MIT license](LICENSE) applies: **no warranty of any kind**.
+
+Check, reach and (later) deploy the servers a Laravel project runs on, from the project itself.
+
+```bash
+composer server list --ping        # servers in .env, and whether SSH reaches them
+composer server ssh production     # open a shell in the app folder
+composer server health             # every check on every server, in parallel
+composer server audit              # firewall, SSH, fail2ban, automatic updates, pending patches
+composer server run all "df -h /"  # one command everywhere
+```
+
+Each `composer server <x>` is the same as `php artisan server:<x>`.
+
+## How it works
+
+- **Servers live in `.env`** (`LSK_1_HOST=...`). Each project lists its own servers; a central project can list all of them.
+- **Plain SSH from your machine**, using your own keys, agent and `~/.ssh/config`. Nothing is installed on the servers and no port is opened. Servers whose firewall only allows SSH from certain IPs keep working, because you connect from one of those IPs.
+- **One SSH session per server**: all of a server's checks run as one script, and all servers are checked at the same time.
+- **Standards in config**: `config/server-kit.php` says what a correct server looks like (OS, PHP version and extensions, services, firewall rules per port, SSH settings, backup age…). `health` reports every difference.
+
+## Install
+
+```bash
+composer require --dev paulbonnette/server-kit
+php artisan vendor:publish --tag=server-kit-config
+```
+
+The package is not on Packagist yet. Add the repository first:
+
+```json
+"repositories": [
+    { "type": "vcs", "url": "https://github.com/PaulBonnette/server-kit" }
+]
+```
+
+and require `"paulbonnette/server-kit": "dev-main"`. Composer will ask to allow the `paulbonnette/server-kit` plugin (it adds the `composer server` command).
+
+You need `ssh` on the machine you run it from. Inside Laravel Sail the container has neither the `ssh` client nor your keys, so run it on the host (with PHP installed there) or use `php artisan server:...` from a shell that has SSH.
+
+## Servers
+
+```dotenv
+LSK_1_NAME=production
+LSK_1_HOST=203.0.113.9
+LSK_1_USER=deploy
+LSK_1_PATH=/var/www/example.com        # app folder (a 'current' symlink inside is followed)
+LSK_1_URL=https://example.com          # for the HTTP and certificate checks
+LSK_1_TAGS=web,production
+
+LSK_2_NAME=garden-pi
+LSK_2_HOST=192.168.1.40
+LSK_2_USER=pi
+LSK_2_ROLE=pi                          # laravel (default) or pi
+```
+
+Also accepted: `LSK_n_PORT` and `LSK_n_IDENTITY` (a key file). Servers can be listed directly in `config/server-kit.php` under `servers` too.
+
+## Checks
+
+| Category | Check | What it looks at |
+|---|---|---|
+| system | `os` | OS and version match `standards.os` |
+| | `disk` `memory` `load` | usage against the limits in `standards.resources` |
+| | `time` | the clock is synced (NTP) |
+| patches | `updates` | pending updates and **security** updates (simulated `apt-get dist-upgrade`, no root needed) |
+| | `reboot` | a reboot is waiting, and for how long |
+| security | `firewall` | ufw is active, default incoming is deny, and **every allow rule matches the config, port by port and source by source** |
+| | `ssh` | password login off, root can't log in with a password (`sshd -T`) |
+| | `fail2ban` | running, and its jails |
+| | `auto-updates` | unattended-upgrades installed, switched on, and actually running |
+| software | `services` | each systemd unit in `standards.services` is active |
+| | `php` `composer` `node` | installed, minimum version, required PHP extensions |
+| laravel | `app-env` | `APP_ENV` is right and `APP_DEBUG` is off (only those two lines are read) |
+| | `scheduler` | something runs `schedule:run` |
+| | `queue` | enough `queue:work` / Horizon processes |
+| | `http` `certificate` | the site answers 200; the TLS certificate has enough days left (run from your machine) |
+| backup | `backups` | the newest file in the backup folder is recent and not empty |
+| jobs | `jobs` | systemd jobs run by timers last succeeded, recently (e.g. a Pi's upload job) |
+
+`health` exits with code 1 when anything fails, so it can run from cron or CI.
+
+### Root access
+
+`firewall` and `ssh` need root to read ufw and sshd settings. They use `sudo -n` (never a password prompt) and show as skipped if that isn't allowed. To allow just those two commands for a `deploy` user:
+
+```
+# /etc/sudoers.d/server-kit
+deploy ALL=(root) NOPASSWD: /usr/sbin/ufw status verbose, /usr/sbin/sshd -T
+```
+
+## Firewall rules
+
+Every port lists exactly who may connect. Sources are names or raw IPs / CIDR ranges:
+
+```php
+'firewall' => [
+    'default_incoming' => 'deny',
+    'sources' => [
+        'any'    => ['0.0.0.0/0', '::/0'],
+        'router' => ['192.168.1.1'],
+        'office' => ['203.0.113.10'],
+        'proxy'  => ['198.51.100.5'],
+    ],
+    'rules' => [
+        ['port' => 22,  'proto' => 'tcp', 'from' => ['router', 'office'], 'comment' => 'SSH'],
+        ['port' => 80,  'proto' => 'tcp', 'from' => ['proxy']],
+        ['port' => 443, 'proto' => 'tcp', 'from' => ['proxy']],
+    ],
+    'strict' => true,   // any other allow rule on the server = fail
+],
+```
+
+Per server or per role, rules can be added or removed:
+
+```php
+'overrides' => [
+    'staging' => [
+        'firewall.rules.add'    => [['port' => 8080, 'proto' => 'tcp', 'from' => ['office']]],
+        'firewall.rules.remove' => [80],
+    ],
+],
+```
+
+## Roadmap
+
+- [x] `list`, `ssh`, `run`
+- [x] `health` and `audit`
+- [ ] `deploy` / `rollback` (zero-downtime releases)
+- [ ] `setup` / `fix` (install the standard stack, repair what audit finds)
+- [ ] central "ops" project: all servers, scheduled checks, alerts, history
+
+## Development
+
+```bash
+composer install
+composer test
+```
+
+## License
+
+[MIT](LICENSE) © 2026 Paul Bonnette

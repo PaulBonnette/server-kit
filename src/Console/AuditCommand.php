@@ -1,0 +1,20 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Console;
+
+class AuditCommand extends HealthCommand
+{
+    protected $signature = 'server:audit
+        {servers?* : Server names or tags (default: all)}
+        {--tag=* : Only servers with this tag}
+        {--category=* : (ignored: audit always runs the security and patch checks)}
+        {--check=* : Only these checks, by name}
+        {--details : Show every check, with details}
+        {--json : Print the results as JSON}';
+
+    protected $description = 'Check servers against the security standard: firewall rules, SSH, fail2ban, automatic updates, pending patches';
+
+    protected array $categories = ['security', 'patches'];
+
+    protected string $title = 'Security audit';
+}

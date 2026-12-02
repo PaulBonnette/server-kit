@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Stands in for ssh in tests: ignores the connection arguments and runs the
+# remote command locally. "unreachable" anywhere in the arguments = exit 255.
+for a in "$@"; do
+  if [[ "$a" == *unreachable* ]]; then echo "ssh: connect to host unreachable port 22: Connection refused" >&2; exit 255; fi
+done
+# The last argument(s) after the destination are the remote command.
+last="${@: -1}"
+if [[ "$last" == "-s" ]]; then exec bash -s; fi
+exec bash -c "$last"

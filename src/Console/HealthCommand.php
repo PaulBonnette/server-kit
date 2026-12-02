@@ -1,0 +1,117 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Console;
+
+use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Health\HealthRunner;
+use PaulBonnette\ServerKit\Health\ServerReport;
+use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
+
+class HealthCommand extends Command
+{
+    protected $signature = 'server:health
+        {servers?* : Server names or tags (default: all)}
+        {--tag=* : Only servers with this tag}
+        {--category=* : Only checks in this category (system, patches, security, software, laravel, backup, jobs)}
+        {--check=* : Only these checks, by name}
+        {--details : Show every check, with details}
+        {--json : Print the results as JSON}';
+
+    protected $description = 'Check the health of servers: updates, security, services, app, backups';
+
+    /** Categories forced by a subclass (audit). */
+    protected array $categories = [];
+
+    protected string $title = 'Health';
+
+    public function handle(ServerRepository $repository, HealthRunner $runner): int
+    {
+        Warning::show($this);
+
+        $servers = $repository->select($this->argument('servers'), $this->option('tag'));
+        if ($servers === []) {
+            $this->components->warn('No servers matched. Add LSK_1_NAME, LSK_1_HOST and LSK_1_USER to .env.');
+
+            return self::FAILURE;
+        }
+
+        $started = microtime(true);
+        $reports = $runner->run(
+            $servers,
+            $this->categories ?: $this->option('category'),
+            $this->option('check'),
+        );
+        $seconds = microtime(true) - $started;
+
+        if ($this->option('json')) {
+            $this->line(json_encode(array_values(array_map(fn ($r) => $r->toArray(), $reports)), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        } else {
+            $this->render($reports, $seconds);
+        }
+
+        foreach ($reports as $report) {
+            if ($report->worst() === Status::Fail) {
+                return self::FAILURE;
+            }
+        }
+
+        return self::SUCCESS;
+    }
+
+    /** @param  array<string, ServerReport>  $reports */
+    private function render(array $reports, float $seconds): void
+    {
+        $this->newLine();
+        $this->line(sprintf(
+            '<options=bold>%s</> · %d server%s · %s · %.1fs',
+            $this->title, count($reports), count($reports) === 1 ? '' : 's', now()->format('Y-m-d H:i'), $seconds,
+        ));
+
+        $width = max(array_map(fn ($r) => mb_strlen($r->server->name), $reports)) + 2;
+
+        foreach ($reports as $report) {
+            $this->newLine();
+            $name = str_pad($report->server->name, $width);
+            $host = "<fg=gray>{$report->server->destination()} · {$report->server->role}</>";
+
+            if (! $report->reachable) {
+                $this->line("<fg=red>✗</> <options=bold>{$name}</>{$host}");
+                $this->line("    <fg=red>unreachable: {$report->error}</>");
+
+                continue;
+            }
+
+            $worst = $report->worst();
+            $counts = array_filter([
+                $report->count(Status::Ok) ? "<fg=green>{$report->count(Status::Ok)} ok</>" : null,
+                $report->count(Status::Warn) ? "<fg=yellow>{$report->count(Status::Warn)} warning".($report->count(Status::Warn) > 1 ? 's' : '').'</>' : null,
+                $report->count(Status::Fail) ? "<fg=red>{$report->count(Status::Fail)} failed</>" : null,
+                $report->count(Status::Skip) ? "<fg=gray>{$report->count(Status::Skip)} skipped</>" : null,
+            ]);
+            $this->line("<fg={$worst->color()}>{$worst->symbol()}</> <options=bold>{$name}</>{$host}  ".implode(' · ', $counts));
+
+            foreach ($report->results as $check => $result) {
+                $show = $this->option('details') || in_array($result->status, [Status::Fail, Status::Warn, Status::Skip], true);
+                if (! $show) {
+                    continue;
+                }
+                $this->line(sprintf(
+                    '    <fg=%s>%s</> %-13s %s',
+                    $result->status->color(), $result->status->symbol(), $check, $result->message,
+                ));
+                if ($this->option('details') || $result->status === Status::Fail) {
+                    foreach (array_slice($result->details, 0, 15) as $detail) {
+                        $this->line("                    <fg=gray>{$detail}</>");
+                    }
+                }
+            }
+        }
+
+        $failed = count(array_filter($reports, fn ($r) => $r->worst() === Status::Fail));
+        $this->newLine();
+        $failed === 0
+            ? $this->line('<fg=green>No failures.</>'.($this->option('details') ? '' : ' <fg=gray>(--details shows every check)</>'))
+            : $this->line("<fg=red>{$failed} server".($failed === 1 ? '' : 's').' with failures.</>'.($this->option('details') ? '' : ' <fg=gray>(--details shows every check)</>'));
+    }
+}

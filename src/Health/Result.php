@@ -1,0 +1,61 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Health;
+
+final class Result
+{
+    /** @param  list<string>  $details  extra lines shown with --details or on problems */
+    public function __construct(
+        public readonly Status $status,
+        public readonly string $message = '',
+        public readonly array $details = [],
+    ) {}
+
+    public static function ok(string $message = '', array $details = []): self
+    {
+        return new self(Status::Ok, $message, $details);
+    }
+
+    public static function warn(string $message, array $details = []): self
+    {
+        return new self(Status::Warn, $message, $details);
+    }
+
+    public static function fail(string $message, array $details = []): self
+    {
+        return new self(Status::Fail, $message, $details);
+    }
+
+    public static function skip(string $message, array $details = []): self
+    {
+        return new self(Status::Skip, $message, $details);
+    }
+
+    /** Combine several results: worst status wins, messages are joined. */
+    public static function worst(array $results, string $okMessage = ''): self
+    {
+        $worst = null;
+        $messages = [];
+        $details = [];
+        foreach ($results as $result) {
+            if ($worst === null || $result->status->weight() > $worst->weight()) {
+                $worst = $result->status;
+            }
+            if ($result->status !== Status::Ok && $result->message !== '') {
+                $messages[] = $result->message;
+            }
+            $details = [...$details, ...$result->details];
+        }
+
+        if ($worst === null || $worst === Status::Ok) {
+            return self::ok($okMessage, $details);
+        }
+
+        return new self($worst, implode('; ', $messages), $details);
+    }
+
+    public function toArray(): array
+    {
+        return ['status' => $this->status->value, 'message' => $this->message, 'details' => $this->details];
+    }
+}

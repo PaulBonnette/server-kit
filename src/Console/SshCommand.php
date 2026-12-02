@@ -1,0 +1,49 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Console;
+
+use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Ssh\Ssh;
+
+use function Laravel\Prompts\select;
+
+class SshCommand extends Command
+{
+    protected $signature = 'server:ssh
+        {server? : Server name (asks if left out)}
+        {--here : Stay in the home folder instead of the app folder}';
+
+    protected $description = 'Open an SSH session on a server';
+
+    public function handle(ServerRepository $servers, Ssh $ssh): int
+    {
+        $all = $servers->all();
+        if ($all === []) {
+            $this->components->error('No servers configured. Add LSK_1_NAME, LSK_1_HOST and LSK_1_USER to .env.');
+
+            return self::FAILURE;
+        }
+
+        $name = $this->argument('server');
+        if ($name === null) {
+            $name = count($all) === 1
+                ? array_key_first($all)
+                : select('Which server?', array_combine(
+                    array_keys($all),
+                    array_map(fn ($s) => "{$s->name}  ({$s->destination()}, {$s->role})", $all),
+                ));
+        }
+
+        $server = $servers->find($name);
+        $this->components->info("Connecting to {$server->name} ({$server->destination()})");
+
+        $remote = null;
+        if ($server->path && ! $this->option('here')) {
+            $path = escapeshellarg($server->path);
+            $remote = "cd {$path} 2>/dev/null && [ -d current ] && cd current; exec \"\$SHELL\" -l";
+        }
+
+        return $ssh->interactive($server, $remote);
+    }
+}

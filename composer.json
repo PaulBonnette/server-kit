@@ -1,0 +1,52 @@
+{
+    "name": "paulbonnette/server-kit",
+    "description": "Check, reach and (soon) deploy the servers a Laravel project runs on, from the project itself. WORK IN PROGRESS: do not use yet.",
+    "type": "composer-plugin",
+    "license": "MIT",
+    "keywords": ["laravel", "server", "health", "ssh", "deploy", "ufw", "raspberry-pi"],
+    "authors": [
+        {
+            "name": "Paul Bonnette",
+            "homepage": "https://github.com/PaulBonnette"
+        }
+    ],
+    "require": {
+        "php": "^8.3",
+        "composer-plugin-api": "^2.0",
+        "illuminate/console": "^12.0|^13.0",
+        "illuminate/http": "^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0",
+        "symfony/process": "^7.0|^8.0"
+    },
+    "require-dev": {
+        "composer/composer": "^2.7",
+        "orchestra/testbench": "^10.0|^11.0",
+        "phpunit/phpunit": "^11.5|^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "PaulBonnette\\ServerKit\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "PaulBonnette\\ServerKit\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "class": "PaulBonnette\\ServerKit\\Composer\\Plugin",
+        "laravel": {
+            "providers": [
+                "PaulBonnette\\ServerKit\\ServerKitServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

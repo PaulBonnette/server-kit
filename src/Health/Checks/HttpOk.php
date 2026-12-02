@@ -1,0 +1,45 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Health\Checks;
+
+use Illuminate\Support\Facades\Http;
+use PaulBonnette\ServerKit\Health\Check;
+use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Servers\Server;
+use Throwable;
+
+/** Local check: the site answers 200 on LSK_n_URL + app.http_path. */
+class HttpOk extends Check
+{
+    public function name(): string { return 'http'; }
+
+    public function category(): string { return 'laravel'; }
+
+    public function applies(Server $server): bool
+    {
+        return $server->url !== null && $server->setting('app.http_path') !== null;
+    }
+
+    public function command(Server $server): ?string
+    {
+        return null;
+    }
+
+    public function evaluate(Server $server, ?Output $output): Result
+    {
+        $url = $server->url.'/'.ltrim((string) $server->setting('app.http_path'), '/');
+
+        try {
+            $start = microtime(true);
+            $response = Http::timeout(10)->withoutRedirecting()->get($url);
+            $ms = (int) round((microtime(true) - $start) * 1000);
+        } catch (Throwable $e) {
+            return Result::fail("{$url} did not answer: ".strtok($e->getMessage(), "\n"));
+        }
+
+        return $response->status() === 200
+            ? Result::ok("{$url} 200 in {$ms} ms")
+            : Result::fail("{$url} answered {$response->status()}");
+    }
+}

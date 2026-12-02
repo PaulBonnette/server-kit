@@ -1,0 +1,135 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Servers;
+
+use InvalidArgumentException;
+
+/**
+ * Builds Server objects from the server-kit config and picks servers by name or tag.
+ */
+final class ServerRepository
+{
+    /** @param  array<string, mixed>  $config  the whole server-kit config */
+    public function __construct(private readonly array $config) {}
+
+    /** @return array<string, Server> keyed by name */
+    public function all(): array
+    {
+        $servers = [];
+        foreach ($this->config['servers'] ?? [] as $name => $entry) {
+            $servers[$name] = $this->make((string) $name, (array) $entry);
+        }
+
+        return $servers;
+    }
+
+    /**
+     * Select servers. Each selector is a server name, a tag, or 'all'.
+     * No selectors = all servers.
+     *
+     * @param  list<string>  $selectors
+     * @param  list<string>  $tags  servers must have every one of these tags
+     * @return array<string, Server>
+     */
+    public function select(array $selectors = [], array $tags = []): array
+    {
+        $all = $this->all();
+
+        if ($selectors === [] || in_array('all', $selectors, true)) {
+            $picked = $all;
+        } else {
+            $picked = [];
+            foreach ($selectors as $selector) {
+                $matches = isset($all[$selector])
+                    ? [$selector => $all[$selector]]
+                    : array_filter($all, fn (Server $s) => $s->hasTag($selector));
+
+                if ($matches === []) {
+                    $known = implode(', ', array_keys($all)) ?: 'none (add LSK_1_HOST=... to .env)';
+                    throw new InvalidArgumentException("No server or tag named '{$selector}'. Servers: {$known}");
+                }
+                $picked += $matches;
+            }
+        }
+
+        foreach ($tags as $tag) {
+            $picked = array_filter($picked, fn (Server $s) => $s->hasTag($tag));
+        }
+
+        return $picked;
+    }
+
+    public function find(string $name): Server
+    {
+        $all = $this->all();
+
+        return $all[$name] ?? throw new InvalidArgumentException(
+            "No server named '{$name}'. Servers: ".(implode(', ', array_keys($all)) ?: 'none')
+        );
+    }
+
+    /** @param  array<string, mixed>  $entry */
+    private function make(string $name, array $entry): Server
+    {
+        if (empty($entry['host'])) {
+            throw new InvalidArgumentException("Server '{$name}' has no host.");
+        }
+
+        $role = (string) ($entry['role'] ?? 'laravel');
+        $tags = $entry['tags'] ?? [];
+        if (is_string($tags)) {
+            $tags = array_values(array_filter(array_map('trim', explode(',', $tags))));
+        }
+
+        return new Server(
+            name: $name,
+            host: (string) $entry['host'],
+            user: isset($entry['user']) ? (string) $entry['user'] : null,
+            port: (int) ($entry['port'] ?? 22),
+            path: isset($entry['path']) ? rtrim((string) $entry['path'], '/') : null,
+            url: isset($entry['url']) ? rtrim((string) $entry['url'], '/') : null,
+            role: $role,
+            tags: $tags,
+            identity: isset($entry['identity']) ? (string) $entry['identity'] : null,
+            config: $this->resolveConfig($name, $role),
+        );
+    }
+
+    /** Base config, then role overrides, then server overrides. */
+    public function resolveConfig(string $name, string $role): array
+    {
+        $config = $this->config;
+        unset($config['servers'], $config['role_overrides'], $config['overrides']);
+
+        foreach ([$this->config['role_overrides'][$role] ?? [], $this->config['overrides'][$name] ?? []] as $overrides) {
+            foreach ($overrides as $key => $value) {
+                $config = self::applyOverride($config, (string) $key, $value);
+            }
+        }
+
+        return $config;
+    }
+
+    private static function applyOverride(array $config, string $key, mixed $value): array
+    {
+        if ($key === 'firewall.rules.add') {
+            $config['firewall']['rules'] = array_merge($config['firewall']['rules'] ?? [], array_values((array) $value));
+
+            return $config;
+        }
+
+        if ($key === 'firewall.rules.remove') {
+            $remove = array_map('strval', (array) $value);
+            $config['firewall']['rules'] = array_values(array_filter(
+                $config['firewall']['rules'] ?? [],
+                fn (array $rule) => ! in_array((string) $rule['port'], $remove, true),
+            ));
+
+            return $config;
+        }
+
+        data_set($config, $key, $value);
+
+        return $config;
+    }
+}
