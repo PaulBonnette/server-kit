@@ -15,6 +15,8 @@ composer server audit --server=production       # firewall, SSH, fail2ban, autom
 composer server run --server=all -- df -h /     # one command everywhere
 composer server user --server=production        # non-root sudo user + key-only SSH (see below)
 composer server setup --server=production       # set a server up for its role, from a fresh install
+composer server key --server=production --add=~/.ssh/backup_ed25519.pub   # add a backup key
+composer server access                          # prove every key still gets in, with sudo
 ```
 
 Each `composer server <x>` is the same as `php artisan server:<x>`.
@@ -88,6 +90,7 @@ Both get the system, patch and security checks. Each role's list of checks is in
 | | `reboot` | a reboot is waiting, and for how long |
 | security | `firewall` | ufw is active, default incoming is deny, and **every allow rule matches the config, port by port and source by source** |
 | | `admin-user` | server-kit logs in as a non-root user with passwordless sudo, not root |
+| | `access` | the login user has a backup key (at least `security.min_keys`, default 2) |
 | | `ssh` | no password login of any kind, root can't log in (`sshd -T`) |
 | | `fail2ban` | running, and its jails |
 | | `auto-updates` | unattended-upgrades installed, switched on, and actually running |
@@ -138,6 +141,28 @@ That command, over your current key login:
 One SSH connection is opened at the start and kept open for the whole run, so the command can still undo its change even after root login is off. It asks before changing anything (`--yes` skips the questions; `--no-lockdown` stops after step 4). Running it again is safe.
 
 Passwordless sudo means whoever holds that user's key effectively has root. That is the usual trade-off for a key-only setup run by one person. If others will share access, consider a separate admin user.
+
+## Never lose your way in
+
+Root login and passwords are off, so your SSH key is the way in. server-kit guards it four ways:
+
+1. **You test it yourself before it counts.** After `server user` turns off root and password login, and its own new login worked, it asks you to log in from a **new terminal** the way you normally do. The original connection stays open meanwhile. Answer no, or don't answer within 5 minutes (`--wait=`), and the SSH change is undone over that connection. `--yes` skips this question (the automatic test still runs).
+2. **A backup key.** The `access` health check warns while the login user has only one key (`security.min_keys`, default 2):
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/backup_ed25519      # once; keep the private half somewhere safe, not only on this computer
+   composer server key --server=production --add=~/.ssh/backup_ed25519.pub
+   ```
+   Adding a key tests a login with it straight away when the private half is next to the `.pub` file. `composer server key --server=production` lists the keys.
+3. **Test every key regularly.** List backup private keys in config and `server access` logs in with each, plus your usual login, and checks sudo:
+   ```php
+   'security' => ['backup_keys' => ['~/.ssh/backup_ed25519']],
+   ```
+   A central ops project can run it weekly, so a broken backup key turns up long before you need it.
+4. **When SSH doesn't work at all**, `user` and `setup` end by printing the way back in:
+   - **Cloud server:** your provider's web console (on DigitalOcean, the droplet's console). It works from the browser without going through SSH or your firewall.
+   - **Raspberry Pi:** a keyboard and screen, or the SD card in another computer.
+
+Logged in as the user, `sudo -i` gets you root. To allow root login again, delete `/etc/ssh/sshd_config.d/00-server-kit.conf` and reload ssh.
 
 ## Setting up a server
 

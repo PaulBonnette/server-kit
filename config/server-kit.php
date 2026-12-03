@@ -105,6 +105,13 @@ return [
         'ssh_root_login' => false,      // false = root must not log in (a key-only root login is a warning)
         'fail2ban' => true,
         'unattended_upgrades' => true,
+
+        // Never lose your way in. The 'access' check warns when the login user
+        // has fewer keys than this (one lost laptop = no SSH); 0 = don't check.
+        'min_keys' => 2,
+        // Private key files on this computer that `composer server access` tests,
+        // besides your usual login, e.g. ['~/.ssh/backup_ed25519'].
+        'backup_keys' => [],
     ],
 
     /*
@@ -197,6 +204,7 @@ return [
             Checks\TimeSync::class,
             Checks\Firewall::class,
             Checks\AdminUser::class,
+            Checks\Access::class,
             Checks\SshConfig::class,
             Checks\Fail2ban::class,
             Checks\UnattendedUpgrades::class,
@@ -222,6 +230,7 @@ return [
             Checks\TimeSync::class,
             Checks\Firewall::class,
             Checks\AdminUser::class,
+            Checks\Access::class,
             Checks\SshConfig::class,
             Checks\Fail2ban::class,
             Checks\UnattendedUpgrades::class,

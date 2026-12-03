@@ -39,6 +39,25 @@ trait Targets
         return array_values(array_unique($named ?: $positional));
     }
 
+    /**
+     * A repeatable option that also takes comma lists: --check=a --check=b or --check=a,b.
+     *
+     * @return list<string>
+     */
+    protected function listOption(string $name): array
+    {
+        $values = [];
+        foreach ((array) $this->option($name) as $value) {
+            foreach (explode(',', (string) $value) as $part) {
+                if (trim($part) !== '') {
+                    $values[] = trim($part);
+                }
+            }
+        }
+
+        return array_values(array_unique($values));
+    }
+
     /** Exactly zero or one server. */
     protected function target(?string $argument = null): ?string
     {

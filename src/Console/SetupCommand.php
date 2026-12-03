@@ -9,6 +9,7 @@ use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Access;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Process\Process;
@@ -241,6 +242,11 @@ class SetupCommand extends Command
 
         foreach ($report->results as $check => $result) {
             $this->line(sprintf('  <fg=%s>%s</> %-13s %s', $result->status->color(), $result->status->symbol(), $check, $result->message));
+        }
+
+        $this->newLine();
+        foreach (Access::recovery($server) as $line) {
+            $this->line($line);
         }
 
         $this->newLine();

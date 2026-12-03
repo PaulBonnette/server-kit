@@ -130,4 +130,34 @@ class CommandsTest extends TestCase
         $this->expectExceptionMessage("No server or tag named 'nope'");
         Artisan::call('server:health', ['servers' => ['nope']]);
     }
+
+    public function test_access_tests_the_usual_login_and_reports_missing_key_files(): void
+    {
+        $this->artisan('server:access', ['--server' => ['web']])
+            ->expectsOutputToContain('✓ as')
+            ->expectsOutputToContain('Only your usual login was tested');   // exit code depends on sudo in the test machine
+
+        $this->artisan('server:access', ['--server' => ['web'], '--key' => ['/tmp/no-such-key']])
+            ->expectsOutputToContain('key file not found')
+            ->assertFailed();
+
+        $this->artisan('server:access', ['--server' => ['gone']])
+            ->expectsOutputToContain('Connection refused')
+            ->assertFailed();
+    }
+
+    public function test_key_lists_keys(): void
+    {
+        $this->artisan('server:key', ['--server' => 'web'])
+            ->expectsOutputToContain('web')
+            ->assertSuccessful();
+    }
+
+    public function test_check_and_tag_options_take_comma_lists(): void
+    {
+        Artisan::call('server:health', ['servers' => ['web'], '--check' => ['os,disk'], '--json' => true]);
+        $checks = array_column(json_decode(Artisan::output(), true)[0]['checks'], 'check');
+
+        $this->assertSame(['os', 'disk'], $checks);
+    }
 }

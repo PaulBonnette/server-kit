@@ -32,7 +32,7 @@ class HealthCommand extends Command
     {
         Warning::show($this);
 
-        $servers = $repository->select($this->targets('servers'), $this->option('tag'));
+        $servers = $repository->select($this->targets('servers'), $this->listOption('tag'));
         if ($servers === []) {
             $this->components->warn('No servers matched. Add SERVER_KIT_1_NAME, SERVER_KIT_1_HOST and SERVER_KIT_1_USER to .env.');
 
@@ -42,8 +42,8 @@ class HealthCommand extends Command
         $started = microtime(true);
         $reports = $runner->run(
             $servers,
-            $this->categories ?: $this->option('category'),
-            $this->option('check'),
+            $this->categories ?: $this->listOption('category'),
+            $this->listOption('check'),
         );
         $seconds = microtime(true) - $started;
 

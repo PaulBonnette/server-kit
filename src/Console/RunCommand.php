@@ -38,7 +38,7 @@ class RunCommand extends Command
             return self::FAILURE;
         }
 
-        $selected = $servers->select($targets, $this->option('tag'));
+        $selected = $servers->select($targets, $this->listOption('tag'));
         $command = implode(' ', $words);
 
         $processes = [];

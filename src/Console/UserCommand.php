@@ -3,9 +3,9 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
-use InvalidArgumentException;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Access;
 use PaulBonnette\ServerKit\Setup\UserSetup;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Process\Process;
@@ -17,7 +17,9 @@ use Symfony\Component\Process\Process;
  * Safety: one SSH connection is opened first and kept open (ControlMaster).
  * Every change runs through it, so even after root login is turned off it
  * can still undo the change. SSH is only locked down after a brand-new login
- * as the new user, including sudo, has worked.
+ * as the new user, including sudo, has worked. Then you are asked to log in
+ * yourself from another terminal; if you say no, or don't answer within five
+ * minutes, the SSH change is undone.
  */
 class UserCommand extends Command
 {
@@ -30,6 +32,7 @@ class UserCommand extends Command
         {--name= : User to create or fix (default: security.user, normally "deploy")}
         {--key= : Also install this public key file for the user}
         {--no-lockdown : Only set up the user; leave SSH settings alone}
+        {--wait=300 : Seconds to wait for you to confirm your own login before undoing the SSH change}
         {--yes : Don\'t ask before each step}';
 
     protected $description = 'Set up a non-root user with sudo and your SSH key, then turn off password and root login';
@@ -150,9 +153,21 @@ class UserCommand extends Command
             foreach (preg_split('/\R/', trim((string) $this->remote($fresh, $asUser, UserSetup::effective(), quiet: true))) as $line) {
                 $this->line("    <fg=gray>{$line}</>");
             }
+
+            if (! $this->option('yes') && ! $this->youLoggedIn($asUser)) {
+                $this->components->error('Putting the old SSH settings back, so you keep your way in.');
+                $this->remote($this->master, $server, UserSetup::revert());
+                $this->line("  Find out why your login didn't work, then run this again.");
+
+                return self::FAILURE;
+            }
         }
 
         $this->offerEnvUpdate($server, $name);
+        $this->newLine();
+        foreach (Access::recovery($asUser) as $line) {
+            $this->line($line);
+        }
         $this->newLine();
         $this->components->info("Done. Check it with: composer server health --server={$server->name}");
 
@@ -162,17 +177,34 @@ class UserCommand extends Command
     private function readKey(): ?string
     {
         $file = $this->option('key');
-        if (! $file) {
-            return null;
-        }
-        if (! is_readable($file)) {
-            throw new InvalidArgumentException("Can't read the key file {$file}.");
-        }
-        if (! str_ends_with($file, '.pub')) {
-            throw new InvalidArgumentException('Give the public key file (ending in .pub), never the private key.');
+
+        return $file ? Access::readPublicKey((string) $file) : null;
+    }
+
+    /**
+     * The automatic test logged in with server-kit's own settings. Ask the
+     * person to log in the way they normally do, from another terminal,
+     * while this connection stays open to undo the change.
+     */
+    private function youLoggedIn(Server $asUser): bool
+    {
+        $wait = max(30, (int) $this->option('wait'));
+        $this->newLine();
+        $this->line('<options=bold>Now check it yourself.</> Leave this window open, open a NEW terminal and run:');
+        $this->newLine();
+        $this->line('    <fg=cyan>'.Access::manualLogin($asUser).'</>');
+        $this->line('    <fg=cyan>sudo -n true && echo "sudo works"</>');
+        $this->newLine();
+        $this->line('This window still has its own connection, so it can undo the change if that fails.');
+        $this->getOutput()->write("Did you get in, and does sudo work? [y/N] (undone in {$wait} s without an answer) ");
+
+        $answer = TimedAnswer::read(STDIN, $wait);
+        if ($answer === null) {
+            $this->newLine();
+            $this->components->warn("No answer in {$wait} seconds.");
         }
 
-        return UserSetup::validateKey((string) file_get_contents($file));
+        return TimedAnswer::isYes($answer);
     }
 
     /** Point SERVER_KIT_n_USER in .env at the new user. */

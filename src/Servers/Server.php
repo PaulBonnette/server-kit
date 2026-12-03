@@ -48,6 +48,14 @@ final class Server
         );
     }
 
+    public function withIdentity(?string $identity): self
+    {
+        return new self(
+            $this->name, $this->host, $this->user, $this->port, $this->path,
+            $this->url, $this->role, $this->tags, $identity, $this->config,
+        );
+    }
+
     public function withConfig(array $config): self
     {
         return new self(

@@ -44,6 +44,8 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\AuditCommand::class,
             Console\UserCommand::class,
             Console\SetupCommand::class,
+            Console\KeyCommand::class,
+            Console\AccessCommand::class,
         ]);
     }
 }
