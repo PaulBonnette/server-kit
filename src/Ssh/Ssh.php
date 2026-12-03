@@ -51,6 +51,12 @@ final class Ssh
         return [...$cmd, ...$remote];
     }
 
+    /** A copy with extra or replaced ssh -o options. */
+    public function withOptions(array $options): self
+    {
+        return new self(array_replace($this->options, $options), $this->binary);
+    }
+
     /** A process that runs $script with bash on the server (script sent on stdin). */
     public function script(Server $server, string $script, int $timeout = 90): Process
     {

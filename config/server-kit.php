@@ -93,8 +93,12 @@ return [
     |--------------------------------------------------------------------------
     */
     'security' => [
-        'ssh_password_login' => false,
-        'ssh_root_login' => false,      // false = 'no' or 'prohibit-password' accepted
+        // The non-root user server-kit logs in as: owns the app, runs Composer and
+        // Artisan, and has passwordless sudo for setup. `composer server user <server>`
+        // creates it. Logging in as root fails the admin-user check.
+        'user' => 'deploy',
+        'ssh_password_login' => false,  // false = any password login fails (keys only)
+        'ssh_root_login' => false,      // false = root must not log in (a key-only root login is a warning)
         'fail2ban' => true,
         'unattended_upgrades' => true,
     ],
@@ -188,6 +192,7 @@ return [
             Checks\Load::class,
             Checks\TimeSync::class,
             Checks\Firewall::class,
+            Checks\AdminUser::class,
             Checks\SshConfig::class,
             Checks\Fail2ban::class,
             Checks\UnattendedUpgrades::class,
@@ -212,6 +217,7 @@ return [
             Checks\Load::class,
             Checks\TimeSync::class,
             Checks\Firewall::class,
+            Checks\AdminUser::class,
             Checks\SshConfig::class,
             Checks\Fail2ban::class,
             Checks\UnattendedUpgrades::class,

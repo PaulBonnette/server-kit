@@ -40,6 +40,14 @@ final class Server
         return in_array($tag, $this->tags, true);
     }
 
+    public function withUser(string $user): self
+    {
+        return new self(
+            $this->name, $this->host, $user, $this->port, $this->path,
+            $this->url, $this->role, $this->tags, $this->identity, $this->config,
+        );
+    }
+
     public function withConfig(array $config): self
     {
         return new self(

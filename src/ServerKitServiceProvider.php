@@ -35,6 +35,7 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\RunCommand::class,
             Console\HealthCommand::class,
             Console\AuditCommand::class,
+            Console\UserCommand::class,
         ]);
     }
 }

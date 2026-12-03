@@ -80,13 +80,36 @@ class ChecksTest extends TestCase
     public function test_ssh_config(): void
     {
         $check = new Checks\SshConfig;
-        $good = new Output("passwordauthentication no\nkbdinteractiveauthentication no\npermitrootlogin prohibit-password\npubkeyauthentication yes");
-        $bad = new Output("passwordauthentication yes\nkbdinteractiveauthentication no\npermitrootlogin yes");
+        $line = fn (string $pw = 'no', string $kbd = 'no', string $root = 'no', string $empty = 'no') => new Output(
+            "passwordauthentication {$pw}\nkbdinteractiveauthentication {$kbd}\npermitemptypasswords {$empty}\npermitrootlogin {$root}\npubkeyauthentication yes"
+        );
 
-        $this->assertSame(Status::Ok, $check->evaluate($this->server(), $good)->status);
-        $result = $check->evaluate($this->server(), $bad);
-        $this->assertSame(Status::Fail, $result->status);
-        $this->assertStringContainsString('password login is on', $result->message);
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(), $line())->status);
+
+        $password = $check->evaluate($this->server(), $line(pw: 'yes'));
+        $this->assertSame(Status::Fail, $password->status);
+        $this->assertStringContainsString('password login is allowed', $password->message);
+        $this->assertSame('Run: composer server user web', $password->hint);
+
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(), $line(kbd: 'yes'))->status, 'PAM password login');
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(), $line(empty: 'yes'))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(), $line(root: 'yes'))->status);
+        $this->assertSame(Status::Warn, $check->evaluate($this->server(), $line(root: 'prohibit-password'))->status, 'root with a key');
+        $this->assertSame(Status::Skip, $check->evaluate($this->server(), new Output('sudo: a password is required'))->status);
+    }
+
+    public function test_admin_user(): void
+    {
+        $check = new Checks\AdminUser;
+
+        $root = $check->evaluate($this->server(), new Output("user=root\nuid=0\nsudo=root\nkeys=1"));
+        $this->assertSame(Status::Fail, $root->status);
+        $this->assertStringContainsString('logging in as root', $root->message);
+        $this->assertStringContainsString('composer server user web', $root->hint);
+
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(), new Output("user=deploy\nuid=1000\nsudo=nopasswd\nkeys=2"))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("user=deploy\nuid=1000\nsudo=password\nkeys=1"))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("user=deploy\nuid=1000\nsudo=none\nkeys=1"))->status);
     }
 
     public function test_services(): void

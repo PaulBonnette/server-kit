@@ -1,0 +1,54 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Health\Checks;
+
+use PaulBonnette\ServerKit\Health\Check;
+use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Servers\Server;
+
+/**
+ * server-kit logs in as a non-root user that can use sudo without a password.
+ *
+ * That user owns the app and runs Composer and Artisan (never as root), and
+ * uses sudo for server setup. Logins are key-only, so the user has no
+ * password to type: sudo must not ask for one.
+ */
+class AdminUser extends Check
+{
+    public function name(): string { return 'admin-user'; }
+
+    public function category(): string { return 'security'; }
+
+    public function command(Server $server): ?string
+    {
+        return <<<'SH'
+        echo "user=$(id -un)"
+        echo "uid=$(id -u)"
+        if [ "$(id -u)" = 0 ]; then echo "sudo=root"
+        elif sudo -n true 2>/dev/null; then echo "sudo=nopasswd"
+        elif id -Gn | tr ' ' '\n' | grep -qxE 'sudo|admin|wheel'; then echo "sudo=password"
+        else echo "sudo=none"; fi
+        k=$(grep -cE '^(ssh-|ecdsa-|sk-)' "$HOME/.ssh/authorized_keys" 2>/dev/null); echo "keys=${k:-0}"
+        SH;
+    }
+
+    public function evaluate(Server $server, ?Output $output): Result
+    {
+        $p = $output->pairs();
+        $user = $p['user'] ?? '?';
+        $want = (string) $server->setting('security.user', 'deploy');
+        $fix = "Run: composer server user {$server->name}";
+
+        return match ($p['sudo'] ?? '') {
+            'root' => Result::fail('logging in as root: use a non-root user with sudo (Composer and the app must not run as root)')
+                ->withHint("{$fix}  (creates '{$want}' with sudo and your key, then turns off root and password login)"),
+            'nopasswd' => Result::ok("{$user}, passwordless sudo, {$p['keys']} key".(($p['keys'] ?? '0') === '1' ? '' : 's')),
+            'password' => Result::fail("{$user} can only use sudo with a password, which a key-only login doesn't have")
+                ->withHint("{$fix}  (adds a sudoers rule for '{$user}')"),
+            'none' => Result::fail("{$user} can't use sudo, so server setup and root-only checks can't run")
+                ->withHint("{$fix}  (adds '{$user}' to sudo)"),
+            default => Result::warn('could not tell which user is logged in'),
+        };
+    }
+}

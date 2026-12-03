@@ -12,6 +12,7 @@ composer server ssh production     # open a shell in the app folder
 composer server health             # every check on every server, in parallel
 composer server audit              # firewall, SSH, fail2ban, automatic updates, pending patches
 composer server run all "df -h /"  # one command everywhere
+composer server user production    # non-root sudo user + key-only SSH (see below)
 ```
 
 Each `composer server <x>` is the same as `php artisan server:<x>`.
@@ -80,7 +81,8 @@ Both get the system, patch and security checks. Each role's list of checks is in
 | patches | `updates` | pending updates and **security** updates (simulated `apt-get dist-upgrade`, no root needed) |
 | | `reboot` | a reboot is waiting, and for how long |
 | security | `firewall` | ufw is active, default incoming is deny, and **every allow rule matches the config, port by port and source by source** |
-| | `ssh` | password login off, root can't log in with a password (`sshd -T`) |
+| | `admin-user` | server-kit logs in as a non-root user with passwordless sudo, not root |
+| | `ssh` | no password login of any kind, root can't log in (`sshd -T`) |
 | | `fail2ban` | running, and its jails |
 | | `auto-updates` | unattended-upgrades installed, switched on, and actually running |
 | software | `services` | each systemd unit in `standards.services` is active |
@@ -103,6 +105,33 @@ Both get the system, patch and security checks. Each role's list of checks is in
 # /etc/sudoers.d/server-kit
 deploy ALL=(root) NOPASSWD: /usr/sbin/ufw status verbose, /usr/sbin/sshd -T
 ```
+
+## The server user: non-root, sudo, keys only
+
+server-kit assumes your SSH key is already installed on every server (on a new cloud server that is usually root's key). From there it expects:
+
+- **A non-root user** (`deploy` by default, `security.user`). server-kit logs in as this user, and it owns the app and runs Composer and Artisan. **Composer and the app must never run as root.**
+- **Passwordless sudo** for that user, for server setup. Logins are key-only, so the user has no password to type.
+- **No password login of any kind** (`PasswordAuthentication`, `KbdInteractiveAuthentication`, `PermitEmptyPasswords` all `no`), and **root can't log in** (`PermitRootLogin no`).
+
+The `admin-user` and `ssh` checks fail when that isn't so, and tell you to run:
+
+```bash
+composer server user production
+```
+
+That command, over your current key login:
+
+1. creates `deploy` with no password (key login only), or fixes it if it exists
+2. gives it passwordless sudo (`/etc/sudoers.d/90-server-kit-deploy`, checked with `visudo` first)
+3. installs the key(s) you log in with now (plus `--key=~/.ssh/other.pub` if given)
+4. tests a **brand-new** login as `deploy`, including sudo, and stops without touching SSH if it fails
+5. makes SSH key-only with no root login (`/etc/ssh/sshd_config.d/00-server-kit.conf`, checked with `sshd -t`), then tests a new login again and **puts the old settings back if it fails**
+6. offers to set `LSK_n_USER=deploy` in `.env`
+
+One SSH connection is opened at the start and kept open for the whole run, so the command can still undo its change even after root login is off. It asks before changing anything (`--yes` skips the questions; `--no-lockdown` stops after step 4). Running it again is safe.
+
+Passwordless sudo means whoever holds that user's key effectively has root. That is the usual trade-off for a key-only setup run by one person. If others will share access, consider a separate admin user.
 
 ## Firewall rules
 
@@ -141,6 +170,7 @@ Per server or per role, rules can be added or removed:
 
 - [x] `list`, `ssh`, `run`
 - [x] `health` and `audit`
+- [x] `user`: non-root sudo user and key-only SSH
 - [ ] `deploy` / `rollback` (zero-downtime releases)
 - [ ] `setup` / `fix` (install the standard stack, repair what audit finds)
 - [ ] central "ops" project: all servers, scheduled checks, alerts, history

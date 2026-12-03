@@ -1,0 +1,230 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Console;
+
+use Illuminate\Console\Command;
+use InvalidArgumentException;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\UserSetup;
+use PaulBonnette\ServerKit\Ssh\Ssh;
+use Symfony\Component\Process\Process;
+
+/**
+ * Give a server a non-root user with passwordless sudo and your SSH key,
+ * then make SSH key-only with no root login.
+ *
+ * Safety: one SSH connection is opened first and kept open (ControlMaster).
+ * Every change runs through it, so even after root login is turned off it
+ * can still undo the change. SSH is only locked down after a brand-new login
+ * as the new user, including sudo, has worked.
+ */
+class UserCommand extends Command
+{
+    protected $signature = 'server:user
+        {server : Server name}
+        {--name= : User to create or fix (default: security.user, normally "deploy")}
+        {--key= : Also install this public key file for the user}
+        {--no-lockdown : Only set up the user; leave SSH settings alone}
+        {--yes : Don\'t ask before each step}';
+
+    protected $description = 'Set up a non-root user with sudo and your SSH key, then turn off password and root login';
+
+    private Ssh $master;
+
+    private string $controlPath;
+
+    public function handle(ServerRepository $servers, Ssh $ssh): int
+    {
+        Warning::show($this);
+
+        $server = $servers->find($this->argument('server'));
+        $name = UserSetup::validateName((string) ($this->option('name') ?: $server->setting('security.user', 'deploy')));
+        $key = $this->readKey();
+
+        $this->controlPath = sys_get_temp_dir().'/server-kit-'.substr(sha1($server->destination().getmypid()), 0, 12);
+        $this->master = $ssh->withOptions([
+            'ControlMaster' => 'auto',
+            'ControlPath' => $this->controlPath,
+            'ControlPersist' => '900',
+        ]);
+        $fresh = $ssh->withOptions(['ControlMaster' => 'no', 'ControlPath' => 'none']);
+
+        if (! $this->input->isInteractive() && ! $this->option('yes')) {
+            $this->components->error('This changes the server: run it in a terminal, or pass --yes to skip the questions.');
+
+            return self::FAILURE;
+        }
+
+        try {
+            return $this->setUp($server, $name, $key, $fresh);
+        } finally {
+            // Close the kept-open connection.
+            $close = $this->master->command($server);
+            array_splice($close, -1, 0, ['-O', 'exit']);
+            (new Process($close))->run();
+        }
+    }
+
+    private function setUp(Server $server, string $name, ?string $key, Ssh $fresh): int
+    {
+        // 1. Connect (this connection stays open for the whole run).
+        $this->components->task("Connecting to {$server->name} as {$server->destination()}", fn () => true);
+        $who = $this->remote($this->master, $server, UserSetup::inspect());
+        if ($who === null) {
+            return self::FAILURE;
+        }
+        $pairs = self::pairs($who);
+
+        if (($pairs['sudo'] ?? '') === 'none') {
+            $this->components->error("{$pairs['user']} is not root and can't use sudo without a password, so it can't set anything up.");
+            $this->line("  Connect as a user that can (e.g. set LSK_n_USER=root for this run), or add a sudoers rule by hand.");
+
+            return self::FAILURE;
+        }
+
+        $this->newLine();
+        $this->line("Logged in as <options=bold>{$pairs['user']}</>. This will:");
+        $this->line("  1. create user <options=bold>{$name}</> (no password, key login only), or fix it if it exists");
+        $this->line("  2. give {$name} passwordless sudo (/etc/sudoers.d/90-server-kit-{$name}, checked with visudo)");
+        $this->line("  3. install the SSH key(s) you log in with now".($key ? ' plus '.$this->option('key') : '')." for {$name}");
+        $this->line("  4. test a brand-new login as {$name}, including sudo");
+        if (! $this->option('no-lockdown')) {
+            $this->line('  5. only if that works: SSH becomes key-only and root can no longer log in');
+            $this->line('     ('.UserSetup::SSHD_FILE.', checked with sshd -t; undone automatically if the next login fails)');
+        }
+        $this->newLine();
+
+        if (! $this->option('yes') && ! $this->confirm('Go ahead?', true)) {
+            return self::FAILURE;
+        }
+
+        // 2. Create or fix the user.
+        if ($this->remote($this->master, $server, UserSetup::create($name, $key)) === null) {
+            return self::FAILURE;
+        }
+
+        // 3. A brand-new login as the user, not through the open connection.
+        $asUser = $server->withUser($name);
+        $check = $this->remote($fresh, $asUser, UserSetup::verify(), quiet: true);
+        $verified = self::pairs((string) $check);
+        if ($check === null || ($verified['sudo'] ?? '') !== 'ok') {
+            $this->components->error("A new login as {$name} didn't work (or sudo didn't). SSH settings were not changed.");
+
+            return self::FAILURE;
+        }
+        $this->components->task("New login as {$name} works, with sudo", fn () => true);
+
+        // 4. Lock SSH down, then prove a new login still works; undo if it doesn't.
+        if (! $this->option('no-lockdown')) {
+            if (! $this->option('yes') && ! $this->confirm("Turn off password login and root login on {$server->name} now?", true)) {
+                $this->line('SSH settings left as they were. Run again later to finish.');
+                $this->offerEnvUpdate($server, $name);
+
+                return self::SUCCESS;
+            }
+
+            if ($this->remote($this->master, $server, UserSetup::lockdown()) === null) {
+                return self::FAILURE;
+            }
+
+            $again = self::pairs((string) $this->remote($fresh, $asUser, UserSetup::verify(), quiet: true));
+            if (($again['sudo'] ?? '') !== 'ok') {
+                $this->components->error("After the change a new login as {$name} failed. Putting the old SSH settings back.");
+                $this->remote($this->master, $server, UserSetup::revert());
+
+                return self::FAILURE;
+            }
+            $this->components->task("New login as {$name} still works after the change", fn () => true);
+
+            foreach (preg_split('/\R/', trim((string) $this->remote($fresh, $asUser, UserSetup::effective(), quiet: true))) as $line) {
+                $this->line("    <fg=gray>{$line}</>");
+            }
+        }
+
+        $this->offerEnvUpdate($server, $name);
+        $this->newLine();
+        $this->components->info("Done. Check it with: composer server health {$server->name}");
+
+        return self::SUCCESS;
+    }
+
+    /** Run a script; print its step lines. Returns stdout, or null on failure (after printing why). */
+    private function remote(Ssh $ssh, Server $server, string $script, bool $quiet = false): ?string
+    {
+        $process = $ssh->script($server, $script, 120);
+        $process->run();
+        $out = $process->getOutput();
+        $messages = UserSetup::messages($out);
+
+        if (! $quiet) {
+            foreach ($messages['steps'] as $step) {
+                $this->line("  <fg=green>✓</> {$step}");
+            }
+        }
+
+        if ($process->getExitCode() !== 0 || $messages['errors'] !== []) {
+            if ($quiet) {
+                return null;
+            }
+            $why = $messages['errors'][0] ?? (trim($process->getErrorOutput()) ?: 'exit code '.$process->getExitCode());
+            $this->components->error("{$server->destination()}: {$why}");
+
+            return null;
+        }
+
+        return $out;
+    }
+
+    private function readKey(): ?string
+    {
+        $file = $this->option('key');
+        if (! $file) {
+            return null;
+        }
+        if (! is_readable($file)) {
+            throw new InvalidArgumentException("Can't read the key file {$file}.");
+        }
+        if (! str_ends_with($file, '.pub')) {
+            throw new InvalidArgumentException('Give the public key file (ending in .pub), never the private key.');
+        }
+
+        return UserSetup::validateKey((string) file_get_contents($file));
+    }
+
+    /** Point LSK_n_USER in .env at the new user. */
+    private function offerEnvUpdate(Server $server, string $name): void
+    {
+        if ($server->user === $name) {
+            return;
+        }
+
+        $env = $this->laravel->basePath('.env');
+        $content = is_readable($env) ? (string) file_get_contents($env) : '';
+        $updated = EnvFile::setServerUser($content, $server->name, $name);
+
+        if ($updated === null) {
+            $this->components->warn("Set the user for {$server->name} to {$name} in your .env (LSK_n_USER={$name}).");
+
+            return;
+        }
+
+        if ($this->option('yes') || $this->confirm("Update .env so {$server->name} connects as {$name} from now on?", true)) {
+            file_put_contents($env, $updated);
+            $this->components->task(".env: {$server->name} now connects as {$name}", fn () => true);
+        }
+    }
+
+    /** @return array<string, string> */
+    private static function pairs(string $out): array
+    {
+        $pairs = [];
+        foreach (preg_split('/\R/', $out) as $line) {
+            if (preg_match('/^(\w+)=(.*)$/', trim($line), $m)) {
+                $pairs[$m[1]] = $m[2];
+            }
+        }
+
+        return $pairs;
+    }
+}

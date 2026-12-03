@@ -9,7 +9,14 @@ final class Result
         public readonly Status $status,
         public readonly string $message = '',
         public readonly array $details = [],
+        public readonly ?string $hint = null,
     ) {}
+
+    /** The same result with a "how to fix it" line. */
+    public function withHint(?string $hint): self
+    {
+        return new self($this->status, $this->message, $this->details, $hint);
+    }
 
     public static function ok(string $message = '', array $details = []): self
     {
@@ -37,7 +44,11 @@ final class Result
         $worst = null;
         $messages = [];
         $details = [];
+        $hints = [];
         foreach ($results as $result) {
+            if ($result->hint !== null && $result->status !== Status::Ok) {
+                $hints[] = $result->hint;
+            }
             if ($worst === null || $result->status->weight() > $worst->weight()) {
                 $worst = $result->status;
             }
@@ -51,11 +62,11 @@ final class Result
             return self::ok($okMessage, $details);
         }
 
-        return new self($worst, implode('; ', $messages), $details);
+        return new self($worst, implode('; ', $messages), $details, $hints ? implode(' ', array_unique($hints)) : null);
     }
 
     public function toArray(): array
     {
-        return ['status' => $this->status->value, 'message' => $this->message, 'details' => $this->details];
+        return ['status' => $this->status->value, 'message' => $this->message, 'details' => $this->details, 'hint' => $this->hint];
     }
 }

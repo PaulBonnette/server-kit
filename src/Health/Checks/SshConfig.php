@@ -7,16 +7,24 @@ use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 
-/** Reads the effective sshd settings (`sshd -T`). */
+/**
+ * SSH accepts keys only: no password login of any kind, and root can't log in.
+ * Reads the settings sshd actually uses (`sshd -T`), after every include.
+ */
 class SshConfig extends Check
 {
+    private const KEYS = [
+        'passwordauthentication', 'kbdinteractiveauthentication', 'permitemptypasswords',
+        'permitrootlogin', 'pubkeyauthentication',
+    ];
+
     public function name(): string { return 'ssh'; }
 
     public function category(): string { return 'security'; }
 
     public function command(Server $server): ?string
     {
-        return "asroot sshd -T 2>&1 | grep -iE '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|pubkeyauthentication) |sudo:'";
+        return "asroot sshd -T 2>&1 | grep -iE '^(".implode('|', self::KEYS).") |sudo:'";
     }
 
     public function evaluate(Server $server, ?Output $output): Result
@@ -25,11 +33,10 @@ class SshConfig extends Check
             return Result::skip('needs root (passwordless sudo for sshd -T) to read SSH settings');
         }
 
-        $known = ['passwordauthentication', 'kbdinteractiveauthentication', 'permitrootlogin', 'pubkeyauthentication'];
         $s = [];
         foreach ($output->lines() as $line) {
             [$k, $v] = array_pad(preg_split('/\s+/', strtolower(trim($line)), 2), 2, '');
-            if (in_array($k, $known, true)) {
+            if (in_array($k, self::KEYS, true)) {
                 $s[$k] = $v;
             }
         }
@@ -37,20 +44,34 @@ class SshConfig extends Check
             return Result::warn('could not read sshd settings', array_slice($output->lines(), 0, 3));
         }
 
+        $fix = "Run: composer server user {$server->name}";
         $problems = [];
+
         if (! $server->setting('security.ssh_password_login', false)) {
-            if (($s['passwordauthentication'] ?? 'yes') !== 'no') {
-                $problems[] = Result::fail('password login is on');
+            if ($s['passwordauthentication'] !== 'no') {
+                $problems[] = Result::fail('password login is allowed (PasswordAuthentication yes)')->withHint($fix);
             }
             if (($s['kbdinteractiveauthentication'] ?? 'no') !== 'no') {
-                $problems[] = Result::warn('keyboard-interactive login is on');
+                $problems[] = Result::fail('password login through PAM is allowed (KbdInteractiveAuthentication yes)')->withHint($fix);
+            }
+            if (($s['permitemptypasswords'] ?? 'no') !== 'no') {
+                $problems[] = Result::fail('accounts with no password can log in (PermitEmptyPasswords yes)')->withHint($fix);
             }
         }
-        if (! $server->setting('security.ssh_root_login', false)
-            && ! in_array($s['permitrootlogin'] ?? 'yes', ['no', 'prohibit-password', 'without-password'], true)) {
-            $problems[] = Result::fail("root can log in with a password (PermitRootLogin {$s['permitrootlogin']})");
+
+        if (($s['pubkeyauthentication'] ?? 'yes') !== 'yes') {
+            $problems[] = Result::fail('key login is turned off (PubkeyAuthentication no)');
         }
 
-        return Result::worst($problems, 'key-only login, root '.(($s['permitrootlogin'] ?? '') === 'no' ? 'blocked' : 'key-only'));
+        if (! $server->setting('security.ssh_root_login', false)) {
+            $problems[] = match ($s['permitrootlogin']) {
+                'no' => Result::ok(),
+                'prohibit-password', 'without-password' => Result::warn('root can log in with a key (PermitRootLogin prohibit-password)')->withHint($fix),
+                'forced-commands-only' => Result::warn('root can log in for forced commands (PermitRootLogin forced-commands-only)'),
+                default => Result::fail("root can log in with a password (PermitRootLogin {$s['permitrootlogin']})")->withHint($fix),
+            };
+        }
+
+        return Result::worst($problems, 'keys only, no root login');
     }
 }

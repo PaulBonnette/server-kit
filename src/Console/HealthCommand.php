@@ -105,6 +105,9 @@ class HealthCommand extends Command
                         $this->line("                    <fg=gray>{$detail}</>");
                     }
                 }
+                if ($result->hint !== null && $result->status !== Status::Ok) {
+                    $this->line("                    <fg=cyan>→ {$result->hint}</>");
+                }
             }
         }
 
