@@ -17,6 +17,8 @@ final class RemoteScript
         export LC_ALL=C
         export PATH="\$PATH:/usr/local/sbin:/usr/sbin:/sbin"
         asroot() { if [ "\$(id -u)" = 0 ]; then "\$@"; else sudo -n "\$@"; fi; }
+        # Run a systemd tool; if it can't reach the system bus as this user (no D-Bus), ask as root.
+        bus() { _o=\$("\$@" 2>&1); _r=\$?; case "\$_o" in *"Failed to connect to"*bus*) asroot "\$@" 2>/dev/null; return \$?;; esac; [ -n "\$_o" ] && printf '%s\\n' "\$_o"; return \$_r; }
         echo "{$mark} META now=\$(date +%s)"
 
         BASH;

@@ -48,7 +48,7 @@ final class ServerRepository
                     : array_filter($all, fn (Server $s) => $s->hasTag($selector));
 
                 if ($matches === []) {
-                    $known = implode(', ', array_keys($all)) ?: 'none (add LSK_1_HOST=... to .env)';
+                    $known = implode(', ', array_keys($all)) ?: 'none (add SERVER_KIT_1_HOST=... to .env)';
                     throw new InvalidArgumentException("No server or tag named '{$selector}'. Servers: {$known}");
                 }
                 $picked += $matches;

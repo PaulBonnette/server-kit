@@ -1,0 +1,81 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Firewall;
+
+/**
+ * The ufw commands that turn a server's firewall into the configured one, in
+ * two phases (adding rules renumbers the existing ones, so removals are
+ * planned from a fresh `ufw status numbered` after the additions):
+ *   1. additions(): defaults, every missing allow rule, then switch ufw on
+ *   2. removals():  delete rules that aren't in the config (strict mode)
+ */
+final class FirewallPlan
+{
+    /**
+     * @param  list<string>  $commands  shell commands (each uses `asroot ufw`)
+     * @param  list<string>  $summary  what changes, for people
+     */
+    public function __construct(
+        public readonly array $commands,
+        public readonly array $summary,
+    ) {}
+
+    /** @param  string  $numbered  output of `ufw status numbered` ('' if ufw has no rules yet) */
+    public static function additions(FirewallPolicy $policy, string $numbered): self
+    {
+        $have = [];
+        foreach (UfwStatus::numbered($numbered) as $rules) {
+            foreach ($rules as $rule) {
+                $have[$rule->key()] = true;
+            }
+        }
+
+        $commands = [
+            'asroot ufw default '.escapeshellarg($policy->defaultIncoming).' incoming >/dev/null',
+            'asroot ufw default allow outgoing >/dev/null',
+        ];
+        $summary = [];
+
+        foreach ($policy->rules as $rule) {
+            if (isset($have[$rule->key()])) {
+                continue;
+            }
+            $from = $rule->source === 'any' ? 'any' : escapeshellarg($rule->source);
+            $comment = $rule->comment !== '' ? ' comment '.escapeshellarg(substr($rule->comment, 0, 60)) : '';
+            $commands[] = "asroot ufw allow proto {$rule->proto} from {$from} to any port ".escapeshellarg($rule->port).$comment.' >/dev/null';
+            $summary[] = "allow {$rule->portKey()} from ".($rule->source === 'any' ? 'anywhere' : $rule->source);
+        }
+
+        $commands[] = 'asroot ufw --force enable >/dev/null';
+
+        return new self($commands, $summary);
+    }
+
+    /** @param  string  $numbered  output of `ufw status numbered`, taken after additions() ran */
+    public static function removals(FirewallPolicy $policy, string $numbered): self
+    {
+        if (! $policy->strict) {
+            return new self([], []);
+        }
+
+        $expected = [];
+        foreach ($policy->rules as $rule) {
+            $expected[$rule->key()] = true;
+        }
+
+        $current = UfwStatus::numbered($numbered);
+        krsort($current);   // highest number first, so the remaining numbers stay valid
+
+        $commands = [];
+        $summary = [];
+        foreach ($current as $number => $rules) {
+            $unexpected = array_filter($rules, fn (UfwRule $r) => ! isset($expected[$r->key()]));
+            if ($unexpected !== [] && count($unexpected) === count($rules)) {
+                $commands[] = "asroot ufw --force delete {$number} >/dev/null";
+                $summary[] = 'remove '.implode(', ', array_map(fn (UfwRule $r) => "{$r->portKey()} from {$r->source}", $rules));
+            }
+        }
+
+        return new self($commands, $summary);
+    }
+}

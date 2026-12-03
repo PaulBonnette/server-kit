@@ -15,7 +15,7 @@ class TimeSync extends Check
 
     public function command(Server $server): ?string
     {
-        return 'echo "synced=$(timedatectl show -p NTPSynchronized --value 2>/dev/null)"; echo "tz=$(timedatectl show -p Timezone --value 2>/dev/null)"';
+        return 'echo "synced=$(bus timedatectl show -p NTPSynchronized --value 2>/dev/null)"; echo "tz=$(bus timedatectl show -p Timezone --value 2>/dev/null)"';
     }
 
     public function evaluate(Server $server, ?Output $output): Result

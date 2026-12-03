@@ -1,0 +1,255 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Console;
+
+use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Firewall\FirewallPlan;
+use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
+use PaulBonnette\ServerKit\Health\HealthRunner;
+use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Ssh\Ssh;
+use Symfony\Component\Process\Process;
+
+/**
+ * Take a server to the standard for its role, from a fresh install.
+ *
+ *   1. logged in as root? first run server:user (non-root sudo user, key-only SSH)
+ *   2. base: updates, automatic security updates, fail2ban, time sync, cron, ufw
+ *   3. role: laravel (nginx, PHP-FPM, Composer, app folder, scheduler) or python
+ *   4. firewall: exactly the configured rules; never switched on unless this
+ *      connection's address is allowed SSH, and switched off again if a new
+ *      login fails afterwards
+ *   5. health check
+ *
+ * Safe to run again: only what is missing or different changes.
+ */
+class SetupCommand extends Command
+{
+    use RemoteSteps;
+    use Targets;
+
+    protected $signature = 'server:setup
+        {server-name? : Shortcut for --server}
+        {--server= : Server name}
+        {--name= : If logged in as root: the user to create first (default: security.user)}
+        {--no-upgrade : Don\'t install pending updates}
+        {--no-firewall : Leave the firewall alone}
+        {--yes : Don\'t ask before each step}';
+
+    protected $description = 'Set up a server for its role (Laravel or Python): packages, security, firewall';
+
+    public function handle(ServerRepository $servers, Ssh $ssh, HealthRunner $runner): int
+    {
+        Warning::show($this);
+
+        if (! $this->input->isInteractive() && ! $this->option('yes')) {
+            $this->components->error('This changes the server: run it in a terminal, or pass --yes to skip the questions.');
+
+            return self::FAILURE;
+        }
+
+        $target = $this->target('server-name');
+        if ($target === null) {
+            $this->components->error('Which server? Use --server=<name>.');
+
+            return self::FAILURE;
+        }
+        $server = $servers->find($target);
+
+        if (! in_array($server->role, ['laravel', 'python'], true)) {
+            $this->components->error("server:setup knows the roles laravel and python, not '{$server->role}'.");
+
+            return self::FAILURE;
+        }
+
+        // Who are we on the server?
+        $info = $this->remote($ssh, $server, Provision::inspect());
+        if ($info === null) {
+            return self::FAILURE;
+        }
+        $info = self::pairs($info);
+        $this->line("<options=bold>{$server->name}</>: {$info['pretty']}, logged in as {$info['user']}");
+
+        if (! $this->osAllowed($server, $info) && ! $this->ask_("{$info['pretty']} isn't in standards.os. Set it up anyway?", false)) {
+            return self::FAILURE;
+        }
+
+        if (($info['sudo'] ?? '') === 'none') {
+            $this->components->error("{$info['user']} can't use sudo without a password. Run: composer server user --server={$server->name} (as a user that can).");
+
+            return self::FAILURE;
+        }
+
+        // 1. Never set up as root: make the sudo user first and continue as it.
+        if (($info['sudo'] ?? '') === 'root') {
+            $name = (string) ($this->option('name') ?: $server->setting('security.user', 'deploy'));
+            $this->newLine();
+            $this->line("Logged in as root. First: user <options=bold>{$name}</> with sudo and your key, then SSH key-only with no root login.");
+            if (! $this->ask_('Do that now?', true)) {
+                return self::FAILURE;
+            }
+            $code = $this->call('server:user', array_filter([
+                '--server' => $server->name,
+                '--name' => $name,
+                '--yes' => (bool) $this->option('yes'),
+            ]));
+            if ($code !== self::SUCCESS) {
+                return self::FAILURE;
+            }
+            $server = $server->withUser($name);
+        }
+
+        $this->newLine();
+        $this->line("Setting up <options=bold>{$server->name}</> as <options=bold>{$server->destination()}</> for role <options=bold>{$server->role}</>:");
+        $this->line('  • '.($this->option('no-upgrade') ? 'no updates' : 'install pending updates').', automatic security updates, fail2ban, time sync, cron');
+        $this->line($server->role === 'laravel'
+            ? '  • nginx, PHP-FPM ('.implode(', ', Provision::phpPackages($server)).'), Composer'.($server->path ? ", app folder {$server->path}, scheduler" : '')
+            : '  • python3, venv, pip, git'.($server->path ? ", project folder {$server->path}" : ''));
+        if (! $this->option('no-firewall')) {
+            $this->line('  • firewall (ufw): exactly the rules in config, shown before switching on');
+        }
+        $this->newLine();
+        if (! $this->ask_('Go ahead?', true)) {
+            return self::FAILURE;
+        }
+
+        $control = sys_get_temp_dir().'/server-kit-'.substr(sha1($server->destination().getmypid()), 0, 12);
+        $master = $ssh->withOptions(['ControlMaster' => 'auto', 'ControlPath' => $control, 'ControlPersist' => '3600']);
+        $fresh = $ssh->withOptions(['ControlMaster' => 'no', 'ControlPath' => 'none']);
+
+        try {
+            if ($this->remote($master, $server, Provision::base(! $this->option('no-upgrade')), timeout: 3600) === null) {
+                return self::FAILURE;
+            }
+
+            $role = $server->role === 'laravel' ? Provision::laravel($server) : Provision::python($server);
+            if ($this->remote($master, $server, $role, timeout: 1800) === null) {
+                return self::FAILURE;
+            }
+
+            if (! $this->option('no-firewall') && ! $this->firewall($server, $master, $fresh)) {
+                return self::FAILURE;
+            }
+        } finally {
+            $close = $master->command($server);
+            array_splice($close, -1, 0, ['-O', 'exit']);
+            (new Process($close))->run();
+        }
+
+        return $this->report($server, $runner);
+    }
+
+    /** Switch the firewall to the configured rules without cutting off this connection. */
+    private function firewall(Server $server, Ssh $master, Ssh $fresh): bool
+    {
+        $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
+        $info = self::pairs((string) $this->remote($master, $server, Provision::inspect(), quiet: true));
+        $client = $info['client'] ?? '';
+        $port = (int) ($info['sshport'] ?? 22);
+
+        if ($client === '' || ! $policy->allows($client, $port)) {
+            $this->components->error(
+                "This connection comes from {$client}, and the firewall rules don't let it reach SSH (port {$port}). "
+                .'Switching them on would lock you out, so the firewall was left alone. '
+                ."Add {$client} (or its network) to the SSH rule's sources in config/server-kit.php, then run setup again."
+            );
+
+            return false;
+        }
+
+        $status = (string) $this->remote($master, $server, Provision::firewallStatus(), quiet: true);
+        $add = FirewallPlan::additions($policy, $status);
+
+        $this->newLine();
+        $this->line('Firewall (default incoming: '.$policy->defaultIncoming.'). Your connection from '.$client.' stays allowed.');
+        foreach ($add->summary ?: ['(rules already in place)'] as $line) {
+            $this->line("  + {$line}");
+        }
+        if (! $this->ask_('Switch the firewall on with these rules?', true)) {
+            return false;
+        }
+
+        if ($this->remote($master, $server, Provision::commands($add->commands, 'firewall on')) === null) {
+            return false;
+        }
+        if (! $this->stillReachable($server, $master, $fresh)) {
+            return false;
+        }
+
+        $removals = FirewallPlan::removals($policy, (string) $this->remote($master, $server, Provision::firewallStatus(), quiet: true));
+        if ($removals->commands !== []) {
+            foreach ($removals->summary as $line) {
+                $this->line("  - {$line}");
+            }
+            if ($this->ask_('Remove these rules, which are not in the config?', true)) {
+                if ($this->remote($master, $server, Provision::commands($removals->commands, 'rules not in the config removed')) === null) {
+                    return false;
+                }
+                if (! $this->stillReachable($server, $master, $fresh)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private function stillReachable(Server $server, Ssh $master, Ssh $fresh): bool
+    {
+        if ($this->remote($fresh, $server, 'echo step=ok', quiet: true) !== null) {
+            $this->line('  <fg=green>✓</> a new SSH login still works');
+
+            return true;
+        }
+
+        $this->components->error('A new SSH login failed after the firewall change. Switching the firewall off again.');
+        $this->remote($master, $server, Provision::firewallOff());
+
+        return false;
+    }
+
+    private function osAllowed(Server $server, array $info): bool
+    {
+        foreach ((array) $server->setting('standards.os', []) as $os) {
+            if (($os['id'] ?? null) === ($info['os'] ?? '') && (string) ($os['version'] ?? '') === ($info['version'] ?? '')) {
+                return true;
+            }
+        }
+
+        return (array) $server->setting('standards.os', []) === [];
+    }
+
+    private function ask_(string $question, bool $default): bool
+    {
+        return $this->option('yes') ? $default : $this->confirm($question, $default);
+    }
+
+    private function report(Server $server, HealthRunner $runner): int
+    {
+        $this->newLine();
+        $this->line('<options=bold>Health check</>');
+        $report = $runner->run([$server->name => $server])[$server->name];
+
+        if (! $report->reachable) {
+            $this->components->error("Can't reach {$server->destination()}: {$report->error}");
+
+            return self::FAILURE;
+        }
+
+        foreach ($report->results as $check => $result) {
+            $this->line(sprintf('  <fg=%s>%s</> %-13s %s', $result->status->color(), $result->status->symbol(), $check, $result->message));
+        }
+
+        $this->newLine();
+        if ($report->worst() === Status::Fail) {
+            $this->components->warn('Set up, but some checks fail (see above). Some only pass after the app is deployed (app-env, http).');
+        } else {
+            $this->components->info("{$server->name} is set up.");
+        }
+
+        return self::SUCCESS;
+    }
+}

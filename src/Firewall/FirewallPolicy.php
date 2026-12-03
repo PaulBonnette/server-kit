@@ -93,6 +93,49 @@ final class FirewallPolicy
         return $bits === null || (ctype_digit($bits) && (int) $bits <= $max);
     }
 
+    /** Whether a connection from $ip to $port/$proto would be let in. */
+    public function allows(string $ip, int $port, string $proto = 'tcp'): bool
+    {
+        foreach ($this->rules as $rule) {
+            if ($rule->proto !== $proto) {
+                continue;
+            }
+            [$from, $to] = array_pad(explode(':', $rule->port, 2), 2, null);
+            if ($port < (int) $from || $port > (int) ($to ?? $from)) {
+                continue;
+            }
+            if ($rule->source === 'any' || self::inRange($ip, $rule->source)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Is $ip inside $range (an address or CIDR)? Works for IPv4 and IPv6. */
+    public static function inRange(string $ip, string $range): bool
+    {
+        [$net, $bits] = array_pad(explode('/', $range, 2), 2, null);
+        $a = @inet_pton($ip);
+        $b = @inet_pton($net);
+        if ($a === false || $b === false || strlen($a) !== strlen($b)) {
+            return false;
+        }
+        $bits = $bits === null ? strlen($a) * 8 : (int) $bits;
+
+        $bytes = intdiv($bits, 8);
+        if (substr($a, 0, $bytes) !== substr($b, 0, $bytes)) {
+            return false;
+        }
+        $rest = $bits % 8;
+        if ($rest === 0) {
+            return true;
+        }
+        $mask = (0xFF << (8 - $rest)) & 0xFF;
+
+        return (ord($a[$bytes]) & $mask) === (ord($b[$bytes]) & $mask);
+    }
+
     /**
      * Compare with what the server has.
      *

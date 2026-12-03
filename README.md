@@ -14,6 +14,7 @@ composer server health --server=web-1,web-2     # only these (names or tags)
 composer server audit --server=production       # firewall, SSH, fail2ban, automatic updates, pending patches
 composer server run --server=all -- df -h /     # one command everywhere
 composer server user --server=production        # non-root sudo user + key-only SSH (see below)
+composer server setup --server=production       # set a server up for its role, from a fresh install
 ```
 
 Each `composer server <x>` is the same as `php artisan server:<x>`.
@@ -22,7 +23,7 @@ Each `composer server <x>` is the same as `php artisan server:<x>`.
 
 ## How it works
 
-- **Servers live in `.env`** (`LSK_1_HOST=...`). Each project lists its own servers; a central project can list all of them.
+- **Servers live in `.env`** (`SERVER_KIT_1_HOST=...`). Each project lists its own servers; a central project can list all of them.
 - **Plain SSH from your machine**, using your own keys, agent and `~/.ssh/config`. Nothing is installed on the servers and no port is opened. Servers whose firewall only allows SSH from certain IPs keep working, because you connect from one of those IPs.
 - **One SSH session per server**: all of a server's checks run as one script, and all servers are checked at the same time.
 - **Standards in config**: `config/server-kit.php` says what a correct server looks like (OS, PHP version and extensions, services, firewall rules per port, SSH settings, backup age…). `health` reports every difference.
@@ -49,21 +50,21 @@ You need `ssh` on the machine you run it from. Inside Laravel Sail the container
 ## Servers
 
 ```dotenv
-LSK_1_NAME=production
-LSK_1_HOST=203.0.113.9
-LSK_1_USER=deploy
-LSK_1_PATH=/var/www/example.com        # app folder (a 'current' symlink inside is followed)
-LSK_1_URL=https://example.com          # for the HTTP and certificate checks
-LSK_1_TAGS=web,production
+SERVER_KIT_1_NAME=production
+SERVER_KIT_1_HOST=203.0.113.9
+SERVER_KIT_1_USER=deploy
+SERVER_KIT_1_PATH=/var/www/example.com        # app folder (a 'current' symlink inside is followed)
+SERVER_KIT_1_URL=https://example.com          # for the HTTP and certificate checks
+SERVER_KIT_1_TAGS=web,production
 
-LSK_2_NAME=garden-pi
-LSK_2_HOST=192.168.1.40
-LSK_2_USER=pi
-LSK_2_ROLE=python                      # laravel (default) or python
-LSK_2_PATH=/home/pi/my-project         # project folder; its venv is .venv inside
+SERVER_KIT_2_NAME=garden-pi
+SERVER_KIT_2_HOST=192.168.1.40
+SERVER_KIT_2_USER=pi
+SERVER_KIT_2_ROLE=python                      # laravel (default) or python
+SERVER_KIT_2_PATH=/home/pi/my-project         # project folder; its venv is .venv inside
 ```
 
-Also accepted: `LSK_n_PORT` and `LSK_n_IDENTITY` (a key file). Servers can be listed directly in `config/server-kit.php` under `servers` too.
+Also accepted: `SERVER_KIT_n_PORT` and `SERVER_KIT_n_IDENTITY` (a key file). The older `LSK_n_*` names still work; if both name the same number, `SERVER_KIT_` wins. Servers can be listed directly in `config/server-kit.php` under `servers` too.
 
 ## Roles
 
@@ -130,11 +131,29 @@ That command, over your current key login:
 3. installs the key(s) you log in with now (plus `--key=~/.ssh/other.pub` if given)
 4. tests a **brand-new** login as `deploy`, including sudo, and stops without touching SSH if it fails
 5. makes SSH key-only with no root login (`/etc/ssh/sshd_config.d/00-server-kit.conf`, checked with `sshd -t`), then tests a new login again and **puts the old settings back if it fails**
-6. offers to set `LSK_n_USER=deploy` in `.env`
+6. offers to set `SERVER_KIT_n_USER=deploy` in `.env`
 
 One SSH connection is opened at the start and kept open for the whole run, so the command can still undo its change even after root login is off. It asks before changing anything (`--yes` skips the questions; `--no-lockdown` stops after step 4). Running it again is safe.
 
 Passwordless sudo means whoever holds that user's key effectively has root. That is the usual trade-off for a key-only setup run by one person. If others will share access, consider a separate admin user.
+
+## Setting up a server
+
+```bash
+composer server setup --server=production
+```
+
+From a fresh Ubuntu 26.04 (or Raspberry Pi OS) server where your key logs in as root, this:
+
+1. **user**: runs `server user` first if it is logged in as root (non-root sudo user, key-only SSH, no root login), then carries on as that user
+2. **base**: installs pending updates (`--no-upgrade` skips this), turns on automatic security updates, installs fail2ban (guarding SSH through the journal), time sync, cron and ufw
+3. **role**
+   - `laravel`: nginx, PHP-FPM with the extensions in `standards.php.extensions` (plus `standards.php_packages`), Composer (the installer's checksum is verified), Node if `standards.node` is set, the app folder (`SERVER_KIT_n_PATH`, owned by the user, group `www-data`) and a cron entry for the scheduler
+   - `python`: python3 with venv and pip, git, and the project folder
+4. **firewall**: exactly the rules in the config. It is **never switched on unless the address you're connecting from is allowed SSH** by those rules, and if a new login fails right after, it is switched off again. Rules not in the config are removed (strict mode), after asking
+5. **health check** of the result
+
+It asks before each change (`--yes` skips the questions). Running it again is safe: only what's missing or different changes. Tested end to end against fresh Ubuntu 26.04 and Debian 13 servers.
 
 ## Firewall rules
 
@@ -174,8 +193,9 @@ Per server or per role, rules can be added or removed:
 - [x] `list`, `ssh`, `run`
 - [x] `health` and `audit`
 - [x] `user`: non-root sudo user and key-only SSH
+- [x] `setup`: provision a fresh server for its role
 - [ ] `deploy` / `rollback` (zero-downtime releases)
-- [ ] `setup` / `fix` (install the standard stack, repair what audit finds)
+- [ ] `fix` (repair what audit finds, without a full setup)
 - [ ] central "ops" project: all servers, scheduled checks, alerts, history
 
 ## Development

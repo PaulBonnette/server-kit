@@ -26,10 +26,12 @@ return [
     | Servers
     |--------------------------------------------------------------------------
     | Read from .env:
-    |   LSK_1_NAME=production      LSK_1_HOST=203.0.113.9   LSK_1_USER=deploy
-    |   LSK_1_PORT=22              LSK_1_PATH=/var/www/app  LSK_1_URL=https://example.com
-    |   LSK_1_ROLE=laravel|python  LSK_1_TAGS=web,production
-    |   LSK_1_IDENTITY=~/.ssh/id_ed25519   (optional key file)
+    |   SERVER_KIT_1_NAME=production       SERVER_KIT_1_HOST=203.0.113.9
+    |   SERVER_KIT_1_USER=deploy           SERVER_KIT_1_PORT=22
+    |   SERVER_KIT_1_PATH=/var/www/app     SERVER_KIT_1_URL=https://example.com
+    |   SERVER_KIT_1_ROLE=laravel|python   SERVER_KIT_1_TAGS=web,production
+    |   SERVER_KIT_1_IDENTITY=~/.ssh/id_ed25519   (optional key file)
+    | The older LSK_1_* names still work.
     | You can also list servers here directly, keyed by name, with the same
     | keys in lower case: 'web-2' => ['host' => '...', 'role' => 'laravel'].
     */
@@ -67,11 +69,14 @@ return [
             ],
         ],
 
+        // Extra apt packages for the laravel role (database drivers etc.), e.g. 'php-mysql', 'php-pgsql'.
+        'php_packages' => ['php-sqlite3'],
+
         'composer' => true,
         'node' => null,                 // e.g. '24' (minimum major); null = don't check
 
-        // systemd units that must be active.
-        'services' => ['nginx', 'php8.4-fpm', 'cron'],
+        // systemd units that must be active. * matches any version ('php*-fpm').
+        'services' => ['nginx', 'php*-fpm', 'cron'],
 
         'resources' => [
             'disks' => ['/'],
@@ -134,7 +139,7 @@ return [
     |--------------------------------------------------------------------------
     | Laravel application (role 'laravel')
     |--------------------------------------------------------------------------
-    | LSK_n_PATH is the app folder. If it contains a 'current' symlink
+    | SERVER_KIT_n_PATH is the app folder. If it contains a 'current' symlink
     | (zero-downtime layout) that is used.
     */
     'app' => [
@@ -143,14 +148,14 @@ return [
         'scheduler' => true,            // a cron entry or systemd timer runs schedule:run
         'queue_workers' => 0,           // minimum running queue:work / horizon processes
         'http_path' => '/up',           // must answer 200 (null = skip)
-        'certificate_min_days' => 14,   // TLS certificate on LSK_n_URL (null = skip)
+        'certificate_min_days' => 14,   // TLS certificate on SERVER_KIT_n_URL (null = skip)
     ],
 
     /*
     |--------------------------------------------------------------------------
     | Python application (role 'python')
     |--------------------------------------------------------------------------
-    | LSK_n_PATH is the project folder; its virtualenv is '{path}/{venv}'.
+    | SERVER_KIT_n_PATH is the project folder; its virtualenv is '{path}/{venv}'.
     */
     'python' => [
         'version' => '3.11',            // minimum for the system python3 and the venv
@@ -242,7 +247,7 @@ return [
                 ['id' => 'debian', 'version' => '13'],     // Raspberry Pi OS 64-bit (Trixie)
                 ['id' => 'raspbian', 'version' => '12'],   // Raspberry Pi OS 32-bit
             ],
-            'standards.services' => ['ssh'],
+            'standards.services' => ['ssh', 'cron'],
             'firewall.rules' => [
                 ['port' => 22, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'SSH: narrow this to your IPs'],
             ],

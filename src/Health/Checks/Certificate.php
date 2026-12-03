@@ -7,7 +7,7 @@ use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 
-/** Local check: the TLS certificate on LSK_n_URL is valid for long enough. */
+/** Local check: the TLS certificate on SERVER_KIT_n_URL is valid for long enough. */
 class Certificate extends Check
 {
     public function name(): string { return 'certificate'; }

@@ -21,7 +21,7 @@ class ListCommand extends Command
 
         $all = $servers->all();
         if ($all === []) {
-            $this->components->warn('No servers configured. Add LSK_1_NAME, LSK_1_HOST and LSK_1_USER to .env.');
+            $this->components->warn('No servers configured. Add SERVER_KIT_1_NAME, SERVER_KIT_1_HOST and SERVER_KIT_1_USER to .env.');
 
             return self::FAILURE;
         }

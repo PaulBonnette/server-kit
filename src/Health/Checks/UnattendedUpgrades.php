@@ -24,7 +24,7 @@ class UnattendedUpgrades extends Check
         return <<<'SH'
         echo "installed=$(dpkg-query -W -f='${Status}' unattended-upgrades 2>/dev/null | grep -c 'ok installed')"
         echo "periodic=$(apt-config dump APT::Periodic::Unattended-Upgrade 2>/dev/null | grep -o '"[0-9]*"' | tr -d '"')"
-        echo "timer=$(systemctl is-active apt-daily-upgrade.timer 2>/dev/null)"
+        echo "timer=$(bus systemctl is-active apt-daily-upgrade.timer 2>/dev/null)"
         echo "lastrun=$(stat -c %Y /var/log/unattended-upgrades/unattended-upgrades.log 2>/dev/null || echo 0)"
         echo "now=$(date +%s)"
         SH;

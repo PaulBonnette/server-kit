@@ -9,7 +9,7 @@ use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 use Throwable;
 
-/** Local check: the site answers 200 on LSK_n_URL + app.http_path. */
+/** Local check: the site answers 200 on SERVER_KIT_n_URL + app.http_path. */
 class HttpOk extends Check
 {
     public function name(): string { return 'http'; }

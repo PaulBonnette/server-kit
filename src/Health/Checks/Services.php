@@ -7,7 +7,10 @@ use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 
-/** Every unit in standards.services is active (running). */
+/**
+ * Every unit in standards.services is active (running).
+ * A name with * matches any installed unit, e.g. 'php*-fpm' for whichever PHP version is installed.
+ */
 class Services extends Check
 {
     public function name(): string { return 'services'; }
@@ -23,7 +26,14 @@ class Services extends Check
     {
         $units = implode(' ', array_map([self::class, 'arg'], (array) $server->setting('standards.services', [])));
 
-        return "for u in {$units}; do echo \"\$u=\$(systemctl is-active \"\$u\" 2>/dev/null)\"; done";
+        return <<<SH
+        for u in {$units}; do
+          case "\$u" in
+            *'*'*) s=\$(bus systemctl list-units --all --type=service --no-legend --plain "\$u.service" 2>/dev/null | awk '\$3=="active" {a=1} END {if (a) print "active"; else if (NR) print "inactive"}'); echo "\$u=\$s" ;;
+            *) echo "\$u=\$(bus systemctl is-active "\$u" 2>/dev/null)" ;;
+          esac
+        done
+        SH;
     }
 
     public function evaluate(Server $server, ?Output $output): Result

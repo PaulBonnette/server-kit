@@ -27,7 +27,7 @@ class Jobs extends Check
         $script = 'echo "now=$(date +%s)"'."\n";
         foreach (array_keys((array) $server->setting('jobs', [])) as $unit) {
             $u = self::arg((string) $unit);
-            $script .= "echo \"@unit={$unit}\"; systemctl show {$u} -p LoadState -p Result -p ExecMainStatus -p ExecMainExitTimestamp --timestamp=unix\n";
+            $script .= "echo \"@unit={$unit}\"; bus systemctl show {$u} -p LoadState -p Result -p ExecMainStatus -p ExecMainExitTimestamp --timestamp=unix\n";
         }
 
         return $script;

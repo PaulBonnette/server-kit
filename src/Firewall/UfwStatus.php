@@ -43,6 +43,26 @@ final class UfwStatus
         return new self($active, $default, array_values($rules));
     }
 
+    /**
+     * Parse `ufw status numbered`: rule number => the allow rules on that line.
+     *
+     * @return array<int, list<UfwRule>>
+     */
+    public static function numbered(string $output): array
+    {
+        $rules = [];
+        foreach (preg_split('/\R/', $output) as $line) {
+            if (preg_match('/^\[\s*(\d+)\]\s*(.+)$/', $line, $m)) {
+                $parsed = self::parseLine($m[2]);
+                if ($parsed !== []) {
+                    $rules[(int) $m[1]] = $parsed;
+                }
+            }
+        }
+
+        return $rules;
+    }
+
     /** @return list<UfwRule> */
     private static function parseLine(string $line): array
     {

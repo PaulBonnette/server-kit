@@ -21,6 +21,7 @@ use Symfony\Component\Process\Process;
  */
 class UserCommand extends Command
 {
+    use RemoteSteps;
     use Targets;
 
     protected $signature = 'server:user
@@ -87,7 +88,7 @@ class UserCommand extends Command
 
         if (($pairs['sudo'] ?? '') === 'none') {
             $this->components->error("{$pairs['user']} is not root and can't use sudo without a password, so it can't set anything up.");
-            $this->line("  Connect as a user that can (e.g. set LSK_n_USER=root for this run), or add a sudoers rule by hand.");
+            $this->line("  Connect as a user that can (e.g. set SERVER_KIT_n_USER=root for this run), or add a sudoers rule by hand.");
 
             return self::FAILURE;
         }
@@ -158,33 +159,6 @@ class UserCommand extends Command
         return self::SUCCESS;
     }
 
-    /** Run a script; print its step lines. Returns stdout, or null on failure (after printing why). */
-    private function remote(Ssh $ssh, Server $server, string $script, bool $quiet = false): ?string
-    {
-        $process = $ssh->script($server, $script, 120);
-        $process->run();
-        $out = $process->getOutput();
-        $messages = UserSetup::messages($out);
-
-        if (! $quiet) {
-            foreach ($messages['steps'] as $step) {
-                $this->line("  <fg=green>✓</> {$step}");
-            }
-        }
-
-        if ($process->getExitCode() !== 0 || $messages['errors'] !== []) {
-            if ($quiet) {
-                return null;
-            }
-            $why = $messages['errors'][0] ?? (trim($process->getErrorOutput()) ?: 'exit code '.$process->getExitCode());
-            $this->components->error("{$server->destination()}: {$why}");
-
-            return null;
-        }
-
-        return $out;
-    }
-
     private function readKey(): ?string
     {
         $file = $this->option('key');
@@ -201,7 +175,7 @@ class UserCommand extends Command
         return UserSetup::validateKey((string) file_get_contents($file));
     }
 
-    /** Point LSK_n_USER in .env at the new user. */
+    /** Point SERVER_KIT_n_USER in .env at the new user. */
     private function offerEnvUpdate(Server $server, string $name): void
     {
         if ($server->user === $name) {
@@ -213,7 +187,7 @@ class UserCommand extends Command
         $updated = EnvFile::setServerUser($content, $server->name, $name);
 
         if ($updated === null) {
-            $this->components->warn("Set the user for {$server->name} to {$name} in your .env (LSK_n_USER={$name}).");
+            $this->components->warn("Set the user for {$server->name} to {$name} in your .env (SERVER_KIT_n_USER={$name}).");
 
             return;
         }
@@ -222,18 +196,5 @@ class UserCommand extends Command
             file_put_contents($env, $updated);
             $this->components->task(".env: {$server->name} now connects as {$name}", fn () => true);
         }
-    }
-
-    /** @return array<string, string> */
-    private static function pairs(string $out): array
-    {
-        $pairs = [];
-        foreach (preg_split('/\R/', $out) as $line) {
-            if (preg_match('/^(\w+)=(.*)$/', trim($line), $m)) {
-                $pairs[$m[1]] = $m[2];
-            }
-        }
-
-        return $pairs;
     }
 }

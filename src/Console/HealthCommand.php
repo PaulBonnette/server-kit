@@ -34,7 +34,7 @@ class HealthCommand extends Command
 
         $servers = $repository->select($this->targets('servers'), $this->option('tag'));
         if ($servers === []) {
-            $this->components->warn('No servers matched. Add LSK_1_NAME, LSK_1_HOST and LSK_1_USER to .env.');
+            $this->components->warn('No servers matched. Add SERVER_KIT_1_NAME, SERVER_KIT_1_HOST and SERVER_KIT_1_USER to .env.');
 
             return self::FAILURE;
         }

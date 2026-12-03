@@ -67,11 +67,15 @@ class UserSetupTest extends TestCase
 
     public function test_env_file_user_update(): void
     {
-        $env = "APP_NAME=x\nLSK_1_NAME=production\nLSK_1_HOST=203.0.113.9\nLSK_1_USER=root\n\nLSK_2_NAME=garden-pi\nLSK_2_HOST=192.168.1.40\n";
+        $env = "APP_NAME=x\nSERVER_KIT_1_NAME=production\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n\nSERVER_KIT_2_NAME=garden-pi\nSERVER_KIT_2_HOST=192.168.1.40\n";
 
-        $this->assertStringContainsString("LSK_1_USER=deploy\n", EnvFile::setServerUser($env, 'production', 'deploy'));
-        $this->assertStringNotContainsString('LSK_1_USER=root', EnvFile::setServerUser($env, 'production', 'deploy'));
-        $this->assertStringContainsString("LSK_2_NAME=garden-pi\nLSK_2_USER=deploy\n", EnvFile::setServerUser($env, 'garden-pi', 'deploy'));
+        $this->assertStringContainsString("SERVER_KIT_1_USER=deploy\n", EnvFile::setServerUser($env, 'production', 'deploy'));
+        $this->assertStringNotContainsString('SERVER_KIT_1_USER=root', EnvFile::setServerUser($env, 'production', 'deploy'));
+        $this->assertStringContainsString("SERVER_KIT_2_NAME=garden-pi\nSERVER_KIT_2_USER=deploy\n", EnvFile::setServerUser($env, 'garden-pi', 'deploy'));
         $this->assertNull(EnvFile::setServerUser($env, 'nope', 'deploy'));
+
+        // A server still using the older names keeps them.
+        $legacy = "LSK_1_NAME=old\nLSK_1_HOST=203.0.113.1\nLSK_1_USER=root\n";
+        $this->assertSame("LSK_1_NAME=old\nLSK_1_HOST=203.0.113.1\nLSK_1_USER=deploy\n", EnvFile::setServerUser($legacy, 'old', 'deploy'));
     }
 }

@@ -20,7 +20,7 @@ class Fail2ban extends Check
 
     public function command(Server $server): ?string
     {
-        return 'echo "state=$(systemctl is-active fail2ban 2>/dev/null)"; asroot fail2ban-client status 2>&1 | sed -n "s/.*Jail list:[[:space:]]*/jails=/p; /sudo:/p"';
+        return 'echo "state=$(bus systemctl is-active fail2ban 2>/dev/null)"; asroot fail2ban-client status 2>&1 | sed -n "s/.*Jail list:[[:space:]]*/jails=/p; /sudo:/p"';
     }
 
     public function evaluate(Server $server, ?Output $output): Result
