@@ -9,10 +9,18 @@ use Symfony\Component\Process\Process;
 
 class RunCommand extends Command
 {
+    use Targets;
+
     protected $signature = 'server:run
-        {target : Server name, tag, or "all"}
-        {remote* : Command to run (quote it)}
+        {words* : The command to run (with --server), or a server followed by the command}
+        {--server=* : Server names or tags, or "all"; repeatable or comma-separated}
         {--tag=* : Only servers with this tag}';
+
+    protected $help = <<<'HELP'
+    Put the remote command after -- so its own options aren't read as ours:
+      composer server run --server=all -- df -h /
+      composer server run web -- uptime
+    HELP;
 
     protected $description = 'Run one shell command on one or more servers, in parallel';
 
@@ -20,8 +28,18 @@ class RunCommand extends Command
     {
         Warning::show($this);
 
-        $selected = $servers->select([$this->argument('target')], $this->option('tag'));
-        $command = implode(' ', $this->argument('remote'));
+        $words = $this->argument('words');
+        $named = $this->targets();
+        $targets = $named !== [] ? $named : [array_shift($words)];
+
+        if ($words === []) {
+            $this->components->error('No command given. Example: composer server run --server=all -- uptime');
+
+            return self::FAILURE;
+        }
+
+        $selected = $servers->select($targets, $this->option('tag'));
+        $command = implode(' ', $words);
 
         $processes = [];
         foreach ($selected as $name => $server) {

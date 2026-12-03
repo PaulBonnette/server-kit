@@ -10,8 +10,11 @@ use function Laravel\Prompts\select;
 
 class SshCommand extends Command
 {
+    use Targets;
+
     protected $signature = 'server:ssh
-        {server? : Server name (asks if left out)}
+        {name? : Shortcut for --server}
+        {--server= : Server name (asks if left out)}
         {--here : Stay in the home folder instead of the app folder}';
 
     protected $description = 'Open an SSH session on a server';
@@ -25,7 +28,7 @@ class SshCommand extends Command
             return self::FAILURE;
         }
 
-        $name = $this->argument('server');
+        $name = $this->target('name');
         if ($name === null) {
             $name = count($all) === 1
                 ? array_key_first($all)

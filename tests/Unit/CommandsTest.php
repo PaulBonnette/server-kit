@@ -75,9 +75,54 @@ class CommandsTest extends TestCase
 
     public function test_run_by_tag(): void
     {
-        $this->artisan('server:run', ['target' => 'web', 'remote' => ['echo', 'hello-from-server']])
+        $this->artisan('server:run', ['words' => ['web', 'echo', 'hello-from-server']])
             ->expectsOutputToContain('hello-from-server')
             ->assertSuccessful();
+    }
+
+    public function test_run_with_named_servers(): void
+    {
+        Artisan::call('server:run', ['--server' => ['web,pi'], 'words' => ['echo', 'named-ok']]);
+        $out = Artisan::output();
+
+        $this->assertStringContainsString('web', $out);
+        $this->assertStringContainsString('pi', $out);
+        $this->assertSame(2, substr_count($out, 'named-ok'));
+    }
+
+    public function test_run_without_a_command_is_an_error(): void
+    {
+        $this->artisan('server:run', ['--server' => ['web'], 'words' => []])->assertFailed();
+    }
+
+    public function test_named_and_positional_servers_are_the_same(): void
+    {
+        Artisan::call('server:health', ['--server' => ['web,pi'], '--json' => true]);
+        $named = array_column(json_decode(Artisan::output(), true), 'server');
+
+        Artisan::call('server:health', ['--server' => ['web', 'pi'], '--json' => true]);
+        $repeated = array_column(json_decode(Artisan::output(), true), 'server');
+
+        Artisan::call('server:health', ['servers' => ['web', 'pi'], '--json' => true]);
+        $positional = array_column(json_decode(Artisan::output(), true), 'server');
+
+        $this->assertSame(['web', 'pi'], $named);
+        $this->assertSame($named, $repeated);
+        $this->assertSame($named, $positional);
+    }
+
+    public function test_named_and_positional_together_is_an_error(): void
+    {
+        $this->expectExceptionMessage('not both');
+        Artisan::call('server:health', ['servers' => ['web'], '--server' => ['pi']]);
+    }
+
+    public function test_user_command_needs_a_server_and_refuses_two(): void
+    {
+        $this->artisan('server:user', ['--yes' => true])->assertFailed();
+
+        $this->expectExceptionMessage('one server at a time');
+        Artisan::call('server:user', ['--server' => 'web,pi', '--yes' => true]);
     }
 
     public function test_unknown_server_is_a_clear_error(): void

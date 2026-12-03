@@ -38,7 +38,7 @@ class AdminUser extends Check
         $p = $output->pairs();
         $user = $p['user'] ?? '?';
         $want = (string) $server->setting('security.user', 'deploy');
-        $fix = "Run: composer server user {$server->name}";
+        $fix = "Run: composer server user --server={$server->name}";
 
         return match ($p['sudo'] ?? '') {
             'root' => Result::fail('logging in as root: use a non-root user with sudo (Composer and the app must not run as root)')

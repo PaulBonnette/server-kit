@@ -44,7 +44,7 @@ class SshConfig extends Check
             return Result::warn('could not read sshd settings', array_slice($output->lines(), 0, 3));
         }
 
-        $fix = "Run: composer server user {$server->name}";
+        $fix = "Run: composer server user --server={$server->name}";
         $problems = [];
 
         if (! $server->setting('security.ssh_password_login', false)) {

@@ -10,8 +10,11 @@ use PaulBonnette\ServerKit\Servers\ServerRepository;
 
 class HealthCommand extends Command
 {
+    use Targets;
+
     protected $signature = 'server:health
-        {servers?* : Server names or tags (default: all)}
+        {servers?* : Shortcut for --server (names or tags)}
+        {--server=* : Server names or tags, repeatable or comma-separated (default: all)}
         {--tag=* : Only servers with this tag}
         {--category=* : Only checks in this category (system, patches, security, software, laravel, backup, jobs)}
         {--check=* : Only these checks, by name}
@@ -29,7 +32,7 @@ class HealthCommand extends Command
     {
         Warning::show($this);
 
-        $servers = $repository->select($this->argument('servers'), $this->option('tag'));
+        $servers = $repository->select($this->targets('servers'), $this->option('tag'));
         if ($servers === []) {
             $this->components->warn('No servers matched. Add LSK_1_NAME, LSK_1_HOST and LSK_1_USER to .env.');
 

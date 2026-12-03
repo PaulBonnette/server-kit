@@ -7,15 +7,18 @@
 Manage the remote servers that **Laravel and Python projects** run on (Ubuntu servers, Raspberry Pis), from a Laravel project: reach them, check them against one standard, and (later) deploy to them.
 
 ```bash
-composer server list --ping        # servers in .env, and whether SSH reaches them
-composer server ssh production     # open a shell in the app folder
-composer server health             # every check on every server, in parallel
-composer server audit              # firewall, SSH, fail2ban, automatic updates, pending patches
-composer server run all "df -h /"  # one command everywhere
-composer server user production    # non-root sudo user + key-only SSH (see below)
+composer server list --ping                     # servers in .env, and whether SSH reaches them
+composer server ssh --server=production         # open a shell in the app folder
+composer server health                          # every check on every server, in parallel
+composer server health --server=web-1,web-2     # only these (names or tags)
+composer server audit --server=production       # firewall, SSH, fail2ban, automatic updates, pending patches
+composer server run --server=all -- df -h /     # one command everywhere
+composer server user --server=production        # non-root sudo user + key-only SSH (see below)
 ```
 
 Each `composer server <x>` is the same as `php artisan server:<x>`.
+
+**Naming servers:** `--server=` takes a server name, a tag or `all`. Repeat it or separate with commas (`--server=web-1,web-2`). A plain name works as a shortcut (`composer server ssh production`), but not both styles in one command. For `run`, put the remote command after `--` so its options (`-h`, `-la`, …) aren't read as server-kit's.
 
 ## How it works
 
@@ -117,7 +120,7 @@ server-kit assumes your SSH key is already installed on every server (on a new c
 The `admin-user` and `ssh` checks fail when that isn't so, and tell you to run:
 
 ```bash
-composer server user production
+composer server user --server=production
 ```
 
 That command, over your current key login:

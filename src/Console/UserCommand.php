@@ -21,8 +21,11 @@ use Symfony\Component\Process\Process;
  */
 class UserCommand extends Command
 {
+    use Targets;
+
     protected $signature = 'server:user
-        {server : Server name}
+        {server-name? : Shortcut for --server}
+        {--server= : Server name}
         {--name= : User to create or fix (default: security.user, normally "deploy")}
         {--key= : Also install this public key file for the user}
         {--no-lockdown : Only set up the user; leave SSH settings alone}
@@ -38,7 +41,13 @@ class UserCommand extends Command
     {
         Warning::show($this);
 
-        $server = $servers->find($this->argument('server'));
+        $target = $this->target('server-name');
+        if ($target === null) {
+            $this->components->error('Which server? Use --server=<name>.');
+
+            return self::FAILURE;
+        }
+        $server = $servers->find($target);
         $name = UserSetup::validateName((string) ($this->option('name') ?: $server->setting('security.user', 'deploy')));
         $key = $this->readKey();
 
@@ -144,7 +153,7 @@ class UserCommand extends Command
 
         $this->offerEnvUpdate($server, $name);
         $this->newLine();
-        $this->components->info("Done. Check it with: composer server health {$server->name}");
+        $this->components->info("Done. Check it with: composer server health --server={$server->name}");
 
         return self::SUCCESS;
     }
