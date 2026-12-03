@@ -37,8 +37,8 @@ class FirewallTest extends TestCase
         $keys = array_map(fn ($r) => $r->key(), $status->rules);
         sort($keys);
         $this->assertSame([
-            '22/tcp from 198.51.100.10',
             '22/tcp from 192.168.1.1',
+            '22/tcp from 198.51.100.10',
             '443/tcp from any',     // "443" with no protocol means tcp and udp
             '443/udp from any',
             '6001:6002/tcp from any',
