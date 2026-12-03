@@ -10,7 +10,14 @@ class ServerKitServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->mergeConfigFrom(__DIR__.'/../config/server-kit.php', 'server-kit');
+        // The project's config/server-kit.php only holds what it changes; lay it over the defaults.
+        if (! ($this->app instanceof \Illuminate\Contracts\Foundation\CachesConfiguration && $this->app->configurationIsCached())) {
+            $config = $this->app['config'];
+            $config->set('server-kit', ConfigMerge::merge(
+                require __DIR__.'/../config/server-kit.php',
+                (array) $config->get('server-kit', []),
+            ));
+        }
 
         $this->app->bind(ServerRepository::class, fn ($app) => new ServerRepository($app['config']->get('server-kit', [])));
         $this->app->bind(Ssh::class, fn ($app) => new Ssh(
@@ -26,7 +33,7 @@ class ServerKitServiceProvider extends ServiceProvider
         }
 
         $this->publishes([
-            __DIR__.'/../config/server-kit.php' => config_path('server-kit.php'),
+            __DIR__.'/../config/project.stub.php' => config_path('server-kit.php'),
         ], 'server-kit-config');
 
         $this->commands([

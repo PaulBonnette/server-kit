@@ -32,10 +32,12 @@ Each `composer server <x>` is the same as `php artisan server:<x>`.
 
 ```bash
 composer require --dev paulbonnette/server-kit
-php artisan vendor:publish --tag=server-kit-config
+php artisan vendor:publish --tag=server-kit-config   # optional
 ```
 
-The package is not on Packagist, and the repository is private for now. Add the repository first (Composer needs a GitHub token that can read it, e.g. `composer config --global github-oauth.github.com $(gh auth token)`):
+The published `config/server-kit.php` is small: it holds **only what your project changes**. Everything else comes from the package defaults (`vendor/paulbonnette/server-kit/config/server-kit.php`, every setting documented there), so a package update brings its new defaults and checks with it. Keyed settings merge key by key; lists (firewall rules, PHP extensions, services…) replace the default list.
+
+The package is not on Packagist yet. Add the repository first:
 
 ```json
 "repositories": [
