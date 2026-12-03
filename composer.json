@@ -1,9 +1,9 @@
 {
     "name": "paulbonnette/server-kit",
-    "description": "Check, reach and (soon) deploy the servers a Laravel project runs on, from the project itself. WORK IN PROGRESS: do not use yet.",
+    "description": "Manage the remote servers that Laravel and Python projects run on: reach, check and (soon) deploy. WORK IN PROGRESS: do not use yet.",
     "type": "composer-plugin",
     "license": "MIT",
-    "keywords": ["laravel", "server", "health", "ssh", "deploy", "ufw", "raspberry-pi"],
+    "keywords": ["laravel", "python", "server", "health", "ssh", "deploy", "ufw", "raspberry-pi"],
     "authors": [
         {
             "name": "Paul Bonnette",

@@ -9,6 +9,9 @@ use InvalidArgumentException;
  */
 final class ServerRepository
 {
+    /** Older role names still accepted. */
+    private const ROLE_ALIASES = ['pi' => 'python'];
+
     /** @param  array<string, mixed>  $config  the whole server-kit config */
     public function __construct(private readonly array $config) {}
 
@@ -76,6 +79,7 @@ final class ServerRepository
         }
 
         $role = (string) ($entry['role'] ?? 'laravel');
+        $role = self::ROLE_ALIASES[$role] ?? $role;
         $tags = $entry['tags'] ?? [];
         if (is_string($tags)) {
             $tags = array_values(array_filter(array_map('trim', explode(',', $tags))));

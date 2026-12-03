@@ -16,7 +16,7 @@ class ChecksTest extends TestCase
 
         $this->assertSame(Status::Ok, $check->evaluate($this->server(), $out)->status);
         $this->assertSame(Status::Warn, $check->evaluate($this->server(), new Output("id=ubuntu\nversion=24.04\npretty=Ubuntu 24.04"))->status);
-        $this->assertSame(Status::Ok, $check->evaluate($this->server(['role' => 'pi']), new Output("id=debian\nversion=12\npretty=Debian GNU/Linux 12 (bookworm)"))->status);
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(['role' => 'python']), new Output("id=debian\nversion=12\npretty=Debian GNU/Linux 12 (bookworm)"))->status);
     }
 
     public function test_pending_updates(): void
@@ -138,6 +138,30 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Fail, $check->evaluate($server, $old)->status);
         $this->assertStringContainsString('last run failed', $check->evaluate($server, $failed)->message);
         $this->assertStringContainsString('not found', $check->evaluate($server, $missing)->message);
+    }
+
+    public function test_python(): void
+    {
+        $check = new Checks\Python;
+        $server = $this->server(['role' => 'python', 'path' => '/home/pi/app'], ['python.version' => '3.11']);
+
+        $this->assertStringContainsString("'/home/pi/app/.venv'", $check->command($server));
+
+        $ok = $check->evaluate($server, new Output("system=3.13.5\nvenv=3.13.5\npip=ok"));
+        $this->assertSame(Status::Ok, $ok->status);
+        $this->assertSame('python3 3.13.5, venv 3.13.5, dependencies ok', $ok->message);
+
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("system=3.9.2\nvenv=3.9.2\npip=ok"))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output('NO-PYTHON=1'))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output('NO-VENV=/home/pi/app/.venv'))->status);
+        $this->assertSame(Status::Warn, $check->evaluate($server, new Output("system=3.13.5\nvenv=3.13.5\npip=missing"))->status);
+
+        $broken = $check->evaluate($server, new Output("system=3.13.5\nvenv=3.13.5\npip=broken\nproblem=flask 3.1.0 has requirement werkzeug>=3.1, but you have werkzeug 2.0.0."));
+        $this->assertSame(Status::Fail, $broken->status);
+        $this->assertSame(['flask 3.1.0 has requirement werkzeug>=3.1, but you have werkzeug 2.0.0.'], $broken->details);
+
+        // Without a path there is no venv to look at: only the system python is checked.
+        $this->assertStringNotContainsString('.venv', $check->command($this->server(['role' => 'python'])));
     }
 
     public function test_backup_age(): void

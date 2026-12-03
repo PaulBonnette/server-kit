@@ -12,7 +12,7 @@ class CommandsTest extends TestCase
     {
         $app['config']->set('server-kit.servers', [
             'web' => ['host' => 'localhost', 'user' => 'deploy', 'path' => '/tmp/no-such-app', 'tags' => 'web'],
-            'pi' => ['host' => 'localhost', 'user' => 'pi', 'role' => 'pi'],
+            'pi' => ['host' => 'localhost', 'user' => 'pi', 'role' => 'python', 'path' => '/tmp/no-such-project'],
             'gone' => ['host' => 'unreachable.invalid', 'tags' => 'old'],
         ]);
         $app['config']->set('server-kit.jobs', ['sensor-upload.service' => '15 minutes']);
@@ -50,7 +50,8 @@ class CommandsTest extends TestCase
             }
         }
 
-        // Role 'pi' does not get Laravel checks.
+        // Role 'python' gets the Python check and no Laravel checks.
+        $this->assertContains('python', array_column($pi['checks'], 'check'));
         $this->assertNotContains('app-env', array_column($pi['checks'], 'check'));
         $this->assertContains('app-env', array_column($web['checks'], 'check'));
         $this->assertContains('jobs', array_column($pi['checks'], 'check'));

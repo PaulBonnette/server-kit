@@ -13,7 +13,7 @@ class ServerListTest extends TestCase
         $servers = ServerList::fromEnv([
             'LSK_2_NAME' => 'pi',
             'LSK_2_HOST' => '192.168.1.40',
-            'LSK_2_ROLE' => 'pi',
+            'LSK_2_ROLE' => 'python',
             'LSK_1_NAME' => 'production',
             'LSK_1_HOST' => '"203.0.113.9"',
             'LSK_1_USER' => 'deploy',
@@ -25,7 +25,7 @@ class ServerListTest extends TestCase
 
         $this->assertSame(['production', 'pi'], array_keys($servers));
         $this->assertSame('203.0.113.9', $servers['production']['host']);
-        $this->assertSame('pi', $servers['pi']['role']);
+        $this->assertSame('python', $servers['pi']['role']);
         $this->assertArrayNotHasKey('unknown', $servers['production']);
     }
 
@@ -54,7 +54,7 @@ class ServerListTest extends TestCase
         $repo = new ServerRepository([
             'servers' => [
                 'staging' => ['host' => 'a'],
-                'pi' => ['host' => 'b', 'role' => 'pi'],
+                'pi' => ['host' => 'b', 'role' => 'python'],
             ],
             'app' => ['expect_env' => 'production'],
             'firewall' => ['rules' => [
@@ -62,7 +62,7 @@ class ServerListTest extends TestCase
                 ['port' => 80, 'from' => ['any']],
                 ['port' => 3306, 'from' => ['10.0.0.0/8']],
             ]],
-            'role_overrides' => ['pi' => ['firewall.rules' => [['port' => 22, 'from' => ['any']]]]],
+            'role_overrides' => ['python' => ['firewall.rules' => [['port' => 22, 'from' => ['any']]]]],
             'overrides' => ['staging' => [
                 'app.expect_env' => 'staging',
                 'firewall.rules.remove' => [3306],
@@ -77,5 +77,12 @@ class ServerListTest extends TestCase
         $pi = $repo->find('pi');
         $this->assertSame('production', $pi->setting('app.expect_env'));
         $this->assertCount(1, $pi->setting('firewall.rules'));
+    }
+
+    public function test_old_pi_role_name_means_python(): void
+    {
+        $repo = new ServerRepository(['servers' => ['sensor' => ['host' => 'a', 'role' => 'pi']]]);
+
+        $this->assertSame('python', $repo->find('sensor')->role);
     }
 }

@@ -4,7 +4,7 @@
 > **Work in progress. Do not use this yet.**
 > server-kit is new and incomplete. Commands, config and behaviour will change without notice, and it has not been tested on servers other than the author's. Don't rely on it to tell you a server is healthy or secure, and don't point it at servers you care about. It is published so the work is visible, not because it is ready. The [MIT license](LICENSE) applies: **no warranty of any kind**.
 
-Check, reach and (later) deploy the servers a Laravel project runs on, from the project itself.
+Manage the remote servers that **Laravel and Python projects** run on (Ubuntu servers, Raspberry Pis), from a Laravel project: reach them, check them against one standard, and (later) deploy to them.
 
 ```bash
 composer server list --ping        # servers in .env, and whether SSH reaches them
@@ -30,7 +30,7 @@ composer require --dev paulbonnette/server-kit
 php artisan vendor:publish --tag=server-kit-config
 ```
 
-The package is not on Packagist yet. Add the repository first:
+The package is not on Packagist, and the repository is private for now. Add the repository first (Composer needs a GitHub token that can read it, e.g. `composer config --global github-oauth.github.com $(gh auth token)`):
 
 ```json
 "repositories": [
@@ -55,10 +55,20 @@ LSK_1_TAGS=web,production
 LSK_2_NAME=garden-pi
 LSK_2_HOST=192.168.1.40
 LSK_2_USER=pi
-LSK_2_ROLE=pi                          # laravel (default) or pi
+LSK_2_ROLE=python                      # laravel (default) or python
+LSK_2_PATH=/home/pi/my-project         # project folder; its venv is .venv inside
 ```
 
 Also accepted: `LSK_n_PORT` and `LSK_n_IDENTITY` (a key file). Servers can be listed directly in `config/server-kit.php` under `servers` too.
+
+## Roles
+
+| Role | For | Runs on |
+|---|---|---|
+| `laravel` | Laravel apps (nginx, PHP-FPM, scheduler, queues) | Ubuntu 26.04 |
+| `python` | Python projects (systemd services and timers, a virtualenv) | Ubuntu 26.04, Raspberry Pi OS |
+
+Both get the system, patch and security checks. Each role's list of checks is in `roles` in the config, and `role_overrides` sets its standards (allowed OS versions, services, firewall rules). The old role name `pi` still works and means `python`.
 
 ## Checks
 
@@ -75,12 +85,13 @@ Also accepted: `LSK_n_PORT` and `LSK_n_IDENTITY` (a key file). Servers can be li
 | | `auto-updates` | unattended-upgrades installed, switched on, and actually running |
 | software | `services` | each systemd unit in `standards.services` is active |
 | | `php` `composer` `node` | installed, minimum version, required PHP extensions |
+| | `python` | python3 and the project's venv are recent enough; `pip check` finds no broken dependencies |
 | laravel | `app-env` | `APP_ENV` is right and `APP_DEBUG` is off (only those two lines are read) |
 | | `scheduler` | something runs `schedule:run` |
 | | `queue` | enough `queue:work` / Horizon processes |
 | | `http` `certificate` | the site answers 200; the TLS certificate has enough days left (run from your machine) |
 | backup | `backups` | the newest file in the backup folder is recent and not empty |
-| jobs | `jobs` | systemd jobs run by timers last succeeded, recently (e.g. a Pi's upload job) |
+| jobs | `jobs` | systemd jobs run by timers last succeeded, recently (e.g. a Python upload job) |
 
 `health` exits with code 1 when anything fails, so it can run from cron or CI.
 

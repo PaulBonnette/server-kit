@@ -10,7 +10,7 @@ use PaulBonnette\ServerKit\Servers\ServerList;
 |
 | How settings are resolved for one server:
 |   1. everything in this file,
-|   2. then 'role_overrides' for the server's role (e.g. 'pi'),
+|   2. then 'role_overrides' for the server's role (e.g. 'python'),
 |   3. then 'overrides' for the server's name.
 | Override keys use dot notation ('firewall.strict' => false). Two special
 | keys edit the rule list instead of replacing it:
@@ -28,7 +28,7 @@ return [
     | Read from .env:
     |   LSK_1_NAME=production      LSK_1_HOST=203.0.113.9   LSK_1_USER=deploy
     |   LSK_1_PORT=22              LSK_1_PATH=/var/www/app  LSK_1_URL=https://example.com
-    |   LSK_1_ROLE=laravel|pi      LSK_1_TAGS=web,production
+    |   LSK_1_ROLE=laravel|python  LSK_1_TAGS=web,production
     |   LSK_1_IDENTITY=~/.ssh/id_ed25519   (optional key file)
     | You can also list servers here directly, keyed by name, with the same
     | keys in lower case: 'web-2' => ['host' => '...', 'role' => 'laravel'].
@@ -144,6 +144,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Python application (role 'python')
+    |--------------------------------------------------------------------------
+    | LSK_n_PATH is the project folder; its virtualenv is '{path}/{venv}'.
+    */
+    'python' => [
+        'version' => '3.11',            // minimum for the system python3 and the venv
+        'venv' => '.venv',              // null = the project has no virtualenv
+        'pip_check' => true,            // `pip check`: installed packages have compatible dependencies
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Backups
     |--------------------------------------------------------------------------
     | Newest file under 'path' must be younger than 'max_age'. false = no check.
@@ -191,7 +203,7 @@ return [
             Checks\HttpOk::class,
             Checks\Certificate::class,
         ],
-        'pi' => [
+        'python' => [
             Checks\OperatingSystem::class,
             Checks\PendingUpdates::class,
             Checks\RebootRequired::class,
@@ -204,6 +216,7 @@ return [
             Checks\Fail2ban::class,
             Checks\UnattendedUpgrades::class,
             Checks\Services::class,
+            Checks\Python::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
         ],
@@ -215,11 +228,13 @@ return [
     |--------------------------------------------------------------------------
     */
     'role_overrides' => [
-        'pi' => [
+        // Python projects run on Ubuntu servers or on Raspberry Pis.
+        'python' => [
             'standards.os' => [
+                ['id' => 'ubuntu', 'version' => '26.04'],
                 ['id' => 'debian', 'version' => '12'],     // Raspberry Pi OS 64-bit (Bookworm)
                 ['id' => 'debian', 'version' => '13'],     // Raspberry Pi OS 64-bit (Trixie)
-                ['id' => 'raspbian', 'version' => '12'],   // 32-bit
+                ['id' => 'raspbian', 'version' => '12'],   // Raspberry Pi OS 32-bit
             ],
             'standards.services' => ['ssh'],
             'firewall.rules' => [
