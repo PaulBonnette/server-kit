@@ -2,18 +2,17 @@
 
 namespace PaulBonnette\ServerKit\Console;
 
-/** Edits SERVER_KIT_n_* (or the older LSK_n_*) lines in a .env file's text. */
+/** Edits SERVER_KIT_n_* lines in a .env file's text. */
 final class EnvFile
 {
     /**
-     * Set the USER line for the server whose NAME line names $server, keeping
-     * the prefix that server already uses. Returns the new text, or null if no
-     * NAME line names that server.
+     * Set SERVER_KIT_n_USER for the server whose SERVER_KIT_n_NAME is $server.
+     * Returns the new text, or null if no NAME line names that server.
      */
     public static function setServerUser(string $content, string $server, string $user): ?string
     {
         $name = preg_quote($server, '/');
-        if (! preg_match('/^(SERVER_KIT|LSK)_(\d+)_NAME=["\']?'.$name.'["\']?\s*$/m', $content, $m)) {
+        if (! preg_match('/^(SERVER_KIT)_(\d+)_NAME=["\']?'.$name.'["\']?\s*$/m', $content, $m)) {
             return null;
         }
         $key = "{$m[1]}_{$m[2]}_USER";

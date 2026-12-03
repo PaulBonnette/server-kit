@@ -31,7 +31,6 @@ return [
     |   SERVER_KIT_1_PATH=/var/www/app     SERVER_KIT_1_URL=https://example.com
     |   SERVER_KIT_1_ROLE=laravel|python   SERVER_KIT_1_TAGS=web,production
     |   SERVER_KIT_1_IDENTITY=~/.ssh/id_ed25519   (optional key file)
-    | The older LSK_1_* names still work.
     | You can also list servers here directly, keyed by name, with the same
     | keys in lower case: 'web-2' => ['host' => '...', 'role' => 'laravel'].
     */

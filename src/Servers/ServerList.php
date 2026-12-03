@@ -4,8 +4,7 @@ namespace PaulBonnette\ServerKit\Servers;
 
 /**
  * Reads server definitions from SERVER_KIT_{n}_* environment variables
- * (e.g. SERVER_KIT_1_HOST). The older LSK_{n}_* names still work; when both
- * name the same number, SERVER_KIT_ wins.
+ * (e.g. SERVER_KIT_1_HOST).
  */
 final class ServerList
 {
@@ -20,16 +19,14 @@ final class ServerList
         $env ??= $_ENV + $_SERVER + (getenv() ?: []);
 
         $found = [];
-        foreach (['LSK', 'SERVER_KIT'] as $prefix) {   // later prefix wins
-            foreach ($env as $key => $value) {
-                if (! is_string($key) || ! preg_match('/^'.$prefix.'_(\d+)_([A-Z]+)$/', $key, $m)) {
-                    continue;
-                }
-                if (! in_array($m[2], self::KEYS, true) || ! is_scalar($value) || trim((string) $value) === '') {
-                    continue;
-                }
-                $found[(int) $m[1]][strtolower($m[2])] = trim((string) $value, " \t\"'");
+        foreach ($env as $key => $value) {
+            if (! is_string($key) || ! preg_match('/^SERVER_KIT_(\d+)_([A-Z]+)$/', $key, $m)) {
+                continue;
             }
+            if (! in_array($m[2], self::KEYS, true) || ! is_scalar($value) || trim((string) $value) === '') {
+                continue;
+            }
+            $found[(int) $m[1]][strtolower($m[2])] = trim((string) $value, " \t\"'");
         }
 
         ksort($found);

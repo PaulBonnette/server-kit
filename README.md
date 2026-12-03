@@ -66,7 +66,7 @@ SERVER_KIT_2_ROLE=python                      # laravel (default) or python
 SERVER_KIT_2_PATH=/home/pi/my-project         # project folder; its venv is .venv inside
 ```
 
-Also accepted: `SERVER_KIT_n_PORT` and `SERVER_KIT_n_IDENTITY` (a key file). The older `LSK_n_*` names still work; if both name the same number, `SERVER_KIT_` wins. Servers can be listed directly in `config/server-kit.php` under `servers` too.
+Also accepted: `SERVER_KIT_n_PORT` and `SERVER_KIT_n_IDENTITY` (a key file). Servers can be listed directly in `config/server-kit.php` under `servers` too.
 
 ## Roles
 

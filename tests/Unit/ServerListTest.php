@@ -29,21 +29,15 @@ class ServerListTest extends TestCase
         $this->assertArrayNotHasKey('unknown', $servers['production']);
     }
 
-    public function test_older_lsk_names_still_work_and_server_kit_wins(): void
+    public function test_only_server_kit_names_are_read(): void
     {
         $servers = ServerList::fromEnv([
             'LSK_1_NAME' => 'old',
             'LSK_1_HOST' => '203.0.113.1',
-            'LSK_1_USER' => 'root',
-            'SERVER_KIT_1_USER' => 'deploy',     // same number: SERVER_KIT_ wins for this key
-            'LSK_2_NAME' => 'legacy-only',
-            'LSK_2_HOST' => '203.0.113.2',
             'SERVER_KIT_SSH' => '/usr/bin/ssh',  // not a server entry
         ]);
 
-        $this->assertSame(['old', 'legacy-only'], array_keys($servers));
-        $this->assertSame('deploy', $servers['old']['user']);
-        $this->assertSame('203.0.113.1', $servers['old']['host']);
+        $this->assertSame([], $servers);
     }
 
     public function test_select_by_name_tag_and_all(): void

@@ -74,8 +74,6 @@ class UserSetupTest extends TestCase
         $this->assertStringContainsString("SERVER_KIT_2_NAME=garden-pi\nSERVER_KIT_2_USER=deploy\n", EnvFile::setServerUser($env, 'garden-pi', 'deploy'));
         $this->assertNull(EnvFile::setServerUser($env, 'nope', 'deploy'));
 
-        // A server still using the older names keeps them.
-        $legacy = "LSK_1_NAME=old\nLSK_1_HOST=203.0.113.1\nLSK_1_USER=root\n";
-        $this->assertSame("LSK_1_NAME=old\nLSK_1_HOST=203.0.113.1\nLSK_1_USER=deploy\n", EnvFile::setServerUser($legacy, 'old', 'deploy'));
+        $this->assertNull(EnvFile::setServerUser("LSK_1_NAME=old\nLSK_1_HOST=203.0.113.1\n", 'old', 'deploy'));
     }
 }
