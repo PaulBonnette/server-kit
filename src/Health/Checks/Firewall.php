@@ -47,18 +47,22 @@ class Firewall extends Check
             $problems[] = Result::fail("default incoming is '{$status->defaultIncoming}' (expected '{$policy->defaultIncoming}')");
         }
 
-        $open = $this->sshOpenToEveryone($server, $status);
-        if ($open !== null && ! $server->setting('firewall.ssh_from_anywhere', false)) {
+        // SSH: one problem with one cause, not three ways of saying it.
+        $open = $server->setting('firewall.ssh_from_anywhere', false) ? null : $this->sshOpenToEveryone($server, $status);
+        if (! $policy->allowsSsh($server->port)) {
+            $problems[] = Result::fail('SERVER_KIT_SSH_FROM is not set, so '
+                .($open !== null ? 'SSH is open to everyone' : 'no one can SSH in once the firewall rules are applied'))
+                ->withHint(self::sshHint($server));
+        } elseif ($open !== null) {
             $problems[] = Result::fail("SSH ({$open->portKey()}) is open to everyone")->withHint(self::sshHint($server));
-        }
-        if ($policy->allowsSsh($server->port) === false) {
-            $problems[] = Result::fail('no one is allowed SSH in the config (the admin source is empty)')->withHint(self::sshHint($server));
         }
 
         foreach ($diff['unexpected'] as $rule) {
             $text = "{$rule->portKey()} open to {$this->source($rule)}, not in config";
             $details[] = '✗ '.$text;
-            $problems[] = $policy->strict ? Result::fail($text) : Result::warn($text);
+            if ($open === null || $rule->key() !== $open->key()) {
+                $problems[] = $policy->strict ? Result::fail($text) : Result::warn($text);
+            }
         }
 
         foreach ($diff['missing'] as $rule) {

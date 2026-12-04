@@ -103,10 +103,17 @@ class ChecksTest extends TestCase
         // ...unless that is switched on on purpose.
         $this->assertSame(Status::Ok, $check->evaluate($this->server(config: $config + ['firewall.ssh_from_anywhere' => true]), $everyone)->status);
 
-        // No SSH sources at all: nobody could get in once the rules are applied.
+        // Nothing set and SSH open to everyone (a server set up before this rule): one message, one cause.
+        $unset = $check->evaluate($this->server(config: ['firewall.sources.admin' => []]), $everyone);
+        $this->assertSame(Status::Fail, $unset->status);
+        $this->assertSame('SERVER_KIT_SSH_FROM is not set, so SSH is open to everyone', $unset->message);
+        $this->assertSame('Allow SSH only from your addresses: composer server setup --server=web --no-upgrade', $unset->hint);
+        $this->assertContains('✗ 22/tcp open to ANY, not in config', $unset->details);
+
+        // Nothing set and no SSH rule: nobody could get in once the rules are applied.
         $nobody = $check->evaluate($this->server(config: ['firewall.sources.admin' => []]), $ufw("80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n"));
         $this->assertSame(Status::Fail, $nobody->status);
-        $this->assertStringContainsString('no one is allowed SSH', $nobody->message);
+        $this->assertSame('SERVER_KIT_SSH_FROM is not set, so no one can SSH in once the firewall rules are applied', $nobody->message);
 
         // A non-standard SSH port is what counts.
         $this->assertSame(Status::Fail, $check->evaluate($this->server(['port' => 2222], ['firewall.ssh_from_anywhere' => false]), $ufw("2222/tcp   ALLOW IN   Anywhere\n"))->status);
