@@ -27,6 +27,7 @@ final class DeployScripts
         done
         if [ ! -d {$dir} ]; then echo "folder=missing"
         elif [ -d {$dir}/.git ]; then echo "folder=clone"; echo "origin=\$(git -C {$dir} remote get-url origin 2>/dev/null || true)"
+          echo "branch=\$(git -C {$dir} branch --show-current 2>/dev/null || true)"; echo "commit=\$(git -C {$dir} log -1 --format=%h 2>/dev/null || true)"
         elif [ -z "\$(ls -A {$dir})" ]; then echo "folder=empty"
         else echo "folder=other"
         fi
@@ -89,14 +90,15 @@ final class DeployScripts
         SH;
     }
 
-    public static function cloneInto(string $url, string $path): string
+    public static function cloneInto(string $url, string $path, string $branch = 'main'): string
     {
         $dir = escapeshellarg($path);
         $url = escapeshellarg($url);
+        $branch = escapeshellarg($branch);
 
         return self::PRELUDE.<<<SH
         cd {$dir}
-        GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' git clone -q {$url} .
+        GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' git clone -q --branch {$branch} {$url} .
         echo "step=cloned (\$(git log -1 --format='%h %s' | cut -c1-60))"
         SH;
     }

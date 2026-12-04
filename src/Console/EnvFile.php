@@ -100,7 +100,8 @@ final class EnvFile
     }
 
     /** The n of the SERVER_KIT_n_NAME line that names $server. */
-    private static function serverIndex(string $content, string $server): ?int
+    /** The server's n in SERVER_KIT_n_*, or null. */
+    public static function serverIndex(string $content, string $server): ?int
     {
         $name = preg_quote($server, '/');
 

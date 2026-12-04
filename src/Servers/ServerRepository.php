@@ -96,6 +96,7 @@ final class ServerRepository
             tags: $tags,
             identity: isset($entry['identity']) ? (string) $entry['identity'] : null,
             config: $this->resolveConfig($name, $role, $entry['ssh_from'] ?? null),
+            branch: trim((string) ($entry['branch'] ?? '')) ?: 'main',
         );
     }
 

@@ -17,6 +17,8 @@ composer server run --server=all -- df -h /     # one command everywhere
 composer server user --server=production        # non-root sudo user + key-only SSH (see below)
 composer server setup --server=production       # set a server up for its role, from a fresh install
 composer server deploy --server=production      # put this project on it (first time: walks you through it)
+composer server branch feature --server=test     # deploy this branch to test (no branch: show which it deploys)
+composer server path /var/www/example.com --server=test   # where the app lives on test (no path: show it)
 composer server key --server=production --add=~/.ssh/backup_ed25519.pub   # add a backup key
 composer server access                          # prove every key still gets in, with sudo
 ```
@@ -64,6 +66,7 @@ SERVER_KIT_1_USER=deploy
 SERVER_KIT_1_PATH=/var/www/example.com        # app folder (a 'current' symlink inside is followed)
 SERVER_KIT_1_URL=https://example.com          # for the HTTP and certificate checks
 SERVER_KIT_1_TAGS=web,production
+SERVER_KIT_1_BRANCH=main                      # the branch deploy puts on it (default main)
 
 SERVER_KIT_2_NAME=garden-pi
 SERVER_KIT_2_HOST=192.168.1.40
@@ -200,13 +203,15 @@ It asks before each change (`--yes` skips the questions). Running it again is sa
 composer server deploy --server=test
 ```
 
-The server gets the code from the project's git remote (`origin`), not from your computer. The first time, deploy:
+The server gets the code from the project's git remote (`origin`), not from your computer: the server's branch (`SERVER_KIT_n_BRANCH`, default `main`) as it is there. Deploy runs only from that same branch, so what you're looking at is what goes up. On another branch it stops: switch branches, or deploy that branch to that server with `composer server branch <branch> --server=<name>` (e.g. `test` on a feature branch, `production` on `main`).
+
+The first time, deploy:
 
 1. asks for what's missing and saves it to `.env`: the app folder (`SERVER_KIT_n_PATH`, default `/var/www/<project folder>`) and the site's domain (saved as `SERVER_KIT_n_URL=https://...`, blank if none yet). Each is asked only once
-2. says if the server won't get everything: commits not pushed, uncommitted changes
+2. says if the server won't get everything: commits not pushed to that branch, uncommitted changes
 3. offers to run `setup` if the server isn't set up yet
 4. checks the server can read the repository. A public one is cloned over https. For a **private** one it offers a read-only **deploy key**: a key made on the server for that one repository, which can read it and nothing else. With the GitHub CLI (`gh`) logged in, the key is added to the repository for you; otherwise deploy shows the key and the page to paste it on, and waits
-5. clones into the app folder
+5. clones that branch into the app folder
 
 Installing the app (Composer, `.env`, database, assets, web server) is the next part of deploy and isn't built yet.
 

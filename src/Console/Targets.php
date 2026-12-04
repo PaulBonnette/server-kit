@@ -3,6 +3,8 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use InvalidArgumentException;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
 
 /**
  * Servers can be named either way:
@@ -67,5 +69,27 @@ trait Targets
         }
 
         return $targets[0] ?? null;
+    }
+
+    /** The one server named, the only one there is, or the one picked from a list. */
+    protected function oneServer(ServerRepository $servers, ?string $argument = null): ?Server
+    {
+        $name = $this->target($argument);
+        $all = $servers->all();
+        if ($name === null) {
+            if ($all === []) {
+                $this->components->error('No servers yet: composer server add');
+
+                return null;
+            }
+            if (count($all) > 1 && ! $this->input->isInteractive()) {
+                $this->components->error('Which server? Add --server=NAME.');
+
+                return null;
+            }
+            $name = count($all) === 1 ? array_key_first($all) : $this->choice('Which server?', array_keys($all));
+        }
+
+        return $servers->find((string) $name);
     }
 }

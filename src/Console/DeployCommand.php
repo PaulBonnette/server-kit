@@ -33,7 +33,7 @@ class DeployCommand extends Command
     {
         Warning::show($this);
 
-        $server = $this->pickServer($servers);
+        $server = $this->oneServer($servers, 'server-name');
         if ($server === null) {
             return self::FAILURE;
         }
@@ -43,7 +43,11 @@ class DeployCommand extends Command
 
         // 2. The code comes from the repository, not from this computer.
         $repo = $this->repository();
-        if ($repo === null || ! $this->localChangesOk()) {
+        if ($repo === null) {
+            return self::FAILURE;
+        }
+        $commit = $this->branchOnOrigin($server);   // what the server gets
+        if ($commit === null || ! $this->localChangesOk($commit)) {
             return self::FAILURE;
         }
 
@@ -73,12 +77,15 @@ class DeployCommand extends Command
 
         // 4. Get the code onto the server.
         $this->newLine();
-        $this->line("Getting the code onto <options=bold>{$server->name}</>…");
+        $this->line("Getting {$server->branch} (".substr($commit, 0, 7).") onto <options=bold>{$server->name}</>…");
 
         if ($probe['folder'] === 'clone') {
-            $this->line("  <fg=green>✓</> already there ({$server->path})");
+            $this->line("  <fg=green>✓</> already there ({$server->path}: {$probe['branch']} at {$probe['commit']})");
+            if ($probe['branch'] !== $server->branch) {
+                $this->line("  <fg=yellow>!</> it's on {$probe['branch']}, not {$server->branch}: switching comes with updating, the next part of deploy.");
+            }
         } elseif ($probe['folder'] === 'other') {
-            $this->components->error("{$server->path} on {$server->name} has files in it but isn't a git clone. Empty it, or pick another folder (SERVER_KIT_n_PATH in .env).");
+            $this->components->error("{$server->path} on {$server->name} has files in it but isn't a git clone. Empty it, or pick another folder: composer server path /var/www/another --server={$server->name}");
 
             return self::FAILURE;
         } else {
@@ -87,7 +94,7 @@ class DeployCommand extends Command
                 return self::FAILURE;
             }
             if ($this->remote($ssh, $server, DeployScripts::folder((string) $server->path)) === null
-                || $this->remote($ssh, $server, DeployScripts::cloneInto($url, (string) $server->path), timeout: 600) === null) {
+                || $this->remote($ssh, $server, DeployScripts::cloneInto($url, (string) $server->path, $server->branch), timeout: 600) === null) {
                 return self::FAILURE;
             }
         }
@@ -97,22 +104,6 @@ class DeployCommand extends Command
         $this->line('Installing it (composer, .env, database, assets, web server) is the next part of deploy: not built yet.');
 
         return self::SUCCESS;
-    }
-
-    private function pickServer(ServerRepository $servers): ?Server
-    {
-        $target = $this->target('server-name');
-        $all = $servers->all();
-        if ($target === null) {
-            if ($all === []) {
-                $this->components->error('No servers yet: add SERVER_KIT_1_HOST to .env (or run this in a terminal to be asked).');
-
-                return null;
-            }
-            $target = count($all) === 1 ? array_key_first($all) : $this->choice('Which server?', array_keys($all));
-        }
-
-        return $servers->find((string) $target);
     }
 
     /** The app folder and domain: asked the first time, kept in .env. */
@@ -166,7 +157,7 @@ class DeployCommand extends Command
 
     private function repository(): ?GitRemote
     {
-        $git = new Process(['git', 'remote', 'get-url', 'origin'], $this->laravel->basePath());
+        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], $this->laravel->basePath());   // as written, not rewritten by insteadOf
         $git->run();
         $repo = $git->isSuccessful() ? GitRemote::parse($git->getOutput()) : null;
 
@@ -177,35 +168,71 @@ class DeployCommand extends Command
         return $repo;
     }
 
-    /** The server gets what's in the repository: say what isn't there yet. */
-    private function localChangesOk(): bool
+    /**
+     * The server deploys one branch (SERVER_KIT_n_BRANCH, default main), and only
+     * from the same branch here. Returns that branch's commit on origin.
+     */
+    private function branchOnOrigin(Server $server): ?string
     {
-        $status = new Process(['git', 'status', '--porcelain', '--branch'], $this->laravel->basePath());
-        $status->run();
-        $lines = array_values(array_filter(preg_split('/\R/', $status->getOutput())));
+        $base = $this->laravel->basePath();
+        $git = new Process(['git', 'branch', '--show-current'], $base);
+        $git->run();
+        $current = trim($git->getOutput());
 
+        if ($current !== $server->branch) {
+            $here = $current === '' ? "You're not on a branch" : "You're on {$current}";
+            $this->components->error("{$here}, but {$server->name} deploys {$server->branch}.");
+            $this->line("  Switch to it: git switch {$server->branch}");
+            if ($current !== '') {
+                $this->line("  Or deploy this branch to {$server->name}: composer server branch {$current} --server={$server->name}");
+            }
+
+            return null;
+        }
+
+        $remote = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$server->branch}"], $base);
+        $remote->setTimeout(60);
+        $remote->run();
+        if (! $remote->isSuccessful()) {
+            $this->components->error("Couldn't reach origin: ".trim($remote->getErrorOutput()));
+
+            return null;
+        }
+        $commit = strtok(trim($remote->getOutput()), "\t");
+        if ($commit === false || $commit === '') {
+            $this->components->error("{$server->branch} isn't on origin yet: push it first (git push -u origin {$server->branch}).");
+
+            return null;
+        }
+
+        return $commit;
+    }
+
+    /** The server gets the branch as it is on origin: say what isn't there yet. */
+    private function localChangesOk(string $commit): bool
+    {
+        $base = $this->laravel->basePath();
         $count = fn (int $n, string $what) => $n === 1 ? "1 {$what}" : "{$n} {$what}s";
         $notThere = [];
-        $neverPushed = false;
-        if (preg_match('/\[ahead (\d+)/', $lines[0] ?? '', $m)) {
-            $notThere[] = $count((int) $m[1], 'unpushed commit');
-        } elseif (isset($lines[0]) && ! str_contains($lines[0], '...')) {
-            $neverPushed = true;
+
+        $ahead = new Process(['git', 'rev-list', '--count', 'HEAD', '--not', $commit], $base);
+        $ahead->run();   // fails when origin has commits this copy hasn't fetched: nothing of ours is missing then
+        if ($ahead->isSuccessful() && (int) $ahead->getOutput() > 0) {
+            $notThere[] = $count((int) $ahead->getOutput(), 'unpushed commit');
         }
-        if (count($lines) > 1) {
-            $notThere[] = $count(count($lines) - 1, 'uncommitted change');
+
+        $status = new Process(['git', 'status', '--porcelain'], $base);
+        $status->run();
+        $changed = count(array_filter(preg_split('/\R/', $status->getOutput())));
+        if ($changed > 0) {
+            $notThere[] = $count($changed, 'uncommitted change');
         }
-        if ($notThere === [] && ! $neverPushed) {
+        if ($notThere === []) {
             return true;
         }
 
         $this->newLine();
-        if ($neverPushed) {
-            $this->line('<fg=yellow>!</> This branch has never been pushed: it will not be included.');
-        }
-        if ($notThere !== []) {
-            $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.'.(count($lines) > 1 ? " ('git diff' to list)" : ''));
-        }
+        $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.'.($changed > 0 ? " ('git diff' to list)" : ''));
 
         return $this->confirm('Deploy anyway?', true);
     }
@@ -215,7 +242,7 @@ class DeployCommand extends Command
     {
         $out = $this->remote($ssh, $server, DeployScripts::probe((string) $server->path));
 
-        return $out === null ? null : self::pairs($out) + ['root' => 'no', 'has_nginx' => 'no', 'has_php' => 'no', 'has_git' => 'no', 'folder' => 'missing'];
+        return $out === null ? null : self::pairs($out) + ['root' => 'no', 'has_nginx' => 'no', 'has_php' => 'no', 'has_git' => 'no', 'folder' => 'missing', 'branch' => '', 'commit' => ''];
     }
 
     /** The URL the server can clone from: public over https, private with a read-only deploy key. */

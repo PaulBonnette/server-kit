@@ -22,6 +22,7 @@ final class Server
         public readonly array $tags = [],
         public readonly ?string $identity = null,
         public readonly array $config = [],
+        public readonly string $branch = 'main',   // the branch deploy puts on it
     ) {}
 
     /** user@host, or host when no user is set. */
@@ -44,7 +45,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $user, $this->port, $this->path,
-            $this->url, $this->role, $this->tags, $this->identity, $this->config,
+            $this->url, $this->role, $this->tags, $this->identity, $this->config, $this->branch,
         );
     }
 
@@ -52,7 +53,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $this->user, $this->port, $this->path,
-            $this->url, $this->role, $this->tags, $identity, $this->config,
+            $this->url, $this->role, $this->tags, $identity, $this->config, $this->branch,
         );
     }
 
@@ -60,7 +61,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $this->user, $this->port, $this->path,
-            $this->url, $this->role, $this->tags, $this->identity, $config,
+            $this->url, $this->role, $this->tags, $this->identity, $config, $this->branch,
         );
     }
 }

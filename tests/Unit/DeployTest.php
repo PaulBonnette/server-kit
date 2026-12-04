@@ -61,7 +61,7 @@ class DeployTest extends TestCase
             DeployScripts::deployKey($repo, "server-kit it's"),
             DeployScripts::deployKey(GitRemote::parse('git@gitlab.com:g/app.git'), 'server-kit x'),
             DeployScripts::folder('/var/www/app'),
-            DeployScripts::cloneInto($repo->sshUrl(), '/var/www/app'),
+            DeployScripts::cloneInto($repo->sshUrl(), "/var/www/app", "feature/x"),
         ] as $script) {
             $bash = new Process(['bash', '-n']);
             $bash->setInput($script);
@@ -143,6 +143,110 @@ class DeployTest extends TestCase
         $this->artisan('server:list', ['--no-interaction' => true])
             ->doesntExpectOutputToContain('No servers yet')
             ->assertFailed();
+    }
+
+    /** A project in $this->dir whose origin "github.com/Owner/app" is a local bare repo, and a server 'test' for it. */
+    private function project(string $branch = ''): void
+    {
+        $git = function (string ...$args) {
+            $p = new Process(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'init.defaultBranch=main', ...$args], $this->dir);
+            $p->mustRun();
+        };
+        mkdir("{$this->dir}/origin.git");
+        $git('init', '-q', '--bare', "{$this->dir}/origin.git");
+        $git('init', '-q');
+        $git('config', "url.{$this->dir}/origin.git.insteadOf", 'https://github.com/Owner/app.git');
+        $git('remote', 'add', 'origin', 'https://github.com/Owner/app.git');
+        file_put_contents("{$this->dir}/.gitignore", "origin.git/\n.env\n");
+        $git('add', '.gitignore');
+        $git('commit', '-q', '-m', 'one');
+        $git('push', '-q', 'origin', 'main');
+        $this->gitIn = $git;
+
+        $this->app->setBasePath($this->dir);
+        file_put_contents("{$this->dir}/.env", "SERVER_KIT_3_NAME=test\nSERVER_KIT_3_HOST=203.0.113.9\nSERVER_KIT_3_PATH=/var/www/app\nSERVER_KIT_3_URL=\n".($branch !== '' ? "SERVER_KIT_3_BRANCH={$branch}\n" : ''));
+        config(['server-kit.servers' => ['test' => ['host' => '203.0.113.9', 'path' => '/var/www/app', 'url' => '', 'branch' => $branch]]]);
+    }
+
+    private ?\Closure $gitIn = null;
+
+    public function test_deploy_refuses_another_branch(): void
+    {
+        $this->project();
+        ($this->gitIn)('switch', '-q', '-c', 'feature');
+       
+
+        $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsOutputToContain("You're on feature, but test deploys main.")
+            ->expectsOutputToContain('composer server branch feature --server=test')
+            ->assertFailed();
+    }
+
+    public function test_deploy_needs_the_branch_on_origin(): void
+    {
+        $this->project('feature');
+        ($this->gitIn)('switch', '-q', '-c', 'feature');
+
+        $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsOutputToContain("feature isn't on origin yet")
+            ->assertFailed();
+    }
+
+    public function test_deploy_counts_what_the_server_will_not_get(): void
+    {
+        $this->project();
+        ($this->gitIn)('commit', '-q', '--allow-empty', '-m', 'two');
+        file_put_contents("{$this->dir}/new.txt", 'x');
+
+        $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsOutputToContain("1 unpushed commit and 1 uncommitted change will not be included. ('git diff' to list)")
+            ->expectsConfirmation('Deploy anyway?', 'no')
+            ->assertFailed();
+    }
+
+    public function test_branch_shows_and_sets_the_branch(): void
+    {
+        $this->project();
+
+        $this->artisan('server:branch', ['--server' => 'test'])
+            ->expectsOutputToContain('test deploys main.')
+            ->assertSuccessful();
+
+        $this->artisan('server:branch', ['branch' => 'bad..name', '--server' => 'test'])
+            ->expectsOutputToContain("isn't a valid branch name")
+            ->assertFailed();
+
+        $this->artisan('server:branch', ['branch' => 'feature', '--server' => 'test'])
+            ->expectsOutputToContain('test deploys feature (SERVER_KIT_3_BRANCH)')
+            ->expectsOutputToContain("feature isn't on origin yet")
+            ->assertSuccessful();
+        $this->assertStringContainsString("SERVER_KIT_3_BRANCH=feature\n", file_get_contents("{$this->dir}/.env"));
+
+        $this->artisan('server:branch', ['branch' => 'main', '--server' => 'test'])
+            ->doesntExpectOutputToContain("isn't on origin")
+            ->assertSuccessful();
+        $this->assertStringContainsString("SERVER_KIT_3_BRANCH=main\n", file_get_contents("{$this->dir}/.env"));
+        $this->assertStringNotContainsString('feature', file_get_contents("{$this->dir}/.env"));
+    }
+
+    public function test_path_shows_and_sets_the_app_folder(): void
+    {
+        $this->project();
+
+        $this->artisan('server:path', ['--server' => 'test'])
+            ->expectsOutputToContain("test's app folder is /var/www/app.")
+            ->assertSuccessful();
+
+        foreach (['var/www/x', '/var/www/../etc', '/var'] as $bad) {
+            $this->artisan('server:path', ['path' => $bad, '--server' => 'test'])->assertFailed();
+        }
+        $this->assertStringContainsString("SERVER_KIT_3_PATH=/var/www/app\n", file_get_contents("{$this->dir}/.env"));
+
+        $this->artisan('server:path', ['path' => '/var/www/example.com/', '--server' => 'test'])
+            ->expectsOutputToContain("test's app folder is /var/www/example.com (SERVER_KIT_3_PATH)")
+            ->expectsOutputToContain('The copy in /var/www/app on test stays there')
+            ->assertSuccessful();
+        $this->assertStringContainsString("SERVER_KIT_3_PATH=/var/www/example.com\n", file_get_contents("{$this->dir}/.env"));
     }
 
     public function test_add_asks_for_the_next_server(): void

@@ -48,6 +48,8 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\KeyCommand::class,
             Console\AccessCommand::class,
             Console\DeployCommand::class,
+            Console\BranchCommand::class,
+            Console\PathCommand::class,
         ]);
     }
 }
