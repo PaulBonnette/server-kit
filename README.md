@@ -202,7 +202,7 @@ composer server deploy --server=test
 
 The server gets the code from the project's git remote (`origin`), not from your computer. The first time, deploy:
 
-1. asks for what's missing and saves it to `.env`: the app folder (`SERVER_KIT_n_PATH`, default `/var/www/<project folder>`) and the site's web address (`SERVER_KIT_n_URL`, blank if it has none yet). Each is asked only once
+1. asks for what's missing and saves it to `.env`: the app folder (`SERVER_KIT_n_PATH`, default `/var/www/<project folder>`) and the site's domain (saved as `SERVER_KIT_n_URL=https://...`, blank if none yet). Each is asked only once
 2. says if the server won't get everything: commits not pushed, uncommitted changes
 3. offers to run `setup` if the server isn't set up yet
 4. checks the server can read the repository. A public one is cloned over https. For a **private** one it offers a read-only **deploy key**: a key made on the server for that one repository, which can read it and nothing else. With the GitHub CLI (`gh`) logged in, the key is added to the repository for you; otherwise deploy shows the key and the page to paste it on, and waits

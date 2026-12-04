@@ -12,7 +12,7 @@ use Symfony\Component\Process\Process;
 
 /**
  * Put this project on a server. The first time, it asks for what's missing
- * (app folder, web address), offers to set the server up, and gets the server
+ * (app folder, domain), offers to set the server up, and gets the server
  * read access to the repository (a read-only deploy key) before cloning.
  *
  * Installing the app (composer, .env, database, assets, web server) is next.
@@ -115,7 +115,7 @@ class DeployCommand extends Command
         return $servers->find((string) $target);
     }
 
-    /** The app folder and web address: asked the first time, kept in .env. */
+    /** The app folder and domain: asked the first time, kept in .env. */
     private function askOnce(Server $server): Server
     {
         $env = $this->laravel->basePath('.env');
@@ -133,7 +133,7 @@ class DeployCommand extends Command
         }
 
         if ($server->url === null && ! EnvFile::hasServerValue($content, $server->name, 'URL')) {
-            $url = trim((string) $this->ask("The site's web address, e.g. https://example.com (blank if it has none yet)", ''));
+            $url = trim((string) $this->ask("Site's domain, e.g. example.com (blank if none yet)", ''));
             if ($url !== '' && ! preg_match('#^https?://#', $url)) {
                 $url = "https://{$url}";
             }
@@ -186,21 +186,21 @@ class DeployCommand extends Command
 
         $notThere = [];
         if (preg_match('/\[ahead (\d+)/', $lines[0] ?? '', $m)) {
-            $notThere[] = $m[1] === '1' ? '1 commit not pushed' : "{$m[1]} commits not pushed";
+            $notThere[] = $m[1] === '1' ? '1 unpushed commit' : "{$m[1]} unpushed commits";
         } elseif (isset($lines[0]) && ! str_contains($lines[0], '...')) {
-            $notThere[] = 'this branch has never been pushed';
+            $notThere[] = 'this unpushed branch';
         }
         if (count($lines) > 1) {
-            $notThere[] = 'uncommitted changes';
+            $notThere[] = 'your uncommitted changes';
         }
         if ($notThere === []) {
             return true;
         }
 
         $this->newLine();
-        $this->line("<fg=yellow>!</> {$server->name} gets what's in the repository. Not there yet: ".implode(', ', $notThere).'.');
+        $this->line("<fg=yellow>!</> {$server->name} won't get ".implode(' or ', $notThere).'.');
 
-        return $this->confirm('Carry on anyway?', true);
+        return $this->confirm('Deploy anyway?', true);
     }
 
     /** @return array<string, string>|null */
