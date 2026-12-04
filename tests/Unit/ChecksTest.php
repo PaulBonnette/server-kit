@@ -62,6 +62,7 @@ class ChecksTest extends TestCase
         $server = $this->server(config: [
             'firewall.sources' => ['office' => ['198.51.100.10']],
             'firewall.rules' => [['port' => 22, 'proto' => 'tcp', 'from' => ['office']]],
+            'firewall.ssh_min_sources' => 0,
         ]);
 
         $ok = new Output("Status: active\nDefault: deny (incoming), allow (outgoing)\n\nTo  Action  From\n--  ------  ----\n22/tcp   ALLOW IN   198.51.100.10\n");
@@ -84,9 +85,20 @@ class ChecksTest extends TestCase
         $everyone = $ufw("22/tcp   ALLOW IN   Anywhere\n80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
 
         // The default: SSH only from the admin source (SERVER_KIT_SSH_FROM).
-        $mine = $this->server(config: ['firewall.sources.admin' => ['198.51.100.7']]);
-        $ok = $ufw("22/tcp   ALLOW IN   198.51.100.7\n80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
+        $mine = $this->server(config: ['firewall.sources.admin' => ['198.51.100.7', '203.0.113.0/24']]);
+        $ok = $ufw("22/tcp   ALLOW IN   198.51.100.7\n22/tcp   ALLOW IN   203.0.113.0/24\n80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
         $this->assertSame(Status::Ok, $check->evaluate($mine, $ok)->status);
+
+        // Only one address: a warning, since a new home IP would lock you out.
+        $one = $ufw("22/tcp   ALLOW IN   198.51.100.7\n80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
+        $single = $check->evaluate($this->server(config: ['firewall.sources.admin' => ['198.51.100.7']]), $one);
+        $this->assertSame(Status::Warn, $single->status);
+        $this->assertSame("SSH is allowed only from 198.51.100.7: if that IP changes, you're locked out", $single->message);
+        $this->assertStringContainsString('second address or range', (string) $single->hint);
+        // A range is enough, and the warning can be switched off.
+        $range = $ufw("22/tcp   ALLOW IN   198.51.100.0/24\n80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(config: ['firewall.sources.admin' => ['198.51.100.0/24']]), $range)->status);
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(config: ['firewall.sources.admin' => ['198.51.100.7'], 'firewall.ssh_min_sources' => 0]), $one)->status);
 
         $result = $check->evaluate($mine, $everyone);
         $this->assertSame(Status::Fail, $result->status);

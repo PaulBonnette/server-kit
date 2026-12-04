@@ -46,6 +46,18 @@ class FirewallTest extends TestCase
         ], $keys);
     }
 
+    public function test_who_can_reach_ssh_now(): void
+    {
+        $numbered = fn (string $rows) => "Status: active\n\n     To                         Action      From\n     --                         ------      ----\n{$rows}";
+
+        $this->assertSame(['any'], UfwStatus::reachableFrom('Status: inactive', 22));
+        $this->assertSame(['any'], UfwStatus::reachableFrom($numbered("[ 1] 22/tcp                     ALLOW IN    Anywhere\n[ 2] 80/tcp                     ALLOW IN    Anywhere\n"), 22));
+        $this->assertSame(['any'], UfwStatus::reachableFrom($numbered("[ 1] OpenSSH                    ALLOW IN    Anywhere\n"), 22));
+        $this->assertSame(['198.51.100.7'], UfwStatus::reachableFrom($numbered("[ 1] 22/tcp                     ALLOW IN    198.51.100.7\n[ 2] 443                        ALLOW IN    Anywhere\n"), 22));
+        $this->assertSame([], UfwStatus::reachableFrom($numbered("[ 1] 80/tcp                     ALLOW IN    Anywhere\n"), 22));
+        $this->assertSame(['any'], UfwStatus::reachableFrom($numbered("[ 1] 2222/tcp                   ALLOW IN    Anywhere\n"), 2222));
+    }
+
     public function test_inactive_firewall(): void
     {
         $status = UfwStatus::parse("Status: inactive\n");

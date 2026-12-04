@@ -55,6 +55,9 @@ class Firewall extends Check
                 ->withHint(self::sshHint($server));
         } elseif ($open !== null) {
             $problems[] = Result::fail("SSH ({$open->portKey()}) is open to everyone")->withHint(self::sshHint($server));
+        } elseif (($single = $this->singleSshAddress($server, $policy)) !== null) {
+            $problems[] = Result::warn("SSH is allowed only from {$single}: if that IP changes, you're locked out")
+                ->withHint('Add a second address or range to SERVER_KIT_SSH_FROM in .env (comma separated), then: composer server setup --server='.$server->name.' --no-upgrade');
         }
 
         foreach ($diff['unexpected'] as $rule) {
@@ -98,6 +101,24 @@ class Firewall extends Check
         }
 
         return null;
+    }
+
+    /**
+     * The one address SSH is allowed from, when there are fewer sources than
+     * firewall.ssh_min_sources. A range (a CIDR wider than one address) counts as enough.
+     */
+    private function singleSshAddress(Server $server, FirewallPolicy $policy): ?string
+    {
+        $min = (int) $server->setting('firewall.ssh_min_sources', 2);
+        $sources = $policy->sshSources($server->port);
+        if ($min < 2 || count($sources) !== 1 || $sources[0] === 'any') {
+            return null;
+        }
+
+        [$ip, $bits] = array_pad(explode('/', $sources[0], 2), 2, null);
+        $full = str_contains($ip, ':') ? 128 : 32;
+
+        return $bits === null || (int) $bits === $full ? $ip : null;
     }
 
     public static function sshHint(Server $server): string

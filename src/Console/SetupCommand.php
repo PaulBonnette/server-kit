@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Console;
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Firewall\FirewallPlan;
 use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
+use PaulBonnette\ServerKit\Firewall\UfwStatus;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
@@ -156,7 +157,8 @@ class SetupCommand extends Command
         $port = (int) ($info['sshport'] ?? 22);
 
         if ($client !== '' && ! $policy->allows($client, $port) && FirewallPolicy::validAddress($client)) {
-            $server = $this->allowSshFrom($server, $client) ?? $server;
+            $now = UfwStatus::reachableFrom((string) $this->remote($master, $server, Provision::firewallStatus(), quiet: true), $port);
+            $server = $this->allowSshFrom($server, $client, $now) ?? $server;
             $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
         }
 
@@ -210,16 +212,19 @@ class SetupCommand extends Command
     /**
      * SSH is only allowed from the 'admin' source (SERVER_KIT_SSH_FROM). Offer to add
      * the address this connection comes from, in .env and for this run.
+     *
+     * @param  list<string>  $now  who can reach SSH on the server now (UfwStatus::reachableFrom)
      */
-    private function allowSshFrom(Server $server, string $client): ?Server
+    private function allowSshFrom(Server $server, string $client, array $now): ?Server
     {
         $admin = ServerList::addresses($server->setting('firewall.sources.admin', []));
         $this->newLine();
-        $this->line('SSH is allowed only from '.($admin === [] ? 'no one yet' : implode(', ', $admin))
-            .". This connection comes from <options=bold>{$client}</>.");
-        $this->line('  If your address changes later (most home connections do now and then), SSH is refused');
-        $this->line("  until it's added: see 'Never lose your way in' in the server-kit README.");
-        if (! $this->ask_("Allow SSH from {$client}?", true)) {
+        $this->line(match (true) {
+            $now === ['any'] => 'SSH is open to everyone!',
+            $now === [] => 'SSH is open to nobody.',
+            default => 'SSH is open to '.implode(', ', $now).'.',
+        }." Your current IP is <options=bold>{$client}</>.");
+        if (! $this->ask_($admin === [] ? "Allow SSH only from {$client}?" : "Also allow SSH from {$client}?", true)) {
             return null;
         }
 

@@ -115,14 +115,25 @@ final class FirewallPolicy
     /** Whether any rule lets anyone reach this TCP port (false = no one can SSH in). */
     public function allowsSsh(int $port): bool
     {
+        return $this->sshSources($port) !== [];
+    }
+
+    /**
+     * The sources the rules let reach this TCP port.
+     *
+     * @return list<string>
+     */
+    public function sshSources(int $port): array
+    {
+        $sources = [];
         foreach ($this->rules as $rule) {
             [$from, $to] = array_pad(explode(':', $rule->port, 2), 2, null);
             if ($rule->proto === 'tcp' && $port >= (int) $from && $port <= (int) ($to ?? $from)) {
-                return true;
+                $sources[] = $rule->source;
             }
         }
 
-        return false;
+        return array_values(array_unique($sources));
     }
 
     /** Is $ip inside $range (an address or CIDR)? Works for IPv4 and IPv6. */

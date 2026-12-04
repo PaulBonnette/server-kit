@@ -63,6 +63,34 @@ final class UfwStatus
         return $rules;
     }
 
+    /**
+     * Who can reach this TCP port now, from `ufw status numbered`: ['any'] when
+     * the firewall is off or a rule lets everyone in, [] when nobody can.
+     *
+     * @return list<string>
+     */
+    public static function reachableFrom(string $numbered, int $port): array
+    {
+        if (! preg_match('/^Status:\s*active/mi', $numbered)) {
+            return ['any'];
+        }
+
+        $sources = [];
+        foreach (self::numbered($numbered) as $rules) {
+            foreach ($rules as $rule) {
+                [$from, $to] = array_pad(explode(':', $rule->port, 2), 2, null);
+                $ssh = $rule->proto === 'app'
+                    ? strcasecmp($rule->port, 'OpenSSH') === 0 && $port === 22
+                    : $rule->proto === 'tcp' && ctype_digit((string) $from) && $port >= (int) $from && $port <= (int) ($to ?? $from);
+                if ($ssh) {
+                    $sources[] = $rule->source;
+                }
+            }
+        }
+
+        return in_array('any', $sources, true) ? ['any'] : array_values(array_unique($sources));
+    }
+
     /** @return list<UfwRule> */
     private static function parseLine(string $line): array
     {

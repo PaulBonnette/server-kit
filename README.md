@@ -194,7 +194,7 @@ It asks before each change (`--yes` skips the questions). Running it again is sa
 
 Every port lists exactly who may connect. Sources are names or raw IPs / CIDR ranges.
 
-**SSH is never open to everyone by default.** The default rule allows port 22 only from the `admin` source, which comes from `SERVER_KIT_SSH_FROM` in `.env` (or `SERVER_KIT_n_SSH_FROM` for one server) and is empty until you set it. `setup` offers to add the address you connect from. The `firewall` check fails on any server whose SSH port is open to everyone, even if the rules say so, unless `firewall.ssh_from_anywhere` is `true`. Ports 80 and 443 stay open to everyone.
+**SSH is never open to everyone by default.** The default rule allows port 22 only from the `admin` source, which comes from `SERVER_KIT_SSH_FROM` in `.env` (or `SERVER_KIT_n_SSH_FROM` for one server) and is empty until you set it. `setup` offers to add the address you connect from. The `firewall` check fails on any server whose SSH port is open to everyone, even if the rules say so, unless `firewall.ssh_from_anywhere` is `true`. It warns while SSH is allowed from a single address, since a home IP that changes would lock you out: add a second address or a range (`firewall.ssh_min_sources`, 0 = don't check). Ports 80 and 443 stay open to everyone.
 
 Your own rules can use the same sources:
 

@@ -147,6 +147,10 @@ return [
         // SSH open to the whole internet always fails the firewall check, whatever
         // the rules say. true = allow it anyway (not recommended).
         'ssh_from_anywhere' => false,
+
+        // Warn while SSH is allowed from fewer addresses than this: one home IP that
+        // changes = locked out. A range counts as enough. 0 = don't check.
+        'ssh_min_sources' => 2,
     ],
 
     /*
