@@ -204,7 +204,7 @@ class DeployCommand extends Command
             $this->line('<fg=yellow>!</> This branch has never been pushed: it will not be included.');
         }
         if ($notThere !== []) {
-            $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.');
+            $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.'.(count($lines) > 1 ? " ('git diff' to list)" : ''));
         }
 
         return $this->confirm('Deploy anyway?', true);
