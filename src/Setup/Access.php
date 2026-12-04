@@ -96,6 +96,8 @@ final class Access
             '  • another key: add a backup key now (composer server key --server='.$server->name.' --add=~/.ssh/backup_ed25519.pub)',
             '    and keep its private half somewhere safe that is not this computer',
             '  • '.$console,
+            '  • your address changed (SSH only from SERVER_KIT_SSH_FROM): from the console, sudo ufw allow from <new IP> to any port 22 proto tcp,',
+            '    then put the new address in SERVER_KIT_SSH_FROM in .env',
             '  • check your way in regularly: composer server access --server='.$server->name,
         ];
     }

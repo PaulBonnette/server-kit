@@ -77,6 +77,41 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output('Status: inactive'))->status);
     }
 
+    public function test_ssh_open_to_everyone_always_fails(): void
+    {
+        $check = new Checks\Firewall;
+        $ufw = fn (string $rules) => new Output("Status: active\nDefault: deny (incoming), allow (outgoing)\n\nTo  Action  From\n--  ------  ----\n{$rules}");
+        $everyone = $ufw("22/tcp   ALLOW IN   Anywhere\n80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
+
+        // The default: SSH only from the admin source (SERVER_KIT_SSH_FROM).
+        $mine = $this->server(config: ['firewall.sources.admin' => ['198.51.100.7']]);
+        $ok = $ufw("22/tcp   ALLOW IN   198.51.100.7\n80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
+        $this->assertSame(Status::Ok, $check->evaluate($mine, $ok)->status);
+
+        $result = $check->evaluate($mine, $everyone);
+        $this->assertSame(Status::Fail, $result->status);
+        $this->assertStringContainsString('SSH (22/tcp) is open to everyone', $result->message);
+        $this->assertStringContainsString('SERVER_KIT_SSH_FROM', (string) $result->hint);
+
+        // Even when the config itself opens SSH to everyone...
+        $config = ['firewall.rules' => [
+            ['port' => 22, 'proto' => 'tcp', 'from' => ['any']],
+            ['port' => 80, 'proto' => 'tcp', 'from' => ['any']],
+            ['port' => 443, 'proto' => 'tcp', 'from' => ['any']],
+        ]];
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(config: $config), $everyone)->status);
+        // ...unless that is switched on on purpose.
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(config: $config + ['firewall.ssh_from_anywhere' => true]), $everyone)->status);
+
+        // No SSH sources at all: nobody could get in once the rules are applied.
+        $nobody = $check->evaluate($this->server(config: ['firewall.sources.admin' => []]), $ufw("80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n"));
+        $this->assertSame(Status::Fail, $nobody->status);
+        $this->assertStringContainsString('no one is allowed SSH', $nobody->message);
+
+        // A non-standard SSH port is what counts.
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(['port' => 2222], ['firewall.ssh_from_anywhere' => false]), $ufw("2222/tcp   ALLOW IN   Anywhere\n"))->status);
+    }
+
     public function test_ssh_config(): void
     {
         $check = new Checks\SshConfig;

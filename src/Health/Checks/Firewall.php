@@ -47,6 +47,14 @@ class Firewall extends Check
             $problems[] = Result::fail("default incoming is '{$status->defaultIncoming}' (expected '{$policy->defaultIncoming}')");
         }
 
+        $open = $this->sshOpenToEveryone($server, $status);
+        if ($open !== null && ! $server->setting('firewall.ssh_from_anywhere', false)) {
+            $problems[] = Result::fail("SSH ({$open->portKey()}) is open to everyone")->withHint(self::sshHint($server));
+        }
+        if ($policy->allowsSsh($server->port) === false) {
+            $problems[] = Result::fail('no one is allowed SSH in the config (the admin source is empty)')->withHint(self::sshHint($server));
+        }
+
         foreach ($diff['unexpected'] as $rule) {
             $text = "{$rule->portKey()} open to {$this->source($rule)}, not in config";
             $details[] = '✗ '.$text;
@@ -71,7 +79,26 @@ class Firewall extends Check
 
         $worst = Result::worst($problems);
 
-        return new Result($worst->status, $worst->message, $details);
+        return new Result($worst->status, $worst->message, $details, $worst->hint);
+    }
+
+    /** The server's rule that lets anyone reach its SSH port, if there is one. */
+    private function sshOpenToEveryone(Server $server, UfwStatus $status): ?UfwRule
+    {
+        foreach ($status->rules as $rule) {
+            [$from, $to] = array_pad(explode(':', $rule->port, 2), 2, null);
+            if ($rule->proto === 'tcp' && $rule->source === 'any'
+                && $server->port >= (int) $from && $server->port <= (int) ($to ?? $from)) {
+                return $rule;
+            }
+        }
+
+        return null;
+    }
+
+    public static function sshHint(Server $server): string
+    {
+        return 'Allow SSH only from your addresses: SERVER_KIT_SSH_FROM=<your IP> in .env, then: composer server setup --server='.$server->name.' --no-upgrade';
     }
 
     private function source(UfwRule $rule): string

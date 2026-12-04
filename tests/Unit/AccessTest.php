@@ -79,6 +79,7 @@ class AccessTest extends TestCase
 
         $this->assertStringContainsString('web console', implode("\n", Access::recovery($server)));
         $this->assertStringContainsString('SD card', implode("\n", Access::recovery($this->server(['role' => 'python']))));
+        $this->assertStringContainsString('ufw allow from <new IP>', implode("\n", Access::recovery($server)));
     }
 
     public function test_timed_answer(): void

@@ -126,19 +126,27 @@ return [
 
         'sources' => [
             'any' => ['0.0.0.0/0', '::/0'],
+            // Who may SSH in: SERVER_KIT_SSH_FROM in .env, IPs or CIDR ranges separated
+            // by commas. SERVER_KIT_n_SSH_FROM replaces it for one server. Empty = nobody,
+            // and `server:setup` offers to add the address you connect from.
+            'admin' => ServerList::addresses(env('SERVER_KIT_SSH_FROM')),
             // 'office' => ['203.0.113.10'],
             // 'home'   => ['198.51.100.25'],
             // 'lan'    => ['192.168.1.0/24'],
         ],
 
         'rules' => [
-            ['port' => 22, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'SSH: narrow this to your IPs'],
+            ['port' => 22, 'proto' => 'tcp', 'from' => ['admin'], 'comment' => 'SSH'],
             ['port' => 80, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'HTTP'],
             ['port' => 443, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'HTTPS'],
         ],
 
         // true = any allow rule on the server that isn't listed above fails.
         'strict' => true,
+
+        // SSH open to the whole internet always fails the firewall check, whatever
+        // the rules say. true = allow it anyway (not recommended).
+        'ssh_from_anywhere' => false,
     ],
 
     /*
@@ -257,7 +265,7 @@ return [
             ],
             'standards.services' => ['ssh', 'cron'],
             'firewall.rules' => [
-                ['port' => 22, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'SSH: narrow this to your IPs'],
+                ['port' => 22, 'proto' => 'tcp', 'from' => ['admin'], 'comment' => 'SSH'],
             ],
         ],
     ],

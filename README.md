@@ -68,6 +68,13 @@ SERVER_KIT_2_ROLE=python                      # laravel (default) or python
 SERVER_KIT_2_PATH=/home/pi/my-project         # project folder; its venv is .venv inside
 ```
 
+Who may SSH in is set once for all servers, and can be replaced per server (see [Firewall rules](#firewall-rules)):
+
+```dotenv
+SERVER_KIT_SSH_FROM=198.51.100.25             # your address(es): IPs or CIDR ranges, comma separated
+SERVER_KIT_2_SSH_FROM=192.168.1.0/24          # garden-pi: only from the LAN
+```
+
 Also accepted: `SERVER_KIT_n_PORT` and `SERVER_KIT_n_IDENTITY` (a key file). Servers can be listed directly in `config/server-kit.php` under `servers` too.
 
 ## Roles
@@ -88,7 +95,7 @@ Both get the system, patch and security checks. Each role's list of checks is in
 | | `time` | the clock is synced (NTP) |
 | patches | `updates` | pending updates and **security** updates (simulated `apt-get dist-upgrade`, no root needed) |
 | | `reboot` | a reboot is waiting, and for how long |
-| security | `firewall` | ufw is active, default incoming is deny, and **every allow rule matches the config, port by port and source by source** |
+| security | `firewall` | ufw is active, default incoming is deny, **every allow rule matches the config, port by port and source by source**, and **SSH is not open to everyone** |
 | | `admin-user` | server-kit logs in as a non-root user with passwordless sudo, not root |
 | | `access` | the login user has a backup key (at least `security.min_keys`, default 2) |
 | | `ssh` | no password login of any kind, root can't log in (`sshd -T`) |
@@ -159,7 +166,8 @@ Root login and passwords are off, so your SSH key is the way in. server-kit guar
    ```
    A central ops project can run it weekly, so a broken backup key turns up long before you need it.
 4. **When SSH doesn't work at all**, `user` and `setup` end by printing the way back in:
-   - **Cloud server:** your provider's web console (on DigitalOcean, the droplet's console). It works from the browser without going through SSH or your firewall.
+   - **Cloud server:** your provider's web console. On DigitalOcean use the **Recovery Console**, which works like a screen and keyboard on the server and doesn't go through SSH or the firewall. (The newer Droplet Console connects over SSH, so the firewall can block it too.) Logins there need a password, and server-kit users have none: set the root password first with the droplet's *Reset root password*.
+   - **Your address changed** (SSH is only allowed from `SERVER_KIT_SSH_FROM`, and most home connections get a new address now and then): in the console, `ufw allow from <new IP> to any port 22 proto tcp`, then put the new address in `SERVER_KIT_SSH_FROM` and run `setup` again to tidy the rules. A provider firewall you edit in the web panel (such as a DigitalOcean Cloud Firewall) or a VPN like Tailscale avoids this altogether.
    - **Raspberry Pi:** a keyboard and screen, or the SD card in another computer.
 
 Logged in as the user, `sudo -i` gets you root. To allow root login again, delete `/etc/ssh/sshd_config.d/00-server-kit.conf` and reload ssh.
@@ -177,26 +185,31 @@ From a fresh Ubuntu 26.04 (or Raspberry Pi OS) server where your key logs in as 
 3. **role**
    - `laravel`: nginx, PHP-FPM with the extensions in `standards.php.extensions` (plus `standards.php_packages`), Composer (the installer's checksum is verified), Node if `standards.node` is set, the app folder (`SERVER_KIT_n_PATH`, owned by the user, group `www-data`) and a cron entry for the scheduler
    - `python`: python3 with venv and pip, git, and the project folder
-4. **firewall**: exactly the rules in the config. It is **never switched on unless the address you're connecting from is allowed SSH** by those rules, and if a new login fails right after, it is switched off again. Rules not in the config are removed (strict mode), after asking
+4. **firewall**: exactly the rules in the config. SSH is allowed only from `SERVER_KIT_SSH_FROM`: when the address you're connecting from isn't in it, setup offers to add it (to `.env` too). It is **never switched on unless the address you're connecting from is allowed SSH**, and if a new login fails right after, it is switched off again. Rules not in the config are removed (strict mode), after asking
 5. **health check** of the result
 
 It asks before each change (`--yes` skips the questions). Running it again is safe: only what's missing or different changes. Tested end to end against fresh Ubuntu 26.04 and Debian 13 servers.
 
 ## Firewall rules
 
-Every port lists exactly who may connect. Sources are names or raw IPs / CIDR ranges:
+Every port lists exactly who may connect. Sources are names or raw IPs / CIDR ranges.
+
+**SSH is never open to everyone by default.** The default rule allows port 22 only from the `admin` source, which comes from `SERVER_KIT_SSH_FROM` in `.env` (or `SERVER_KIT_n_SSH_FROM` for one server) and is empty until you set it. `setup` offers to add the address you connect from. The `firewall` check fails on any server whose SSH port is open to everyone, even if the rules say so, unless `firewall.ssh_from_anywhere` is `true`. Ports 80 and 443 stay open to everyone.
+
+Your own rules can use the same sources:
 
 ```php
 'firewall' => [
     'default_incoming' => 'deny',
     'sources' => [
         'any'    => ['0.0.0.0/0', '::/0'],
+        'admin'  => [...],             // from SERVER_KIT_SSH_FROM
         'router' => ['192.168.1.1'],
         'office' => ['203.0.113.10'],
         'proxy'  => ['198.51.100.5'],
     ],
     'rules' => [
-        ['port' => 22,  'proto' => 'tcp', 'from' => ['router', 'office'], 'comment' => 'SSH'],
+        ['port' => 22,  'proto' => 'tcp', 'from' => ['admin', 'office'], 'comment' => 'SSH'],
         ['port' => 80,  'proto' => 'tcp', 'from' => ['proxy']],
         ['port' => 443, 'proto' => 'tcp', 'from' => ['proxy']],
     ],

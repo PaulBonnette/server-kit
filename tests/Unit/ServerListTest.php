@@ -90,6 +90,31 @@ class ServerListTest extends TestCase
         $this->assertCount(1, $pi->setting('firewall.rules'));
     }
 
+    public function test_ssh_from_addresses(): void
+    {
+        $this->assertSame(['203.0.113.7', '10.0.0.0/8'], ServerList::addresses(' 203.0.113.7, 10.0.0.0/8 ,,203.0.113.7'));
+        $this->assertSame([], ServerList::addresses(null));
+        $this->assertSame([], ServerList::addresses(''));
+
+        // The package default: SSH only from the 'admin' source, which is empty until set.
+        $defaults = require __DIR__.'/../../config/server-kit.php';
+        $ssh = array_values(array_filter($defaults['firewall']['rules'], fn ($r) => (int) $r['port'] === 22));
+        $this->assertSame(['admin'], $ssh[0]['from']);
+        $this->assertSame(['admin'], $defaults['role_overrides']['python']['firewall.rules'][0]['from']);
+        $this->assertFalse($defaults['firewall']['ssh_from_anywhere']);
+
+        // SERVER_KIT_n_SSH_FROM replaces the admin source for that server only.
+        $servers = ServerList::fromEnv([
+            'SERVER_KIT_1_NAME' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_1_SSH_FROM' => '198.51.100.1, 198.51.100.2',
+            'SERVER_KIT_2_NAME' => 'pi', 'SERVER_KIT_2_HOST' => 'b',
+        ]);
+        $this->assertSame('198.51.100.1, 198.51.100.2', $servers['web']['ssh_from']);
+
+        $repo = new ServerRepository(['servers' => $servers, 'firewall' => ['sources' => ['admin' => ['203.0.113.7']]]]);
+        $this->assertSame(['198.51.100.1', '198.51.100.2'], $repo->find('web')->setting('firewall.sources.admin'));
+        $this->assertSame(['203.0.113.7'], $repo->find('pi')->setting('firewall.sources.admin'));
+    }
+
     public function test_old_pi_role_name_means_python(): void
     {
         $repo = new ServerRepository(['servers' => ['sensor' => ['host' => 'a', 'role' => 'pi']]]);

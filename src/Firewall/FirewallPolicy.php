@@ -112,6 +112,19 @@ final class FirewallPolicy
         return false;
     }
 
+    /** Whether any rule lets anyone reach this TCP port (false = no one can SSH in). */
+    public function allowsSsh(int $port): bool
+    {
+        foreach ($this->rules as $rule) {
+            [$from, $to] = array_pad(explode(':', $rule->port, 2), 2, null);
+            if ($rule->proto === 'tcp' && $port >= (int) $from && $port <= (int) ($to ?? $from)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Is $ip inside $range (an address or CIDR)? Works for IPv4 and IPv6. */
     public static function inRange(string $ip, string $range): bool
     {

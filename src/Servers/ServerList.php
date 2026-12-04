@@ -8,7 +8,7 @@ namespace PaulBonnette\ServerKit\Servers;
  */
 final class ServerList
 {
-    private const KEYS = ['NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'ROLE', 'TAGS', 'IDENTITY'];
+    private const KEYS = ['NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'ROLE', 'TAGS', 'IDENTITY', 'SSH_FROM'];
 
     /**
      * @param  array<string, mixed>|null  $env  defaults to $_ENV + $_SERVER + getenv()
@@ -20,7 +20,7 @@ final class ServerList
 
         $found = [];
         foreach ($env as $key => $value) {
-            if (! is_string($key) || ! preg_match('/^SERVER_KIT_(\d+)_([A-Z]+)$/', $key, $m)) {
+            if (! is_string($key) || ! preg_match('/^SERVER_KIT_(\d+)_([A-Z_]+)$/', $key, $m)) {
                 continue;
             }
             if (! in_array($m[2], self::KEYS, true) || ! is_scalar($value) || trim((string) $value) === '') {
@@ -42,5 +42,22 @@ final class ServerList
         }
 
         return $servers;
+    }
+
+    /**
+     * A list of addresses from "203.0.113.7, 10.0.0.0/8" (or an array of them).
+     *
+     * @return list<string>
+     */
+    public static function addresses(mixed $value): array
+    {
+        if (is_string($value)) {
+            $value = explode(',', $value);
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map(fn ($a) => trim((string) $a, " \t\"'"), (array) $value),
+            fn (string $a) => $a !== '',
+        )));
     }
 }

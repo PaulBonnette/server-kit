@@ -76,4 +76,28 @@ class UserSetupTest extends TestCase
 
         $this->assertNull(EnvFile::setServerUser("LSK_1_NAME=old\nLSK_1_HOST=203.0.113.1\n", 'old', 'deploy'));
     }
+
+    public function test_env_file_ssh_from(): void
+    {
+        $env = "APP_NAME=x\nSERVER_KIT_1_NAME=production\nSERVER_KIT_1_HOST=203.0.113.9\n";
+
+        // No list yet: added at the end, for every server.
+        [$text, $key] = EnvFile::addSshFrom($env, 'production', '198.51.100.7');
+        $this->assertSame('SERVER_KIT_SSH_FROM', $key);
+        $this->assertStringEndsWith("\nSERVER_KIT_SSH_FROM=198.51.100.7\n", $text);
+        $this->assertStringStartsWith($env, $text);
+
+        // A list already: the address is added once.
+        [$text] = EnvFile::addSshFrom($text, 'production', '203.0.113.50');
+        $this->assertStringContainsString("SERVER_KIT_SSH_FROM=198.51.100.7,203.0.113.50\n", $text);
+        [$again] = EnvFile::addSshFrom($text, 'production', '203.0.113.50');
+        $this->assertSame($text, $again);
+
+        // The server has its own list: that one changes.
+        $own = $env."SERVER_KIT_1_SSH_FROM=10.0.0.0/8\nSERVER_KIT_SSH_FROM=198.51.100.7\n";
+        [$text, $key] = EnvFile::addSshFrom($own, 'production', '203.0.113.50');
+        $this->assertSame('SERVER_KIT_1_SSH_FROM', $key);
+        $this->assertStringContainsString("SERVER_KIT_1_SSH_FROM=10.0.0.0/8,203.0.113.50\n", $text);
+        $this->assertStringContainsString("SERVER_KIT_SSH_FROM=198.51.100.7\n", $text);
+    }
 }

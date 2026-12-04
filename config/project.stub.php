@@ -19,10 +19,11 @@
 
 return [
 
+    // SSH is allowed only from SERVER_KIT_SSH_FROM in .env (the 'admin' source).
     // 'firewall' => [
-    //     'sources' => ['office' => ['203.0.113.10'], 'home' => ['198.51.100.25']],
+    //     'sources' => ['office' => ['203.0.113.10']],
     //     'rules' => [
-    //         ['port' => 22,  'proto' => 'tcp', 'from' => ['office', 'home'], 'comment' => 'SSH'],
+    //         ['port' => 22,  'proto' => 'tcp', 'from' => ['admin', 'office'], 'comment' => 'SSH'],
     //         ['port' => 80,  'proto' => 'tcp', 'from' => ['any']],
     //         ['port' => 443, 'proto' => 'tcp', 'from' => ['any']],
     //     ],

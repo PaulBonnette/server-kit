@@ -8,6 +8,7 @@ use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Access;
 use PaulBonnette\ServerKit\Setup\Provision;
@@ -143,19 +144,27 @@ class SetupCommand extends Command
         return $this->report($server, $runner);
     }
 
-    /** Switch the firewall to the configured rules without cutting off this connection. */
-    private function firewall(Server $server, Ssh $master, Ssh $fresh): bool
+    /**
+     * Switch the firewall to the configured rules without cutting off this connection.
+     * $server is updated when this connection's address is added to the SSH sources.
+     */
+    private function firewall(Server &$server, Ssh $master, Ssh $fresh): bool
     {
         $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
         $info = self::pairs((string) $this->remote($master, $server, Provision::inspect(), quiet: true));
         $client = $info['client'] ?? '';
         $port = (int) ($info['sshport'] ?? 22);
 
+        if ($client !== '' && ! $policy->allows($client, $port) && FirewallPolicy::validAddress($client)) {
+            $server = $this->allowSshFrom($server, $client) ?? $server;
+            $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
+        }
+
         if ($client === '' || ! $policy->allows($client, $port)) {
             $this->components->error(
                 "This connection comes from {$client}, and the firewall rules don't let it reach SSH (port {$port}). "
                 .'Switching them on would lock you out, so the firewall was left alone. '
-                ."Add {$client} (or its network) to the SSH rule's sources in config/server-kit.php, then run setup again."
+                ."Add {$client} (or its network) to SERVER_KIT_SSH_FROM in .env, then run setup again."
             );
 
             return false;
@@ -196,6 +205,37 @@ class SetupCommand extends Command
         }
 
         return true;
+    }
+
+    /**
+     * SSH is only allowed from the 'admin' source (SERVER_KIT_SSH_FROM). Offer to add
+     * the address this connection comes from, in .env and for this run.
+     */
+    private function allowSshFrom(Server $server, string $client): ?Server
+    {
+        $admin = ServerList::addresses($server->setting('firewall.sources.admin', []));
+        $this->newLine();
+        $this->line('SSH is allowed only from '.($admin === [] ? 'no one yet' : implode(', ', $admin))
+            .". This connection comes from <options=bold>{$client}</>.");
+        $this->line('  If your address changes later (most home connections do now and then), SSH is refused');
+        $this->line("  until it's added: see 'Never lose your way in' in the server-kit README.");
+        if (! $this->ask_("Allow SSH from {$client}?", true)) {
+            return null;
+        }
+
+        $env = $this->laravel->basePath('.env');
+        $content = is_readable($env) ? (string) file_get_contents($env) : '';
+        [$updated, $key] = EnvFile::addSshFrom($content, $server->name, $client);
+        if (@file_put_contents($env, $updated) === false) {
+            $this->components->warn("Couldn't write .env: add {$key}={$client} to it yourself, or the next health check fails.");
+        } else {
+            $this->components->task(".env: {$key} now includes {$client}", fn () => true);
+        }
+
+        $config = $server->config;
+        $config['firewall']['sources']['admin'] = array_values(array_unique([...$admin, $client]));
+
+        return $server->withConfig($config);
     }
 
     private function stillReachable(Server $server, Ssh $master, Ssh $fresh): bool

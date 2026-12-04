@@ -95,12 +95,15 @@ final class ServerRepository
             role: $role,
             tags: $tags,
             identity: isset($entry['identity']) ? (string) $entry['identity'] : null,
-            config: $this->resolveConfig($name, $role),
+            config: $this->resolveConfig($name, $role, $entry['ssh_from'] ?? null),
         );
     }
 
-    /** Base config, then role overrides, then server overrides. */
-    public function resolveConfig(string $name, string $role): array
+    /**
+     * Base config, then role overrides, then server overrides. A server's own
+     * ssh_from (SERVER_KIT_n_SSH_FROM) replaces the 'admin' firewall source.
+     */
+    public function resolveConfig(string $name, string $role, mixed $sshFrom = null): array
     {
         $config = $this->config;
         unset($config['servers'], $config['role_overrides'], $config['overrides']);
@@ -109,6 +112,10 @@ final class ServerRepository
             foreach ($overrides as $key => $value) {
                 $config = self::applyOverride($config, (string) $key, $value);
             }
+        }
+
+        if ($sshFrom !== null && ServerList::addresses($sshFrom) !== []) {
+            $config['firewall']['sources']['admin'] = ServerList::addresses($sshFrom);
         }
 
         return $config;
