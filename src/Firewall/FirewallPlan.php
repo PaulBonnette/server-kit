@@ -66,16 +66,27 @@ final class FirewallPlan
         $current = UfwStatus::numbered($numbered);
         krsort($current);   // highest number first, so the remaining numbers stay valid
 
+        // ufw keeps an IPv4 and an IPv6 copy of most rules: say which is which.
+        preg_match_all('/^\[\s*(\d+)\]\s*(.+)$/m', $numbered, $lines, PREG_SET_ORDER);
+        $v6 = [];
+        foreach ($lines as $line) {
+            $v6[(int) $line[1]] = str_contains($line[2], '(v6)');
+        }
+        $both = count(array_unique($v6)) > 1;
+
         $commands = [];
         $summary = [];
         foreach ($current as $number => $rules) {
             $unexpected = array_filter($rules, fn (UfwRule $r) => ! isset($expected[$r->key()]));
             if ($unexpected !== [] && count($unexpected) === count($rules)) {
                 $commands[] = "asroot ufw --force delete {$number} >/dev/null";
-                $summary[] = 'remove '.implode(', ', array_map(fn (UfwRule $r) => "{$r->portKey()} from {$r->source}", $rules));
+                $summary[] = implode(', ', array_map(
+                    fn (UfwRule $r) => "{$r->portKey()} from ".($r->source === 'any' ? 'anywhere' : $r->source),
+                    $rules,
+                )).($both ? (($v6[$number] ?? false) ? ' (IPv6)' : ' (IPv4)') : '');
             }
         }
 
-        return new self($commands, $summary);
+        return new self($commands, array_reverse($summary));
     }
 }

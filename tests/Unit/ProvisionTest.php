@@ -82,6 +82,12 @@ class ProvisionTest extends TestCase
             'asroot ufw --force delete 3 >/dev/null',
             'asroot ufw --force delete 2 >/dev/null',
         ], $plan->commands);
+        // For people: top to bottom, IPv4 and IPv6 copies told apart, no repeated "remove".
+        $this->assertSame([
+            '8080/tcp from anywhere (IPv4)',
+            '3306/tcp from 10.0.0.0/8 (IPv4)',
+            '8080/tcp from anywhere (IPv6)',
+        ], $plan->summary);
 
         $loose = FirewallPolicy::fromConfig(['rules' => [['port' => 22, 'from' => ['any']]], 'strict' => false]);
         $this->assertSame([], FirewallPlan::removals($loose, $numbered)->commands, 'not strict: keep extra rules');
