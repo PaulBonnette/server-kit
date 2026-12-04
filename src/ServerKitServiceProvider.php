@@ -38,6 +38,7 @@ class ServerKitServiceProvider extends ServiceProvider
 
         $this->commands([
             Console\ListCommand::class,
+            Console\AddCommand::class,
             Console\SshCommand::class,
             Console\RunCommand::class,
             Console\HealthCommand::class,

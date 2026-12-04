@@ -1,0 +1,63 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Console;
+
+use Illuminate\Console\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+
+/**
+ * Add a server to .env: the same questions as the first one, for the next.
+ */
+class AddCommand extends Command
+{
+    use FirstServer;
+
+    protected $signature = 'server:add
+        {name? : Name for it (letters, digits, -)}
+        {--host= : IP address or domain}
+        {--user= : Log in as (a new cloud server: root)}';
+
+    protected $description = 'Add a server to .env';
+
+    /** No first-server questions before this one: it asks them itself. */
+    protected function initialize(InputInterface $input, OutputInterface $output): void
+    {
+        parent::initialize($input, $output);
+    }
+
+    public function handle(): int
+    {
+        $given = ['name' => $this->argument('name'), 'host' => $this->option('host'), 'user' => $this->option('user')];
+
+        if (! $this->input->isInteractive() && in_array(null, $given, true)) {
+            $this->components->error('Without a terminal, give all three: composer server add NAME --host=ADDRESS --user=USER');
+
+            return self::FAILURE;
+        }
+        if (! $this->input->isInteractive()) {
+            $problem = match (true) {
+                ! self::validHost(trim((string) $given['host'])) => "{$given['host']} isn't an IP address or domain.",
+                ! preg_match('/^[a-z0-9][a-z0-9-]*$/', strtolower((string) $given['name'])) || $given['name'] === 'all' => "{$given['name']}: use letters, digits and -.",
+                isset(config('server-kit.servers', [])[strtolower((string) $given['name'])]) => "{$given['name']} is taken.",
+                in_array(trim((string) $given['host']), array_column((array) config('server-kit.servers', []), 'host'), true) => "{$given['host']} is already in .env.",
+                default => null,
+            };
+            if ($problem !== null) {
+                $this->components->error($problem);
+
+                return self::FAILURE;
+            }
+        }
+
+        $name = $this->addServer($given);
+        if ($name === null) {
+            return self::FAILURE;
+        }
+
+        $this->newLine();
+        $this->line("Next: <options=bold>composer server setup --server={$name}</> (or <options=bold>deploy</>, which offers setup).");
+
+        return self::SUCCESS;
+    }
+}

@@ -10,7 +10,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * Before any server:* command: with no server in .env yet, ask for the first
- * one and save it, so the command can carry on with it.
+ * one and save it, so the command can carry on with it. `server:add` asks the
+ * same questions for the next ones.
  */
 trait FirstServer
 {
@@ -19,25 +20,46 @@ trait FirstServer
         parent::initialize($input, $output);
 
         if ($input->isInteractive() && (array) config('server-kit.servers', []) === []) {
-            $this->addFirstServer();
+            $this->newLine();
+            $this->line("No servers yet. Let's add the first one.");
+            $this->newLine();
+            $this->addServer();
         }
     }
 
-    private function addFirstServer(): void
+    /**
+     * Ask for what's not given, save it to .env and load it. Null when .env
+     * couldn't be written.
+     *
+     * @param  array{host?: ?string, name?: ?string, user?: ?string}  $given
+     */
+    private function addServer(array $given = []): ?string
     {
-        $this->newLine();
-        $this->line("No servers yet. Let's add the first one.");
-        $this->newLine();
+        $known = (array) config('server-kit.servers', []);
+        $hosts = array_map(fn ($s) => (string) ($s['host'] ?? ''), $known);
 
-        $host = '';
+        $host = trim((string) ($given['host'] ?? ''));
         while (! self::validHost($host)) {
             $host = trim((string) $this->ask("Server's IP address or domain"));
         }
-        $name = '';
-        while (! preg_match('/^[a-z0-9][a-z0-9-]*$/', $name)) {
-            $name = strtolower(trim((string) $this->ask('Name for it (letters, digits, -)', 'production')));
+        if (($other = array_search($host, $hosts, true)) !== false
+            && ! $this->confirm("{$host} is already in .env as {$other}. Add it again under another name?", false)) {
+            return null;
         }
-        $user = trim((string) $this->ask('Log in as (a new cloud server: root)', 'root'));
+
+        $name = strtolower(trim((string) ($given['name'] ?? '')));
+        $default = isset($known['production']) ? null : 'production';
+        while (! preg_match('/^[a-z0-9][a-z0-9-]*$/', $name) || isset($known[$name]) || $name === 'all') {
+            if ($name !== '' && (isset($known[$name]) || $name === 'all')) {
+                $this->line("  <fg=yellow>!</> {$name} is taken.");
+            }
+            $name = strtolower(trim((string) $this->ask('Name for it (letters, digits, -)', $default)));
+        }
+
+        $user = trim((string) ($given['user'] ?? ''));
+        if ($user === '') {
+            $user = trim((string) $this->ask('Log in as (a new cloud server: root)', 'root'));
+        }
 
         $env = $this->laravel->basePath('.env');
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
@@ -45,11 +67,14 @@ trait FirstServer
 
         if (@file_put_contents($env, $content) === false) {
             $this->components->warn("Couldn't write .env. Add these lines to it:\n  SERVER_KIT_{$n}_NAME={$name}\n  SERVER_KIT_{$n}_HOST={$host}\n  SERVER_KIT_{$n}_USER={$user}");
-        } else {
-            $this->components->task(".env: SERVER_KIT_{$n}_* saved ({$name})", fn () => true);
-        }
+            self::loadServersFrom($content);
 
+            return null;
+        }
+        $this->components->task(".env: SERVER_KIT_{$n}_* saved ({$name})", fn () => true);
         self::loadServersFrom($content);
+
+        return $name;
     }
 
     /** Refresh the configured servers from .env text (after server-kit changed .env). */

@@ -4,10 +4,11 @@
 > **Work in progress. Do not use this yet.**
 > server-kit is new and incomplete. Commands, config and behaviour will change without notice, and it has not been tested on servers other than the author's. Don't rely on it to tell you a server is healthy or secure, and don't point it at servers you care about. It is published so the work is visible, not because it is ready. The [MIT license](LICENSE) applies: **no warranty of any kind**.
 
-Manage the remote servers that **Laravel and Python projects** run on (Ubuntu servers, Raspberry Pis), from a Laravel project: reach them, check them against one standard, and (later) deploy to them.
+Manage the remote servers that **Laravel and Python projects** run on (Ubuntu servers, Raspberry Pis), from a Laravel project: reach them, provision them, secure them, and deploy git project to them, and audit them.
 
 ```bash
 composer server list --ping                     # servers in .env, and whether SSH reaches them
+composer server add                             # add a server to .env (asks for address, name, login)
 composer server ssh --server=production         # open a shell in the app folder
 composer server health                          # every check on every server, in parallel
 composer server health --server=web-1,web-2     # only these (names or tags)
@@ -54,7 +55,7 @@ You need `ssh` on the machine you run it from. Inside Laravel Sail the container
 
 ## Servers
 
-The first time you run any `composer server ...` command with no server in `.env`, it asks for one (address, a name, who to log in as), saves it to `.env` and carries on. Or add them yourself:
+The first time you run any `composer server ...` command with no server in `.env`, it asks for one (address, a name, who to log in as), saves it to `.env` and carries on. `composer server add` asks the same for the next one (`composer server add staging --host=203.0.113.20 --user=root` in scripts). Or add them yourself:
 
 ```dotenv
 SERVER_KIT_1_NAME=production

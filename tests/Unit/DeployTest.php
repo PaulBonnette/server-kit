@@ -145,6 +145,58 @@ class DeployTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_add_asks_for_the_next_server(): void
+    {
+        $this->app->setBasePath($this->dir);
+        $env = "SERVER_KIT_1_NAME=production\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=deploy\n";
+        file_put_contents("{$this->dir}/.env", $env);
+        config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9', 'user' => 'deploy']]]);
+
+        $this->artisan('server:add')
+            ->doesntExpectOutputToContain('No servers yet')
+            ->expectsQuestion("Server's IP address or domain", '198.51.100.2')
+            ->expectsQuestion('Name for it (letters, digits, -)', 'production')
+            ->expectsOutputToContain('production is taken')
+            ->expectsQuestion('Name for it (letters, digits, -)', 'staging')
+            ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
+            ->expectsOutputToContain('composer server setup --server=staging')
+            ->assertSuccessful();
+
+        $this->assertSame(
+            $env."\nSERVER_KIT_2_NAME=staging\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
+            file_get_contents("{$this->dir}/.env"),
+        );
+        $this->assertArrayHasKey('staging', config('server-kit.servers'));
+    }
+
+    public function test_add_warns_about_a_host_already_there(): void
+    {
+        $this->app->setBasePath($this->dir);
+        file_put_contents("{$this->dir}/.env", '');
+        config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9']]]);
+
+        $this->artisan('server:add')
+            ->expectsQuestion("Server's IP address or domain", '203.0.113.9')
+            ->expectsConfirmation('203.0.113.9 is already in .env as production. Add it again under another name?', 'no')
+            ->assertFailed();
+        $this->assertSame('', file_get_contents("{$this->dir}/.env"));
+    }
+
+    public function test_add_without_a_terminal_needs_everything(): void
+    {
+        $this->app->setBasePath($this->dir);
+        file_put_contents("{$this->dir}/.env", '');
+        config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9']]]);
+
+        $this->artisan('server:add', ['name' => 'web-2', '--no-interaction' => true])->assertFailed();
+        $this->artisan('server:add', ['name' => 'production', '--host' => '198.51.100.2', '--user' => 'root', '--no-interaction' => true])
+            ->expectsOutputToContain('production is taken')
+            ->assertFailed();
+        $this->artisan('server:add', ['name' => 'web-2', '--host' => '198.51.100.2', '--user' => 'root', '--no-interaction' => true])
+            ->assertSuccessful();
+        $this->assertStringContainsString("SERVER_KIT_1_NAME=web-2\nSERVER_KIT_1_HOST=198.51.100.2\nSERVER_KIT_1_USER=root\n", file_get_contents("{$this->dir}/.env"));
+    }
+
     public function test_env_file_servers(): void
     {
         // An empty .env: the first server, with a heading.
