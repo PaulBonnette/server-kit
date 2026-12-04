@@ -10,6 +10,7 @@ use function Laravel\Prompts\select;
 
 class SshCommand extends Command
 {
+    use FirstServer;
     use Targets;
 
     protected $signature = 'server:ssh

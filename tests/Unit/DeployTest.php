@@ -1,0 +1,174 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Tests\Unit;
+
+use PaulBonnette\ServerKit\Console\EnvFile;
+use PaulBonnette\ServerKit\Deploy\DeployScripts;
+use PaulBonnette\ServerKit\Deploy\GitRemote;
+use PaulBonnette\ServerKit\Tests\TestCase;
+use Symfony\Component\Process\Process;
+
+class DeployTest extends TestCase
+{
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->dir = sys_get_temp_dir().'/server-kit-test-'.getmypid().'-'.random_int(0, 99999);
+        mkdir($this->dir);
+    }
+
+    protected function tearDown(): void
+    {
+        (new Process(['rm', '-rf', $this->dir]))->run();
+        parent::tearDown();
+    }
+
+    public function test_git_remotes(): void
+    {
+        foreach ([
+            'git@github.com:Owner/my-app.git',
+            'git@github.com:Owner/my-app',
+            'ssh://git@github.com/Owner/my-app.git',
+            'https://github.com/Owner/my-app.git',
+            'https://user@github.com/Owner/my-app',
+        ] as $url) {
+            $repo = GitRemote::parse($url);
+            $this->assertNotNull($repo, $url);
+            $this->assertSame('github.com', $repo->host, $url);
+            $this->assertSame('Owner/my-app', $repo->path, $url);
+        }
+
+        $repo = GitRemote::parse('git@github.com:Owner/my-app.git');
+        $this->assertSame('https://github.com/Owner/my-app.git', $repo->httpsUrl());
+        $this->assertSame('git@repo-github-com-owner-my-app:Owner/my-app.git', $repo->sshUrl());
+        $this->assertSame('deploy_github-com-owner-my-app', $repo->keyFile());
+        $this->assertSame('https://github.com/Owner/my-app/settings/keys/new', $repo->keysPage());
+        $this->assertTrue($repo->isGitHub());
+
+        $this->assertSame('group/sub/app', GitRemote::parse('git@gitlab.com:group/sub/app.git')->path);
+        $this->assertNull(GitRemote::parse('/home/me/repos/app'));
+        $this->assertNull(GitRemote::parse(''));
+    }
+
+    public function test_scripts_are_valid_bash(): void
+    {
+        $repo = GitRemote::parse('git@github.com:Owner/my-app.git');
+        foreach ([
+            DeployScripts::probe('/var/www/my app'),
+            DeployScripts::canRead($repo->sshUrl()),
+            DeployScripts::deployKey($repo, "server-kit it's"),
+            DeployScripts::deployKey(GitRemote::parse('git@gitlab.com:g/app.git'), 'server-kit x'),
+            DeployScripts::folder('/var/www/app'),
+            DeployScripts::cloneInto($repo->sshUrl(), '/var/www/app'),
+        ] as $script) {
+            $bash = new Process(['bash', '-n']);
+            $bash->setInput($script);
+            $bash->run();
+            $this->assertTrue($bash->isSuccessful(), $bash->getErrorOutput()."\n".$script);
+        }
+    }
+
+    public function test_deploy_key_script_makes_one_key_alias_and_pins_github(): void
+    {
+        $repo = GitRemote::parse('git@github.com:Owner/my-app.git');
+        $run = function () use ($repo) {
+            $p = new Process(['bash', '-s'], null, ['HOME' => $this->dir]);
+            $p->setInput(DeployScripts::deployKey($repo, 'server-kit test'));
+            $p->run();
+            $this->assertTrue($p->isSuccessful(), $p->getErrorOutput());
+
+            return $p->getOutput();
+        };
+
+        $first = $run();
+        $this->assertStringContainsString('step=key made', $first);
+        $this->assertMatchesRegularExpression('/^pubkey=ssh-ed25519 \S+ server-kit test$/m', $first);
+
+        $again = $run();   // safe to run again: same key, no second alias or host line
+        $this->assertStringNotContainsString('step=key made', $again);
+        $this->assertSame(substr($first, strpos($first, 'pubkey=')), substr($again, strpos($again, 'pubkey=')));
+
+        $config = file_get_contents("{$this->dir}/.ssh/config");
+        $this->assertSame(1, substr_count($config, 'Host repo-github-com-owner-my-app'));
+        $this->assertStringContainsString("IdentityFile {$this->dir}/.ssh/deploy_github-com-owner-my-app", $config);
+        $this->assertSame(GitRemote::GITHUB_HOST_KEY."\n", file_get_contents("{$this->dir}/.ssh/known_hosts"));
+    }
+
+    public function test_probe_reports_the_app_folder(): void
+    {
+        $probe = function (string $path) {
+            $p = new Process(['bash', '-s']);
+            $p->setInput(DeployScripts::probe($path));
+            $p->run();
+
+            return $p->getOutput();
+        };
+
+        $this->assertStringContainsString('folder=missing', $probe("{$this->dir}/nope"));
+        $this->assertStringContainsString('folder=empty', $probe($this->dir));
+        touch("{$this->dir}/file");
+        $this->assertStringContainsString('folder=other', $probe($this->dir));
+        mkdir("{$this->dir}/.git");
+        $this->assertStringContainsString('folder=clone', $probe($this->dir));
+        $this->assertMatchesRegularExpression('/^has_git=(yes|no)$/m', $probe($this->dir));
+    }
+
+    public function test_any_command_asks_for_the_first_server_and_carries_on_with_it(): void
+    {
+        $this->app->setBasePath($this->dir);
+        file_put_contents("{$this->dir}/.env", "APP_NAME=x\n");
+        config(['server-kit.servers' => []]);
+
+        $this->artisan('server:list')
+            ->expectsOutputToContain('No servers yet')
+            ->expectsQuestion("Server's IP address or domain", 'not a host!')
+            ->expectsQuestion("Server's IP address or domain", '203.0.113.9')
+            ->expectsQuestion('Name for it (letters, digits, -)', 'test')
+            ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
+            ->expectsOutputToContain('root@203.0.113.9')
+            ->assertSuccessful();
+
+        $this->assertSame(
+            "APP_NAME=x\n\n# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_NAME=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
+            file_get_contents("{$this->dir}/.env"),
+        );
+    }
+
+    public function test_no_questions_when_not_interactive(): void
+    {
+        config(['server-kit.servers' => []]);
+
+        $this->artisan('server:list', ['--no-interaction' => true])
+            ->doesntExpectOutputToContain('No servers yet')
+            ->assertFailed();
+    }
+
+    public function test_env_file_servers(): void
+    {
+        // An empty .env: the first server, with a heading.
+        [$text, $n] = EnvFile::addServer('', ['NAME' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
+        $this->assertSame(1, $n);
+        $this->assertSame("# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_NAME=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n", $text);
+
+        // A block copied from .env.example with no HOST yet is filled in, not duplicated.
+        $example = "APP_NAME=x\n\nSERVER_KIT_1_NAME=production\nSERVER_KIT_1_HOST=\nSERVER_KIT_1_USER=\nSERVER_KIT_1_PATH=\n\nOTHER=1\n";
+        [$text, $n] = EnvFile::addServer($example, ['NAME' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
+        $this->assertSame(1, $n);
+        $this->assertSame("APP_NAME=x\n\nSERVER_KIT_1_NAME=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\nSERVER_KIT_1_PATH=\n\nOTHER=1\n", $text);
+
+        // Servers already there: the next number.
+        [$text, $n] = EnvFile::addServer($text, ['NAME' => 'web-2', 'HOST' => '198.51.100.2']);
+        $this->assertSame(2, $n);
+        $this->assertStringEndsWith("OTHER=1\n\nSERVER_KIT_2_NAME=web-2\nSERVER_KIT_2_HOST=198.51.100.2\n", $text);
+
+        // Values asked once: an empty URL line still counts as answered.
+        $this->assertFalse(EnvFile::hasServerValue($text, 'test', 'URL'));
+        $text = EnvFile::setServerValue($text, 'test', 'URL', '');
+        $this->assertTrue(EnvFile::hasServerValue($text, 'test', 'URL'));
+        $this->assertStringContainsString("SERVER_KIT_1_PATH=\nSERVER_KIT_1_URL=\n", $text);
+        $this->assertStringContainsString("SERVER_KIT_1_PATH=/var/www/a\$b\n", EnvFile::setServerValue($text, 'test', 'PATH', '/var/www/a$b'));
+        $this->assertNull(EnvFile::setServerValue($text, 'nope', 'PATH', '/x'));
+    }
+}

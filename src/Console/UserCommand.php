@@ -23,6 +23,7 @@ use Symfony\Component\Process\Process;
  */
 class UserCommand extends Command
 {
+    use FirstServer;
     use RemoteSteps;
     use Targets;
 

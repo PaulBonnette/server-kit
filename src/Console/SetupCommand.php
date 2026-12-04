@@ -31,6 +31,7 @@ use Symfony\Component\Process\Process;
  */
 class SetupCommand extends Command
 {
+    use FirstServer;
     use RemoteSteps;
     use Targets;
 

@@ -71,7 +71,7 @@ class UserSetupTest extends TestCase
 
         $this->assertStringContainsString("SERVER_KIT_1_USER=deploy\n", EnvFile::setServerUser($env, 'production', 'deploy'));
         $this->assertStringNotContainsString('SERVER_KIT_1_USER=root', EnvFile::setServerUser($env, 'production', 'deploy'));
-        $this->assertStringContainsString("SERVER_KIT_2_NAME=garden-pi\nSERVER_KIT_2_USER=deploy\n", EnvFile::setServerUser($env, 'garden-pi', 'deploy'));
+        $this->assertStringContainsString("SERVER_KIT_2_HOST=192.168.1.40\nSERVER_KIT_2_USER=deploy\n", EnvFile::setServerUser($env, 'garden-pi', 'deploy'));
         $this->assertNull(EnvFile::setServerUser($env, 'nope', 'deploy'));
 
         $this->assertNull(EnvFile::setServerUser("LSK_1_NAME=old\nLSK_1_HOST=203.0.113.1\n", 'old', 'deploy'));

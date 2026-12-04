@@ -15,6 +15,7 @@ composer server audit --server=production       # firewall, SSH, fail2ban, autom
 composer server run --server=all -- df -h /     # one command everywhere
 composer server user --server=production        # non-root sudo user + key-only SSH (see below)
 composer server setup --server=production       # set a server up for its role, from a fresh install
+composer server deploy --server=production      # put this project on it (first time: walks you through it)
 composer server key --server=production --add=~/.ssh/backup_ed25519.pub   # add a backup key
 composer server access                          # prove every key still gets in, with sudo
 ```
@@ -52,6 +53,8 @@ and require `"paulbonnette/server-kit": "dev-main"`. Composer will ask to allow 
 You need `ssh` on the machine you run it from. Inside Laravel Sail the container has neither the `ssh` client nor your keys, so run it on the host (with PHP installed there) or use `php artisan server:...` from a shell that has SSH.
 
 ## Servers
+
+The first time you run any `composer server ...` command with no server in `.env`, it asks for one (address, a name, who to log in as), saves it to `.env` and carries on. Or add them yourself:
 
 ```dotenv
 SERVER_KIT_1_NAME=production
@@ -190,6 +193,24 @@ From a fresh Ubuntu 26.04 (or Raspberry Pi OS) server where your key logs in as 
 
 It asks before each change (`--yes` skips the questions). Running it again is safe: only what's missing or different changes. Tested end to end against fresh Ubuntu 26.04 and Debian 13 servers.
 
+## Deploying
+
+```bash
+composer server deploy --server=test
+```
+
+The server gets the code from the project's git remote (`origin`), not from your computer. The first time, deploy:
+
+1. asks for what's missing and saves it to `.env`: the app folder (`SERVER_KIT_n_PATH`, default `/var/www/<project folder>`) and the site's web address (`SERVER_KIT_n_URL`, blank if it has none yet). Each is asked only once
+2. says if the server won't get everything: commits not pushed, uncommitted changes
+3. offers to run `setup` if the server isn't set up yet
+4. checks the server can read the repository. A public one is cloned over https. For a **private** one it offers a read-only **deploy key**: a key made on the server for that one repository, which can read it and nothing else. With the GitHub CLI (`gh`) logged in, the key is added to the repository for you; otherwise deploy shows the key and the page to paste it on, and waits
+5. clones into the app folder
+
+Installing the app (Composer, `.env`, database, assets, web server) is the next part of deploy and isn't built yet.
+
+Each repository gets its own key (`~/.ssh/deploy_<host>-<owner>-<repo>`) and SSH alias on the server, since a deploy key works for one repository only. GitHub's host key is built in; for other hosts the key is trusted the first time. When you retire a server, delete its key from the repository's deploy keys.
+
 ## Firewall rules
 
 Every port lists exactly who may connect. Sources are names or raw IPs / CIDR ranges.
@@ -234,7 +255,8 @@ Per server or per role, rules can be added or removed:
 - [x] `health` and `audit`
 - [x] `user`: non-root sudo user and key-only SSH
 - [x] `setup`: provision a fresh server for its role
-- [ ] `deploy` / `rollback` (zero-downtime releases)
+- [x] `deploy`: first server, app folder, setup, repository access, clone
+- [ ] `deploy`: install the app (Composer, `.env`, database, assets, web server), then updates and `rollback`
 - [ ] `fix` (repair what audit finds, without a full setup)
 - [ ] central "ops" project: all servers, scheduled checks, alerts, history
 

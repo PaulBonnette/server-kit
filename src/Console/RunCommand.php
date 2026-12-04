@@ -9,6 +9,7 @@ use Symfony\Component\Process\Process;
 
 class RunCommand extends Command
 {
+    use FirstServer;
     use Targets;
 
     protected $signature = 'server:run

@@ -10,6 +10,7 @@ use PaulBonnette\ServerKit\Servers\ServerRepository;
 
 class HealthCommand extends Command
 {
+    use FirstServer;
     use Targets;
 
     protected $signature = 'server:health

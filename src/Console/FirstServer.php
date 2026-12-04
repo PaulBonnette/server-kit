@@ -1,0 +1,66 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Console;
+
+use Dotenv\Dotenv;
+use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
+use PaulBonnette\ServerKit\Servers\ServerList;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+
+/**
+ * Before any server:* command: with no server in .env yet, ask for the first
+ * one and save it, so the command can carry on with it.
+ */
+trait FirstServer
+{
+    protected function initialize(InputInterface $input, OutputInterface $output): void
+    {
+        parent::initialize($input, $output);
+
+        if ($input->isInteractive() && (array) config('server-kit.servers', []) === []) {
+            $this->addFirstServer();
+        }
+    }
+
+    private function addFirstServer(): void
+    {
+        $this->newLine();
+        $this->line("No servers yet. Let's add the first one.");
+        $this->newLine();
+
+        $host = '';
+        while (! self::validHost($host)) {
+            $host = trim((string) $this->ask("Server's IP address or domain"));
+        }
+        $name = '';
+        while (! preg_match('/^[a-z0-9][a-z0-9-]*$/', $name)) {
+            $name = strtolower(trim((string) $this->ask('Name for it (letters, digits, -)', 'production')));
+        }
+        $user = trim((string) $this->ask('Log in as (a new cloud server: root)', 'root'));
+
+        $env = $this->laravel->basePath('.env');
+        $content = is_readable($env) ? (string) file_get_contents($env) : '';
+        [$content, $n] = EnvFile::addServer($content, ['NAME' => $name, 'HOST' => $host, 'USER' => $user]);
+
+        if (@file_put_contents($env, $content) === false) {
+            $this->components->warn("Couldn't write .env. Add these lines to it:\n  SERVER_KIT_{$n}_NAME={$name}\n  SERVER_KIT_{$n}_HOST={$host}\n  SERVER_KIT_{$n}_USER={$user}");
+        } else {
+            $this->components->task(".env: SERVER_KIT_{$n}_* saved ({$name})", fn () => true);
+        }
+
+        self::loadServersFrom($content);
+    }
+
+    /** Refresh the configured servers from .env text (after server-kit changed .env). */
+    protected static function loadServersFrom(string $content): void
+    {
+        config(['server-kit.servers' => ServerList::fromEnv(Dotenv::parse($content)) + (array) config('server-kit.servers', [])]);
+    }
+
+    private static function validHost(string $host): bool
+    {
+        return FirewallPolicy::validAddress($host) && ! str_contains($host, '/')
+            || (bool) preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i', $host);
+    }
+}

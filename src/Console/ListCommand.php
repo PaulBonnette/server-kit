@@ -10,6 +10,7 @@ use Symfony\Component\Process\Process;
 
 class ListCommand extends Command
 {
+    use FirstServer;
     protected $signature = 'server:list
         {--ping : Also check that each server answers over SSH}';
 

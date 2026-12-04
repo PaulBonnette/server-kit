@@ -13,18 +13,62 @@ final class EnvFile
      */
     public static function setServerUser(string $content, string $server, string $user): ?string
     {
-        $name = preg_quote($server, '/');
-        if (! preg_match('/^(SERVER_KIT)_(\d+)_NAME=["\']?'.$name.'["\']?\s*$/m', $content, $m)) {
-            return null;
-        }
-        $key = "{$m[1]}_{$m[2]}_USER";
+        return self::setServerValue($content, $server, 'USER', $user);
+    }
 
-        if (preg_match("/^{$key}=.*$/m", $content)) {
-            return preg_replace("/^{$key}=.*$/m", "{$key}={$user}", $content);
+    /**
+     * Set SERVER_KIT_n_{KEY} for the server named $server (replaced, or added
+     * after that server's last line). Null if no NAME line names that server.
+     */
+    public static function setServerValue(string $content, string $server, string $key, string $value): ?string
+    {
+        $n = self::serverIndex($content, $server);
+
+        return $n === null ? null : self::set($content, $n, $key, $value);
+    }
+
+    /** Whether the server's SERVER_KIT_n_{KEY} line exists, even with an empty value. */
+    public static function hasServerValue(string $content, string $server, string $key): bool
+    {
+        $n = self::serverIndex($content, $server);
+
+        return $n !== null && preg_match("/^SERVER_KIT_{$n}_{$key}=/m", $content) === 1;
+    }
+
+    /**
+     * Add a server. Reuses a numbered block that has no HOST yet (as copied from
+     * .env.example); otherwise appends SERVER_KIT_{next}_*.
+     *
+     * @param  array<string, string>  $values  e.g. ['NAME' => 'production', 'HOST' => '...', 'USER' => 'root']
+     * @return array{0: string, 1: int} the new text and the server's number
+     */
+    public static function addServer(string $content, array $values): array
+    {
+        preg_match_all('/^SERVER_KIT_(\d+)_([A-Z_]+)=(.*)$/m', $content, $lines, PREG_SET_ORDER);
+        $hosts = [];
+        foreach ($lines as [, $n, $key, $value]) {
+            $hosts[(int) $n] ??= '';
+            if ($key === 'HOST') {
+                $hosts[(int) $n] = trim($value, " \t\"'");
+            }
+        }
+        ksort($hosts);
+
+        $free = array_search('', $hosts, true);
+        if ($free !== false) {
+            foreach ($values as $key => $value) {
+                $content = self::set($content, (int) $free, $key, $value);
+            }
+
+            return [$content, (int) $free];
         }
 
-        // No USER line yet: add one right after the NAME line.
-        return preg_replace("/^({$m[1]}_{$m[2]}_NAME=.*)$/m", "$1\n{$key}={$user}", $content, 1);
+        $n = $hosts === [] ? 1 : max(array_keys($hosts)) + 1;
+        $block = implode("\n", array_map(fn ($key, $value) => "SERVER_KIT_{$n}_{$key}={$value}", array_keys($values), $values));
+        $content = rtrim($content, "\n");
+        $header = $hosts === [] ? "# Servers for `composer server ...` (server-kit)\n" : '';
+
+        return [($content === '' ? '' : $content."\n\n").$header.$block."\n", $n];
     }
 
     /**
@@ -36,10 +80,9 @@ final class EnvFile
     public static function addSshFrom(string $content, string $server, string $address): array
     {
         $key = 'SERVER_KIT_SSH_FROM';
-        $name = preg_quote($server, '/');
-        if (preg_match('/^SERVER_KIT_(\d+)_NAME=["\']?'.$name.'["\']?\s*$/m', $content, $m)
-            && preg_match("/^SERVER_KIT_{$m[1]}_SSH_FROM=/m", $content)) {
-            $key = "SERVER_KIT_{$m[1]}_SSH_FROM";
+        $n = self::serverIndex($content, $server);
+        if ($n !== null && preg_match("/^SERVER_KIT_{$n}_SSH_FROM=/m", $content)) {
+            $key = "SERVER_KIT_{$n}_SSH_FROM";
         }
 
         if (preg_match("/^{$key}=(.*)$/m", $content, $line)) {
@@ -48,11 +91,39 @@ final class EnvFile
                 $list[] = $address;
             }
 
-            return [preg_replace("/^{$key}=.*$/m", $key.'='.implode(',', $list), $content, 1), $key];
+            return [self::replaceLine($content, $key, implode(',', $list)), $key];
         }
 
         $content = rtrim($content, "\n");
 
         return [($content === '' ? '' : $content."\n\n")."# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\n{$key}={$address}\n", $key];
+    }
+
+    /** The n of the SERVER_KIT_n_NAME line that names $server. */
+    private static function serverIndex(string $content, string $server): ?int
+    {
+        $name = preg_quote($server, '/');
+
+        return preg_match('/^SERVER_KIT_(\d+)_NAME=["\']?'.$name.'["\']?\s*$/m', $content, $m) ? (int) $m[1] : null;
+    }
+
+    private static function set(string $content, int $n, string $key, string $value): string
+    {
+        $full = "SERVER_KIT_{$n}_{$key}";
+        if (preg_match("/^{$full}=/m", $content)) {
+            return self::replaceLine($content, $full, $value);
+        }
+
+        // Add it after the server's last line.
+        preg_match_all("/^SERVER_KIT_{$n}_[A-Z_]+=.*$/m", $content, $m, PREG_OFFSET_CAPTURE);
+        [$last, $offset] = end($m[0]);
+        $at = $offset + strlen($last);
+
+        return substr($content, 0, $at)."\n{$full}={$value}".substr($content, $at);
+    }
+
+    private static function replaceLine(string $content, string $key, string $value): string
+    {
+        return preg_replace_callback("/^{$key}=.*$/m", fn () => "{$key}={$value}", $content, 1);
     }
 }

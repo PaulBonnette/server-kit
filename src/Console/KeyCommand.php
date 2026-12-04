@@ -15,6 +15,7 @@ use PaulBonnette\ServerKit\Ssh\Ssh;
  */
 class KeyCommand extends Command
 {
+    use FirstServer;
     use RemoteSteps;
     use Targets;
 

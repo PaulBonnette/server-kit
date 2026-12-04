@@ -16,6 +16,7 @@ use Symfony\Component\Process\Process;
  */
 class AccessCommand extends Command
 {
+    use FirstServer;
     use RemoteSteps;
     use Targets;
 
