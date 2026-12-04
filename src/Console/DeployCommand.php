@@ -43,7 +43,7 @@ class DeployCommand extends Command
 
         // 2. The code comes from the repository, not from this computer.
         $repo = $this->repository();
-        if ($repo === null || ! $this->localChangesOk($server)) {
+        if ($repo === null || ! $this->localChangesOk()) {
             return self::FAILURE;
         }
 
@@ -178,27 +178,34 @@ class DeployCommand extends Command
     }
 
     /** The server gets what's in the repository: say what isn't there yet. */
-    private function localChangesOk(Server $server): bool
+    private function localChangesOk(): bool
     {
         $status = new Process(['git', 'status', '--porcelain', '--branch'], $this->laravel->basePath());
         $status->run();
         $lines = array_values(array_filter(preg_split('/\R/', $status->getOutput())));
 
+        $count = fn (int $n, string $what) => $n === 1 ? "1 {$what}" : "{$n} {$what}s";
         $notThere = [];
+        $neverPushed = false;
         if (preg_match('/\[ahead (\d+)/', $lines[0] ?? '', $m)) {
-            $notThere[] = $m[1] === '1' ? '1 unpushed commit' : "{$m[1]} unpushed commits";
+            $notThere[] = $count((int) $m[1], 'unpushed commit');
         } elseif (isset($lines[0]) && ! str_contains($lines[0], '...')) {
-            $notThere[] = 'this unpushed branch';
+            $neverPushed = true;
         }
         if (count($lines) > 1) {
-            $notThere[] = 'your uncommitted changes';
+            $notThere[] = $count(count($lines) - 1, 'uncommitted change');
         }
-        if ($notThere === []) {
+        if ($notThere === [] && ! $neverPushed) {
             return true;
         }
 
         $this->newLine();
-        $this->line("<fg=yellow>!</> {$server->name} won't get ".implode(' or ', $notThere).'.');
+        if ($neverPushed) {
+            $this->line('<fg=yellow>!</> This branch has never been pushed: it will not be included.');
+        }
+        if ($notThere !== []) {
+            $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.');
+        }
 
         return $this->confirm('Deploy anyway?', true);
     }
