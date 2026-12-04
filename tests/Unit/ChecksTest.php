@@ -91,7 +91,7 @@ class ChecksTest extends TestCase
         $result = $check->evaluate($mine, $everyone);
         $this->assertSame(Status::Fail, $result->status);
         $this->assertStringContainsString('SSH (22/tcp) is open to everyone', $result->message);
-        $this->assertStringContainsString('SERVER_KIT_SSH_FROM', (string) $result->hint);
+        $this->assertSame('Allow SSH only from your addresses: composer server setup --server=web --no-upgrade', $result->hint);
 
         // Even when the config itself opens SSH to everyone...
         $config = ['firewall.rules' => [

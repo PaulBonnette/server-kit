@@ -98,7 +98,7 @@ class Firewall extends Check
 
     public static function sshHint(Server $server): string
     {
-        return 'Allow SSH only from your addresses: SERVER_KIT_SSH_FROM=<your IP> in .env, then: composer server setup --server='.$server->name.' --no-upgrade';
+        return 'Allow SSH only from your addresses: composer server setup --server='.$server->name.' --no-upgrade';
     }
 
     private function source(UfwRule $rule): string
