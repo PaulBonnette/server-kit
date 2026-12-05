@@ -18,7 +18,7 @@ class HttpOk extends Check
 
     public function applies(Server $server): bool
     {
-        return $server->url !== null && $server->setting('app.http_path') !== null;
+        return $server->setting('app.http_path') !== null;
     }
 
     public function command(Server $server): ?string
@@ -28,6 +28,10 @@ class HttpOk extends Check
 
     public function evaluate(Server $server, ?Output $output): Result
     {
+        if ($server->url === null) {
+            return Result::warn("no domain set, so the site isn't checked")
+                ->withHint("composer server edit {$server->name} --url=example.com");
+        }
         $url = $server->url.'/'.ltrim((string) $server->setting('app.http_path'), '/');
 
         try {

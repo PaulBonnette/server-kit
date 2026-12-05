@@ -26,11 +26,14 @@ class AppEnvironment extends Check
 
     public function applies(Server $server): bool
     {
-        return $server->path !== null;
+        return true;   // without an app folder: says so
     }
 
     public function command(Server $server): ?string
     {
+        if ($server->path === null) {
+            return null;
+        }
         $path = self::arg($server->path);
         $keys = implode('|', array_unique([...self::KEYS, ...array_keys(self::required($server))]));
 
@@ -52,6 +55,10 @@ class AppEnvironment extends Check
 
     public function evaluate(Server $server, ?Output $output): Result
     {
+        if ($server->path === null || $output === null) {
+            return Result::warn('no app folder set, so nothing is deployed')
+                ->withHint("composer server deploy --server={$server->name}  (asks for it)");
+        }
         $p = $output->pairs();
         if (isset($p['NO-DIR'])) {
             return Result::fail("app folder {$p['NO-DIR']} does not exist");

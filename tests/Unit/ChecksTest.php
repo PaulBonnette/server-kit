@@ -220,7 +220,11 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("APP_ENV=production\nAPP_DEBUG=true\nLOG_LEVEL=warning"))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("APP_ENV=local\nAPP_DEBUG=false"))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output('NO-ENV=/var/www/app/.env'))->status);
-        $this->assertFalse($check->applies($this->server()));
+        // No app folder: said, not skipped.
+        $none = $this->server();
+        $this->assertNull($check->command($none));
+        $this->assertSame(Status::Warn, $check->evaluate($none, null)->status);
+        $this->assertSame(Status::Warn, (new \PaulBonnette\ServerKit\Health\Checks\HttpOk)->evaluate($none, null)->status);
     }
 
     public function test_jobs(): void
