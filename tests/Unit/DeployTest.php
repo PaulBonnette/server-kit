@@ -635,4 +635,20 @@ class DeployTest extends TestCase
         // The manifest goes last: every other file is in place before it changes.
         $this->assertGreaterThan(strpos($script, 'grep -vxE'), strpos($script, 'mv -f'));
     }
+
+    public function test_deploy_says_which_repository_branch_and_commit_go_up(): void
+    {
+        $command = $this->app->make(\PaulBonnette\ServerKit\Console\DeployCommand::class);
+        $command->setLaravel($this->app);
+        $buffer = new \Symfony\Component\Console\Output\BufferedOutput;
+        $command->setOutput(new \Illuminate\Console\OutputStyle(new \Symfony\Component\Console\Input\ArrayInput([]), $buffer));
+        $say = new \ReflectionMethod($command, 'say');
+        $say->invoke($command, GitRemote::parse('git@github.com:Owner/shop.git'),
+            new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', path: '/var/www/shop'), str_repeat('a', 40));
+
+        $out = $buffer->fetch();
+        $this->assertStringContainsString('Deploying github.com/Owner/shop to web (/var/www/shop):', $out);
+        $this->assertStringContainsString('branch main as it is there: aaaaaaa', $out);
+        $this->assertStringContainsString("git remote 'origin'", $out);
+    }
 }

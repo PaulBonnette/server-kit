@@ -60,7 +60,11 @@ class DeployCommand extends Command
             return self::FAILURE;
         }
         $commit = $this->branchOnOrigin($server);   // what the server gets
-        if ($commit === null || ! $this->localChangesOk($commit)) {
+        if ($commit === null) {
+            return self::FAILURE;
+        }
+        $this->say($repo, $server, $commit);
+        if (! $this->localChangesOk($commit)) {
             return self::FAILURE;
         }
 
@@ -274,6 +278,19 @@ class DeployCommand extends Command
         }
 
         return (new ServerRepository((array) config('server-kit')))->find($name);
+    }
+
+    /** What goes where, before anything happens: the repository is this project's origin. */
+    private function say(GitRemote $repo, Server $server, string $commit): void
+    {
+        $log = new Process(['git', 'log', '-1', '--format=%s', $commit], $this->laravel->basePath());
+        $log->run();
+        $subject = mb_strimwidth(trim($log->getOutput()), 0, 60, '…');
+
+        $this->newLine();
+        $this->line("Deploying <options=bold>{$repo->host}/{$repo->path}</> to <options=bold>{$server->name}</>".($server->path !== null ? " ({$server->path})" : '').':');
+        $this->line("  branch {$server->branch} as it is there: ".substr($commit, 0, 7).($subject !== '' ? " {$subject}" : ''));
+        $this->line("  <fg=gray>The repository is this project's git remote 'origin'; the server clones it from there, not from this computer.</>");
     }
 
     private function repository(): ?GitRemote
