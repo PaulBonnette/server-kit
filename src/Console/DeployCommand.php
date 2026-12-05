@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Deploy\AssetBuild;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
 use PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
@@ -131,14 +132,81 @@ class DeployCommand extends Command
             return self::FAILURE;
         }
 
+        // 7. Front-end assets: built here from the commit the server has, uploaded.
+        if ($server->app === 'laravel' && ! $this->assets($ssh, $server)) {
+            return self::FAILURE;
+        }
+
         $this->newLine();
         $this->components->info("The code is on {$server->name} in {$server->path}.");
         if ($env !== null) {
             $this->envSummary($server, self::pairs($env));
         }
-        $this->line('Installing it (composer, database, assets) is the next part of deploy: not built yet.');
+        $this->line('Installing it (composer, database) is the next part of deploy: not built yet.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Build the front end for the commit the server's clone is at, in a clean
+     * checkout on this computer, and put it in place there (app.assets). True
+     * when done or when there's nothing to build.
+     */
+    private function assets(Ssh $ssh, Server $server): bool
+    {
+        $settings = $server->setting('app.assets');
+        if (! is_array($settings)) {
+            return true;   // switched off
+        }
+        $project = $this->laravel->basePath();
+        if (($why = AssetBuild::nothingToBuild($project)) !== null) {
+            $this->line("  <fg=gray>No front-end build: {$why}.</>");
+
+            return true;
+        }
+
+        $info = $this->remote($ssh, $server, DeployScripts::buildInfo((string) $server->path, self::appUser($server)));
+        if ($info === null) {
+            return false;
+        }
+        $commit = self::pairs($info)['commit'] ?? '';
+        $env = '';
+        foreach (preg_split('/\R/', $info) as $line) {
+            if (str_starts_with($line, 'env:')) {
+                $env .= substr($line, 4)."\n";
+            }
+        }
+        if ($commit === '') {
+            $this->components->error("Couldn't tell which commit {$server->path} on {$server->name} is at.");
+
+            return false;
+        }
+
+        $build = new AssetBuild($project, $settings);
+        $this->line('  Building the front end here, for '.substr($commit, 0, 7).' (what the server has):');
+        try {
+            $result = $build->build($commit, $env, fn (string $step) => $this->line("  <fg=gray>…</> {$step}"));
+        } catch (\RuntimeException $e) {
+            $this->components->error($e->getMessage());
+            $this->line('  Node and npm are needed on this computer (not on the server). app.assets in config/server-kit.php sets the commands; null switches this off.');
+
+            return false;
+        }
+
+        try {
+            $size = round($result['bytes'] / 1048576, 1);
+            $this->line("  <fg=gray>…</> uploading {$result['files']} files ({$size} MB)");
+
+            return $this->remote($ssh, $server, DeployScripts::assets(
+                (string) $server->path,
+                Provision::appUser($server),
+                $build->folder(),
+                chunk_split(base64_encode((string) file_get_contents($result['archive'])), 76, "\n"),
+                (int) ($settings['keep_days'] ?? 7),
+            ), timeout: 600) !== null;
+        } finally {
+            @unlink($result['archive']);
+        }
     }
 
     /** Say plainly whether the app's .env was made just now, and what went in it. */

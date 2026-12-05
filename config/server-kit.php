@@ -229,6 +229,16 @@ return [
         // Serve the domain only once its DNS points at SERVER_KIT_n_HOST. false = serve it
         // anyway: for a domain on a Reserved IP or load balancer in front of the server.
         'dns_check' => true,
+        // Front-end assets (Vite), at every deploy: built on this computer in a clean checkout
+        // of the commit the server has (Node is needed here, not there), then uploaded to the
+        // app's 'folder'. Files of earlier builds stay 'keep_days' for pages still open in a
+        // browser, then go. Skipped when package.json has no "build" script. null = never.
+        'assets' => [
+            'install' => null,             // null = npm ci (npm install without a package-lock.json)
+            'build' => 'npm run build',
+            'folder' => 'public/build',
+            'keep_days' => 7,
+        ],
         'certificate_min_days' => 14,   // TLS certificate on SERVER_KIT_n_URL (null = skip); also used by the caddy check
     ],
 

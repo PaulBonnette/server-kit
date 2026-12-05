@@ -212,6 +212,66 @@ final class DeployScripts
         SH;
     }
 
+    /**
+     * The commit the server's clone is at (commit=...), and the values a front-end
+     * build reads from .env: VITE_* and what they usually refer to (APP_NAME,
+     * APP_URL). Those end up in the browser anyway, so they aren't secret.
+     */
+    public static function buildInfo(string $path, ?string $appUser = null): string
+    {
+        $dir = escapeshellarg($path);
+        $git = $appUser === null ? 'git' : 'sudo -n -u '.escapeshellarg($appUser).' -H git';
+
+        return self::PRELUDE.<<<SH
+        d={$dir}; [ -d "\$d/current" ] && d="\$d/current"
+        echo "commit=\$(cd / && { {$git} -C "\$d" rev-parse HEAD 2>/dev/null || git -C "\$d" rev-parse HEAD 2>/dev/null || true; })"
+        if asroot test -r "\$d/.env"; then asroot grep -E '^(VITE_[A-Z0-9_]*|APP_NAME|APP_URL)=' "\$d/.env" | sed 's/^/env:/' || true; fi
+        SH;
+    }
+
+    /**
+     * Put a front-end build in place: every file but the manifest first, then the
+     * manifest in one rename, so pages never point at files that aren't there yet.
+     * Files from earlier builds that this one doesn't have stay $keepDays days
+     * (pages still open in a browser ask for them), then go. Owned by $owner,
+     * readable by www-data. The build arrives inside this script, base64.
+     */
+    public static function assets(string $path, string $owner, string $folder, string $archiveBase64, int $keepDays = 7): string
+    {
+        $dir = escapeshellarg($path);
+        $sub = escapeshellarg(trim($folder, '/'));
+        $who = escapeshellarg($owner);
+        $keep = max(0, $keepDays);
+
+        return self::PRELUDE.<<<SH
+        d={$dir}; [ -d "\$d/current" ] && d="\$d/current"
+        b="\$d/"{$sub}
+        t=\$(mktemp -d); trap 'rm -rf "\$t"' EXIT
+        base64 -d > "\$t/build.tgz" <<'SERVER_KIT_ASSETS'
+        {$archiveBase64}
+        SERVER_KIT_ASSETS
+        mkdir "\$t/new" && tar -xzf "\$t/build.tgz" -C "\$t/new"
+        (cd "\$t/new" && find . -type f | sed 's|^\./||' | sort) > "\$t/list"
+        asroot install -d -m 2775 -o {$who} -g www-data "\$b"
+        # Everything but the manifest, then the manifest by rename.
+        (cd "\$t/new" && find . -type d | sed 's|^\./||' | grep -v '^\.\$' || true) | while read -r sub; do asroot install -d -m 2775 -o {$who} -g www-data "\$b/\$sub"; done
+        grep -vxE '(\.vite/)?manifest\.json' "\$t/list" | while read -r f; do asroot install -m 644 -o {$who} -g www-data "\$t/new/\$f" "\$b/\$f"; done
+        for m in manifest.json .vite/manifest.json; do
+          if [ -f "\$t/new/\$m" ]; then asroot install -m 644 -o {$who} -g www-data "\$t/new/\$m" "\$b/\$m.new" && asroot mv -f "\$b/\$m.new" "\$b/\$m"; fi
+        done
+        echo "uploaded=\$(wc -l < "\$t/list")"
+        # Earlier builds' files: kept {$keep} days, then removed. Never a file this build has.
+        old=0
+        for f in \$(cd "\$b" && asroot find . -type f -mtime +{$keep} | sed 's|^\./||'); do
+          if ! grep -qxF "\$f" "\$t/list"; then asroot rm -f "\$b/\$f"; old=\$((old + 1)); fi
+        done
+        asroot find "\$b" -mindepth 1 -type d -empty -delete 2>/dev/null || true
+        asroot rm -f "\$d/public/hot"
+        echo "purged=\$old"
+        echo "step=assets: \$(wc -l < "\$t/list") files in {$folder}; \$old older than {$keep} days removed"
+        SH;
+    }
+
     /** Make the app folder if it's missing: owned by $owner (default: the login user), group www-data. */
     public static function folder(string $path, ?string $owner = null): string
     {

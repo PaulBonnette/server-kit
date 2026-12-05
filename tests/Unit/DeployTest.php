@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Console\EnvFile;
+use PaulBonnette\ServerKit\Deploy\AssetBuild;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
 use PaulBonnette\ServerKit\Tests\TestCase;
@@ -540,5 +541,98 @@ class DeployTest extends TestCase
         $this->assertStringContainsString("SERVER_KIT_1_PATH=\nSERVER_KIT_1_URL=\n", $text);
         $this->assertStringContainsString("SERVER_KIT_1_PATH=/var/www/a\$b\n", EnvFile::setServerValue($text, 'test', 'PATH', '/var/www/a$b'));
         $this->assertNull(EnvFile::setServerValue($text, 'nope', 'PATH', '/x'));
+    }
+
+    public function test_assets_are_built_from_the_commit_not_the_working_copy(): void
+    {
+        $git = fn (string ...$args) => (new Process(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...$args], $this->dir))->mustRun()->getOutput();
+        $git('init', '-q');
+        file_put_contents("{$this->dir}/package.json", '{"scripts":{"build":"vite build"}}');
+        file_put_contents("{$this->dir}/app.js", 'committed');
+        $git('add', '.');
+        $git('commit', '-qm', 'one');
+        $commit = trim($git('rev-parse', 'HEAD'));
+        file_put_contents("{$this->dir}/app.js", 'not committed');
+
+        $this->assertNull(AssetBuild::nothingToBuild($this->dir));
+        $build = new AssetBuild($this->dir, [
+            'install' => 'true',
+            'build' => 'mkdir -p public/build/assets && cp app.js public/build/assets/app.js && cp .env public/build/assets/env.txt && echo {} > public/build/manifest.json && touch public/build/hot',
+        ]);
+        $steps = [];
+        $result = $build->build($commit, "VITE_APP_NAME=Shop\n", function (string $s) use (&$steps) { $steps[] = $s; });
+
+        $out = "{$this->dir}/out";
+        mkdir($out);
+        (new Process(['tar', '-xzf', $result['archive'], '-C', $out]))->mustRun();
+        unlink($result['archive']);
+        $this->assertSame('committed', file_get_contents("{$out}/assets/app.js"));
+        $this->assertSame("VITE_APP_NAME=Shop\n", file_get_contents("{$out}/assets/env.txt"));
+        $this->assertFileExists("{$out}/manifest.json");
+        $this->assertFileDoesNotExist("{$out}/hot");
+        $this->assertSame(3, $result['files']);   // not hot
+        $this->assertCount(2, $steps);
+        $this->assertStringNotContainsString('server-kit-build', $git('worktree', 'list'));
+
+        unlink("{$this->dir}/package.json");
+        $this->assertSame('no package.json', AssetBuild::nothingToBuild($this->dir));
+    }
+
+    public function test_asset_upload_keeps_this_build_and_purges_only_old_leftovers(): void
+    {
+        // Run the real script here: sudo and install's -o/-g are stood in for.
+        $bin = "{$this->dir}/bin";
+        mkdir($bin);
+        file_put_contents("{$bin}/sudo", "#!/bin/sh\n[ \"\$1\" = -n ] && shift\nexec \"\$@\"\n");
+        file_put_contents("{$bin}/install", <<<'SH'
+        #!/bin/sh
+        n=$#; i=0; skip=0
+        for a in "$@"; do
+          i=$((i + 1))
+          if [ $skip = 1 ]; then skip=0
+          elif [ "$a" = -o ] || [ "$a" = -g ]; then skip=1
+          else set -- "$@" "$a"; fi
+        done
+        shift $n
+        exec /usr/bin/install "$@"
+        SH);
+        chmod("{$bin}/sudo", 0755);
+        chmod("{$bin}/install", 0755);
+
+        $app = "{$this->dir}/app";
+        mkdir("{$app}/public/build/assets", 0777, true);
+        file_put_contents("{$app}/public/hot", 'http://localhost:5173');
+        file_put_contents("{$app}/public/build/assets/old.js", 'old');           // an old build's file, 10 days
+        file_put_contents("{$app}/public/build/assets/recent.js", 'recent');     // an old build's file, 2 days
+        file_put_contents("{$app}/public/build/assets/same.js", 'same');         // in this build too, 10 days
+        (new Process(['touch', '-d', '10 days ago', "{$app}/public/build/assets/old.js", "{$app}/public/build/assets/same.js"]))->mustRun();
+        (new Process(['touch', '-d', '2 days ago', "{$app}/public/build/assets/recent.js"]))->mustRun();
+
+        $new = "{$this->dir}/new";
+        mkdir("{$new}/assets", 0777, true);
+        file_put_contents("{$new}/assets/same.js", 'same');
+        file_put_contents("{$new}/assets/app-abc.js", 'new');
+        file_put_contents("{$new}/manifest.json", '{"new":true}');
+        (new Process(['tar', '-C', $new, '-czf', "{$this->dir}/b.tgz", '.']))->mustRun();
+        (new Process(['touch', '-d', '10 days ago', "{$new}/assets/same.js"]))->mustRun();
+
+        $script = DeployScripts::assets($app, 'deploy', 'public/build', chunk_split(base64_encode((string) file_get_contents("{$this->dir}/b.tgz")), 76, "\n"), 7);
+        $process = new Process(['bash', '-s'], null, ['PATH' => "{$bin}:".getenv('PATH')], $script);
+        $process->run();
+        $this->assertTrue($process->isSuccessful(), $process->getErrorOutput());
+
+        $b = "{$app}/public/build";
+        $this->assertSame('{"new":true}', file_get_contents("{$b}/manifest.json"));
+        $this->assertFileExists("{$b}/assets/app-abc.js");
+        $this->assertFileExists("{$b}/assets/same.js");       // old by date, but this build has it
+        $this->assertFileExists("{$b}/assets/recent.js");     // an earlier build's, under a week
+        $this->assertFileDoesNotExist("{$b}/assets/old.js");  // an earlier build's, over a week
+        $this->assertFileDoesNotExist("{$b}/manifest.json.new");
+        $this->assertFileDoesNotExist("{$app}/public/hot");
+        $this->assertStringContainsString('purged=1', $process->getOutput());
+        $this->assertStringContainsString('uploaded=3', $process->getOutput());
+
+        // The manifest goes last: every other file is in place before it changes.
+        $this->assertGreaterThan(strpos($script, 'grep -vxE'), strpos($script, 'mv -f'));
     }
 }

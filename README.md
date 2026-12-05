@@ -280,7 +280,17 @@ The first time, deploy:
 
    The key and a random password are made on the server and never printed or sent to your machine; a `SERVER_KIT_n_DB_PASSWORD` reaches the server inside the script, on SSH's input, never on a command line. `.env` belongs to the app user and is readable by `www-data` (PHP-FPM) and no one else; the `app-env` health check fails if everyone can read it. An existing `.env` is never changed: edit it on the server (`sudo -u deploy nano .env`)
 
-With Caddy, each deploy also points it at the domain (see [HTTPS](#https)), so a domain given at the first deploy is served from then on. Installing the rest of the app (Composer, migrations, assets) is the next part of deploy and isn't built yet.
+With Caddy, each deploy also points it at the domain (see [HTTPS](#https)), so a domain given at the first deploy is served from then on. Installing the rest of the app (Composer, migrations) is the next part of deploy and isn't built yet.
+
+### Front-end assets (Vite)
+
+The server never runs Node, and built files never go in git. At each deploy, for a laravel server whose `package.json` has a `build` script:
+
+1. the build is made **on your computer**, from the commit the server's clone is at: a clean checkout of exactly that commit (a temporary `git worktree`), not your working copy, so uncommitted changes and a running `npm run dev` don't get in. Its `.env` holds the server's `VITE_*`, `APP_NAME` and `APP_URL` values, since Vite puts those in the files at build time. Then `npm ci` (or `npm install` without a `package-lock.json`) and `npm run build`
+2. the build folder (`public/build`) goes up over SSH, owned by the app user and readable by PHP. Every file goes in place before `manifest.json`, which is swapped last, so a page never asks for a file that isn't there yet
+3. files of earlier builds stay for a week, for pages still open in a browser, then go. A file this build has is never removed, however old. `public/hot` (left by `npm run dev`) is removed on the server
+
+Node and npm are needed on your computer (in WSL, Linux's own: the Windows `npm` won't do). `app.assets` in `config/server-kit.php` sets the commands, the folder and the days kept; `'assets' => null` switches the step off.
 
 For laravel servers the deploy key, the clone and the app folder belong to the app user (`deploy`), not the admin user server-kit logs in as. Each repository gets its own key (`~/.ssh/deploy_<host>-<owner>-<repo>` in the app user's home) and SSH alias on the server, since a deploy key works for one repository only. GitHub's host key is built in; for other hosts the key is trusted the first time. When you retire a server, delete its key from the repository's deploy keys.
 
@@ -348,7 +358,7 @@ When two services open the same port, the first one in the type's list has it.
 - [x] `deploy`: first server, app folder, setup, repository access, clone
 - [x] HTTPS: Caddy, certificates over port 443 that renew themselves
 - [x] `deploy`: the app's `.env` (first time), with a key, database and TURN secret
-- [ ] `deploy`: install the app (Composer, migrations, assets), then updates and `rollback`
+- [ ] `deploy`: install the app (Composer, migrations), then updates and `rollback`
 - [ ] `fix` (repair what audit finds, without a full setup)
 - [ ] central "ops" project: all servers, scheduled checks, alerts, history
 
