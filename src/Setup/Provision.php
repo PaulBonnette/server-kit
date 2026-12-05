@@ -160,13 +160,18 @@ final class Provision
     public static function summary(Server $server): array
     {
         // standards.services that setup doesn't install: health checks them, you install them.
-        $own = array_diff((array) $server->setting('standards.services', []), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd']);
+        $own = array_diff((array) $server->setting('standards.services', []), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd', 'coturn']);
         $yours = $own !== [] ? 'not installed by setup, only checked by health: '.implode(', ', $own) : null;
+        $turn = self::hasCoturn($server)
+            ? 'coturn TURN relay on port '.$server->setting('coturn.port', 3478).' (UDP and TCP), media on UDP '.str_replace(':', '-', (string) $server->setting('coturn.relay_ports', '49160:49260'))
+                .': opened in the firewall, secret made on the server, no relaying into private networks'
+            : null;
 
         if ($server->role !== 'laravel') {
             return array_values(array_filter([
                 'python3 with venv and pip, git',
                 $server->path !== null ? "project folder {$server->path}" : null,
+                $turn,
                 $yours,
             ]));
         }
@@ -191,6 +196,7 @@ final class Provision
             $server->path !== null
                 ? "app folder {$server->path}, owned by ".self::appUser($server).($server->setting('app.scheduler', true) ? ', with the Laravel scheduler in its crontab' : '')
                 : 'no app folder yet (SERVER_KIT_n_PATH)',
+            $turn,
             $yours,
         ]));
     }
@@ -386,6 +392,106 @@ final class Provision
           echo "step=Caddy running, serving nothing yet: no domain (SERVER_KIT_n_URL) or app folder (SERVER_KIT_n_PATH)"
         fi
         {$wwwStep}
+
+        SH;
+    }
+
+    /** Private and internal ranges the relay must never reach (the server's network, cloud metadata). */
+    public const TURN_DENIED_PEERS = [
+        '0.0.0.0-0.255.255.255', '10.0.0.0-10.255.255.255', '100.64.0.0-100.127.255.255',
+        '127.0.0.0-127.255.255.255', '169.254.0.0-169.254.255.255', '172.16.0.0-172.31.255.255',
+        '192.0.0.0-192.0.0.255', '192.168.0.0-192.168.255.255', '198.18.0.0-198.19.255.255',
+        '::1', 'fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', 'fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+    ];
+
+    public static function hasCoturn(Server $server): bool
+    {
+        return in_array('coturn', (array) $server->setting('standards.services', []), true);
+    }
+
+    /**
+     * coturn, the TURN relay: installed, /etc/turnserver.conf written from the
+     * 'coturn' settings, restarted by systemd if it stops. The shared secret is
+     * made on the server the first time and kept after that, so it never leaves
+     * the server unless you copy it into the app's .env. Safe to run again.
+     */
+    public static function coturn(Server $server): string
+    {
+        $c = (array) $server->setting('coturn', []);
+        $port = (int) ($c['port'] ?? 3478);
+        [$min, $max] = array_map('intval', explode(':', (string) ($c['relay_ports'] ?? '49160:49260')) + [1 => 0]);
+        $realm = (string) ($c['realm'] ?? '') ?: (self::siteHost($server) ?: $server->name);
+        if ($port < 1 || $port > 65535 || $min < 1024 || $max <= $min || $max > 65535 || ! preg_match('/^[A-Za-z0-9.-]+$/', $realm)) {
+            return self::PRELUDE."echo 'error=the coturn settings are not usable: port 1-65535, relay_ports like 49160:49260 (above 1023), realm letters, digits, dots and dashes'; exit 1\n";
+        }
+        $denied = implode("\n", array_map(fn ($range) => "denied-peer-ip={$range}", self::TURN_DENIED_PEERS));
+        $quota = (int) ($c['total_quota'] ?? 2000);
+        $lifetime = (int) ($c['max_allocate_lifetime'] ?? 120);
+        $nonce = (int) ($c['stale_nonce'] ?? 600);
+        $conf = escapeshellarg(<<<CONF
+        # Written by server-kit (setup): changes here are replaced. The secret is kept.
+        listening-port={$port}
+        min-port={$min}
+        max-port={$max}
+        fingerprint
+        use-auth-secret
+        static-auth-secret=__SECRET__
+        realm={$realm}
+        total-quota={$quota}
+        max-allocate-lifetime={$lifetime}
+        stale-nonce={$nonce}
+        no-multicast-peers
+        no-cli
+        no-tls
+        no-dtls
+        syslog
+        simple-log
+        # Never relay into private or internal networks (the server's own, cloud metadata).
+        {$denied}
+
+        CONF);
+
+        return self::PRELUDE.<<<SH
+        command -v turnserver >/dev/null || apt_get install --no-install-recommends coturn >/dev/null
+        restart=no
+        # Older packages only start it with this switched on.
+        if [ -f /etc/default/coturn ] && ! grep -qx 'TURNSERVER_ENABLED=1' /etc/default/coturn; then
+          echo 'TURNSERVER_ENABLED=1' | asroot tee -a /etc/default/coturn >/dev/null; restart=yes
+        fi
+
+        dropin=/etc/systemd/system/coturn.service.d/server-kit.conf
+        want=\$(printf '[Service]\\nRestart=on-failure\\nRestartSec=5s')
+        if [ "\$(asroot cat \$dropin 2>/dev/null)" != "\$want" ]; then
+          asroot install -d /etc/systemd/system/coturn.service.d
+          printf '%s\\n' "\$want" | asroot tee \$dropin >/dev/null
+          asroot systemctl daemon-reload
+          restart=yes
+        fi
+
+        secret=\$(asroot sed -n 's/^static-auth-secret=\\([0-9a-f]\\{32,\\}\\)\$/\\1/p' /etc/turnserver.conf 2>/dev/null | head -1)
+        if [ -z "\$secret" ]; then
+          secret=\$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \\n')
+          echo "step=TURN secret made on the server"
+        fi
+
+        new=\$(mktemp)
+        chmod 600 "\$new"
+        # The secret goes in with a shell built-in: never on a command line, where ps would show it.
+        template={$conf}
+        printf '%s' "\${template/__SECRET__/\$secret}" > "\$new"
+        if ! asroot cmp -s "\$new" /etc/turnserver.conf; then
+          group=\$(getent group turnserver >/dev/null && echo turnserver || echo root)
+          asroot install -m 640 -o root -g "\$group" "\$new" /etc/turnserver.conf
+          restart=yes
+        fi
+        rm -f "\$new"
+
+        asroot systemctl enable coturn >/dev/null 2>&1
+        if [ "\$restart" = yes ] || ! systemctl is-active -q coturn; then asroot systemctl restart coturn; fi
+        sleep 1
+        if ! systemctl is-active -q coturn; then echo "error=coturn did not start: \$(asroot journalctl -u coturn -n 1 --no-pager -o cat 2>/dev/null)"; exit 1; fi
+        echo "step=coturn relays on port {$port} (UDP and TCP), media on {$min}-{$max}, never into private networks"
+        echo "step=the app's TURN_SECRET must match the secret in /etc/turnserver.conf (static-auth-secret=), readable with sudo"
 
         SH;
     }

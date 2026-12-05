@@ -143,6 +143,10 @@ class SetupCommand extends Command
                 return self::FAILURE;
             }
 
+            if (Provision::hasCoturn($server) && $this->remote($master, $server, Provision::coturn($server), timeout: 600) === null) {
+                return self::FAILURE;
+            }
+
             if (! $this->option('no-firewall') && ! $this->firewall($server, $master, $fresh)) {
                 return self::FAILURE;
             }

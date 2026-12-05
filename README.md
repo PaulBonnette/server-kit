@@ -118,7 +118,8 @@ Both get the system, patch and security checks. Each role's list of checks is in
 | | `auto-updates` | unattended-upgrades installed, switched on, and actually running |
 | software | `services` | each systemd unit in `standards.services` is active |
 | | `php` `composer` `node` | installed, minimum version, required PHP extensions |
-| web | `caddy` | running, restarted by systemd if it stops, a certificate for the domain (and its `www.` name) with enough days left, and no failed attempts to get or renew it in the last 24 hours (read on the server, so it works even when the site isn't reachable from your machine) |
+| web | `coturn` | running, listening on its port over UDP and TCP, a shared secret, no relaying into private networks (when `coturn` is in `standards.services`) |
+| | `caddy` | running, restarted by systemd if it stops, a certificate for the domain (and its `www.` name) with enough days left, and no failed attempts to get or renew it in the last 24 hours (read on the server, so it works even when the site isn't reachable from your machine) |
 | | `python` | python3 and the project's venv are recent enough; `pip check` finds no broken dependencies |
 | laravel | `app-env` | `APP_ENV` is right and `APP_DEBUG` is off (only those two lines are read) |
 | | `scheduler` | something runs `schedule:run` |
@@ -259,6 +260,18 @@ With Caddy, laravel servers run [Caddy](https://caddyserver.com), which serves `
 - **Checked by `health`:** the `caddy` check (on the server, for each name) and the `certificate` check (from your machine).
 
 A server set up before Caddy had nginx: setup stops and switches nginx off, installs Caddy, and offers to remove the port 80 firewall rule.
+
+## TURN relay (coturn)
+
+For WebRTC apps (calls, peer-to-peer games) that need a relay when two browsers can't reach each other directly. Put `coturn` in `standards.services` and setup:
+
+- installs coturn and writes `/etc/turnserver.conf` from the `coturn` settings (port 3478, relay ports 49160-49260, realm = the site's domain), restarted by systemd if it stops
+- **makes the shared secret on the server** the first time, and keeps it after that. Passwords are short-lived and signed by the app with that secret (`use-auth-secret`, the TURN REST API), so it isn't an open relay. Put the same secret in the app's `.env` (e.g. `TURN_SECRET`); to read it: `composer server run --server=production -- sudo grep static-auth-secret /etc/turnserver.conf`
+- **never relays into private or internal networks** (`denied-peer-ip` for 10.x, 172.16.x, 192.168.x, 127.x, 169.254.x where cloud metadata lives, and their IPv6 equivalents), so a valid password can't be used to reach the server's own network
+- opens the port (UDP and TCP) and relay range (UDP) to everyone in the firewall, unless rules for those ports are there already
+- turns off coturn's admin console and TLS (plain TURN on 3478 only)
+
+The `coturn` health check confirms it's running, listening over UDP and TCP, using a secret and refusing private networks. Whether the app's secret matches can't be seen from the server. A server behind NAT (a Pi at home) also needs `external-ip=<public address>` in the config, which server-kit doesn't set yet.
 
 ## Firewall rules
 

@@ -129,6 +129,7 @@ class ProvisionTest extends TestCase
             (new Services)->command($laravel),
             Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), fn () => ['203.0.113.9']), Provision::caddy($laravel),
             Provision::nginx(), Provision::laravel($this->server(['path' => '/var/www/app'], ['standards.services' => ['cron']])),
+            Provision::coturn($this->server(['url' => 'https://example.com'])), (new \PaulBonnette\ServerKit\Health\Checks\Coturn)->command($laravel),
             (new Caddy)->command($this->server(['url' => 'https://example.com'])), (new Caddy)->command($laravel),
         ] as $script) {
             $file = tempnam(sys_get_temp_dir(), 'sk');
@@ -240,8 +241,43 @@ class ProvisionTest extends TestCase
         $this->assertStringStartsWith("Caddy, serving nothing until there's a domain", Provision::summary($this->server())[0]);
         $this->assertSame(['python3 with venv and pip, git', 'project folder /home/pi/app'], Provision::summary($this->server(['role' => 'python', 'path' => '/home/pi/app'])));
 
-        $turn = Provision::summary($this->server(config: ['standards.services' => ['caddy', 'php*-fpm', 'cron', 'coturn']]));
-        $this->assertSame('not installed by setup, only checked by health: coturn', end($turn));
+        $turn = Provision::summary($this->server(config: ['standards.services' => ['caddy', 'php*-fpm', 'cron', 'coturn', 'redis-server']]));
+        $this->assertStringStartsWith('coturn TURN relay on port 3478 (UDP and TCP), media on UDP 49160-49260', $turn[5]);
+        $this->assertSame('not installed by setup, only checked by health: redis-server', end($turn));
+    }
+
+    public function test_coturn_is_set_up_with_a_secret_made_on_the_server(): void
+    {
+        $server = $this->server(['url' => 'https://example.com'], ['standards.services' => ['caddy', 'coturn']]);
+        $script = Provision::coturn($server);
+
+        foreach (["listening-port=3478\n", "min-port=49160\n", "max-port=49260\n", "use-auth-secret\n", "realm=example.com\n",
+            "no-cli\n", "denied-peer-ip=169.254.0.0-169.254.255.255\n", "denied-peer-ip=10.0.0.0-10.255.255.255\n", 'Restart=on-failure'] as $line) {
+            $this->assertStringContainsString($line, $script);
+        }
+        $this->assertStringContainsString('head -c 32 /dev/urandom', $script, 'the secret is made on the server');
+        $this->assertStringContainsString("s/^static-auth-secret=", $script, 'and kept on later runs');
+
+        $this->assertStringContainsString('realm=web', Provision::coturn($this->server(config: ['standards.services' => ['coturn']])), 'no domain: the server name');
+        $this->assertStringContainsString('error=', Provision::coturn($this->server(config: ['coturn.relay_ports' => '80:90'])));
+        $this->assertTrue(Provision::hasCoturn($server));
+        $this->assertFalse(Provision::hasCoturn($this->server()));
+    }
+
+    public function test_coturn_opens_its_ports_once(): void
+    {
+        $policy = FirewallPolicy::fromConfig((array) $this->server(config: ['standards.services' => ['coturn']])->setting('firewall'));
+        $this->assertTrue($policy->allows('203.0.113.50', 3478, 'udp'));
+        $this->assertTrue($policy->allows('203.0.113.50', 3478, 'tcp'));
+        $this->assertTrue($policy->allows('203.0.113.50', 49200, 'udp'));
+        $this->assertFalse($policy->allows('203.0.113.50', 49200, 'tcp'));
+        $this->assertFalse(FirewallPolicy::fromConfig((array) $this->server()->setting('firewall'))->allows('203.0.113.50', 3478, 'udp'), 'only with coturn');
+
+        // Rules already there for those ports (like the portfolio's own) aren't doubled.
+        $own = $this->server(config: ['standards.services' => ['coturn'], 'firewall.rules' => [
+            ['port' => 3478, 'proto' => 'any', 'from' => ['any']], ['port' => '49160:49260', 'proto' => 'udp', 'from' => ['any']],
+        ]]);
+        $this->assertCount(2, $own->setting('firewall.rules'));
     }
 
     public function test_default_firewall_keeps_port_80_closed(): void

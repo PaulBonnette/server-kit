@@ -177,6 +177,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | coturn: a TURN relay (WebRTC), for servers with 'coturn' in standards.services
+    |--------------------------------------------------------------------------
+    | setup installs it, writes /etc/turnserver.conf and opens the port (UDP and
+    | TCP) and relay range (UDP) in the firewall. Passwords are short-lived and
+    | signed by the app with a shared secret (TURN REST API): setup makes the
+    | secret on the server the first time and keeps it; the app's TURN_SECRET
+    | must match it. Relaying to private and internal addresses is refused.
+    */
+    'coturn' => [
+        'port' => 3478,
+        'relay_ports' => '49160:49260',  // UDP range for relayed media: about 2 ports per call
+        'realm' => null,                 // null = the site's domain, or the server's name
+        'total_quota' => 2000,           // most relayed sessions at once
+        'max_allocate_lifetime' => 120,  // seconds a relay lasts without a refresh
+        'stale_nonce' => 600,            // seconds before a client must authenticate again
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Python application (role 'python')
     |--------------------------------------------------------------------------
     | SERVER_KIT_n_PATH is the project folder; its virtualenv is '{path}/{venv}'.
@@ -237,6 +256,7 @@ return [
             Checks\Jobs::class,
             Checks\BackupAge::class,
             Checks\Caddy::class,
+            Checks\Coturn::class,
             Checks\HttpOk::class,
             Checks\Certificate::class,
         ],
@@ -256,6 +276,7 @@ return [
             Checks\UnattendedUpgrades::class,
             Checks\Services::class,
             Checks\Python::class,
+            Checks\Coturn::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
         ],

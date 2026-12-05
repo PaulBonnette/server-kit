@@ -119,6 +119,28 @@ final class ServerRepository
             $config['firewall']['sources']['admin'] = ServerList::addresses($sshFrom);
         }
 
+        return self::coturnRules($config);
+    }
+
+    /**
+     * coturn in standards.services opens its port (UDP and TCP) and relay range
+     * (UDP) to everyone, unless rules for those ports are there already.
+     */
+    private static function coturnRules(array $config): array
+    {
+        if (! in_array('coturn', (array) ($config['standards']['services'] ?? []), true)) {
+            return $config;
+        }
+        $have = array_map(fn (array $rule) => (string) $rule['port'], $config['firewall']['rules'] ?? []);
+        $port = (string) ($config['coturn']['port'] ?? 3478);
+        $relay = (string) ($config['coturn']['relay_ports'] ?? '49160:49260');
+
+        foreach ([[$port, 'any', 'TURN'], [$relay, 'udp', 'TURN relay']] as [$p, $proto, $comment]) {
+            if (! in_array($p, $have, true)) {
+                $config['firewall']['rules'][] = ['port' => $p, 'proto' => $proto, 'from' => ['any'], 'comment' => $comment];
+            }
+        }
+
         return $config;
     }
 
