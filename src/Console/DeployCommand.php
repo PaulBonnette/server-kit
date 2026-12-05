@@ -65,6 +65,11 @@ class DeployCommand extends Command
             return self::FAILURE;
         }
         $this->say($repo, $server, $commit);
+        if (($problem = self::configProblem($this->laravel->configPath('server-kit.php'))) !== null) {
+            $this->components->error($problem);
+
+            return self::FAILURE;
+        }
         if (! $this->localChangesOk($commit)) {
             return self::FAILURE;
         }
@@ -98,9 +103,8 @@ class DeployCommand extends Command
         $this->line("Getting {$server->branch} (".substr($commit, 0, 7).") onto <options=bold>{$server->name}</>…");
 
         if ($probe['folder'] === 'clone') {
-            $this->line("  <fg=green>✓</> already there ({$server->path}: {$probe['branch']} at {$probe['commit']})");
-            if ($probe['branch'] !== $server->branch) {
-                $this->line("  <fg=yellow>!</> it's on {$probe['branch']}, not {$server->branch}: switching comes with updating, the next part of deploy.");
+            if ($this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::update((string) $server->path, $server->branch, $commit)), timeout: 600) === null) {
+                return self::FAILURE;
             }
         } elseif ($probe['folder'] === 'other') {
             $this->components->error("{$server->path} on {$server->name} has files in it but isn't a git clone. Empty it, or pick another folder: composer server path /var/www/another --server={$server->name}");
@@ -137,19 +141,30 @@ class DeployCommand extends Command
             return self::FAILURE;
         }
 
-        // 7. Front-end assets: built here from the commit the server has, uploaded.
+        // 7. Install: Composer, migrations, caches (as the app user), then PHP-FPM picks up the new code.
+        if ($server->app === 'laravel') {
+            $this->newLine();
+            $this->line('Installing it:');
+            if ($this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::install((string) $server->path)), timeout: 1200) === null) {
+                return self::FAILURE;
+            }
+        }
+
+        // 8. Front-end assets: built here from the commit the server has, uploaded.
         if ($server->app === 'laravel' && ! $this->assets($ssh, $server)) {
+            return self::FAILURE;
+        }
+        if ($server->app === 'laravel' && $this->remote($ssh, $server, DeployScripts::reloadPhp()) === null) {
             return self::FAILURE;
         }
 
         $this->newLine();
-        $this->components->info("The code is on {$server->name} in {$server->path}.");
+        $this->components->info('Deployed '.substr($commit, 0, 7)." to {$server->name} in {$server->path}.");
         if ($env !== null) {
             $this->envSummary($server, self::pairs($env));
         }
-        $this->line('Installing it (composer, database) is the next part of deploy: not built yet.');
 
-        // 8. What a visitor gets now.
+        // 9. What a visitor gets now.
         return $server->app !== 'laravel' || $this->siteState($ssh, $server) ? self::SUCCESS : self::FAILURE;
     }
 
@@ -330,6 +345,23 @@ class DeployCommand extends Command
         }
 
         return (new ServerRepository((array) config('server-kit')))->find($name);
+    }
+
+    /**
+     * server-kit is a dev package, so the server has no ServerList: a config file
+     * calling it unguarded stops Laravel from loading there.
+     */
+    public static function configProblem(string $file): ?string
+    {
+        $text = is_file($file) ? (string) file_get_contents($file) : '';
+        if (! preg_match('/^(?!.*class_exists).*ServerList::(fromEnv|addresses)\(/m', $text)) {
+            return null;
+        }
+
+        return "config/server-kit.php calls ServerList without class_exists(), so Laravel can't load it on the server (server-kit isn't installed there). Change those lines to:\n"
+            ."    'servers' => class_exists(ServerList::class) ? ServerList::fromEnv() : [],\n"
+            ."    'admin' => class_exists(ServerList::class) ? ServerList::addresses(env('SERVER_KIT_SSH_FROM')) : [],\n"
+            .'  then commit and push it, and deploy again.';
     }
 
     /** What goes where, before anything happens: the repository is this project's origin. */

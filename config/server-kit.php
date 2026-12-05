@@ -38,7 +38,7 @@ return [
     | You can also list servers here directly, keyed by name, with the same
     | keys in lower case: 'web2' => ['host' => '...', 'type' => 'laravel-website'].
     */
-    'servers' => ServerList::fromEnv(),
+    'servers' => class_exists(ServerList::class) ? ServerList::fromEnv() : [],   // server-kit is a dev package: absent on the server
 
     /*
     |--------------------------------------------------------------------------
@@ -183,7 +183,7 @@ return [
             // Who may SSH in: SERVER_KIT_SSH_FROM in .env, IPs or CIDR ranges separated
             // by commas. SERVER_KIT_n_SSH_FROM replaces it for one server. Empty = nobody,
             // and `server:setup` offers to add the address you connect from.
-            'admin' => ServerList::addresses(env('SERVER_KIT_SSH_FROM')),
+            'admin' => class_exists(ServerList::class) ? ServerList::addresses(env('SERVER_KIT_SSH_FROM')) : [],
             // 'office' => ['203.0.113.10'],
             // 'home'   => ['198.51.100.25'],
             // 'lan'    => ['192.168.1.0/24'],

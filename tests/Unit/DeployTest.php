@@ -696,4 +696,69 @@ class DeployTest extends TestCase
         $this->assertSame('answers 200', SiteCheck::status(200));
         $this->assertStringContainsString('"identifier":"example.com"', SiteCheck::caddyLog('example.com'));
     }
+
+    public function test_update_brings_the_clone_to_the_branch_and_keeps_server_edits_safe(): void
+    {
+        $git = fn (string $dir, string ...$args) => trim((new Process(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...$args], $dir))->mustRun()->getOutput());
+        $origin = "{$this->dir}/origin.git";
+        $work = "{$this->dir}/work";
+        $app = "{$this->dir}/app";
+        mkdir($work);
+        $git($this->dir, 'init', '-q', '--bare', '-b', 'main', $origin);
+        $git($work, 'init', '-q', '-b', 'main');
+        file_put_contents("{$work}/a.txt", 'one');
+        $git($work, 'add', '.');
+        $git($work, 'commit', '-qm', 'one');
+        $git($work, 'push', '-q', $origin, 'main');
+        $git($this->dir, 'clone', '-q', $origin, $app);
+        file_put_contents("{$app}/.env", 'APP_KEY=kept');
+
+        file_put_contents("{$work}/a.txt", 'two');
+        $git($work, 'commit', '-qam', 'two');
+        $git($work, 'push', '-q', $origin, 'main');
+        $tip = $git($work, 'rev-parse', 'HEAD');
+
+        $run = fn () => tap(new Process(['bash', '-s'], null, null, DeployScripts::update($app, 'main', $tip)))->run();
+        $p = $run();
+        $this->assertTrue($p->isSuccessful(), $p->getErrorOutput().$p->getOutput());
+        $this->assertSame($tip, $git($app, 'rev-parse', 'HEAD'));
+        $this->assertSame('two', file_get_contents("{$app}/a.txt"));
+        $this->assertSame('APP_KEY=kept', file_get_contents("{$app}/.env"));
+        $this->assertStringContainsString('step=code updated', $p->getOutput());
+        $this->assertStringContainsString('step=code already at', $run()->getOutput());
+
+        // An edit made on the server is not thrown away.
+        file_put_contents("{$app}/a.txt", 'edited on the server');
+        $git($work, 'commit', '-qm', 'three', '--allow-empty');
+        $git($work, 'push', '-q', $origin, 'main');
+        $p = tap(new Process(['bash', '-s'], null, null, DeployScripts::update($app, 'main', $git($work, 'rev-parse', 'HEAD'))))->run();
+        $this->assertStringContainsString('error=files were changed on the server', $p->getOutput());
+        $this->assertSame('edited on the server', file_get_contents("{$app}/a.txt"));
+
+        // A file mode change (storage made group-writable) isn't an edit.
+        $git($app, 'checkout', '--', '.');
+        chmod("{$app}/a.txt", 0775);
+        $p = tap(new Process(['bash', '-s'], null, null, DeployScripts::update($app, 'main', $git($work, 'rev-parse', 'HEAD'))))->run();
+        $this->assertTrue($p->isSuccessful(), $p->getOutput());
+    }
+
+    public function test_install_runs_composer_then_migrations_then_caches(): void
+    {
+        $script = DeployScripts::install('/var/www/shop');
+        $order = array_map(fn ($s) => strpos($script, $s), ['composer install --no-dev', 'chmod -R ug+rwX storage', 'migrate --force', 'artisan optimize', 'queue:restart']);
+        $sorted = $order;
+        sort($sorted);
+        $this->assertNotContains(false, $order);
+        $this->assertSame($sorted, $order);
+    }
+
+    public function test_an_unguarded_config_file_is_caught_before_deploying(): void
+    {
+        file_put_contents("{$this->dir}/old.php", "<?php\nreturn [\n    'servers' => ServerList::fromEnv(),\n];\n");
+        file_put_contents("{$this->dir}/new.php", "<?php\nreturn [\n    'servers' => class_exists(ServerList::class) ? ServerList::fromEnv() : [],\n];\n");
+
+        $this->assertStringContainsString('class_exists', (string) \PaulBonnette\ServerKit\Console\DeployCommand::configProblem("{$this->dir}/old.php"));
+        $this->assertNull(\PaulBonnette\ServerKit\Console\DeployCommand::configProblem("{$this->dir}/new.php"));
+        $this->assertNull(\PaulBonnette\ServerKit\Console\DeployCommand::configProblem(dirname(__DIR__, 2).'/config/server-kit.php'));
+    }
 }

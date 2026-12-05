@@ -16,11 +16,12 @@ final class ConfigFile
      * whenever they change, and say what changed in CHANGES: a test fails until
      * FINGERPRINT matches them again.
      */
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     /** @var array<int, string> config-version => what changed in it */
     public const CHANGES = [
         1 => 'types (laravel-website, pi-sensor) and the ports of each service',
+        2 => "'servers' and firewall 'admin' guarded with class_exists(ServerList::class), so the file loads on a server without server-kit (composer install --no-dev)",
     ];
 
     /** The fingerprint of the standard types, services and checks at VERSION. */

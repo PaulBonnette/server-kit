@@ -273,7 +273,7 @@ The first time, deploy:
 2. says if the server won't get everything: commits not pushed to that branch, uncommitted changes
 3. offers to run `setup` if the server isn't set up yet
 4. checks the server can read the repository. A public one is cloned over https. For a **private** one it offers a read-only **deploy key**: a key made on the server for that one repository, which can read it and nothing else. With the GitHub CLI (`gh`) logged in, the key is added to the repository for you; otherwise deploy shows the key and the page to paste it on, and waits
-5. clones that branch into the app folder
+5. clones that branch into the app folder (later deploys bring the clone to the branch's latest commit instead; if files were changed on the server, deploy stops rather than lose them)
 
 6. makes the app's `.env`, **only if there isn't one**. It's a copy of `.env.example` with:
    - `APP_ENV=production` (`app.expect_env`), `APP_DEBUG=false` and `APP_URL` from the domain, `SESSION_SECURE_COOKIE=true` for an https domain, and the values in `app.env` (by default `LOG_LEVEL=warning`): the production settings the `app-env` health check looks for
@@ -283,7 +283,11 @@ The first time, deploy:
 
    The key and a random password are made on the server and never printed or sent to your machine; a `SERVER_KIT_n_DB_PASSWORD` reaches the server inside the script, on SSH's input, never on a command line. `.env` belongs to the app user and is readable by `www-data` (PHP-FPM) and no one else; the `app-env` health check fails if everyone can read it. An existing `.env` is never changed: edit it on the server (`sudo -u deploy nano .env`)
 
-With Caddy, each deploy also points it at the domain (see [HTTPS](#https)), so a domain given at the first deploy is served from then on. Installing the rest of the app (Composer, migrations) is the next part of deploy and isn't built yet.
+With Caddy, each deploy also points it at the domain (see [HTTPS](#https)), so a domain given at the first deploy is served from then on. When the domain has no certificate yet, Caddy is restarted so it asks Let's Encrypt at once.
+
+Then, every deploy, as the app user: `composer install --no-dev`, `storage` and `bootstrap/cache` writable by PHP, `php artisan storage:link` (once), `php artisan migrate --force`, `php artisan optimize` (config, routes, views, events cached) and `queue:restart`. The front end is built and uploaded (below), and PHP-FPM is reloaded so the next request runs the new code.
+
+Last, deploy loads the site from your computer and says what a visitor gets: the status code, or why it doesn't work (no certificate, and Caddy's reason for that, such as a firewall in front of the server). When the site doesn't work, deploy exits as failed.
 
 ### Front-end assets (Vite)
 
@@ -361,7 +365,7 @@ When two services open the same port, the first one in the type's list has it.
 - [x] `deploy`: first server, app folder, setup, repository access, clone
 - [x] HTTPS: Caddy, certificates over port 443 that renew themselves
 - [x] `deploy`: the app's `.env` (first time), with a key, database and TURN secret
-- [ ] `deploy`: install the app (Composer, migrations), then updates and `rollback`
+- [ ] `deploy`: `rollback`, and releases side by side for no downtime
 - [ ] `fix` (repair what audit finds, without a full setup)
 - [ ] central "ops" project: all servers, scheduled checks, alerts, history
 

@@ -300,4 +300,68 @@ final class DeployScripts
         echo "step=cloned (\$(git log -1 --format='%h %s' | cut -c1-60))"
         SH;
     }
+
+    /**
+     * Bring the clone to $commit, the tip of $branch on origin (run as the app user,
+     * who owns it). Refuses when tracked files were changed on the server: those
+     * changes would be lost. Untracked and ignored files (.env, vendor, storage) stay.
+     */
+    public static function update(string $path, string $branch, string $commit): string
+    {
+        $dir = escapeshellarg($path);
+        $b = escapeshellarg($branch);
+        $c = escapeshellarg($commit);
+
+        return self::PRELUDE.<<<SH
+        cd {$dir}; [ -d current ] && cd current
+        git config core.fileMode false   # storage is made group-writable: not a change to the code
+        before=\$(git rev-parse HEAD)
+        if [ "\$before" = {$c} ] && [ "\$(git branch --show-current)" = {$b} ]; then echo "step=code already at \$(git log -1 --format='%h %s' | cut -c1-60)"; exit 0; fi
+        if ! git diff --quiet HEAD -- 2>/dev/null; then
+          echo "error=files were changed on the server and would be lost: \$(git diff --name-only HEAD | head -3 | tr '\\n' ' ')(see them: cd {$path} && git diff; undo them: git checkout -- .)"; exit 1
+        fi
+        GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' git fetch -q origin {$b}
+        git checkout -q -B {$b} {$c}
+        git branch -q --set-upstream-to=origin/{$b} {$b} 2>/dev/null || true
+        echo "step=code updated: \$(git log -1 --format=%h "\$before")..\$(git log -1 --format='%h %s' | cut -c1-60) (\$(git rev-list --count "\$before"..HEAD 2>/dev/null || echo ?) commits)"
+        SH;
+    }
+
+    /**
+     * Install the app in its folder, as the app user: Composer packages (no dev),
+     * storage writable by PHP, the storage link, migrations, Laravel's caches, and
+     * a signal to queue workers to restart with the new code.
+     */
+    public static function install(string $path): string
+    {
+        $dir = escapeshellarg($path);
+
+        return self::PRELUDE.<<<SH
+        cd {$dir}; [ -d current ] && cd current
+        run() { what=\$1; shift; if ! out=\$("\$@" 2>&1); then echo "error=\$what failed: \$(printf '%s' "\$out" | grep -v '^\s*\$' | tail -3 | tr '\\n' ' ' | cut -c1-400)"; exit 1; fi; }
+        if [ -f composer.json ]; then
+          run 'composer install' composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress
+          echo "step=composer install (no dev packages)"
+        fi
+        mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+        chmod -R ug+rwX storage bootstrap/cache
+        [ -e public/storage ] || run 'storage:link' php artisan storage:link --no-interaction
+        out=\$(php artisan migrate --force --no-interaction 2>&1) || { echo "error=migrations failed: \$(printf '%s' "\$out" | grep -v '^\s*\$' | tail -3 | tr '\\n' ' ' | cut -c1-400)"; exit 1; }
+        n=\$(printf '%s\\n' "\$out" | grep -c 'DONE' || true)
+        echo "step=migrations: \$( [ "\$n" = 0 ] && echo 'nothing new' || echo "\$n run")"
+        run 'artisan optimize' php artisan optimize --no-interaction
+        echo "step=Laravel's caches rebuilt (config, routes, views, events)"
+        php artisan queue:restart --no-interaction >/dev/null 2>&1 || true
+        SH;
+    }
+
+    /** PHP-FPM keeps old code in its opcache: reload it (as the login user, with sudo). */
+    public static function reloadPhp(): string
+    {
+        return self::PRELUDE.<<<'SH'
+        for unit in $(systemctl list-units --type=service --no-legend --plain 'php*-fpm.service' | awk '{print $1}'); do
+          asroot systemctl reload "$unit" && echo "step=${unit%.service} reloaded (new code from the next request)"
+        done
+        SH;
+    }
 }

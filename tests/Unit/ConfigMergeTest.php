@@ -71,7 +71,7 @@ class ConfigMergeTest extends TestCase
         $config['types']['mine'] = ['app' => null];
 
         $this->assertSame('config/server-kit.php is config version 0 (written 2026-01-01); server-kit now has version '.\PaulBonnette\ServerKit\ConfigFile::VERSION
-            .' (1: '.\PaulBonnette\ServerKit\ConfigFile::CHANGES[1].'): composer server config --compare', \PaulBonnette\ServerKit\ConfigFile::notice($config));
+            .' (1: '.\PaulBonnette\ServerKit\ConfigFile::CHANGES[1].'; 2: '.\PaulBonnette\ServerKit\ConfigFile::CHANGES[2].'): composer server config --compare', \PaulBonnette\ServerKit\ConfigFile::notice($config));
         $lines = \PaulBonnette\ServerKit\ConfigFile::compare($config);
         $this->assertContains('~ types.laravel-website.services: yours also has coturn', $lines);
         $this->assertContains('~ types.laravel-website.os: the standard also has ubuntu 26.04', $lines);
