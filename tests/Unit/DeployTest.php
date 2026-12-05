@@ -454,7 +454,7 @@ class DeployTest extends TestCase
         $this->artisan('server:config', ['--update-written' => true])->expectsOutputToContain('written stamp set')->assertSuccessful();
 
         $this->assertSame(
-            "# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n".$env."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_TYPE=laravel-website\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
+            "# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n".str_replace("production\n", "production\nSERVER_KIT_1_TYPE=laravel-website\n", $env)."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_TYPE=laravel-website\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
         $this->assertArrayHasKey('staging', config('server-kit.servers'));
@@ -507,6 +507,13 @@ class DeployTest extends TestCase
 
         // Only the notice: SSH_FROM goes right below it.
         $this->assertSame("{$notice}\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\nSERVER_KIT_1_HOST=a\n", EnvFile::withHeader("{$notice}\nSERVER_KIT_1_HOST=a\n"));
+
+        // Every server says its type: an old ROLE line becomes TYPE, none at all = laravel-website.
+        $this->assertSame(
+            "SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_TYPE=laravel-website\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=pi-sensor\nSERVER_KIT_3_ALIAS=blank\n",
+            EnvFile::withTypes("SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_ROLE=python\nSERVER_KIT_3_ALIAS=blank\n"),
+        );
+        $this->assertSame([1 => 'web'], \PaulBonnette\ServerKit\Servers\ServerList::untyped(['SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b', 'SERVER_KIT_2_ROLE' => 'python']));
 
         // Any change adds it: here, setting a value.
         $this->assertStringStartsWith("A=1\n\n{$notice}", (string) EnvFile::setServerValue("A=1\nSERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\n", 'web', 'URL', 'x.com'));

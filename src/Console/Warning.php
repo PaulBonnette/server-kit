@@ -18,6 +18,9 @@ final class Warning
         foreach (ServerList::oldNames() as $n) {
             $command->line("<fg=yellow>.env: rename SERVER_KIT_{$n}_NAME to SERVER_KIT_{$n}_ALIAS (lowercase letters and digits, starting with a letter: it also names the database).</>");
         }
+        foreach (ServerList::untyped() as $n => $alias) {
+            $command->line("<fg=yellow>.env: {$alias} has no SERVER_KIT_{$n}_TYPE, so it's a laravel-website. Add SERVER_KIT_{$n}_TYPE=laravel-website (or another type from config/server-kit.php); server-kit adds it the next time it changes .env.</>");
+        }
         foreach (ServerList::oldRoles() as $n => $type) {
             $command->line("<fg=yellow>.env: replace SERVER_KIT_{$n}_ROLE with SERVER_KIT_{$n}_TYPE={$type} (a type from config/server-kit.php).</>");
         }

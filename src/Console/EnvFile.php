@@ -3,17 +3,49 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use PaulBonnette\ServerKit\Servers\ServerList;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
 
 /**
  * Edits SERVER_KIT_n_* lines in a .env file's text. Whatever it changes, the
  * server-kit settings start with the notice and the settings for every server
- * (added first when they're missing).
+ * (added first when they're missing), and every server says its type.
  */
 final class EnvFile
 {
     public const NOTICE = '# server-kit is a work in progress: not recommended for servers you care about yet.';
 
     public const SSH_FROM_COMMENT = '# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.';
+
+    /** Whatever server-kit changes in .env: the notice and SSH_FROM first, and every server with its type. */
+    public static function tidy(string $content): string
+    {
+        return self::withTypes(self::withHeader($content));
+    }
+
+    /**
+     * Every server says its type: an old SERVER_KIT_n_ROLE line becomes _TYPE,
+     * and a server with neither gets SERVER_KIT_n_TYPE=laravel-website (what it
+     * was already), right after its alias.
+     */
+    public static function withTypes(string $content): string
+    {
+        preg_match_all('/^SERVER_KIT_(\d+)_([A-Z_]+)=(.*)$/m', $content, $lines, PREG_SET_ORDER);
+        $keys = [];
+        foreach ($lines as [, $n, $key, $value]) {
+            $keys[(int) $n][$key] = trim($value, " \t\"'");
+        }
+        foreach ($keys as $n => $server) {
+            if (($server['HOST'] ?? '') === '' || isset($server['TYPE'])) {
+                continue;
+            }
+            $type = ServerRepository::typeName(isset($server['ROLE']) ? ['role' => $server['ROLE']] : []);
+            $content = isset($server['ROLE'])
+                ? self::set($content, $n, 'TYPE', $type)   // replaces the ROLE line
+                : (string) preg_replace("/^(SERVER_KIT_{$n}_(?:ALIAS|NAME)=.*)$/m", "\$1\nSERVER_KIT_{$n}_TYPE={$type}", $content, 1);
+        }
+
+        return $content;
+    }
 
     /**
      * The notice and SERVER_KIT_SSH_FROM, before the first server-kit line (or
@@ -69,7 +101,7 @@ final class EnvFile
     {
         $n = self::serverIndex($content, $server);
 
-        return $n === null ? null : self::withHeader(self::set($content, $n, $key, $value));
+        return $n === null ? null : self::tidy(self::set($content, $n, $key, $value));
     }
 
     /** Whether the server's SERVER_KIT_n_{KEY} line exists, even with an empty value. */
@@ -89,7 +121,7 @@ final class EnvFile
      */
     public static function addServer(string $content, array $values): array
     {
-        $content = self::withHeader($content);
+        $content = self::tidy($content);
         preg_match_all('/^SERVER_KIT_(\d+)_([A-Z_]+)=(.*)$/m', $content, $lines, PREG_SET_ORDER);
         $hosts = [];
         foreach ($lines as [, $n, $key, $value]) {
@@ -125,7 +157,7 @@ final class EnvFile
      */
     public static function addSshFrom(string $content, string $server, string $address): array
     {
-        $content = self::withHeader($content);
+        $content = self::tidy($content);
         $key = 'SERVER_KIT_SSH_FROM';
         $n = self::serverIndex($content, $server);
         if ($n !== null && preg_match("/^SERVER_KIT_{$n}_SSH_FROM=/m", $content)) {

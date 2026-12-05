@@ -45,6 +45,22 @@ final class ServerList
         return $servers;
     }
 
+    /** @return array<int, string> n => alias, for each server with neither SERVER_KIT_n_TYPE nor _ROLE */
+    public static function untyped(?array $env = null): array
+    {
+        $env ??= $_ENV + $_SERVER + (getenv() ?: []);
+        $untyped = [];
+        foreach ($env as $key => $value) {
+            if (is_string($key) && preg_match('/^SERVER_KIT_(\d+)_HOST$/', $key, $m) && trim((string) $value) !== ''
+                && ! isset($env["SERVER_KIT_{$m[1]}_TYPE"]) && ! isset($env["SERVER_KIT_{$m[1]}_ROLE"])) {
+                $untyped[(int) $m[1]] = (string) ($env["SERVER_KIT_{$m[1]}_ALIAS"] ?? $env["SERVER_KIT_{$m[1]}_NAME"] ?? "server{$m[1]}");
+            }
+        }
+        ksort($untyped);
+
+        return $untyped;
+    }
+
     /** @return array<int, string> n => the type to use, for each server still with SERVER_KIT_n_ROLE (not _TYPE) */
     public static function oldRoles(?array $env = null): array
     {
