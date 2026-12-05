@@ -57,14 +57,13 @@ final class AssetBuild
         try {
             file_put_contents("{$dir}/.env", $env);
             $install = (string) ($this->settings['install'] ?? (is_file("{$dir}/package-lock.json") ? 'npm ci' : 'npm install'));
-            if (preg_match('/\b(npm|npx)\b/', $install.' '.($this->settings['build'] ?? 'npm run build'))) {
-                self::windowsNpm();
-            }
+            $path = preg_match('/\b(npm|npx)\b/', $install.' '.($this->settings['build'] ?? 'npm run build')) ? self::nodePath() : null;
+            $env = $path === null ? null : ['PATH' => $path];
             $step("{$install} (in a clean checkout of ".substr($commit, 0, 7).')');
-            $this->run(['sh', '-c', $install], $dir, $install, 900);
+            $this->run(['sh', '-c', $install], $dir, $install, 900, env: $env);
             $build = (string) ($this->settings['build'] ?? 'npm run build');
             $step($build);
-            $this->run(['sh', '-c', $build], $dir, $build, 900);
+            $this->run(['sh', '-c', $build], $dir, $build, 900, env: $env);
 
             $folder = "{$dir}/".$this->folder();
             if (! is_file("{$folder}/manifest.json") && ! is_file("{$folder}/.vite/manifest.json")) {
@@ -83,22 +82,39 @@ final class AssetBuild
         }
     }
 
-    /** In WSL, an npm found under /mnt/ is Windows' own: it can't build in a Linux folder. */
-    private static function windowsNpm(): void
+    /**
+     * In WSL, an npm found under /mnt/ is Windows' own and can't build in a Linux
+     * folder. Then nvm's newest Node is put first on PATH (a terminal opened before
+     * nvm was installed doesn't have it yet). Null: PATH is fine as it is.
+     */
+    public static function nodePath(?string $path = null, ?string $nvm = null): ?string
     {
-        if (! str_contains(strtolower((string) @file_get_contents('/proc/version')), 'microsoft')) {
-            return;
+        $path ??= (string) getenv('PATH');
+        $npm = null;
+        foreach (explode(':', $path) as $dir) {
+            if ($dir !== '' && is_file("{$dir}/npm")) {
+                $npm = "{$dir}/npm";
+                break;
+            }
         }
-        $npm = trim((string) shell_exec('command -v npm 2>/dev/null'));
-        if (str_starts_with($npm, '/mnt/')) {
+        if ($npm === null || ! str_starts_with($npm, '/mnt/')) {
+            return null;
+        }
+
+        $nvm ??= (getenv('NVM_DIR') ?: getenv('HOME').'/.nvm');
+        $bins = array_filter(glob("{$nvm}/versions/node/v*/bin") ?: [], fn (string $bin) => is_file("{$bin}/npm"));
+        usort($bins, fn (string $a, string $b) => version_compare(basename(dirname($b)), basename(dirname($a))));
+        if ($bins === []) {
             throw new RuntimeException("the npm found is Windows' ({$npm}): install Node in WSL itself (e.g. with nvm), then deploy again");
         }
+
+        return $bins[0].':'.$path;
     }
 
     /** Run a command; throw with its last lines when it fails (unless $fail is false: then just say). */
-    private function run(array $command, string $cwd, string $what = '', int $timeout = 120, bool $fail = true): bool
+    private function run(array $command, string $cwd, string $what = '', int $timeout = 120, bool $fail = true, ?array $env = null): bool
     {
-        $process = new Process($command, $cwd, null, null, $timeout);
+        $process = new Process($command, $cwd, $env, null, $timeout);
         $process->run();
         if ($process->isSuccessful() || ! $fail) {
             return $process->isSuccessful();

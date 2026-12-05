@@ -651,4 +651,24 @@ class DeployTest extends TestCase
         $this->assertStringContainsString('branch main as it is there: aaaaaaa', $out);
         $this->assertStringContainsString("git remote 'origin'", $out);
     }
+
+    public function test_windows_npm_is_passed_over_for_nvms_node(): void
+    {
+        foreach (['nvm/versions/node/v20.1.0/bin', 'nvm/versions/node/v26.14.0/bin', 'linux/bin'] as $dir) {
+            mkdir("{$this->dir}/{$dir}", 0777, true);
+            touch("{$this->dir}/{$dir}/npm");
+        }
+        // AssetBuild only treats /mnt/... as Windows': stand in with a real /mnt path when there is none.
+        $windows = is_dir('/mnt/c/Program Files/nodejs') && is_file('/mnt/c/Program Files/nodejs/npm') ? '/mnt/c/Program Files/nodejs' : null;
+        if ($windows === null) {
+            $this->markTestSkipped('needs a Windows npm under /mnt');
+        }
+
+        $this->assertNull(AssetBuild::nodePath("{$this->dir}/linux/bin:{$windows}", "{$this->dir}/nvm"));
+        $this->assertSame("{$this->dir}/nvm/versions/node/v26.14.0/bin:{$windows}:/usr/bin",
+            AssetBuild::nodePath("{$windows}:/usr/bin", "{$this->dir}/nvm"));
+
+        $this->expectExceptionMessage("the npm found is Windows'");
+        AssetBuild::nodePath("{$windows}:/usr/bin", "{$this->dir}/no-nvm");
+    }
 }
