@@ -25,12 +25,19 @@ final class DeployScripts
         }
         $u = escapeshellarg($user);
 
+        // The script is the heredoc: bash -s reads it, in the user's home folder.
         return <<<SH
-        if [ "\$(id -un)" = {$u} ]; then as=''; else as="sudo -n -u {$u} -H"; fi
+        u={$u}
         cd /
-        exec \$as bash -c 'cd "\$HOME" && exec bash -s' <<'SERVER_KIT_AS_USER'
+        if [ "\$(id -un)" = "\$u" ]; then
+          exec bash -c 'cd "\$HOME" && exec bash -s' <<'SERVER_KIT_AS_USER'
         {$script}
         SERVER_KIT_AS_USER
+        else
+          exec sudo -n -u "\$u" -H bash -c 'cd "\$HOME" && exec bash -s' <<'SERVER_KIT_AS_USER'
+        {$script}
+        SERVER_KIT_AS_USER
+        fi
         SH;
     }
 

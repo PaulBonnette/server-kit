@@ -101,8 +101,16 @@ class DeployTest extends TestCase
     public function test_scripts_run_as_the_app_user(): void
     {
         $me = trim((string) shell_exec('id -un'));
-        $script = DeployScripts::asUser('deploy', 'echo "who=$(id -un)"');
-        $this->assertStringContainsString("sudo -n -u 'deploy' -H", $script);
+        // Another user: sudo gets the plain name (a stand-in sudo prints what it was given).
+        mkdir("{$this->dir}/bin");
+        file_put_contents("{$this->dir}/bin/sudo", "#!/bin/sh\nprintf 'arg=%s\\n' \"\$@\"\nexec cat\n");
+        chmod("{$this->dir}/bin/sudo", 0755);
+        $p = new Process(['bash', '-s'], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
+        $p->setInput(DeployScripts::asUser('deploy', 'echo "the script"'));
+        $p->run();
+        $this->assertSame(0, $p->getExitCode(), $p->getErrorOutput());
+        $this->assertStringContainsString("arg=-n\narg=-u\narg=deploy\narg=-H\narg=bash\n", $p->getOutput(), 'the name, without quotes');
+        $this->assertStringContainsString('echo "the script"', $p->getOutput(), 'and the script on its stdin');
 
         // Already that user: runs as is, from its home folder, with stdin to itself.
         $p = new Process(['bash', '-s']);
