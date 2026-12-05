@@ -450,6 +450,15 @@ final class Provision
         fi
         rm -f "\$new"
 
+        # No certificate for the domain yet: a restart makes Caddy try again now, not
+        # after its back-off (up to hours after failed tries). The site isn't working
+        # without one, so the restart costs nothing.
+        if [ -n {$hostArg} ] && systemctl is-active -q caddy \
+          && ! asroot find /var/lib/caddy/.local/share/caddy/certificates -name {$hostArg}.crt 2>/dev/null | grep -q .; then
+          restart=yes
+          echo "step=no certificate for "{$hostArg}" yet: Caddy restarted so it asks Let's Encrypt now"
+        fi
+
         asroot systemctl enable caddy >/dev/null 2>&1
         # A new group or unit setting needs a restart; a new Caddyfile only a reload (no dropped connections).
         if [ "\$restart" = yes ] || ! systemctl is-active -q caddy; then asroot systemctl restart caddy
