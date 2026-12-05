@@ -100,7 +100,7 @@ class SetupCommand extends Command
             $this->line('Best practice is to disable root login.');
             $this->line("Creating '{$name}' account with sudo rights and SSH only to replace.");
             $this->line("Only disabling root login and passwords after we confirm {$name} can log in.");
-            if (! $this->go('Ready to test to confirm?')) {
+            if (! $this->ask_('Ready to test to confirm?', true)) {
                 return self::FAILURE;
             }
             $code = $this->call('server:user', array_filter([
