@@ -119,6 +119,19 @@ class ServerListTest extends TestCase
         $this->assertCount(1, $pi->setting('firewall.rules'));
     }
 
+    public function test_overrides_for_no_server_are_found(): void
+    {
+        $repo = new ServerRepository([
+            'servers' => ['website' => ['host' => 'a'], 'test' => ['host' => 'b']],
+            'overrides' => ['production' => ['x' => 1], 'websit' => ['x' => 1], 'test' => ['x' => 1]],
+        ]);
+        $stray = $repo->strayOverrides();
+
+        $this->assertSame(['production', 'websit'], array_keys($stray));
+        $this->assertStringContainsString('Did you mean website?', $stray['websit']);
+        $this->assertSame([], (new ServerRepository(['overrides' => ['production' => []]]))->strayOverrides());
+    }
+
     public function test_ssh_from_addresses(): void
     {
         $this->assertSame(['203.0.113.7', '10.0.0.0/8'], ServerList::addresses(' 203.0.113.7, 10.0.0.0/8 ,,203.0.113.7'));

@@ -61,6 +61,29 @@ final class ServerRepository
         return $picked;
     }
 
+    /**
+     * Names in 'overrides' that are no server's name (a server renamed, or a
+     * typo): their settings reach no server. Each with a suggestion.
+     *
+     * @return array<string, string> name => " Did you mean ...? Servers: ..."
+     */
+    public function strayOverrides(): array
+    {
+        $names = array_keys($this->config['servers'] ?? []);
+        if ($names === []) {
+            return [];
+        }
+        $stray = [];
+        foreach (array_keys((array) ($this->config['overrides'] ?? [])) as $name) {
+            $name = (string) $name;
+            if (! in_array($name, $names, true)) {
+                $stray[$name] = self::suggest($name, array_flip($names));
+            }
+        }
+
+        return $stray;
+    }
+
     public function find(string $name): Server
     {
         $all = $this->all();
