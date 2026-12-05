@@ -93,6 +93,62 @@ final class Provision
         SH;
     }
 
+    /**
+     * The hostname setup gives the server (the 'hostname' setting): its name in
+     * server-kit by default, so the prompt says admin@production rather than a
+     * cloud provider's droplet name. Null = leave it: turned off, not a valid
+     * hostname, or a server reached by its .local name, which comes from the
+     * hostname (mDNS) and would stop working.
+     */
+    public static function hostnameFor(Server $server): ?string
+    {
+        $setting = $server->setting('hostname', true);
+        $name = match (true) {
+            $setting === false || $setting === null => null,
+            is_string($setting) && $setting !== '' => strtolower($setting),
+            default => $server->name,
+        };
+        if ($name === null || str_ends_with(strtolower($server->host), '.local')) {
+            return null;
+        }
+
+        return preg_match('/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/', $name) ? $name : null;
+    }
+
+    /**
+     * Set the hostname, and keep it: /etc/hosts resolves it (or sudo complains),
+     * and cloud-init is told not to put the provider's name back at the next
+     * boot. Takes effect in the prompt from the next login.
+     */
+    public static function hostname(Server $server): string
+    {
+        $name = self::hostnameFor($server);
+        if ($name === null) {
+            return '';
+        }
+        $want = escapeshellarg($name);
+
+        return self::PRELUDE.<<<SH
+        want={$want}
+        old=\$(hostname)
+        # /etc/hosts first, so sudo can resolve the new name as soon as it's set.
+        if ! grep -qE "^127\.0\.1\.1[[:space:]]+\$want([[:space:]]|\$)" /etc/hosts; then
+          if grep -q '^127\.0\.1\.1[[:space:]]' /etc/hosts; then asroot sed -i "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1 \$want/" /etc/hosts
+          else echo "127.0.1.1 \$want" | asroot tee -a /etc/hosts >/dev/null; fi
+        fi
+        if [ "\$old" != "\$want" ]; then
+          asroot hostnamectl set-hostname "\$want" 2>/dev/null || { echo "\$want" | asroot tee /etc/hostname >/dev/null; asroot hostname "\$want"; }
+        fi
+        # cloud-init (DigitalOcean and most clouds) would put the droplet's name back at the next boot.
+        if [ -d /etc/cloud/cloud.cfg.d ]; then
+          printf 'preserve_hostname: true\nmanage_etc_hosts: false\n' | asroot tee /etc/cloud/cloud.cfg.d/99-server-kit-hostname.cfg >/dev/null
+        fi
+        if [ "\$old" != "\$want" ]; then echo "step=hostname \$want (was \$old): the prompt shows it from the next login"
+        else echo "step=hostname \$want"; fi
+
+        SH;
+    }
+
     /** The web server (see webServer()), PHP-FPM with the configured extensions, Composer, optional Node, the app folder and the scheduler. */
     public static function laravel(Server $server): string
     {

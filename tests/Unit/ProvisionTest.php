@@ -124,7 +124,7 @@ class ProvisionTest extends TestCase
         $python = $this->server(['role' => 'python', 'path' => '/home/pi/app']);
 
         foreach ([
-            Provision::inspect(), Provision::base(), Provision::base(false), Provision::laravel($laravel),
+            Provision::inspect(), Provision::base(), Provision::base(false), Provision::laravel($laravel), Provision::hostname($laravel),
             Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['role' => 'python'])),
             Provision::firewallStatus(), Provision::firewallOff(), Provision::commands(['asroot true'], 'done'),
             (new Services)->command($laravel),
@@ -311,6 +311,32 @@ class ProvisionTest extends TestCase
 
         // Right IPv4, plus an IPv6 address that may be an old server's.
         $this->assertStringContainsString('(also 2001:db8::9: if that isn', $this->caddy($server, fn () => ['203.0.113.9', '2001:db8::9']));
+    }
+
+    public function test_hostname_is_the_server_name_and_survives_reboots(): void
+    {
+        $this->assertSame('web', Provision::hostnameFor($this->server()), 'its name in server-kit');
+        $this->assertSame('box-1', Provision::hostnameFor($this->server(config: ['hostname' => 'Box-1'])));
+        $this->assertNull(Provision::hostnameFor($this->server(config: ['hostname' => false])));
+        $this->assertNull(Provision::hostnameFor($this->server(config: ['hostname' => 'not_valid'])));
+        $this->assertNull(Provision::hostnameFor($this->server(['host' => 'garden-pi.local'])), '.local names come from the hostname');
+
+        $script = Provision::hostname($this->server());
+        $this->assertStringContainsString("want='web'", $script);
+        $this->assertStringContainsString('hostnamectl set-hostname', $script);
+        $this->assertStringContainsString('127.0.1.1 $want', $script, 'sudo can resolve it');
+        $this->assertStringContainsString("preserve_hostname: true\nmanage_etc_hosts: false", $script, "cloud-init won't put the droplet name back");
+        $this->assertSame('', Provision::hostname($this->server(config: ['hostname' => false])));
+
+        // The /etc/hosts edit, run on a copy: the provider's name is replaced, other lines stay.
+        $dir = sys_get_temp_dir().'/sk-hosts-'.getmypid();
+        @mkdir($dir);
+        file_put_contents("{$dir}/hosts", "127.0.0.1 localhost\n127.0.1.1 ubuntu-s-1vcpu-512mb-10gb-nyc1 ubuntu-s-1vcpu-512mb-10gb-nyc1\n::1 ip6-localhost\n");
+        $edit = preg_replace('/^if \[ "\$old".*/ms', '', substr($script, strpos($script, "want='web'")));
+        $p = new \Symfony\Component\Process\Process(['bash', '-c', 'asroot() { "$@"; }; '.str_replace('/etc/hosts', "{$dir}/hosts", $edit)]);
+        $p->run();
+        $this->assertSame("127.0.0.1 localhost\n127.0.1.1 web\n::1 ip6-localhost\n", file_get_contents("{$dir}/hosts"), $p->getErrorOutput());
+        (new \Symfony\Component\Process\Process(['rm', '-rf', $dir]))->run();
     }
 
     public function test_default_firewall_keeps_port_80_closed(): void

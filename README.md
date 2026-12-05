@@ -218,6 +218,7 @@ From a fresh Ubuntu 26.04 (or Raspberry Pi OS) server where your key logs in as 
 
 1. **user**: runs `server user` first if it is logged in as root (non-root sudo user, key-only SSH, no root login), then carries on as that user
 2. **base**: installs pending updates (`--no-upgrade` skips this), turns on automatic security updates, installs fail2ban (guarding SSH through the journal), time sync, cron and ufw
+   - **hostname**: the server's name in server-kit (`test`, `production`), so its prompt says `admin@test` rather than the cloud provider's droplet name. cloud-init is told to keep it after reboots. The `hostname` setting picks another name, or `false` leaves it alone. Servers reached by a `.local` name are left alone, since that name comes from the hostname
 3. **role**
    - `laravel`: the app user (`app.user`, no sudo), Caddy (or nginx if that's in `standards.services` instead, see [HTTPS](#https)), PHP-FPM with the extensions in `standards.php.extensions` (plus `standards.php_packages`), Composer (the installer's checksum is verified), Node if `standards.node` is set, the app folder (`SERVER_KIT_n_PATH`, owned by the app user, group `www-data`) and the scheduler in the app user's crontab
    - `python`: python3 with venv and pip, git, and the project folder

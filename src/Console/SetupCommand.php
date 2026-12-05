@@ -118,6 +118,9 @@ class SetupCommand extends Command
         $this->newLine();
         $this->line("Setting up <options=bold>{$server->name}</> as <options=bold>{$server->destination()}</> for role <options=bold>{$server->role}</>:");
         $this->line('  • '.($this->option('no-upgrade') ? 'no updates' : 'install pending updates').', automatic security updates, fail2ban, time sync, cron');
+        if (($hostname = Provision::hostnameFor($server)) !== null) {
+            $this->line("  • hostname {$hostname} (shown in the prompt; kept after reboots)");
+        }
         foreach (Provision::summary($server) as $item) {
             $this->line("  • {$item}");
         }
@@ -134,7 +137,7 @@ class SetupCommand extends Command
         $fresh = $ssh->withOptions(['ControlMaster' => 'no', 'ControlPath' => 'none']);
 
         try {
-            if ($this->remote($master, $server, Provision::base(! $this->option('no-upgrade')), timeout: 3600) === null) {
+            if ($this->remote($master, $server, Provision::base(! $this->option('no-upgrade'))."\n".Provision::hostname($server), timeout: 3600) === null) {
                 return self::FAILURE;
             }
 
