@@ -62,12 +62,11 @@ trait FirstServer
         }
 
         $name = strtolower(trim((string) ($given['name'] ?? '')));
-        $default = isset($known['production']) ? null : 'production';
         while (($problem = Server::aliasProblem($name) ?? (isset($known[$name]) ? "{$name} is taken." : null)) !== null) {
             if ($name !== '') {
                 $this->line("  <fg=yellow>!</> {$problem}");
             }
-            $name = strtolower(trim((string) $this->ask('Alias for it (lowercase letters and digits; also its database name)', $default)));
+            $name = strtolower(trim((string) $this->ask('Alias for it, like website or staging (lowercase letters and digits; also its database name)')));
         }
 
         $user = trim((string) ($given['user'] ?? ''));

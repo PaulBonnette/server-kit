@@ -153,7 +153,7 @@ class DeployTest extends TestCase
             ->expectsOutputToContain('No servers yet')
             ->expectsQuestion("Server's IP address or domain", 'not a host!')
             ->expectsQuestion("Server's IP address or domain", '203.0.113.9')
-            ->expectsQuestion('Alias for it (lowercase letters and digits; also its database name)', 'test')
+            ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'test')
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('root@203.0.113.9')
             ->assertSuccessful();
@@ -432,9 +432,9 @@ class DeployTest extends TestCase
         $this->artisan('server:add')
             ->doesntExpectOutputToContain('No servers yet')
             ->expectsQuestion("Server's IP address or domain", '198.51.100.2')
-            ->expectsQuestion('Alias for it (lowercase letters and digits; also its database name)', 'production')
+            ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'production')
             ->expectsOutputToContain('production is taken')
-            ->expectsQuestion('Alias for it (lowercase letters and digits; also its database name)', 'staging')
+            ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'staging')
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('composer server setup --server=staging')
             ->assertSuccessful();
