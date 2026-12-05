@@ -14,7 +14,7 @@ class ConfigCommand extends Command
 {
     protected $signature = 'server:config
         {--compare : Show how your types, services and checks differ from the standard ones now}
-        {--update-written : Stamp your file with this version and today (after --compare), changing nothing else}
+        {--update-written : Mark your file as the current config version, dated today (after --compare), changing nothing else}
         {--force : Replace your file with the standard one (yours is kept as server-kit.old.php)}';
 
     protected $description = 'Write config/server-kit.php with every setting, or compare yours with the standard one';
@@ -52,14 +52,14 @@ class ConfigCommand extends Command
 
                 return self::FAILURE;
             }
-            $this->components->task('config/server-kit.php: written stamp set to '.ConfigFile::version().', today', fn () => true);
+            $this->components->task('config/server-kit.php: now config version '.ConfigFile::VERSION.' (written stamp set to today)', fn () => true);
 
             return self::SUCCESS;
         }
 
         if ($exists && ! $this->option('force')) {
             $written = ConfigFile::written((array) require $path);
-            $this->line('config/server-kit.php is already there'.($written !== null ? ' (written '.($written['on'] ?? '?').' by server-kit '.($written['by'] ?? '?').')' : '').'.');
+            $this->line('config/server-kit.php is already there'.($written !== null ? ' (config version '.ConfigFile::versionOf($written).', written '.($written['on'] ?? '?').'; the current version is '.ConfigFile::VERSION.')' : '').'.');
             $this->line('  See what the standard types, services and checks look like now: composer server config --compare');
             $this->line('  Replace it with the standard one: composer server config --force (yours is kept as server-kit.old.php)');
 
@@ -98,8 +98,8 @@ class ConfigCommand extends Command
             return self::SUCCESS;
         }
         $written = ConfigFile::written($project);
-        $this->line('Your config/server-kit.php'.($written !== null ? ' (written '.($written['on'] ?? '?').' by server-kit '.($written['by'] ?? '?').')' : '')
-            .', compared with the standard one in server-kit '.ConfigFile::version().':');
+        $this->line('Your config/server-kit.php'.($written !== null ? ' (config version '.ConfigFile::versionOf($written).', written '.($written['on'] ?? '?').')' : '')
+            .', compared with config version '.ConfigFile::VERSION.' in server-kit '.ConfigFile::version().':');
 
         $lines = ConfigFile::compare($project);
         if ($lines === []) {

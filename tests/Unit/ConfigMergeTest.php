@@ -48,7 +48,7 @@ class ConfigMergeTest extends TestCase
         $config = require $file;
 
         $this->assertSame('2026-12-05', $config['written']['on']);
-        $this->assertSame(\PaulBonnette\ServerKit\ConfigFile::fingerprint($config), $config['written']['standard']);
+        $this->assertSame(\PaulBonnette\ServerKit\ConfigFile::VERSION, $config['written']['config-version']);
         $this->assertSame(['laravel-website', 'pi-sensor'], array_keys($config['types']));
         $this->assertNull(\PaulBonnette\ServerKit\ConfigFile::notice($config), 'current: nothing to say');
         $this->assertSame([], \PaulBonnette\ServerKit\ConfigFile::compare($config));
@@ -63,13 +63,14 @@ class ConfigMergeTest extends TestCase
     public function test_an_older_file_is_noticed_and_compared(): void
     {
         $config = \PaulBonnette\ServerKit\ConfigFile::standard();
-        $config['written'] = ['by' => 'dev-main abc1234', 'on' => '2026-01-01', 'standard' => 'old'];
+        $config['written'] = ['config-version' => 0, 'by' => 'dev-main abc1234', 'on' => '2026-01-01'];
         $config['types']['laravel-website']['services'][] = 'coturn';
         $config['types']['laravel-website']['os'] = ['ubuntu 24.04'];
         unset($config['types']['pi-sensor']);
         $config['types']['mine'] = ['app' => null];
 
-        $this->assertStringContainsString('is from 2026-01-01 (dev-main abc1234)', (string) \PaulBonnette\ServerKit\ConfigFile::notice($config));
+        $this->assertSame('config/server-kit.php is config version 0 (written 2026-01-01); server-kit now has version '.\PaulBonnette\ServerKit\ConfigFile::VERSION
+            .' (1: '.\PaulBonnette\ServerKit\ConfigFile::CHANGES[1].'): composer server config --compare', \PaulBonnette\ServerKit\ConfigFile::notice($config));
         $lines = \PaulBonnette\ServerKit\ConfigFile::compare($config);
         $this->assertContains('~ types.laravel-website.services: yours also has coturn', $lines);
         $this->assertContains('~ types.laravel-website.os: the standard also has ubuntu 26.04', $lines);
@@ -79,5 +80,13 @@ class ConfigMergeTest extends TestCase
 
         // A small file from before types: write the full one.
         $this->assertStringContainsString('composer server config --force', (string) \PaulBonnette\ServerKit\ConfigFile::notice(['overrides' => []]));
+    }
+
+    public function test_the_config_version_is_raised_when_the_standard_changes(): void
+    {
+        $print = \PaulBonnette\ServerKit\ConfigFile::fingerprint(\PaulBonnette\ServerKit\ConfigFile::standard());
+        $this->assertSame(\PaulBonnette\ServerKit\ConfigFile::FINGERPRINT, $print,
+            "The standard types, services or checks changed: raise ConfigFile::VERSION, say what changed in ConfigFile::CHANGES, and set ConfigFile::FINGERPRINT to '{$print}'.");
+        $this->assertArrayHasKey(\PaulBonnette\ServerKit\ConfigFile::VERSION, \PaulBonnette\ServerKit\ConfigFile::CHANGES);
     }
 }

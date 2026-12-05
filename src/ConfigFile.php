@@ -6,13 +6,27 @@ use Composer\InstalledVersions;
 
 /**
  * The project's config/server-kit.php: a full copy of the package's config,
- * stamped with 'written' (which server-kit, on which day, and a fingerprint
- * of the standard types, services and checks then), so it can tell when the
- * standard ones have changed since.
+ * stamped with 'written' (its config-version, which server-kit, which day), so
+ * server-kit can tell when the standard types, services and checks are newer.
  */
 final class ConfigFile
 {
-    /** The sections the fingerprint covers: what --compare shows. */
+    /**
+     * The config-version of the standard types, services and checks. Raise it
+     * whenever they change, and say what changed in CHANGES: a test fails until
+     * FINGERPRINT matches them again.
+     */
+    public const VERSION = 1;
+
+    /** @var array<int, string> config-version => what changed in it */
+    public const CHANGES = [
+        1 => 'types (laravel-website, pi-sensor) and the ports of each service',
+    ];
+
+    /** The fingerprint of the standard types, services and checks at VERSION. */
+    public const FINGERPRINT = '80c7c2bc';
+
+    /** The sections the version covers: what --compare shows. */
     public const STANDARD = ['types', 'services', 'checks'];
 
     public static function packagePath(): string
@@ -61,12 +75,12 @@ final class ConfigFile
     {
         $date ??= date('Y-m-d');
         $by = self::version();
-        $print = self::fingerprint(self::standard());
-        $block = "    // Written by server-kit {$by} on {$date}. To see what the standard types,\n"
-            ."    // services and checks look like now: composer server config --compare\n"
-            ."    'written' => ['by' => '{$by}', 'on' => '{$date}', 'standard' => '{$print}'],\n";
+        $v = self::VERSION;
+        $block = "    // Config version {$v}, written by server-kit {$by} on {$date}. When server-kit has a\n"
+            ."    // newer one, health says so; to see how yours differs: composer server config --compare\n"
+            ."    'written' => ['config-version' => {$v}, 'by' => '{$by}', 'on' => '{$date}'],\n";
 
-        $pattern = "/^    \\/\\/ Written by server-kit.*\\n(?:    \\/\\/.*\\n)*    'written' => \\[.*\\],\\n/m";
+        $pattern = "/^    \\/\\/ (?:Written by server-kit|Config version).*\\n(?:    \\/\\/.*\\n)*    'written' => \\[.*\\],\\n/m";
         if (preg_match($pattern, $text)) {
             return (string) preg_replace_callback($pattern, fn () => $block, $text, 1);
         }
@@ -80,10 +94,16 @@ final class ConfigFile
         return isset($project['written']) && is_array($project['written']) ? $project['written'] : null;
     }
 
+    /** The project file's config-version (1 for a stamp from before versions). */
+    public static function versionOf(array $written): int
+    {
+        return (int) ($written['config-version'] ?? 1);
+    }
+
     /**
-     * One line when the project's file is older than the standard types,
-     * services and checks, or holds only changes (written before types). Null
-     * when it's current or there's no file.
+     * One line when the project's file has an older config-version than this
+     * server-kit (with what changed since), or holds only changes (written
+     * before types). Null when it's current or there's no file.
      */
     public static function notice(?array $project): ?string
     {
@@ -96,11 +116,19 @@ final class ConfigFile
                 ? null
                 : 'config/server-kit.php holds only your changes, from before types: composer server config --force writes the full file (yours is kept as server-kit.old.php).';
         }
-        if (($written['standard'] ?? '') === self::fingerprint(self::standard())) {
+        $mine = self::versionOf($written);
+        if ($mine >= self::VERSION) {
             return null;
         }
+        $changes = [];
+        foreach (self::CHANGES as $v => $what) {
+            if ($v > $mine) {
+                $changes[] = "{$v}: {$what}";
+            }
+        }
 
-        return 'config/server-kit.php is from '.($written['on'] ?? '?').' ('.($written['by'] ?? '?').'); the standard types, services or checks changed since: composer server config --compare';
+        return "config/server-kit.php is config version {$mine} (written ".($written['on'] ?? '?').'); server-kit now has version '.self::VERSION
+            .' ('.implode('; ', $changes).'): composer server config --compare';
     }
 
     /**

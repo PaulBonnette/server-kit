@@ -43,15 +43,15 @@ composer require --dev paulbonnette/server-kit
 composer server config      # writes config/server-kit.php (add does it too, the first time)
 ```
 
-`config/server-kit.php` holds **every setting with its standard value**, so what you read there is what your servers get: change it in place. Nothing is inherited or overridden behind it. Its first lines say when it was written and by which version of server-kit:
+`config/server-kit.php` holds **every setting with its standard value**, so what you read there is what your servers get: change it in place. Nothing is inherited or overridden behind it. Its first lines say which config version it is, and when and by which server-kit it was written:
 
 ```php
-// Written by server-kit dev-main b0447a7 on 2026-12-05. To see what the standard types,
-// services and checks look like now: composer server config --compare
-'written' => ['by' => 'dev-main b0447a7', 'on' => '2026-12-05', 'standard' => '3f9c1a2e'],
+// Config version 1, written by server-kit dev-main b0447a7 on 2026-12-05. When server-kit has a
+// newer one, health says so; to see how yours differs: composer server config --compare
+'written' => ['config-version' => 1, 'by' => 'dev-main b0447a7', 'on' => '2026-12-05'],
 ```
 
-When a newer server-kit changes the standard types, services or checks, `health` says so in one line. `composer server config --compare` shows the differences (new in the standard, changed, yours only); copy what you want, then `composer server config --update-written` stamps the file as looked at. A setting a newer server-kit adds that your file doesn't have yet gets its standard value.
+The config version goes up whenever the standard types, services or checks change. When server-kit's is newer than your file's, `health` says so in one line, with what changed in each version since. `composer server config --compare` shows the differences (new in the standard, changed, yours only); copy what you want, then `composer server config --update-written` marks your file as the current version. A setting a newer server-kit adds that your file doesn't have yet gets its standard value.
 
 An older, small `config/server-kit.php` (only your changes, from before types) still works. `composer server config --force` replaces it with the full file and keeps yours as `config/server-kit.old.php`.
 
