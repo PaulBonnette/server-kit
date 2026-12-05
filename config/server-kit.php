@@ -173,6 +173,9 @@ return [
         // security.user. setup creates it (and takes sudo away from it if it had any).
         'user' => 'deploy',
         'expect_env' => 'production',
+        // Name of the app's database (and its user) in the .env deploy makes the first
+        // time. null = the app folder's name, e.g. /var/www/example.com → example_com.
+        'database' => null,
         'debug_must_be_off' => true,
         'scheduler' => true,            // a cron entry or systemd timer runs schedule:run
         'queue_workers' => 0,           // minimum running queue:work / horizon processes

@@ -104,6 +104,103 @@ final class DeployScripts
         SH;
     }
 
+    /**
+     * The app's .env, created only when there isn't one: a copy of .env.example
+     * (if the project has one) with APP_ENV, APP_DEBUG=false, APP_URL, a new
+     * APP_KEY, and TURN_SECRET from coturn's config when coturn runs there. The
+     * key and secret are made or read on the server and never printed. Owned by
+     * the app user, readable by www-data (PHP-FPM), no one else. An existing
+     * .env is never touched. Runs as the login user (it needs sudo for coturn's
+     * secret and the owner).
+     *
+     * @param  array<string, string>  $values  KEY => value to set (APP_ENV, APP_URL, ...)
+     */
+    public static function env(string $path, string $owner, array $values, bool $turnSecret = false, string $database = 'app'): string
+    {
+        $db = escapeshellarg($database);
+        $dir = escapeshellarg($path);
+        $who = escapeshellarg($owner);
+        $list = escapeshellarg(implode(', ', array_keys($values)));
+        $sets = '';
+        foreach ($values as $key => $value) {
+            $sets .= 'set_env '.escapeshellarg($key).' '.escapeshellarg($value)."\n";
+        }
+        $turn = $turnSecret
+            ? <<<'SH'
+            secret=$(asroot sed -n 's/^static-auth-secret=//p' /etc/turnserver.conf 2>/dev/null | head -1)
+            if [ -n "$secret" ]; then set_env TURN_SECRET "$secret"; added="$added, TURN_SECRET from coturn"; fi
+            SH
+            : '';
+
+        return self::PRELUDE.<<<SH
+        d={$dir}
+        [ -d "\$d/current" ] && d="\$d/current"
+        if asroot test -e "\$d/.env"; then echo "step=.env already there: left as it is"; exit 0; fi
+
+        umask 077   # the copies being edited hold the key: this user only
+        new=\$(mktemp)
+        if [ -f "\$d/.env.example" ]; then cat "\$d/.env.example" > "\$new"; from=".env.example"; else from="nothing (no .env.example)"; fi
+        # KEY=value: replaced where the line is (even commented out), added at the end otherwise. Values never reach a command line.
+        set_env() {
+          k="\$1" v="\$2"
+          if grep -qE "^#?[[:space:]]*\$k=" "\$new"; then
+            K="\$k" V="\$v" awk 'BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] } \$0 ~ "^#?[[:space:]]*" k "=" && !done { print k "=" v; done = 1; next } { print }' "\$new" > "\$new.tmp" && cat "\$new.tmp" > "\$new" && rm -f "\$new.tmp"
+          else
+            printf '%s=%s\n' "\$k" "\$v" >> "\$new"
+          fi
+        }
+        {$sets}
+        set_env APP_KEY "base64:\$(head -c 32 /dev/urandom | base64)"
+        added="new APP_KEY"
+        {$turn}
+
+        # The database: its name, and for a server database a random password, set up
+        # on this server when that database runs here. Passwords go in on stdin only.
+        db={$db}
+        conn=\$(sed -n 's/^DB_CONNECTION=//p' "\$new" | tail -1 | tr -d '"\r')
+        case "\${conn:-sqlite}" in
+          sqlite)
+            file="\$d/database/database.sqlite"
+            set_env DB_DATABASE "\$file"
+            asroot install -d -m 2775 -o {$who} -g www-data "\$d/database"
+            if ! asroot test -e "\$file"; then asroot install -m 664 -o {$who} -g www-data /dev/null "\$file"; fi
+            added="\$added, SQLite database \$file (writable by www-data)"
+            ;;
+          mysql|mariadb|pgsql)
+            pass=\$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
+            set_env DB_HOST 127.0.0.1
+            set_env DB_DATABASE "\$db"
+            set_env DB_USERNAME "\$db"
+            set_env DB_PASSWORD "\$pass"
+            if [ "\$conn" = pgsql ] && command -v psql >/dev/null && systemctl is-active -q postgresql; then
+              asroot runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 >/dev/null <<SQL
+        DO \\\$\\\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '\$db') THEN CREATE ROLE "\$db" LOGIN; END IF; END \\\$\\\$;
+        ALTER ROLE "\$db" PASSWORD '\$pass';
+        SELECT 'CREATE DATABASE "\$db" OWNER "\$db"' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '\$db')\\gexec
+        SQL
+              added="\$added, PostgreSQL database and user \$db with a random password"
+            elif [ "\$conn" != pgsql ] && command -v mysql >/dev/null && { systemctl is-active -q mysql || systemctl is-active -q mariadb; }; then
+              asroot mysql <<SQL
+        CREATE DATABASE IF NOT EXISTS \\`\$db\\`;
+        CREATE USER IF NOT EXISTS '\$db'@'localhost';
+        ALTER USER '\$db'@'localhost' IDENTIFIED BY '\$pass';
+        GRANT ALL PRIVILEGES ON \\`\$db\\`.* TO '\$db'@'localhost';
+        SQL
+              added="\$added, MySQL database and user \$db with a random password"
+            else
+              added="\$added, DB_DATABASE/DB_USERNAME \$db and a random DB_PASSWORD"
+              echo "step=! no \$conn server runs here: create database and user \$db with the DB_PASSWORD in .env (read it with sudo), or point DB_HOST at your database"
+            fi
+            ;;
+        esac
+
+        asroot install -m 640 -o {$who} -g www-data "\$new" "\$d/.env"
+        rm -f "\$new"
+        echo "step=.env made from \$from: "{$list}", \$added (owner {$owner}, readable by www-data, no one else)"
+
+        SH;
+    }
+
     /** Make the app folder if it's missing: owned by $owner (default: the login user), group www-data. */
     public static function folder(string $path, ?string $owner = null): string
     {

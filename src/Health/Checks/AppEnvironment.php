@@ -29,6 +29,7 @@ class AppEnvironment extends Check
         # .env belongs to the app user and may not be readable by the login user.
         if ! asroot test -r "\$d/.env"; then echo "NO-ENV=\$d/.env"; exit 0; fi
         asroot grep -E '^(APP_ENV|APP_DEBUG)=' "\$d/.env"
+        echo "MODE=\$(asroot stat -c %a "\$d/.env")"
         SH;
     }
 
@@ -39,7 +40,8 @@ class AppEnvironment extends Check
             return Result::fail("app folder {$p['NO-DIR']} does not exist");
         }
         if (isset($p['NO-ENV'])) {
-            return Result::fail("{$p['NO-ENV']} is missing or not readable");
+            return Result::fail("{$p['NO-ENV']} is missing or not readable")
+                ->withHint("composer server deploy --server={$server->name}  (makes it the first time)");
         }
 
         $env = trim($p['APP_ENV'] ?? '', '"\'');
@@ -52,6 +54,13 @@ class AppEnvironment extends Check
         }
         if ($server->setting('app.debug_must_be_off', true) && in_array($debug, ['true', '1', 'on', 'yes'], true)) {
             $problems[] = Result::fail('APP_DEBUG is on: error pages show secrets');
+        }
+
+        // .env holds the app key and passwords: the app user and www-data only.
+        $mode = $p['MODE'] ?? '';
+        if ($mode !== '' && (int) substr($mode, -1) !== 0) {
+            $problems[] = Result::fail(".env can be read by every user on the server (mode {$mode})")
+                ->withHint("composer server run --server={$server->name} -- sudo chmod 640 {$server->path}/.env");
         }
 
         return Result::worst($problems, "APP_ENV={$env}, APP_DEBUG={$debug}");

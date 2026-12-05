@@ -243,7 +243,15 @@ The first time, deploy:
 4. checks the server can read the repository. A public one is cloned over https. For a **private** one it offers a read-only **deploy key**: a key made on the server for that one repository, which can read it and nothing else. With the GitHub CLI (`gh`) logged in, the key is added to the repository for you; otherwise deploy shows the key and the page to paste it on, and waits
 5. clones that branch into the app folder
 
-With Caddy, each deploy also points it at the domain (see [HTTPS](#https)), so a domain given at the first deploy is served from then on. Installing the app (Composer, `.env`, database, assets) is the next part of deploy and isn't built yet.
+6. makes the app's `.env`, **only if there isn't one**. It's a copy of `.env.example` with:
+   - `APP_ENV=production` (`app.expect_env`), `APP_DEBUG=false` and `APP_URL` from the domain
+   - a new `APP_KEY`
+   - the database: for SQLite (Laravel's default), `DB_DATABASE` is the full path to `database/database.sqlite`, which is created writable by PHP. For MySQL, MariaDB or PostgreSQL, `DB_DATABASE` and `DB_USERNAME` are the database name (`app.database`, default the app folder's name: `/var/www/example.com` → `example_com`) and `DB_PASSWORD` is random. If that database server runs on the same machine, the database and user are created with that password; otherwise deploy says to create them
+   - `TURN_SECRET` from coturn's config, when coturn runs there (see [TURN relay](#turn-relay-coturn))
+
+   The key and passwords are made on the server and never printed or sent to your machine. `.env` belongs to the app user and is readable by `www-data` (PHP-FPM) and no one else; the `app-env` health check fails if everyone can read it. An existing `.env` is never changed: edit it on the server (`sudo -u deploy nano .env`)
+
+With Caddy, each deploy also points it at the domain (see [HTTPS](#https)), so a domain given at the first deploy is served from then on. Installing the rest of the app (Composer, migrations, assets) is the next part of deploy and isn't built yet.
 
 For laravel servers the deploy key, the clone and the app folder belong to the app user (`deploy`), not the admin user server-kit logs in as. Each repository gets its own key (`~/.ssh/deploy_<host>-<owner>-<repo>` in the app user's home) and SSH alias on the server, since a deploy key works for one repository only. GitHub's host key is built in; for other hosts the key is trusted the first time. When you retire a server, delete its key from the repository's deploy keys.
 
@@ -322,7 +330,8 @@ Per server or per role, rules can be added or removed:
 - [x] `setup`: provision a fresh server for its role
 - [x] `deploy`: first server, app folder, setup, repository access, clone
 - [x] HTTPS: Caddy, certificates over port 443 that renew themselves
-- [ ] `deploy`: install the app (Composer, `.env`, database, assets), then updates and `rollback`
+- [x] `deploy`: the app's `.env` (first time), with a key, database and TURN secret
+- [ ] `deploy`: install the app (Composer, migrations, assets), then updates and `rollback`
 - [ ] `fix` (repair what audit finds, without a full setup)
 - [ ] central "ops" project: all servers, scheduled checks, alerts, history
 

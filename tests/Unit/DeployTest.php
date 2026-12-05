@@ -346,6 +346,54 @@ class DeployTest extends TestCase
         }
     }
 
+    public function test_env_is_made_once_with_a_key_and_database(): void
+    {
+        // A stand-in sudo: runs the command as this user, with this user's group for www-data.
+        mkdir("{$this->dir}/bin");
+        file_put_contents("{$this->dir}/bin/sudo", "#!/bin/bash\nshift\nargs=()\nfor a in \"\$@\"; do [ \"\$a\" = www-data ] && a=\$(id -gn); args+=(\"\$a\"); done\nexec \"\${args[@]}\"\n");
+        chmod("{$this->dir}/bin/sudo", 0755);
+        $me = trim((string) shell_exec('id -un'));
+        $run = function (string $app, string $script) {
+            $p = new Process(['bash', '-s'], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
+            $p->setInput($script);
+            $p->run();
+            $this->assertSame(0, $p->getExitCode(), $p->getErrorOutput().$p->getOutput());
+
+            return $p->getOutput();
+        };
+
+        // SQLite (Laravel's default): the database file, no password.
+        $app = "{$this->dir}/app";
+        mkdir($app);
+        file_put_contents("{$app}/.env.example", "APP_NAME=Laravel\nAPP_ENV=local\nAPP_KEY=\nAPP_DEBUG=true\nAPP_URL=http://localhost\nDB_CONNECTION=sqlite\n# DB_DATABASE=laravel\nMAIL_MAILER=log\n");
+        $out = $run($app, DeployScripts::env($app, $me, ['APP_ENV' => 'production', 'APP_DEBUG' => 'false', 'APP_URL' => 'https://example.com'], database: 'example_com'));
+
+        $env = file_get_contents("{$app}/.env");
+        $this->assertMatchesRegularExpression('/^APP_KEY=base64:[A-Za-z0-9+\/]{43}=$/m', $env, 'a new key');
+        $this->assertStringContainsString("APP_ENV=production\nAPP_KEY=", $env, 'set where the line was');
+        $this->assertStringContainsString("APP_DEBUG=false\nAPP_URL=https://example.com\n", $env);
+        $this->assertStringContainsString("DB_DATABASE={$app}/database/database.sqlite\n", $env, 'the commented-out line, filled in');
+        $this->assertStringContainsString("MAIL_MAILER=log\n", $env, 'the rest as in .env.example');
+        $this->assertFileExists("{$app}/database/database.sqlite");
+        $this->assertSame('640', substr(sprintf('%o', fileperms("{$app}/.env")), -3), 'readable by www-data only');
+        $this->assertStringNotContainsString('base64:', $out, 'the key is never printed');
+        $this->assertStringContainsString('SQLite database', $out);
+
+        // Only when there's no .env: an existing one is never touched.
+        file_put_contents("{$app}/.env", "MINE=1\n");
+        $this->assertStringContainsString('.env already there: left as it is', $run($app, DeployScripts::env($app, $me, ['APP_ENV' => 'production'])));
+        $this->assertSame("MINE=1\n", file_get_contents("{$app}/.env"));
+
+        // MySQL with no MySQL on the server: name, user and a random password, and what to do.
+        unlink("{$app}/.env");
+        file_put_contents("{$app}/.env.example", "DB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_DATABASE=laravel\nDB_USERNAME=root\nDB_PASSWORD=\n");
+        $out = $run($app, str_replace('command -v mysql', 'false', DeployScripts::env($app, $me, [], database: 'example_com')));
+        $env = file_get_contents("{$app}/.env");
+        $this->assertStringContainsString("DB_DATABASE=example_com\nDB_USERNAME=example_com\n", $env);
+        $this->assertMatchesRegularExpression('/^DB_PASSWORD=[0-9a-f]{48}$/m', $env);
+        $this->assertStringContainsString('no mysql server runs here: create database and user example_com', $out);
+    }
+
     public function test_add_asks_for_the_next_server(): void
     {
         $this->app->setBasePath($this->dir);

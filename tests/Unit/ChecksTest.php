@@ -362,4 +362,15 @@ class ChecksTest extends TestCase
         \PaulBonnette\ServerKit\Servers\Dns::$resolver = fn () => null;
         $this->assertSame(Status::Skip, $check->evaluate($site, null)->status, "couldn't look it up");
     }
+
+    public function test_app_env_file_is_not_readable_by_everyone(): void
+    {
+        $check = new Checks\AppEnvironment;
+        $server = $this->server(['path' => '/var/www/app']);
+
+        $this->assertSame(Status::Ok, $check->evaluate($server, new Output("APP_ENV=production\nAPP_DEBUG=false\nMODE=640"))->status);
+        $open = $check->evaluate($server, new Output("APP_ENV=production\nAPP_DEBUG=false\nMODE=644"));
+        $this->assertSame(Status::Fail, $open->status);
+        $this->assertStringContainsString('chmod 640', (string) $open->hint);
+    }
 }

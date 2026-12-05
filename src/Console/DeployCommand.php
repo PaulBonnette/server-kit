@@ -18,8 +18,9 @@ use Symfony\Component\Process\Process;
  * The deploy key, the clone and everything run in the app folder belong to
  * the app user (app.user), which has no sudo.
  *
- * Caddy, when it's the web server, is pointed at the domain each time. Installing the app (composer,
- * .env, database, assets) is next.
+ * The first time, the app's .env is made (an existing one is never touched).
+ * Caddy, when it's the web server, is pointed at the domain each time.
+ * Installing the app (composer, database, assets) is next.
  */
 class DeployCommand extends Command
 {
@@ -104,14 +105,25 @@ class DeployCommand extends Command
             }
         }
 
-        // 5. Caddy (when it's the web server) serves the domain, which may have been given just now.
+        // 5. The app's .env, the first time only: production settings and a new APP_KEY.
+        if ($server->role === 'laravel' && $this->remote($ssh, $server, DeployScripts::env(
+            (string) $server->path,
+            Provision::appUser($server),
+            self::envValues($server),
+            turnSecret: Provision::hasCoturn($server),
+            database: self::databaseName($server),
+        )) === null) {
+            return self::FAILURE;
+        }
+
+        // 6. Caddy (when it's the web server) serves the domain, which may have been given just now.
         if ($server->role === 'laravel' && Provision::webServer($server) === 'caddy' && $this->remote($ssh, $server, Provision::caddy($server), timeout: 600) === null) {
             return self::FAILURE;
         }
 
         $this->newLine();
         $this->components->info("The code is on {$server->name} in {$server->path}.");
-        $this->line('Installing it (composer, .env, database, assets) is the next part of deploy: not built yet.');
+        $this->line('Installing it (composer, database, assets) is the next part of deploy: not built yet.');
 
         return self::SUCCESS;
     }
@@ -303,6 +315,25 @@ class DeployCommand extends Command
     private function canRead(Ssh $ssh, Server $server, string $url): bool
     {
         return (self::pairs((string) $this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::canRead($url)), quiet: true))['read'] ?? '') === 'yes';
+    }
+
+    /** @return array<string, string> what a new .env gets besides APP_KEY */
+    private static function envValues(Server $server): array
+    {
+        return array_filter([
+            'APP_ENV' => (string) ($server->setting('app.expect_env') ?: 'production'),
+            'APP_DEBUG' => 'false',
+            'APP_URL' => (string) $server->url,
+        ], fn ($v) => $v !== '');
+    }
+
+    /** app.database, or the app folder's name: example.com → example_com (32 characters at most, MySQL's limit for users). */
+    private static function databaseName(Server $server): string
+    {
+        $name = (string) ($server->setting('app.database') ?: basename((string) $server->path));
+        $name = trim((string) preg_replace('/[^a-z0-9]+/', '_', strtolower($name)), '_');
+
+        return substr(preg_match('/^[a-z]/', $name) ? $name : "app_{$name}", 0, 32) ?: 'app';
     }
 
     /** Laravel apps are cloned, owned and run by the app user (no sudo); others by the login user. */
