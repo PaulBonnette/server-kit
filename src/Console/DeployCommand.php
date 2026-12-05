@@ -75,7 +75,7 @@ class DeployCommand extends Command
         if ($probe['root'] === 'yes' || $missing) {
             $this->newLine();
             $this->line("<options=bold>{$server->name}</> isn't set up yet".($probe['root'] === 'yes' ? ' (logged in as root)' : '').'.');
-            if (! $this->confirm('Set it up now?', true)) {
+            if (! $this->confirm('Set it up now?', false)) {
                 return self::FAILURE;
             }
             if ($this->call('server:setup', ['--server' => $server->name]) !== self::SUCCESS) {
@@ -355,7 +355,7 @@ class DeployCommand extends Command
         $this->newLine();
         $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.'.($changed > 0 ? " ('git diff' to list)" : ''));
 
-        return $this->confirm('Deploy anyway?', true);
+        return $this->confirm('Deploy anyway?', false);
     }
 
     /** @return array<string, string>|null */
@@ -378,7 +378,7 @@ class DeployCommand extends Command
 
         $this->line("  <fg=red>✗</> {$server->name} can't read {$repo->name()}: the repository is private.");
         $this->explainDeployKey($server, $repo);
-        if (! $this->confirm("Give {$server->name} read-only access to it?", true)) {
+        if (! $this->confirm("Give {$server->name} read-only access to it?", false)) {
             return null;
         }
 

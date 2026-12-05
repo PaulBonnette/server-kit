@@ -122,7 +122,7 @@ class UserCommand extends Command
 
         if (! $this->option('agreed')) {
             $this->plan($pairs['user'], $name, $key);
-            if (! $this->option('yes') && ! $this->confirm('Go ahead?', true)) {
+            if (! $this->option('yes') && ! $this->confirm('Go ahead?', false)) {
                 return self::FAILURE;
             }
         }
@@ -146,7 +146,7 @@ class UserCommand extends Command
 
         // 4. Lock SSH down, then prove a new login still works; undo if it doesn't.
         if (! $this->option('no-lockdown')) {
-            if (! $this->option('yes') && ! $this->confirm("Turn off password login and root login on {$server->name} now?", true)) {
+            if (! $this->option('yes') && ! $this->confirm("Turn off password login and root login on {$server->name} now?", false)) {
                 $this->line('SSH settings left as they were. Run again later to finish.');
                 $this->offerEnvUpdate($server, $name);
 

@@ -100,7 +100,7 @@ class SetupCommand extends Command
             $this->line('Best practice is to disable root login.');
             $this->line("Creating '{$name}' account with sudo rights and SSH only to replace.");
             $this->line("Only disabling root login and passwords after we confirm {$name} can log in.");
-            if (! $this->ask_('Ready to test to confirm?', true)) {
+            if (! $this->go('Ready to test to confirm?')) {
                 return self::FAILURE;
             }
             $code = $this->call('server:user', array_filter([
@@ -128,7 +128,7 @@ class SetupCommand extends Command
             $this->line('  • firewall (ufw): exactly the rules in config, shown before switching on');
         }
         $this->newLine();
-        if (! $this->ask_('Go ahead?', true)) {
+        if (! $this->go('Go ahead?')) {
             return self::FAILURE;
         }
 
@@ -197,7 +197,7 @@ class SetupCommand extends Command
         foreach ($add->summary ?: ['(rules already in place)'] as $line) {
             $this->line("  + {$line}");
         }
-        if (! $this->ask_('Switch the firewall on with these rules?', true)) {
+        if (! $this->go('Switch the firewall on with these rules?')) {
             return false;
         }
 
@@ -213,7 +213,7 @@ class SetupCommand extends Command
             foreach ($removals->summary as $line) {
                 $this->line("  - {$line}");
             }
-            if ($this->ask_('Remove these rules, which are not in the config?', true)) {
+            if ($this->go('Remove these rules, which are not in the config?')) {
                 if ($this->remote($master, $server, Provision::commands($removals->commands, 'rules not in the config removed')) === null) {
                     return false;
                 }
@@ -241,7 +241,7 @@ class SetupCommand extends Command
             $now === [] => 'SSH is open to nobody.',
             default => 'SSH is open to '.implode(', ', $now).'.',
         }." Your current IP is <options=bold>{$client}</>.");
-        if (! $this->ask_($admin === [] ? "Allow SSH only from {$client}?" : "Also allow SSH from {$client}?", true)) {
+        if (! $this->go($admin === [] ? "Allow SSH only from {$client}?" : "Also allow SSH from {$client}?")) {
             return null;
         }
 
@@ -283,6 +283,12 @@ class SetupCommand extends Command
         }
 
         return (array) $server->setting('standards.os', []) === [];
+    }
+
+    /** A change to the server: --yes says yes; asked, Enter says no and nothing happens. */
+    private function go(string $question): bool
+    {
+        return $this->option('yes') || $this->confirm($question, false);
     }
 
     private function ask_(string $question, bool $default): bool
