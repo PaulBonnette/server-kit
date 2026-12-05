@@ -8,7 +8,7 @@ use PaulBonnette\ServerKit\Servers\ServerList;
 final class EnvFile
 {
     /**
-     * Set SERVER_KIT_n_USER for the server whose SERVER_KIT_n_NAME is $server.
+     * Set SERVER_KIT_n_USER for the server whose SERVER_KIT_n_ALIAS is $server.
      * Returns the new text, or null if no NAME line names that server.
      */
     public static function setServerUser(string $content, string $server, string $user): ?string
@@ -39,7 +39,7 @@ final class EnvFile
      * Add a server. Reuses a numbered block that has no HOST yet (as copied from
      * .env.example); otherwise appends SERVER_KIT_{next}_*.
      *
-     * @param  array<string, string>  $values  e.g. ['NAME' => 'production', 'HOST' => '...', 'USER' => 'root']
+     * @param  array<string, string>  $values  e.g. ['ALIAS' => 'production', 'HOST' => '...', 'USER' => 'root']
      * @return array{0: string, 1: int} the new text and the server's number
      */
     public static function addServer(string $content, array $values): array
@@ -99,18 +99,21 @@ final class EnvFile
         return [($content === '' ? '' : $content."\n\n")."# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\n{$key}={$address}\n", $key];
     }
 
-    /** The n of the SERVER_KIT_n_NAME line that names $server. */
-    /** The server's n in SERVER_KIT_n_*, or null. */
+    /** The server's n in SERVER_KIT_n_*, from its SERVER_KIT_n_ALIAS line (or the old _NAME), or null. */
     public static function serverIndex(string $content, string $server): ?int
     {
         $name = preg_quote($server, '/');
 
-        return preg_match('/^SERVER_KIT_(\d+)_NAME=["\']?'.$name.'["\']?\s*$/m', $content, $m) ? (int) $m[1] : null;
+        return preg_match('/^SERVER_KIT_(\d+)_(?:ALIAS|NAME)=["\']?'.$name.'["\']?\s*$/m', $content, $m) ? (int) $m[1] : null;
     }
 
     private static function set(string $content, int $n, string $key, string $value): string
     {
         $full = "SERVER_KIT_{$n}_{$key}";
+        // Setting the alias renames an old SERVER_KIT_n_NAME line.
+        if ($key === 'ALIAS' && ! preg_match("/^{$full}=/m", $content) && preg_match("/^SERVER_KIT_{$n}_NAME=/m", $content)) {
+            return (string) preg_replace_callback("/^SERVER_KIT_{$n}_NAME=.*$/m", fn () => "{$full}={$value}", $content, 1);
+        }
         if (preg_match("/^{$full}=/m", $content)) {
             return self::replaceLine($content, $full, $value);
         }

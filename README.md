@@ -58,18 +58,19 @@ You need `ssh` on the machine you run it from. Inside Laravel Sail the container
 
 ## Servers
 
-The first time you run any `composer server ...` command with no server in `.env`, it asks for one (address, a name, who to log in as), saves it to `.env` and carries on. `composer server add` asks the same for the next one (`composer server add staging --host=203.0.113.20 --user=root` in scripts). Or add them yourself:
+The first time you run any `composer server ...` command with no server in `.env`, it asks for one (address, an alias, who to log in as), saves it to `.env` and carries on. `composer server add` asks the same for the next one (`composer server add staging --host=203.0.113.20 --user=root` in scripts). Or add them yourself:
 
 ```dotenv
-SERVER_KIT_1_NAME=production
+SERVER_KIT_1_ALIAS=production
 SERVER_KIT_1_HOST=203.0.113.9
 SERVER_KIT_1_USER=admin
 SERVER_KIT_1_PATH=/var/www/example.com        # app folder (a 'current' symlink inside is followed)
 SERVER_KIT_1_URL=https://example.com          # for the HTTP and certificate checks
 SERVER_KIT_1_TAGS=web,production
 SERVER_KIT_1_BRANCH=main                      # the branch deploy puts on it (default main)
+SERVER_KIT_1_DB_PASSWORD=...                  # optional: the app's database password (default: random, made on the server)
 
-SERVER_KIT_2_NAME=garden-pi
+SERVER_KIT_2_ALIAS=gardenpi
 SERVER_KIT_2_HOST=192.168.1.40
 SERVER_KIT_2_USER=pi
 SERVER_KIT_2_ROLE=python                      # laravel (default) or python
@@ -80,10 +81,12 @@ Who may SSH in is set once for all servers, and can be replaced per server (see 
 
 ```dotenv
 SERVER_KIT_SSH_FROM=198.51.100.25             # your address(es): IPs or CIDR ranges, comma separated
-SERVER_KIT_2_SSH_FROM=192.168.1.0/24          # garden-pi: only from the LAN
+SERVER_KIT_2_SSH_FROM=192.168.1.0/24          # gardenpi: only from the LAN
 ```
 
-To change a server, `composer server edit <name>` asks for each setting with the current value as the default, or changes only what you pass (`--host`, `--user`, `--port`, `--url`, `--path`, `--role`, `--tags`, `--branch`, `--identity`, `--name`; `-` clears the domain, tags or key file). A new address forgets the old SSH host key. **Rebuilt a server at the same address?** Its host key changed, and SSH refuses to connect until the old one is gone:
+The **alias** is lowercase letters and digits, starting with a letter (27 at most): the app's database is named after it (`production`), and its database user is `{alias}_user` (`production_user`). `SERVER_KIT_n_NAME`, its old name, still works for now; every command notes it until you rename it (`composer server edit <name> --alias=<alias>` does that for you). A laravel server whose name has symbols, e.g. `web-2`, needs a new alias before deploy.
+
+To change a server, `composer server edit <name>` asks for each setting with the current value as the default, or changes only what you pass (`--host`, `--user`, `--port`, `--url`, `--path`, `--role`, `--tags`, `--branch`, `--identity`, `--alias`, `--db-password`; `-` clears the domain, tags, key file or password). The database password is asked without echo and never shown. A new address forgets the old SSH host key. **Rebuilt a server at the same address?** Its host key changed, and SSH refuses to connect until the old one is gone:
 
 ```bash
 composer server edit test --user=root --forget-key
@@ -122,7 +125,7 @@ Both get the system, patch and security checks. Each role's list of checks is in
 | | `coturn` | running, listening on its port over UDP and TCP, a shared secret, no relaying into private networks (when `coturn` is in `standards.services`) |
 | | `caddy` | running, restarted by systemd if it stops, a certificate for the domain (and its `www.` name) with enough days left, and no failed attempts to get or renew it in the last 24 hours (read on the server, so it works even when the site isn't reachable from your machine) |
 | | `python` | python3 and the project's venv are recent enough; `pip check` finds no broken dependencies |
-| laravel | `app-env` | `APP_ENV` is right and `APP_DEBUG` is off (only those two lines are read) |
+| laravel | `app-env` | the app's `.env` has production settings: `APP_ENV` (`app.expect_env`), `APP_DEBUG` off, no forced `DEBUGBAR_ENABLED`, an `APP_KEY`, the values in `app.env` (e.g. `LOG_LEVEL=warning`), and only the app user and `www-data` can read it. Warns when `APP_URL` isn't the site's address, `SESSION_SECURE_COOKIE` isn't on for an https site, a MySQL/PostgreSQL `DB_PASSWORD` is empty, or `.env` changed after `config:cache` (the app still runs on the old values). Only those lines are read; for the key and password only whether they're set |
 | | `scheduler` | something runs `schedule:run` |
 | | `queue` | enough `queue:work` / Horizon processes |
 | | `http` `certificate` | the site answers 200; the TLS certificate has enough days left (run from your machine) |
@@ -244,12 +247,12 @@ The first time, deploy:
 5. clones that branch into the app folder
 
 6. makes the app's `.env`, **only if there isn't one**. It's a copy of `.env.example` with:
-   - `APP_ENV=production` (`app.expect_env`), `APP_DEBUG=false` and `APP_URL` from the domain
+   - `APP_ENV=production` (`app.expect_env`), `APP_DEBUG=false` and `APP_URL` from the domain, `SESSION_SECURE_COOKIE=true` for an https domain, and the values in `app.env` (by default `LOG_LEVEL=warning`): the production settings the `app-env` health check looks for
    - a new `APP_KEY`
-   - the database: for SQLite (Laravel's default), `DB_DATABASE` is the full path to `database/database.sqlite`, which is created writable by PHP. For MySQL, MariaDB or PostgreSQL, `DB_DATABASE` and `DB_USERNAME` are the database name (`app.database`, default the app folder's name: `/var/www/example.com` → `example_com`) and `DB_PASSWORD` is random. If that database server runs on the same machine, the database and user are created with that password; otherwise deploy says to create them
+   - the database: for SQLite (Laravel's default), `DB_DATABASE` is the full path to `database/database.sqlite`, which is created writable by PHP. For MySQL, MariaDB or PostgreSQL, `DB_DATABASE` is the server's alias, `DB_USERNAME` is `{alias}_user` and `DB_PASSWORD` is `SERVER_KIT_n_DB_PASSWORD`, or random when that isn't set. If that database server runs on the same machine, the database and user are created with that password; otherwise deploy says to create them
    - `TURN_SECRET` from coturn's config, when coturn runs there (see [TURN relay](#turn-relay-coturn))
 
-   The key and passwords are made on the server and never printed or sent to your machine. `.env` belongs to the app user and is readable by `www-data` (PHP-FPM) and no one else; the `app-env` health check fails if everyone can read it. An existing `.env` is never changed: edit it on the server (`sudo -u deploy nano .env`)
+   The key and a random password are made on the server and never printed or sent to your machine; a `SERVER_KIT_n_DB_PASSWORD` reaches the server inside the script, on SSH's input, never on a command line. `.env` belongs to the app user and is readable by `www-data` (PHP-FPM) and no one else; the `app-env` health check fails if everyone can read it. An existing `.env` is never changed: edit it on the server (`sudo -u deploy nano .env`)
 
 With Caddy, each deploy also points it at the domain (see [HTTPS](#https)), so a domain given at the first deploy is served from then on. Installing the rest of the app (Composer, migrations, assets) is the next part of deploy and isn't built yet.
 

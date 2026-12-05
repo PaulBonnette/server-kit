@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Servers\Server;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -14,7 +15,7 @@ class AddCommand extends Command
     use FirstServer;
 
     protected $signature = 'server:add
-        {name? : Name for it (letters, digits, -)}
+        {name? : Alias for it: lowercase letters and digits, starting with a letter (also its database name)}
         {--host= : IP address or domain}
         {--user= : Log in as (a new cloud server: root)}';
 
@@ -38,7 +39,7 @@ class AddCommand extends Command
         if (! $this->input->isInteractive()) {
             $problem = match (true) {
                 ! self::validHost(trim((string) $given['host'])) => "{$given['host']} isn't an IP address or domain.",
-                ! preg_match('/^[a-z0-9][a-z0-9-]*$/', strtolower((string) $given['name'])) || $given['name'] === 'all' => "{$given['name']}: use letters, digits and -.",
+                Server::aliasProblem(strtolower((string) $given['name'])) !== null => Server::aliasProblem(strtolower((string) $given['name'])),
                 isset(config('server-kit.servers', [])[strtolower((string) $given['name'])]) => "{$given['name']} is taken.",
                 in_array(trim((string) $given['host']), array_column((array) config('server-kit.servers', []), 'host'), true) => "{$given['host']} is already in .env.",
                 default => null,

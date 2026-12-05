@@ -24,7 +24,7 @@ class SshCommand extends Command
     {
         $all = $servers->all();
         if ($all === []) {
-            $this->components->error('No servers configured. Add SERVER_KIT_1_NAME, SERVER_KIT_1_HOST and SERVER_KIT_1_USER to .env.');
+            $this->components->error('No servers configured. Add SERVER_KIT_1_ALIAS, SERVER_KIT_1_HOST and SERVER_KIT_1_USER to .env.');
 
             return self::FAILURE;
         }

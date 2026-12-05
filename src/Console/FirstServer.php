@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Console;
 
 use Dotenv\Dotenv;
 use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -49,11 +50,11 @@ trait FirstServer
 
         $name = strtolower(trim((string) ($given['name'] ?? '')));
         $default = isset($known['production']) ? null : 'production';
-        while (! preg_match('/^[a-z0-9][a-z0-9-]*$/', $name) || isset($known[$name]) || $name === 'all') {
-            if ($name !== '' && (isset($known[$name]) || $name === 'all')) {
-                $this->line("  <fg=yellow>!</> {$name} is taken.");
+        while (($problem = Server::aliasProblem($name) ?? (isset($known[$name]) ? "{$name} is taken." : null)) !== null) {
+            if ($name !== '') {
+                $this->line("  <fg=yellow>!</> {$problem}");
             }
-            $name = strtolower(trim((string) $this->ask('Name for it (letters, digits, -)', $default)));
+            $name = strtolower(trim((string) $this->ask('Alias for it (lowercase letters and digits; also its database name)', $default)));
         }
 
         $user = trim((string) ($given['user'] ?? ''));
@@ -63,10 +64,10 @@ trait FirstServer
 
         $env = $this->laravel->basePath('.env');
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
-        [$content, $n] = EnvFile::addServer($content, ['NAME' => $name, 'HOST' => $host, 'USER' => $user]);
+        [$content, $n] = EnvFile::addServer($content, ['ALIAS' => $name, 'HOST' => $host, 'USER' => $user]);
 
         if (@file_put_contents($env, $content) === false) {
-            $this->components->warn("Couldn't write .env. Add these lines to it:\n  SERVER_KIT_{$n}_NAME={$name}\n  SERVER_KIT_{$n}_HOST={$host}\n  SERVER_KIT_{$n}_USER={$user}");
+            $this->components->warn("Couldn't write .env. Add these lines to it:\n  SERVER_KIT_{$n}_ALIAS={$name}\n  SERVER_KIT_{$n}_HOST={$host}\n  SERVER_KIT_{$n}_USER={$user}");
             self::loadServersFrom($content);
 
             return null;

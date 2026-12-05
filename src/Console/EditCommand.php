@@ -21,7 +21,7 @@ class EditCommand extends Command
     protected $signature = 'server:edit
         {server-name? : Shortcut for --server}
         {--server= : Server name}
-        {--name= : New name}
+        {--alias= : New alias (lowercase letters and digits; also the database name)}
         {--host= : IP address or domain}
         {--user= : Log in as}
         {--port= : SSH port}
@@ -31,13 +31,14 @@ class EditCommand extends Command
         {--tags= : Comma-separated tags ("-" to clear)}
         {--branch= : The branch deploy puts on it}
         {--identity= : SSH key file to log in with ("-" to clear)}
+        {--db-password= : The app\'s database password ("-" to clear; with no options, asked without echo)}
         {--forget-key : Forget the saved SSH host key (after rebuilding the server)}';
 
     protected $description = 'Change a server\'s settings in .env (address, user, domain, ...)';
 
     /** option => [.env key, question] */
     private const FIELDS = [
-        'name' => ['NAME', 'Name'],
+        'alias' => ['ALIAS', 'Alias'],
         'host' => ['HOST', 'IP address or domain'],
         'user' => ['USER', 'Log in as (a rebuilt cloud server: root)'],
         'port' => ['PORT', 'SSH port'],
@@ -47,10 +48,11 @@ class EditCommand extends Command
         'tags' => ['TAGS', 'Tags, comma separated ("-" for none)'],
         'branch' => ['BRANCH', 'Branch deploy puts on it'],
         'identity' => ['IDENTITY', 'SSH key file ("-" for your usual keys)'],
+        'db-password' => ['DB_PASSWORD', 'Database password'],
     ];
 
     /** Asked in a terminal when no option is given (the rest stay option-only). */
-    private const ASKED = ['host', 'user', 'port', 'url', 'path', 'role', 'tags', 'branch'];
+    private const ASKED = ['host', 'user', 'port', 'url', 'path', 'db-password', 'role', 'tags', 'branch'];
 
     public function handle(ServerRepository $servers): int
     {
@@ -64,7 +66,7 @@ class EditCommand extends Command
         $env = $this->laravel->basePath('.env');
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         if (EnvFile::serverIndex($content, $server->name) === null) {
-            $this->components->error("{$server->name} isn't in .env (no SERVER_KIT_n_NAME={$server->name} line): edit it where it's defined, e.g. config/server-kit.php.");
+            $this->components->error("{$server->name} isn't in .env (no SERVER_KIT_n_ALIAS={$server->name} line): edit it where it's defined, e.g. config/server-kit.php.");
 
             return self::FAILURE;
         }
@@ -109,7 +111,7 @@ class EditCommand extends Command
         foreach ($new as $field => $value) {
             $saved = $field === 'url' && $value !== '' ? "https://{$value}" : $value;   // as deploy saves it
             $content = EnvFile::setServerValue($content, $name, self::FIELDS[$field][0], $saved) ?? $content;
-            if ($field === 'name') {
+            if ($field === 'alias') {
                 $name = $value;
             }
         }
@@ -121,8 +123,16 @@ class EditCommand extends Command
         self::loadServersFrom($content);
 
         foreach ($new as $field => $value) {
+            if ($field === 'db-password') {   // never shown
+                $this->components->task('.env: db-password '.($value === '' ? 'cleared' : 'changed'), fn () => true);
+
+                continue;
+            }
             $was = $current[$field] === '' ? '(none)' : $current[$field];
             $this->components->task(".env: {$field} {$was} → ".($value === '' ? '(none)' : $value), fn () => true);
+        }
+        if (isset($new['alias']) || isset($new['db-password'])) {
+            $this->line("<fg=yellow>!</> The database name ({$name}), user ({$name}_user) and password are used only when deploy makes the app's .env. If {$name} already has one, it keeps the old ones.");
         }
 
         // A new address, or the same address on a rebuilt server: the saved host key is stale.
@@ -130,7 +140,7 @@ class EditCommand extends Command
             $this->forgetHostKey($server->host, $server->port);
         }
 
-        if (isset($new['name'])) {
+        if (isset($new['alias'])) {
             $this->line("<fg=yellow>!</> Settings in config/server-kit.php under 'overrides' => ['{$server->name}' => ...] apply to {$name} only once you rename them there too.");
         }
         if (isset($new['path']) && $current['path'] !== '') {
@@ -144,7 +154,7 @@ class EditCommand extends Command
     private static function current(Server $server): array
     {
         return [
-            'name' => $server->name,
+            'alias' => $server->name,
             'host' => $server->host,
             'user' => (string) $server->user,
             'port' => (string) $server->port,
@@ -154,13 +164,16 @@ class EditCommand extends Command
             'tags' => implode(',', $server->tags),
             'branch' => $server->branch,
             'identity' => (string) $server->identity,
+            'db-password' => (string) $server->setting('app.database_password'),
         ];
     }
 
     private function askFor(string $field, string $current, Server $server): string
     {
         while (true) {
-            $value = trim((string) $this->ask(self::FIELDS[$field][1], $current === '' ? null : $current));
+            $value = $field === 'db-password'   // not echoed or shown; Enter keeps it
+                ? (trim((string) $this->secret('Database password'.($current === '' ? ' (Enter: deploy asks)' : ' (Enter to keep)'))) ?: $current)
+                : trim((string) $this->ask(self::FIELDS[$field][1], $current === '' ? null : $current));
             $problem = self::problem($field, self::normalize($field, $value), $server);
             if ($problem === null) {
                 return $value;
@@ -171,12 +184,12 @@ class EditCommand extends Command
 
     private static function normalize(string $field, string $value): string
     {
-        if ($value === '-' && in_array($field, ['url', 'tags', 'identity'], true)) {
+        if ($value === '-' && in_array($field, ['url', 'tags', 'identity', 'db-password'], true)) {
             return '';
         }
 
         return match ($field) {
-            'name', 'role', 'host' => strtolower($value),
+            'alias', 'role', 'host' => strtolower($value),
             'url' => $value === '' ? '' : strtolower((string) preg_replace('#^https?://#i', '', rtrim($value, '/'))),
             'path' => rtrim($value, '/'),
             'tags' => implode(',', array_filter(array_map('trim', explode(',', strtolower($value))))),
@@ -190,9 +203,7 @@ class EditCommand extends Command
         $known = (array) config('server-kit.servers', []);
 
         return match ($field) {
-            'name' => ! preg_match('/^[a-z0-9][a-z0-9-]*$/', $value) || $value === 'all'
-                ? "{$value}: use letters, digits and -."
-                : ($value !== $server->name && isset($known[$value]) ? "{$value} is taken." : null),
+            'alias' => Server::aliasProblem($value) ?? ($value !== $server->name && isset($known[$value]) ? "{$value} is taken." : null),
             'host' => self::validHost($value) ? null : "{$value} isn't an IP address or domain.",
             'user' => preg_match('/^[a-z_][a-z0-9_-]{0,31}$/', $value) ? null : "{$value} isn't a user name.",
             'port' => ctype_digit($value) && (int) $value >= 1 && (int) $value <= 65535 ? null : "{$value} isn't a port (1-65535).",
@@ -201,9 +212,20 @@ class EditCommand extends Command
             'role' => in_array($value, ['laravel', 'python'], true) ? null : "Role is laravel or python, not {$value}.",
             'tags' => preg_match('/^([a-z0-9-]+(,[a-z0-9-]+)*)?$/', $value) ? null : 'Tags: letters, digits and -, separated by commas.',
             'branch' => preg_match('#^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+(?<![./])$#', $value) ? null : "{$value} isn't a valid branch name.",
+            'db-password' => $value === '' ? null : self::passwordProblem($value),
             'identity' => $value === '' || ! preg_match('/[\x00-\x1f]/', $value) ? null : 'That isn\'t a file path.',
             default => null,
         };
+    }
+
+    /** Why $password can't be the database password, or null. Kept to characters that are safe in .env and SQL. */
+    public static function passwordProblem(string $password): ?string
+    {
+        if (strlen($password) < 12) {
+            return 'Use at least 12 characters.';
+        }
+
+        return preg_match('/^[A-Za-z0-9._~@%^+=,:!*-]+$/', $password) ? null : 'Use letters, digits and . _ ~ @ % ^ + = , : ! * - (no spaces, quotes, # or $).';
     }
 
     /** Same address after asking: was the server rebuilt? Then its host key changed. */

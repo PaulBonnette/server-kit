@@ -113,11 +113,18 @@ final class DeployScripts
      * .env is never touched. Runs as the login user (it needs sudo for coturn's
      * secret and the owner).
      *
+     * The database user and password are the server's settings when given
+     * (they reach the server inside this script, on stdin, never on a command
+     * line); otherwise the user is named after the database and the password is
+     * random, made on the server.
+     *
      * @param  array<string, string>  $values  KEY => value to set (APP_ENV, APP_URL, ...)
      */
-    public static function env(string $path, string $owner, array $values, bool $turnSecret = false, string $database = 'app'): string
+    public static function env(string $path, string $owner, array $values, bool $turnSecret = false, string $database = 'app', ?string $username = null, ?string $password = null): string
     {
         $db = escapeshellarg($database);
+        $dbUser = escapeshellarg($username ?? $database);
+        $dbPass = escapeshellarg((string) $password);
         $dir = escapeshellarg($path);
         $who = escapeshellarg($owner);
         $list = escapeshellarg(implode(', ', array_keys($values)));
@@ -156,7 +163,7 @@ final class DeployScripts
 
         # The database: its name, and for a server database a random password, set up
         # on this server when that database runs here. Passwords go in on stdin only.
-        db={$db}
+        db={$db} dbuser={$dbUser} pass={$dbPass}
         conn=\$(sed -n 's/^DB_CONNECTION=//p' "\$new" | tail -1 | tr -d '"\r')
         case "\${conn:-sqlite}" in
           sqlite)
@@ -167,29 +174,29 @@ final class DeployScripts
             added="\$added, SQLite database \$file (writable by www-data)"
             ;;
           mysql|mariadb|pgsql)
-            pass=\$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
+            if [ -z "\$pass" ]; then pass=\$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'); how="a random password"; else how="its password"; fi
             set_env DB_HOST 127.0.0.1
             set_env DB_DATABASE "\$db"
-            set_env DB_USERNAME "\$db"
+            set_env DB_USERNAME "\$dbuser"
             set_env DB_PASSWORD "\$pass"
             if [ "\$conn" = pgsql ] && command -v psql >/dev/null && systemctl is-active -q postgresql; then
               asroot runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 >/dev/null <<SQL
-        DO \\\$\\\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '\$db') THEN CREATE ROLE "\$db" LOGIN; END IF; END \\\$\\\$;
-        ALTER ROLE "\$db" PASSWORD '\$pass';
-        SELECT 'CREATE DATABASE "\$db" OWNER "\$db"' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '\$db')\\gexec
+        DO \\\$\\\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '\$dbuser') THEN CREATE ROLE "\$dbuser" LOGIN; END IF; END \\\$\\\$;
+        ALTER ROLE "\$dbuser" PASSWORD '\$pass';
+        SELECT 'CREATE DATABASE "\$db" OWNER "\$dbuser"' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '\$db')\\gexec
         SQL
-              added="\$added, PostgreSQL database and user \$db with a random password"
+              added="\$added, PostgreSQL database \$db and user \$dbuser with \$how"
             elif [ "\$conn" != pgsql ] && command -v mysql >/dev/null && { systemctl is-active -q mysql || systemctl is-active -q mariadb; }; then
               asroot mysql <<SQL
         CREATE DATABASE IF NOT EXISTS \\`\$db\\`;
-        CREATE USER IF NOT EXISTS '\$db'@'localhost';
-        ALTER USER '\$db'@'localhost' IDENTIFIED BY '\$pass';
-        GRANT ALL PRIVILEGES ON \\`\$db\\`.* TO '\$db'@'localhost';
+        CREATE USER IF NOT EXISTS '\$dbuser'@'localhost';
+        ALTER USER '\$dbuser'@'localhost' IDENTIFIED BY '\$pass';
+        GRANT ALL PRIVILEGES ON \\`\$db\\`.* TO '\$dbuser'@'localhost';
         SQL
-              added="\$added, MySQL database and user \$db with a random password"
+              added="\$added, MySQL database \$db and user \$dbuser with \$how"
             else
-              added="\$added, DB_DATABASE/DB_USERNAME \$db and a random DB_PASSWORD"
-              echo "step=! no \$conn server runs here: create database and user \$db with the DB_PASSWORD in .env (read it with sudo), or point DB_HOST at your database"
+              added="\$added, DB_DATABASE \$db, DB_USERNAME \$dbuser and \$how"
+              echo "step=! no \$conn server runs here: create database \$db and user \$dbuser with the DB_PASSWORD in .env (read it with sudo), or point DB_HOST at your database"
             fi
             ;;
         esac

@@ -153,13 +153,13 @@ class DeployTest extends TestCase
             ->expectsOutputToContain('No servers yet')
             ->expectsQuestion("Server's IP address or domain", 'not a host!')
             ->expectsQuestion("Server's IP address or domain", '203.0.113.9')
-            ->expectsQuestion('Name for it (letters, digits, -)', 'test')
+            ->expectsQuestion('Alias for it (lowercase letters and digits; also its database name)', 'test')
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('root@203.0.113.9')
             ->assertSuccessful();
 
         $this->assertSame(
-            "APP_NAME=x\n\n# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_NAME=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
+            "APP_NAME=x\n\n# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
     }
@@ -301,7 +301,7 @@ class DeployTest extends TestCase
             // Rebuilt at the same address: only the host key goes.
             $this->artisan('server:edit', ['--server' => 'test', '--forget-key' => true])->assertSuccessful();
 
-            foreach ([['--port' => '0'], ['--role' => 'php'], ['--path' => 'var/www'], ['--host' => 'not a host'], ['--user' => 'Bad User'], ['--name' => 'all']] as $bad) {
+            foreach ([['--port' => '0'], ['--role' => 'php'], ['--path' => 'var/www'], ['--host' => 'not a host'], ['--user' => 'Bad User'], ['--alias' => 'all'], ['--alias' => 'web-2'], ['--alias' => '2web']] as $bad) {
                 $this->artisan('server:edit', ['--server' => 'test', ...$bad])->assertFailed();
             }
             $this->artisan('server:edit', ['--server' => 'test', '--url' => '-', '--tags' => 'web, Prod'])->assertSuccessful();
@@ -309,10 +309,14 @@ class DeployTest extends TestCase
             $this->assertStringContainsString("SERVER_KIT_3_URL=\n", $env);
             $this->assertStringContainsString("SERVER_KIT_3_TAGS=web,prod\n", $env);
 
-            $this->artisan('server:edit', ['--server' => 'test', '--name' => 'staging'])
+            // The old SERVER_KIT_n_NAME line becomes SERVER_KIT_n_ALIAS.
+            $this->artisan('server:edit', ['--server' => 'test', '--alias' => 'staging'])
                 ->expectsOutputToContain("'overrides' => ['test' => ...]")
+                ->expectsOutputToContain('user (staging_user)')
                 ->assertSuccessful();
-            $this->assertStringContainsString("SERVER_KIT_3_NAME=staging\n", file_get_contents("{$this->dir}/.env"));
+            $env = file_get_contents("{$this->dir}/.env");
+            $this->assertStringContainsString("SERVER_KIT_3_ALIAS=staging\n", $env);
+            $this->assertStringNotContainsString('SERVER_KIT_3_NAME', $env);
 
             $this->artisan('server:edit', ['--server' => 'staging', '--no-interaction' => true])->assertFailed();   // no terminal, nothing to change
         } finally {
@@ -333,14 +337,19 @@ class DeployTest extends TestCase
                 ->expectsQuestion('SSH port', '22')
                 ->expectsQuestion('Site\'s domain ("-" for none)', '')
                 ->expectsQuestion('App folder', '/var/www/app')
+                ->expectsQuestion('Database password (Enter: deploy asks)', 'correct-horse-battery')
                 ->expectsQuestion('Role (laravel or python)', 'laravel')
                 ->expectsQuestion('Tags, comma separated ("-" for none)', '')
                 ->expectsQuestion('Branch deploy puts on it', 'main')
                 ->expectsConfirmation('Was test rebuilt (a fresh install at the same address)? Then forget its old SSH host key', 'yes')
                 ->expectsOutputToContain('user (none) → root')
+                ->expectsOutputToContain('db-password changed')
+                ->doesntExpectOutputToContain('correct-horse-battery')
                 ->assertSuccessful();
 
-            $this->assertStringContainsString("SERVER_KIT_3_USER=root\n", file_get_contents("{$this->dir}/.env"));
+            $env = file_get_contents("{$this->dir}/.env");
+            $this->assertStringContainsString("SERVER_KIT_3_USER=root\n", $env);
+            $this->assertStringContainsString("SERVER_KIT_3_DB_PASSWORD=correct-horse-battery\n", $env);
         } finally {
             putenv("HOME={$home}");
         }
@@ -391,7 +400,15 @@ class DeployTest extends TestCase
         $env = file_get_contents("{$app}/.env");
         $this->assertStringContainsString("DB_DATABASE=example_com\nDB_USERNAME=example_com\n", $env);
         $this->assertMatchesRegularExpression('/^DB_PASSWORD=[0-9a-f]{48}$/m', $env);
-        $this->assertStringContainsString('no mysql server runs here: create database and user example_com', $out);
+        $this->assertStringContainsString('no mysql server runs here: create database example_com and user example_com', $out);
+
+        // The server's own user and password: used as given, the password never printed.
+        unlink("{$app}/.env");
+        $out = $run($app, str_replace('command -v mysql', 'false', DeployScripts::env($app, $me, [], database: 'example_com', username: 'site', password: 'correct-horse-battery')));
+        $env = file_get_contents("{$app}/.env");
+        $this->assertStringContainsString("DB_DATABASE=example_com\nDB_USERNAME=site\nDB_PASSWORD=correct-horse-battery\n", $env);
+        $this->assertStringContainsString('DB_USERNAME site and its password', $out);
+        $this->assertStringNotContainsString('correct-horse-battery', $out);
     }
 
     public function test_add_asks_for_the_next_server(): void
@@ -404,15 +421,15 @@ class DeployTest extends TestCase
         $this->artisan('server:add')
             ->doesntExpectOutputToContain('No servers yet')
             ->expectsQuestion("Server's IP address or domain", '198.51.100.2')
-            ->expectsQuestion('Name for it (letters, digits, -)', 'production')
+            ->expectsQuestion('Alias for it (lowercase letters and digits; also its database name)', 'production')
             ->expectsOutputToContain('production is taken')
-            ->expectsQuestion('Name for it (letters, digits, -)', 'staging')
+            ->expectsQuestion('Alias for it (lowercase letters and digits; also its database name)', 'staging')
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('composer server setup --server=staging')
             ->assertSuccessful();
 
         $this->assertSame(
-            $env."\nSERVER_KIT_2_NAME=staging\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
+            $env."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
         $this->assertArrayHasKey('staging', config('server-kit.servers'));
@@ -437,32 +454,35 @@ class DeployTest extends TestCase
         file_put_contents("{$this->dir}/.env", '');
         config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9']]]);
 
-        $this->artisan('server:add', ['name' => 'web-2', '--no-interaction' => true])->assertFailed();
+        $this->artisan('server:add', ['name' => 'web2', '--no-interaction' => true])->assertFailed();
+        $this->artisan('server:add', ['name' => 'web-2', '--host' => '198.51.100.2', '--user' => 'root', '--no-interaction' => true])
+            ->expectsOutputToContain('lowercase letters and digits')
+            ->assertFailed();
         $this->artisan('server:add', ['name' => 'production', '--host' => '198.51.100.2', '--user' => 'root', '--no-interaction' => true])
             ->expectsOutputToContain('production is taken')
             ->assertFailed();
-        $this->artisan('server:add', ['name' => 'web-2', '--host' => '198.51.100.2', '--user' => 'root', '--no-interaction' => true])
+        $this->artisan('server:add', ['name' => 'web2', '--host' => '198.51.100.2', '--user' => 'root', '--no-interaction' => true])
             ->assertSuccessful();
-        $this->assertStringContainsString("SERVER_KIT_1_NAME=web-2\nSERVER_KIT_1_HOST=198.51.100.2\nSERVER_KIT_1_USER=root\n", file_get_contents("{$this->dir}/.env"));
+        $this->assertStringContainsString("SERVER_KIT_1_ALIAS=web2\nSERVER_KIT_1_HOST=198.51.100.2\nSERVER_KIT_1_USER=root\n", file_get_contents("{$this->dir}/.env"));
     }
 
     public function test_env_file_servers(): void
     {
         // An empty .env: the first server, with a heading.
-        [$text, $n] = EnvFile::addServer('', ['NAME' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
+        [$text, $n] = EnvFile::addServer('', ['ALIAS' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
         $this->assertSame(1, $n);
-        $this->assertSame("# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_NAME=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n", $text);
+        $this->assertSame("# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n", $text);
 
         // A block copied from .env.example with no HOST yet is filled in, not duplicated.
         $example = "APP_NAME=x\n\nSERVER_KIT_1_NAME=production\nSERVER_KIT_1_HOST=\nSERVER_KIT_1_USER=\nSERVER_KIT_1_PATH=\n\nOTHER=1\n";
-        [$text, $n] = EnvFile::addServer($example, ['NAME' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
+        [$text, $n] = EnvFile::addServer($example, ['ALIAS' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
         $this->assertSame(1, $n);
-        $this->assertSame("APP_NAME=x\n\nSERVER_KIT_1_NAME=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\nSERVER_KIT_1_PATH=\n\nOTHER=1\n", $text);
+        $this->assertSame("APP_NAME=x\n\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\nSERVER_KIT_1_PATH=\n\nOTHER=1\n", $text);
 
         // Servers already there: the next number.
-        [$text, $n] = EnvFile::addServer($text, ['NAME' => 'web-2', 'HOST' => '198.51.100.2']);
+        [$text, $n] = EnvFile::addServer($text, ['ALIAS' => 'web2', 'HOST' => '198.51.100.2']);
         $this->assertSame(2, $n);
-        $this->assertStringEndsWith("OTHER=1\n\nSERVER_KIT_2_NAME=web-2\nSERVER_KIT_2_HOST=198.51.100.2\n", $text);
+        $this->assertStringEndsWith("OTHER=1\n\nSERVER_KIT_2_ALIAS=web2\nSERVER_KIT_2_HOST=198.51.100.2\n", $text);
 
         // Values asked once: an empty URL line still counts as answered.
         $this->assertFalse(EnvFile::hasServerValue($text, 'test', 'URL'));

@@ -26,11 +26,14 @@ return [
     | Servers
     |--------------------------------------------------------------------------
     | Read from .env:
-    |   SERVER_KIT_1_NAME=production       SERVER_KIT_1_HOST=203.0.113.9
+    |   SERVER_KIT_1_ALIAS=production      SERVER_KIT_1_HOST=203.0.113.9
     |   SERVER_KIT_1_USER=deploy           SERVER_KIT_1_PORT=22
     |   SERVER_KIT_1_PATH=/var/www/app     SERVER_KIT_1_URL=https://example.com
     |   SERVER_KIT_1_ROLE=laravel|python   SERVER_KIT_1_TAGS=web,production
     |   SERVER_KIT_1_IDENTITY=~/.ssh/id_ed25519   (optional key file)
+    |   SERVER_KIT_1_DB_PASSWORD=...       (optional; otherwise random, made on the server)
+    | The alias is lowercase letters and digits, starting with a letter: the app's
+    | database is named after it, and its user is {alias}_user.
     | You can also list servers here directly, keyed by name, with the same
     | keys in lower case: 'web-2' => ['host' => '...', 'role' => 'laravel'].
     */
@@ -173,10 +176,13 @@ return [
         // security.user. setup creates it (and takes sudo away from it if it had any).
         'user' => 'deploy',
         'expect_env' => 'production',
-        // Name of the app's database (and its user) in the .env deploy makes the first
-        // time. null = the app folder's name, e.g. /var/www/example.com → example_com.
-        'database' => null,
         'debug_must_be_off' => true,
+        // Values the app's .env must have in production: deploy writes them into a new
+        // .env and the app-env health check fails when one differs. APP_ENV, APP_DEBUG,
+        // APP_KEY, APP_URL and SESSION_SECURE_COOKIE are checked without being listed.
+        'env' => [
+            'LOG_LEVEL' => 'warning',   // debug logs fill the disk and can hold request data
+        ],
         'scheduler' => true,            // a cron entry or systemd timer runs schedule:run
         'queue_workers' => 0,           // minimum running queue:work / horizon processes
         'http_path' => '/up',           // must answer 200 (null = skip)

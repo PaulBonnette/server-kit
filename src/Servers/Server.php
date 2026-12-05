@@ -25,6 +25,32 @@ final class Server
         public readonly string $branch = 'main',   // the branch deploy puts on it
     ) {}
 
+    /**
+     * Why $alias can't name a server, or null. Lowercase letters and digits,
+     * starting with a letter: it also names the app's database, and
+     * "{alias}_user" its user (32 characters at most, MySQL's limit).
+     */
+    public static function aliasProblem(string $alias): ?string
+    {
+        if (! preg_match('/^[a-z][a-z0-9]{0,26}$/', $alias)) {
+            return "{$alias}: use lowercase letters and digits, starting with a letter (27 at most).";
+        }
+
+        return $alias === 'all' ? 'all is taken (it means every server).' : null;
+    }
+
+    /** The app's database: named after the alias. */
+    public function database(): string
+    {
+        return $this->name;
+    }
+
+    /** The app's database user: "{alias}_user". */
+    public function databaseUser(): string
+    {
+        return "{$this->name}_user";
+    }
+
     /** user@host, or host when no user is set. */
     public function destination(): string
     {

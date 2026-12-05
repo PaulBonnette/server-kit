@@ -218,8 +218,8 @@ class ChecksTest extends TestCase
         $check = new Checks\AppEnvironment;
         $server = $this->server(['path' => '/var/www/app']);
 
-        $this->assertSame(Status::Ok, $check->evaluate($server, new Output("APP_ENV=production\nAPP_DEBUG=false"))->status);
-        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("APP_ENV=production\nAPP_DEBUG=true"))->status);
+        $this->assertSame(Status::Ok, $check->evaluate($server, new Output("APP_ENV=production\nAPP_DEBUG=false\nLOG_LEVEL=warning"))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("APP_ENV=production\nAPP_DEBUG=true\nLOG_LEVEL=warning"))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("APP_ENV=local\nAPP_DEBUG=false"))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output('NO-ENV=/var/www/app/.env'))->status);
         $this->assertFalse($check->applies($this->server()));
@@ -363,12 +363,39 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Skip, $check->evaluate($site, null)->status, "couldn't look it up");
     }
 
+    public function test_app_env_production_settings(): void
+    {
+        $check = new Checks\AppEnvironment;
+        $server = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], config: ['app.env' => ['LOG_LEVEL' => 'warning', 'bad key' => 'x']]);
+        $good = "APP_ENV=production\nAPP_DEBUG=false\nAPP_URL=https://example.com\nSESSION_SECURE_COOKIE=true\nLOG_LEVEL=warning\nKEY_LENGTH=51\nDB_PASSWORD_SET=0\nMODE=640";
+        $with = fn (string $lines) => $check->evaluate($server, new Output($good."\n".$lines));
+
+        $this->assertSame(Status::Ok, $check->evaluate($server, new Output($good))->status, 'SQLite needs no password');
+        $this->assertSame(['LOG_LEVEL' => 'warning'], Checks\AppEnvironment::required($server), 'bad key names are left out');
+        $this->assertStringContainsString('LOG_LEVEL', (string) $check->command($server));
+
+        $debug = $check->evaluate($server, new Output(str_replace('LOG_LEVEL=warning', 'LOG_LEVEL=debug', $good)));
+        $this->assertSame(Status::Fail, $debug->status);
+        $this->assertStringContainsString("LOG_LEVEL is 'debug' (expected 'warning')", $debug->message);
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output(str_replace("LOG_LEVEL=warning\n", '', $good)))->status, 'missing');
+
+        $this->assertSame(Status::Fail, $with('DEBUGBAR_ENABLED=true')->status);
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output(str_replace('KEY_LENGTH=51', 'KEY_LENGTH=0', $good)))->status, 'no APP_KEY');
+        $this->assertSame(Status::Warn, $check->evaluate($server, new Output(str_replace('https://example.com', 'http://localhost', $good)))->status, 'APP_URL');
+        $this->assertSame(Status::Warn, $check->evaluate($server, new Output(str_replace('SESSION_SECURE_COOKIE=true', 'SESSION_SECURE_COOKIE=false', $good)))->status);
+        $this->assertSame(Status::Warn, $with('DB_CONNECTION=mysql')->status, 'MySQL without a password');
+        $this->assertSame(Status::Ok, $with("DB_CONNECTION=mysql\nDB_PASSWORD_SET=1")->status);
+        $stale = $with('STALE_CACHE=yes');
+        $this->assertSame(Status::Warn, $stale->status);
+        $this->assertStringContainsString('config:cache', (string) $stale->hint);
+    }
+
     public function test_app_env_file_is_not_readable_by_everyone(): void
     {
         $check = new Checks\AppEnvironment;
         $server = $this->server(['path' => '/var/www/app']);
 
-        $this->assertSame(Status::Ok, $check->evaluate($server, new Output("APP_ENV=production\nAPP_DEBUG=false\nMODE=640"))->status);
+        $this->assertSame(Status::Ok, $check->evaluate($server, new Output("APP_ENV=production\nAPP_DEBUG=false\nLOG_LEVEL=warning\nMODE=640"))->status);
         $open = $check->evaluate($server, new Output("APP_ENV=production\nAPP_DEBUG=false\nMODE=644"));
         $this->assertSame(Status::Fail, $open->status);
         $this->assertStringContainsString('chmod 640', (string) $open->hint);

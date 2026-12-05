@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Console;
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
+use PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
@@ -45,6 +46,12 @@ class DeployCommand extends Command
 
         // 1. What the server needs to know, asked once and kept in .env.
         $server = $this->askOnce($server);
+        if ($server->role === 'laravel' && ($problem = Server::aliasProblem($server->name)) !== null) {
+            // The alias names the app's database and its user.
+            $this->components->error("{$problem} Rename the server first: composer server edit {$server->name} --alias=NEW");
+
+            return self::FAILURE;
+        }
 
         // 2. The code comes from the repository, not from this computer.
         $repo = $this->repository();
@@ -111,7 +118,9 @@ class DeployCommand extends Command
             Provision::appUser($server),
             self::envValues($server),
             turnSecret: Provision::hasCoturn($server),
-            database: self::databaseName($server),
+            database: $server->database(),
+            username: $server->databaseUser(),
+            password: ((string) $server->setting('app.database_password')) ?: null,
         )) === null) {
             return self::FAILURE;
         }
@@ -320,20 +329,15 @@ class DeployCommand extends Command
     /** @return array<string, string> what a new .env gets besides APP_KEY */
     private static function envValues(Server $server): array
     {
+        $url = (string) $server->url;
+
         return array_filter([
             'APP_ENV' => (string) ($server->setting('app.expect_env') ?: 'production'),
             'APP_DEBUG' => 'false',
-            'APP_URL' => (string) $server->url,
+            'APP_URL' => $url,
+            'SESSION_SECURE_COOKIE' => str_starts_with($url, 'https://') ? 'true' : '',
+            ...AppEnvironment::required($server),   // what the app-env check expects
         ], fn ($v) => $v !== '');
-    }
-
-    /** app.database, or the app folder's name: example.com → example_com (32 characters at most, MySQL's limit for users). */
-    private static function databaseName(Server $server): string
-    {
-        $name = (string) ($server->setting('app.database') ?: basename((string) $server->path));
-        $name = trim((string) preg_replace('/[^a-z0-9]+/', '_', strtolower($name)), '_');
-
-        return substr(preg_match('/^[a-z]/', $name) ? $name : "app_{$name}", 0, 32) ?: 'app';
     }
 
     /** Laravel apps are cloned, owned and run by the app user (no sudo); others by the login user. */

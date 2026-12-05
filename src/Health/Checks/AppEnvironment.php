@@ -6,10 +6,20 @@ use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Setup\Provision;
 
-/** The app's .env has the right APP_ENV and APP_DEBUG. Only those two lines are read. */
+/**
+ * The app's .env has production settings: APP_ENV, debugging off, an app key,
+ * APP_URL matching the site, secure session cookies on an HTTPS site, no
+ * forced debug bar, a database password, the values in app.env, and a config
+ * cache that isn't older than .env. Only those lines are read; for the key and
+ * the database password only whether they're set, never their values.
+ */
 class AppEnvironment extends Check
 {
+    /** Read and shown (not secret). */
+    private const KEYS = ['APP_ENV', 'APP_DEBUG', 'APP_URL', 'SESSION_SECURE_COOKIE', 'DEBUGBAR_ENABLED', 'DB_CONNECTION'];
+
     public function name(): string { return 'app-env'; }
 
     public function category(): string { return 'laravel'; }
@@ -22,13 +32,20 @@ class AppEnvironment extends Check
     public function command(Server $server): ?string
     {
         $path = self::arg($server->path);
+        $keys = implode('|', array_unique([...self::KEYS, ...array_keys(self::required($server))]));
 
+        // Dotenv uses a key's first line, so only the first one of each is printed.
         return <<<SH
         d={$path}; [ -d "\$d/current" ] && d="\$d/current"
         if [ ! -d "\$d" ]; then echo "NO-DIR=\$d"; exit 0; fi
         # .env belongs to the app user and may not be readable by the login user.
         if ! asroot test -r "\$d/.env"; then echo "NO-ENV=\$d/.env"; exit 0; fi
-        asroot grep -E '^(APP_ENV|APP_DEBUG)=' "\$d/.env"
+        asroot grep -E '^({$keys})=' "\$d/.env" | awk -F= '!seen[\$1]++'
+        # Secrets: how long the key is and whether there's a password, never the values.
+        echo "KEY_LENGTH=\$(asroot awk '/^APP_KEY=/ { v = substr(\$0, 9); gsub(/["\\047\\r ]/, "", v); print length(v); exit }' "\$d/.env")"
+        echo "DB_PASSWORD_SET=\$(asroot grep -cE '^DB_PASSWORD="?[^"[:space:]]' "\$d/.env")"
+        c="\$d/bootstrap/cache/config.php"
+        if asroot test -f "\$c" && asroot test "\$d/.env" -nt "\$c"; then echo "STALE_CACHE=yes"; fi
         echo "MODE=\$(asroot stat -c %a "\$d/.env")"
         SH;
     }
@@ -44,16 +61,49 @@ class AppEnvironment extends Check
                 ->withHint("composer server deploy --server={$server->name}  (makes it the first time)");
         }
 
-        $env = trim($p['APP_ENV'] ?? '', '"\'');
-        $debug = strtolower(trim($p['APP_DEBUG'] ?? 'false', '"\''));
+        $value = fn (string $key) => isset($p[$key]) ? trim($p[$key], " \"'\r") : null;
+        $on = fn (?string $v) => in_array(strtolower((string) $v), ['true', '1', 'on', 'yes', '(true)'], true);
+        $edit = "Edit it: composer server run --server={$server->name} -- sudo -u ".self::owner($server)." nano {$server->path}/.env";
+        $env = (string) $value('APP_ENV');
+        $debug = $on($value('APP_DEBUG')) ? 'true' : 'false';
         $problems = [];
 
         $expect = $server->setting('app.expect_env');
         if ($expect && $env !== $expect) {
-            $problems[] = Result::fail("APP_ENV is '{$env}' (expected '{$expect}')");
+            $problems[] = Result::fail("APP_ENV is '{$env}' (expected '{$expect}')")->withHint($edit);
         }
-        if ($server->setting('app.debug_must_be_off', true) && in_array($debug, ['true', '1', 'on', 'yes'], true)) {
-            $problems[] = Result::fail('APP_DEBUG is on: error pages show secrets');
+        if ($server->setting('app.debug_must_be_off', true) && $debug === 'true') {
+            $problems[] = Result::fail('APP_DEBUG is on: error pages show secrets')->withHint($edit);
+        }
+        if ($on($value('DEBUGBAR_ENABLED'))) {
+            $problems[] = Result::fail('DEBUGBAR_ENABLED is on: every page shows queries and request data')->withHint($edit);
+        }
+        if (isset($p['KEY_LENGTH']) && (int) $p['KEY_LENGTH'] < 32) {
+            $problems[] = Result::fail('APP_KEY is missing or too short: sessions and encrypted data are not safe')
+                ->withHint("composer server run --server={$server->name} -- 'cd {$server->path} && sudo -u ".self::owner($server)." php artisan key:generate --force'  (logs everyone out)");
+        }
+
+        // The site's address: links, redirects and cookies use it.
+        $url = $server->url !== null ? rtrim(strtolower($server->url), '/') : null;
+        $appUrl = rtrim(strtolower((string) $value('APP_URL')), '/');
+        if ($url !== null && $appUrl !== $url) {
+            $problems[] = Result::warn('APP_URL is '.($appUrl === '' ? 'not set' : "'{$appUrl}'")." (expected '{$url}')")->withHint($edit);
+        }
+        if ($url !== null && str_starts_with($url, 'https://') && ! $on($value('SESSION_SECURE_COOKIE'))) {
+            $problems[] = Result::warn('SESSION_SECURE_COOKIE is not true: the session cookie may be sent over plain HTTP')->withHint($edit);
+        }
+
+        $connection = strtolower((string) ($value('DB_CONNECTION') ?? 'sqlite'));
+        if (in_array($connection, ['mysql', 'mariadb', 'pgsql', 'sqlsrv'], true) && (int) ($p['DB_PASSWORD_SET'] ?? 1) === 0) {
+            $problems[] = Result::warn("DB_PASSWORD is empty ({$connection})")->withHint($edit);
+        }
+
+        // Values this project requires (app.env).
+        foreach (self::required($server) as $key => $want) {
+            $have = $value($key);
+            if ($have === null || strcasecmp($have, $want) !== 0) {
+                $problems[] = Result::fail("{$key} is ".($have === null ? 'not set' : "'{$have}'")." (expected '{$want}')")->withHint($edit);
+            }
         }
 
         // .env holds the app key and passwords: the app user and www-data only.
@@ -63,6 +113,30 @@ class AppEnvironment extends Check
                 ->withHint("composer server run --server={$server->name} -- sudo chmod 640 {$server->path}/.env");
         }
 
-        return Result::worst($problems, "APP_ENV={$env}, APP_DEBUG={$debug}");
+        // With a config cache, Laravel doesn't read .env: changes since it was made don't count yet.
+        if (isset($p['STALE_CACHE'])) {
+            $problems[] = Result::warn('.env changed after the config was cached: the app still uses the old values')
+                ->withHint("composer server run --server={$server->name} -- 'cd {$server->path} && sudo -u ".self::owner($server)." php artisan config:cache'");
+        }
+
+        return Result::worst($problems, "APP_ENV={$env}, APP_DEBUG={$debug}, production settings");
+    }
+
+    /** @return array<string, string> app.env: KEY => value the .env must have (bad key names left out) */
+    public static function required(Server $server): array
+    {
+        $required = [];
+        foreach ((array) $server->setting('app.env', []) as $key => $value) {
+            if (is_string($key) && preg_match('/^[A-Z][A-Z0-9_]*$/', $key) && is_scalar($value)) {
+                $required[$key] = is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
+            }
+        }
+
+        return $required;
+    }
+
+    private static function owner(Server $server): string
+    {
+        return Provision::appUser($server);
     }
 }

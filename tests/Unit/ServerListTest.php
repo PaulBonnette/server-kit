@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Tests\TestCase;
@@ -11,14 +12,14 @@ class ServerListTest extends TestCase
     public function test_reads_numbered_env_entries_in_order(): void
     {
         $servers = ServerList::fromEnv([
-            'SERVER_KIT_2_NAME' => 'pi',
+            'SERVER_KIT_2_ALIAS' => 'pi',
             'SERVER_KIT_2_HOST' => '192.168.1.40',
             'SERVER_KIT_2_ROLE' => 'python',
-            'SERVER_KIT_1_NAME' => 'production',
+            'SERVER_KIT_1_ALIAS' => 'production',
             'SERVER_KIT_1_HOST' => '"203.0.113.9"',
             'SERVER_KIT_1_USER' => 'deploy',
             'SERVER_KIT_1_TAGS' => 'web, production',
-            'SERVER_KIT_3_NAME' => 'no-host-is-ignored',
+            'SERVER_KIT_3_ALIAS' => 'nohostisignored',
             'SERVER_KIT_1_UNKNOWN' => 'ignored',
             'OTHER' => 'ignored',
         ]);
@@ -27,6 +28,34 @@ class ServerListTest extends TestCase
         $this->assertSame('203.0.113.9', $servers['production']['host']);
         $this->assertSame('python', $servers['pi']['role']);
         $this->assertArrayNotHasKey('unknown', $servers['production']);
+    }
+
+    public function test_the_old_name_key_still_works_and_is_noticed(): void
+    {
+        $env = [
+            'SERVER_KIT_1_NAME' => 'production', 'SERVER_KIT_1_HOST' => 'a',
+            'SERVER_KIT_2_NAME' => 'old', 'SERVER_KIT_2_ALIAS' => 'test', 'SERVER_KIT_2_HOST' => 'b',
+        ];
+
+        $this->assertSame(['production', 'test'], array_keys(ServerList::fromEnv($env)), 'ALIAS wins over NAME');
+        $this->assertSame([1], ServerList::oldNames($env));
+    }
+
+    public function test_alias_rules_and_database_names(): void
+    {
+        foreach (['production', 'test', 'web2', str_repeat('a', 27)] as $good) {
+            $this->assertNull(Server::aliasProblem($good), $good);
+        }
+        foreach (['', 'web-2', 'web_2', '2web', 'Prod', 'sensor.pi', 'all', str_repeat('a', 28)] as $bad) {
+            $this->assertNotNull(Server::aliasProblem($bad), $bad);
+        }
+
+        $server = $this->server(config: [], entry: []);
+        $this->assertSame('web', $server->database());
+        $this->assertSame('web_user', $server->databaseUser());
+        $this->assertNull($server->setting('app.database_password'));
+        $withPassword = (new ServerRepository(['servers' => ['web' => ['host' => 'a', 'db_password' => 'correct-horse-battery']]]))->find('web');
+        $this->assertSame('correct-horse-battery', $withPassword->setting('app.database_password'));
     }
 
     public function test_only_server_kit_names_are_read(): void

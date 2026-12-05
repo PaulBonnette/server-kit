@@ -13,7 +13,7 @@
 | Keyed settings merge key by key; lists (firewall rules, PHP extensions,
 | services, ...) replace the default list as a whole.
 |
-| Servers come from .env: SERVER_KIT_1_NAME, SERVER_KIT_1_HOST, ...
+| Servers come from .env: SERVER_KIT_1_ALIAS, SERVER_KIT_1_HOST, ...
 |
 */
 

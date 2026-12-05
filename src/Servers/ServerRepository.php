@@ -95,16 +95,21 @@ final class ServerRepository
             role: $role,
             tags: $tags,
             identity: isset($entry['identity']) ? (string) $entry['identity'] : null,
-            config: $this->resolveConfig($name, $role, $entry['ssh_from'] ?? null),
+            config: $this->resolveConfig($name, $role, $entry['ssh_from'] ?? null, [
+                'database_password' => $entry['db_password'] ?? null,
+            ]),
             branch: trim((string) ($entry['branch'] ?? '')) ?: 'main',
         );
     }
 
     /**
      * Base config, then role overrides, then server overrides. A server's own
-     * ssh_from (SERVER_KIT_n_SSH_FROM) replaces the 'admin' firewall source.
+     * ssh_from (SERVER_KIT_n_SSH_FROM) replaces the 'admin' firewall source, and
+     * its database password (SERVER_KIT_n_DB_PASSWORD) sets app.database_password.
+     *
+     * @param  array<string, mixed>  $app  app.* values from the server's own settings
      */
-    public function resolveConfig(string $name, string $role, mixed $sshFrom = null): array
+    public function resolveConfig(string $name, string $role, mixed $sshFrom = null, array $app = []): array
     {
         $config = $this->config;
         unset($config['servers'], $config['role_overrides'], $config['overrides']);
@@ -117,6 +122,11 @@ final class ServerRepository
 
         if ($sshFrom !== null && ServerList::addresses($sshFrom) !== []) {
             $config['firewall']['sources']['admin'] = ServerList::addresses($sshFrom);
+        }
+        foreach ($app as $key => $value) {
+            if (is_scalar($value) && trim((string) $value) !== '') {
+                $config['app'][$key] = trim((string) $value);
+            }
         }
 
         return self::coturnRules($config);

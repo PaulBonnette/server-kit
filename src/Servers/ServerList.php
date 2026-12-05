@@ -8,7 +8,8 @@ namespace PaulBonnette\ServerKit\Servers;
  */
 final class ServerList
 {
-    private const KEYS = ['NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'ROLE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH'];
+    /** NAME is ALIAS's old name, still read. */
+    private const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'ROLE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD'];
 
     /**
      * @param  array<string, mixed>|null  $env  defaults to $_ENV + $_SERVER + getenv()
@@ -36,12 +37,27 @@ final class ServerList
             if (empty($entry['host'])) {
                 continue;
             }
-            $name = $entry['name'] ?? "server-{$n}";
-            unset($entry['name']);
+            $name = $entry['alias'] ?? $entry['name'] ?? "server{$n}";
+            unset($entry['alias'], $entry['name']);
             $servers[$name] = $entry;
         }
 
         return $servers;
+    }
+
+    /** @return list<int> the n of each server still named by SERVER_KIT_n_NAME (not _ALIAS) */
+    public static function oldNames(?array $env = null): array
+    {
+        $env ??= $_ENV + $_SERVER + (getenv() ?: []);
+        $old = [];
+        foreach (array_keys($env) as $key) {
+            if (is_string($key) && preg_match('/^SERVER_KIT_(\d+)_NAME$/', $key, $m) && ! isset($env["SERVER_KIT_{$m[1]}_ALIAS"])) {
+                $old[] = (int) $m[1];
+            }
+        }
+        sort($old);
+
+        return array_values(array_unique($old));
     }
 
     /**
