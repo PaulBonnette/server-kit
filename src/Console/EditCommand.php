@@ -172,7 +172,7 @@ class EditCommand extends Command
     {
         while (true) {
             $value = $field === 'db-password'   // not echoed or shown; Enter keeps it
-                ? (trim((string) $this->secret('Database password'.($current === '' ? ' (Enter: a random one, made on the server)' : ' (Enter to keep, - to clear)'))) ?: $current)
+                ? (trim((string) $this->secret('Database password'.($current === '' ? ' (leave empty and deploy makes a random one)' : ' (Enter to keep, - to clear)'))) ?: $current)
                 : trim((string) $this->ask(self::FIELDS[$field][1], $current === '' ? null : $current));
             $problem = self::problem($field, self::normalize($field, $value), $server);
             if ($problem === null) {
