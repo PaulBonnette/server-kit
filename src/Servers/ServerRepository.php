@@ -62,26 +62,58 @@ final class ServerRepository
     }
 
     /**
-     * Names in 'overrides' that are no server's name (a server renamed, or a
-     * typo): their settings reach no server. Each with a suggestion.
+     * Names in 'overrides' that are no server's alias (usually a server whose
+     * SERVER_KIT_n_ALIAS was changed in .env): their settings reach no server.
+     * Each with the server it most likely meant: a close name, or else (one
+     * stray entry, one server without overrides) that server.
      *
-     * @return array<string, string> name => " Did you mean ...? Servers: ..."
+     * @return array<string, array{keys: list<string>, likely: ?string}>
      */
     public function strayOverrides(): array
     {
-        $names = array_keys($this->config['servers'] ?? []);
+        $names = array_map('strval', array_keys($this->config['servers'] ?? []));
+        $overrides = (array) ($this->config['overrides'] ?? []);
         if ($names === []) {
             return [];
         }
+        $without = array_values(array_diff($names, array_map('strval', array_keys($overrides))));
         $stray = [];
-        foreach (array_keys((array) ($this->config['overrides'] ?? [])) as $name) {
+        foreach ($overrides as $name => $settings) {
             $name = (string) $name;
             if (! in_array($name, $names, true)) {
-                $stray[$name] = self::suggest($name, array_flip($names));
+                $stray[$name] = ['keys' => array_map('strval', array_keys((array) $settings)), 'likely' => self::closest($name, $names)];
             }
+        }
+        if (count($stray) === 1 && count($without) === 1 && $stray[array_key_first($stray)]['likely'] === null) {
+            $stray[array_key_first($stray)]['likely'] = $without[0];
         }
 
         return $stray;
+    }
+
+    /**
+     * What to do about the stray overrides: a heading, then a line for each.
+     *
+     * @param  array<string, array{keys: list<string>, likely: ?string}>  $stray
+     * @return list<string>
+     */
+    public function strayOverrideLines(array $stray): array
+    {
+        if ($stray === []) {
+            return [];
+        }
+        $names = array_map('strval', array_keys($this->config['servers'] ?? []));
+        $without = array_diff($names, array_map('strval', array_keys((array) ($this->config['overrides'] ?? []))));
+        $lines = ["config/server-kit.php: these 'overrides' name no server in .env (servers: ".implode(', ', $names)
+            .($without !== [] ? '; without overrides: '.implode(', ', $without) : '').'), so their settings are not used:'];
+        foreach ($stray as $name => $s) {
+            $what = $s['keys'] === [] ? '' : ' ('.implode(', ', array_slice($s['keys'], 0, 3)).(count($s['keys']) > 3 ? ', ...' : '').')';
+            $lines[] = "  '{$name}'{$what}: ".($s['likely'] !== null
+                ? "renamed to {$s['likely']}? Rename the key '{$name}' to '{$s['likely']}'."
+                : "renamed? Use its new SERVER_KIT_n_ALIAS as the key. Removed from .env? Delete the entry, or keep it for when it's back.");
+        }
+
+        return $lines;
     }
 
     public function find(string $name): Server
@@ -102,16 +134,24 @@ final class ServerRepository
         if ($all === []) {
             return ' No servers yet: composer server add';
         }
+        $best = self::closest($typed, array_map('strval', array_keys($all)));
+
+        return ($best !== null ? " Did you mean {$best}?" : '').' Servers: '.implode(', ', array_keys($all));
+    }
+
+    /** @param  list<string>  $names  the name closest to $typed: a prefix, or a typo or two away */
+    private static function closest(string $typed, array $names): ?string
+    {
         $best = null;
         $bestDistance = PHP_INT_MAX;
-        foreach (array_keys($all) as $name) {
+        foreach ($names as $name) {
             $distance = str_starts_with($name, strtolower($typed)) ? 0 : levenshtein(strtolower($typed), $name);
             if ($distance < $bestDistance && ($distance === 0 || $distance <= (strlen($name) >= 3 ? 2 : 1))) {
                 [$best, $bestDistance] = [$name, $distance];
             }
         }
 
-        return ($best !== null ? " Did you mean {$best}?" : '').' Servers: '.implode(', ', array_keys($all));
+        return $best;
     }
 
     /** @param  array<string, mixed>  $entry */

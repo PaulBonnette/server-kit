@@ -18,8 +18,9 @@ final class Warning
         foreach (ServerList::oldNames() as $n) {
             $command->line("<fg=yellow>.env: rename SERVER_KIT_{$n}_NAME to SERVER_KIT_{$n}_ALIAS (lowercase letters and digits, starting with a letter: it also names the database).</>");
         }
-        foreach ((new ServerRepository((array) config('server-kit', [])))->strayOverrides() as $name => $suggestion) {
-            $command->line("<fg=yellow>config/server-kit.php: overrides for '{$name}' apply to no server, so its settings (services, firewall rules, ...) are not used.{$suggestion}</>");
+        $repo = new ServerRepository((array) config('server-kit', []));
+        foreach ($repo->strayOverrideLines($repo->strayOverrides()) as $line) {
+            $command->line("<fg=yellow>{$line}</>");
         }
     }
 }

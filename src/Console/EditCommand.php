@@ -141,13 +141,27 @@ class EditCommand extends Command
         }
 
         if (isset($new['alias'])) {
-            $this->line("<fg=yellow>!</> Settings in config/server-kit.php under 'overrides' => ['{$server->name}' => ...] apply to {$name} only once you rename them there too.");
+            $this->renamed($server->name, $name);
         }
         if (isset($new['path']) && $current['path'] !== '') {
             $this->line("<fg=yellow>!</> The copy in {$current['path']} stays on the server: deploy puts the app in {$new['path']} next time.");
         }
 
         return self::SUCCESS;
+    }
+
+    /** What else uses the old alias: the project's overrides, scripts, and the server's hostname. */
+    private function renamed(string $old, string $new): void
+    {
+        $overrides = (array) config("server-kit.overrides.{$old}", []);
+        if (config()->has("server-kit.overrides.{$old}")) {
+            $keys = implode(', ', array_slice(array_map('strval', array_keys($overrides)), 0, 4)).(count($overrides) > 4 ? ', ...' : '');
+            $this->line("<fg=yellow>!</> config/server-kit.php has settings for '{$old}' under 'overrides'".($keys !== '' ? " ({$keys})" : '').". Rename that key to '{$new}', or {$new} loses them (and commit it).");
+        }
+        $this->line("  Use --server={$new} from now on (scripts and notes that say --server={$old} need it too).");
+        if (config('server-kit.hostname', true) === true) {
+            $this->line("  The next setup renames the server's hostname to {$new} (the prompt shows it), unless it's reached by a .local name.");
+        }
     }
 
     /** @return array<string, string> the server's settings as they appear in .env ('' = none) */

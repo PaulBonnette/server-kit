@@ -128,7 +128,16 @@ class ServerListTest extends TestCase
         $stray = $repo->strayOverrides();
 
         $this->assertSame(['production', 'websit'], array_keys($stray));
-        $this->assertStringContainsString('Did you mean website?', $stray['websit']);
+        $this->assertSame('website', $stray['websit']['likely']);
+        $this->assertSame(['x'], $stray['production']['keys']);
+        $this->assertNull($stray['production']['likely'], 'two stray entries: no guessing');
+        $lines = $repo->strayOverrideLines($stray);
+        $this->assertStringContainsString("renamed to website? Rename the key 'websit' to 'website'", $lines[2]);
+        $this->assertStringContainsString('Removed from .env? Delete the entry', $lines[1]);
+
+        // One stray entry, one server without overrides: probably renamed.
+        $one = new ServerRepository(['servers' => ['website' => ['host' => 'a']], 'overrides' => ['production' => ['x' => 1]]]);
+        $this->assertSame('website', $one->strayOverrides()['production']['likely']);
         $this->assertSame([], (new ServerRepository(['overrides' => ['production' => []]]))->strayOverrides());
     }
 

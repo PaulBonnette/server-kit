@@ -310,8 +310,10 @@ class DeployTest extends TestCase
             $this->assertStringContainsString("SERVER_KIT_3_TAGS=web,prod\n", $env);
 
             // The old SERVER_KIT_n_NAME line becomes SERVER_KIT_n_ALIAS.
+            config()->set('server-kit.overrides.test', ['standards.services' => ['caddy']]);
             $this->artisan('server:edit', ['--server' => 'test', '--alias' => 'staging'])
-                ->expectsOutputToContain("'overrides' => ['test' => ...]")
+                ->expectsOutputToContain("settings for 'test' under 'overrides' (standards.services). Rename that key to 'staging'")
+                ->expectsOutputToContain('--server=staging from now on')
                 ->expectsOutputToContain('user (staging_user)')
                 ->assertSuccessful();
             $env = file_get_contents("{$this->dir}/.env");
