@@ -10,14 +10,13 @@ final class SshError
     public static function explain(Server $server, string $stderr): string
     {
         if (str_contains($stderr, 'REMOTE HOST IDENTIFICATION HAS CHANGED') || str_contains($stderr, 'Host key verification failed')) {
-            return "{$server->host}'s SSH host key changed since you last connected, so SSH refuses (it could be someone in between). "
-                ."Rebuilt the server? Then: composer server edit {$server->name} --forget-key. If not, find out why first.";
+            return "the server's SSH host key changed! If you rebuilt it on purpose: composer server edit {$server->name} --forget-key";
         }
         if (preg_match('/Permission denied \(([^)]*)\)/', $stderr, $m)) {
-            return "{$server->destination()} doesn't accept your SSH key ({$m[1]}). Right user? A new server logs in as root: composer server edit {$server->name} --user=root";
+            return ($server->user ?? "the login user")." doesn't accept your SSH key. A new server logs in as root: composer server edit {$server->name} --user=root";
         }
 
-        return self::firstLine($stderr) ?: 'ssh failed';
+        return "can't connect: ".(self::firstLine($stderr) ?: 'ssh failed');
     }
 
     /** The first line that says something: not ssh's "Permanently added" note or a row of @ signs. */

@@ -86,7 +86,7 @@ class HealthCommand extends Command
 
             if (! $report->reachable) {
                 $this->line("<fg=red>✗</> <options=bold>{$name}</>{$host}");
-                $this->line("    <fg=red>unreachable: {$report->error}</>");
+                $this->line("    <fg=red>{$report->error}</>");
 
                 continue;
             }

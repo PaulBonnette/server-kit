@@ -60,7 +60,7 @@ class CommandsTest extends TestCase
     public function test_health_exit_code_is_failure_when_something_fails(): void
     {
         $this->artisan('server:health', ['servers' => ['gone']])
-            ->expectsOutputToContain('unreachable')
+            ->expectsOutputToContain("can't connect")
             ->assertFailed();
     }
 
@@ -134,9 +134,9 @@ class CommandsTest extends TestCase
         $server = new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', 'root');
         $changed = "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nHost key verification failed.\n";
 
-        $this->assertStringContainsString('composer server edit web --forget-key', \PaulBonnette\ServerKit\Ssh\SshError::explain($server, $changed));
-        $this->assertStringContainsString("root@203.0.113.9 doesn't accept your SSH key (publickey)", \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "root@203.0.113.9: Permission denied (publickey).\n"));
-        $this->assertSame('ssh: connect to host 203.0.113.9 port 22: Connection timed out',
+        $this->assertSame("the server's SSH host key changed! If you rebuilt it on purpose: composer server edit web --forget-key", \PaulBonnette\ServerKit\Ssh\SshError::explain($server, $changed));
+        $this->assertStringContainsString("root doesn't accept your SSH key", \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "root@203.0.113.9: Permission denied (publickey).\n"));
+        $this->assertSame("can't connect: ssh: connect to host 203.0.113.9 port 22: Connection timed out",
             \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "Warning: Permanently added 'x' (ED25519) to the list of known hosts.\nssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
     }
 
