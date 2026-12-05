@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Dotenv\Dotenv;
+use InvalidArgumentException;
 use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
@@ -16,6 +17,18 @@ use Symfony\Component\Console\Output\OutputInterface;
  */
 trait FirstServer
 {
+    /** A wrong server name or option: one line saying what's wrong, not a stack trace. */
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        try {
+            return parent::execute($input, $output);
+        } catch (InvalidArgumentException $e) {
+            $this->components->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+    }
+
     protected function initialize(InputInterface $input, OutputInterface $output): void
     {
         parent::initialize($input, $output);

@@ -48,8 +48,7 @@ final class ServerRepository
                     : array_filter($all, fn (Server $s) => $s->hasTag($selector));
 
                 if ($matches === []) {
-                    $known = implode(', ', array_keys($all)) ?: 'none (add SERVER_KIT_1_HOST=... to .env)';
-                    throw new InvalidArgumentException("No server or tag named '{$selector}'. Servers: {$known}");
+                    throw new InvalidArgumentException("No server or tag named '{$selector}'.".self::suggest($selector, $all));
                 }
                 $picked += $matches;
             }
@@ -66,9 +65,30 @@ final class ServerRepository
     {
         $all = $this->all();
 
-        return $all[$name] ?? throw new InvalidArgumentException(
-            "No server named '{$name}'. Servers: ".(implode(', ', array_keys($all)) ?: 'none')
-        );
+        return $all[$name] ?? throw new InvalidArgumentException("No server named '{$name}'.".self::suggest($name, $all));
+    }
+
+    /**
+     * " Did you mean test? Servers: website, test" for a mistyped name: the
+     * closest name that starts the same or is a typo or two away.
+     *
+     * @param  array<string, Server>  $all
+     */
+    private static function suggest(string $typed, array $all): string
+    {
+        if ($all === []) {
+            return ' No servers yet: composer server add';
+        }
+        $best = null;
+        $bestDistance = PHP_INT_MAX;
+        foreach (array_keys($all) as $name) {
+            $distance = str_starts_with($name, strtolower($typed)) ? 0 : levenshtein(strtolower($typed), $name);
+            if ($distance < $bestDistance && ($distance === 0 || $distance <= (strlen($name) >= 3 ? 2 : 1))) {
+                [$best, $bestDistance] = [$name, $distance];
+            }
+        }
+
+        return ($best !== null ? " Did you mean {$best}?" : '').' Servers: '.implode(', ', array_keys($all));
     }
 
     /** @param  array<string, mixed>  $entry */

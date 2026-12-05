@@ -113,22 +113,32 @@ class CommandsTest extends TestCase
 
     public function test_named_and_positional_together_is_an_error(): void
     {
-        $this->expectExceptionMessage('not both');
-        Artisan::call('server:health', ['servers' => ['web'], '--server' => ['pi']]);
+        $this->artisan('server:health', ['servers' => ['web'], '--server' => ['pi']])
+            ->expectsOutputToContain('not both')
+            ->assertFailed();
     }
 
     public function test_user_command_needs_a_server_and_refuses_two(): void
     {
         $this->artisan('server:user', ['--yes' => true])->assertFailed();
 
-        $this->expectExceptionMessage('one server at a time');
-        Artisan::call('server:user', ['--server' => 'web,pi', '--yes' => true]);
+        $this->artisan('server:user', ['--server' => 'web,pi', '--yes' => true])
+            ->expectsOutputToContain('one server at a time')
+            ->assertFailed();
     }
 
     public function test_unknown_server_is_a_clear_error(): void
     {
-        $this->expectExceptionMessage("No server or tag named 'nope'");
-        Artisan::call('server:health', ['servers' => ['nope']]);
+        // One line, no stack trace, and the closest name when it's a near miss.
+        $this->artisan('server:health', ['servers' => ['xyzzy']])
+            ->expectsOutputToContain("No server or tag named 'xyzzy'. Servers: web, pi")
+            ->assertFailed();
+        $this->artisan('server:health', ['--server' => 'wbe'])
+            ->expectsOutputToContain('Did you mean web?')
+            ->assertFailed();
+        $this->artisan('server:ssh', ['name' => 'p'])
+            ->expectsOutputToContain('Did you mean pi?')
+            ->assertFailed();
     }
 
     public function test_access_tests_the_usual_login_and_reports_missing_key_files(): void
