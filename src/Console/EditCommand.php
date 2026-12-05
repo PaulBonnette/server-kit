@@ -170,9 +170,14 @@ class EditCommand extends Command
 
     private function askFor(string $field, string $current, Server $server): string
     {
+        if ($field === 'db-password' && $current === '') {
+            $this->line("Database password will be initialized on the server with a random string. (To choose one: composer server edit {$server->name} --db-password=...)");
+
+            return '';
+        }
         while (true) {
             $value = $field === 'db-password'   // not echoed or shown; Enter keeps it
-                ? (trim((string) $this->secret('Database password'.($current === '' ? ' (leave empty and deploy makes a random one)' : ' (Enter to keep, - to clear)'))) ?: $current)
+                ? (trim((string) $this->secret('Database password (Enter to keep, - to clear)')) ?: $current)
                 : trim((string) $this->ask(self::FIELDS[$field][1], $current === '' ? null : $current));
             $problem = self::problem($field, self::normalize($field, $value), $server);
             if ($problem === null) {

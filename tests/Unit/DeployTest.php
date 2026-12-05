@@ -337,19 +337,24 @@ class DeployTest extends TestCase
                 ->expectsQuestion('SSH port', '22')
                 ->expectsQuestion('Site\'s domain ("-" for none)', '')
                 ->expectsQuestion('App folder', '/var/www/app')
-                ->expectsQuestion('Database password (leave empty and deploy makes a random one)', 'correct-horse-battery')
+                ->expectsOutputToContain('Database password will be initialized on the server with a random string.')
                 ->expectsQuestion('Role (laravel or python)', 'laravel')
                 ->expectsQuestion('Tags, comma separated ("-" for none)', '')
                 ->expectsQuestion('Branch deploy puts on it', 'main')
                 ->expectsConfirmation('Was test rebuilt (a fresh install at the same address)? Then forget its old SSH host key', 'yes')
                 ->expectsOutputToContain('user (none) → root')
-                ->expectsOutputToContain('db-password changed')
-                ->doesntExpectOutputToContain('correct-horse-battery')
                 ->assertSuccessful();
 
             $env = file_get_contents("{$this->dir}/.env");
             $this->assertStringContainsString("SERVER_KIT_3_USER=root\n", $env);
-            $this->assertStringContainsString("SERVER_KIT_3_DB_PASSWORD=correct-horse-battery\n", $env);
+            $this->assertStringNotContainsString('DB_PASSWORD', $env, 'none set: deploy makes a random one');
+
+            // Set with the option: saved, never shown; then asked without echo, Enter keeps it.
+            $this->artisan('server:edit', ['--server' => 'test', '--db-password' => 'correct-horse-battery'])
+                ->expectsOutputToContain('db-password changed')
+                ->doesntExpectOutputToContain('correct-horse-battery')
+                ->assertSuccessful();
+            $this->assertStringContainsString("SERVER_KIT_3_DB_PASSWORD=correct-horse-battery\n", file_get_contents("{$this->dir}/.env"));
         } finally {
             putenv("HOME={$home}");
         }
