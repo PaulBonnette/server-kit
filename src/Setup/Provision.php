@@ -339,7 +339,12 @@ final class Provision
         $site = '';
         $wwwStep = '';
         $dnsStep = '';
-        $idle = "step=Caddy running, serving nothing yet: no domain (SERVER_KIT_n_URL) or app folder (SERVER_KIT_n_PATH)";
+        $missing = implode(' and ', array_filter([
+            $host === '' ? 'no domain' : null,
+            $path === '' ? 'no app folder' : null,
+        ]));
+        $fix = $host === '' ? " (composer server edit {$server->name} --url=example.com)" : '';
+        $idle = "step=Caddy running, serving nothing yet: {$missing}{$fix}";
         if ($host !== '' && $path !== '') {
             if (! preg_match('/^[a-z0-9.-]+$/', $host) || ! preg_match('#^/[A-Za-z0-9._/-]*$#', $path)) {
                 return self::PRELUDE."echo 'error=the domain or app folder has characters Caddy config can'\''t take: use letters, digits, dots, dashes (and / in the folder)'; exit 1\n";
