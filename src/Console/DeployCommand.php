@@ -309,6 +309,7 @@ class DeployCommand extends Command
         }
 
         $this->line("  <fg=red>✗</> {$server->name} can't read {$repo->name()}: the repository is private.");
+        $this->explainDeployKey($server, $repo);
         if (! $this->confirm("Give {$server->name} read-only access to it?", true)) {
             return null;
         }
@@ -341,6 +342,19 @@ class DeployCommand extends Command
         $this->line("  <fg=green>✓</> {$server->name} can read the repository");
 
         return $repo->sshUrl();
+    }
+
+    /** How read-only access works, and how to set it up by hand. */
+    private function explainDeployKey(Server $server, GitRemote $repo): void
+    {
+        $user = self::appUser($server) ?? (string) ($server->user ?? 'the login user');
+        $file = "~{$user}/.ssh/{$repo->keyFile()}";
+        $page = $repo->keysPage() ?? "{$repo->host}: the repository's deploy keys";
+
+        $this->line("  Deploy makes an SSH key for {$user} on {$server->name} ({$file}) and adds it to the repository's deploy");
+        $this->line('  keys, read-only: it can read this one repository and nothing else. Delete it there to take access away.');
+        $this->line("  <fg=gray>By hand: on the server, sudo -u {$user} ssh-keygen -t ed25519 -N '' -f {$file}; add the .pub file at</>");
+        $this->line("  <fg=gray>{$page} (write access off), then deploy again.</>");
     }
 
     private function canRead(Ssh $ssh, Server $server, string $url): bool
