@@ -92,7 +92,8 @@ final class ServerRepository
     }
 
     /**
-     * What to do about the stray overrides: a heading, then a line for each.
+     * The warning for stray overrides: one line, then what to do (with the
+     * likely new alias when there is one).
      *
      * @param  array<string, array{keys: list<string>, likely: ?string}>  $stray
      * @return list<string>
@@ -102,18 +103,19 @@ final class ServerRepository
         if ($stray === []) {
             return [];
         }
-        $names = array_map('strval', array_keys($this->config['servers'] ?? []));
-        $without = array_diff($names, array_map('strval', array_keys((array) ($this->config['overrides'] ?? []))));
-        $lines = ["config/server-kit.php: these 'overrides' name no server in .env (servers: ".implode(', ', $names)
-            .($without !== [] ? '; without overrides: '.implode(', ', $without) : '').'), so their settings are not used:'];
+        $aliases = implode(', ', array_keys($this->config['servers'] ?? []));
+        $guesses = [];
         foreach ($stray as $name => $s) {
-            $what = $s['keys'] === [] ? '' : ' ('.implode(', ', array_slice($s['keys'], 0, 3)).(count($s['keys']) > 3 ? ', ...' : '').')';
-            $lines[] = "  '{$name}'{$what}: ".($s['likely'] !== null
-                ? "renamed to {$s['likely']}? Rename the key '{$name}' to '{$s['likely']}'."
-                : "renamed? Use its new SERVER_KIT_n_ALIAS as the key. Removed from .env? Delete the entry, or keep it for when it's back.");
+            if ($s['likely'] !== null) {
+                $guesses[] = "{$name} → {$s['likely']}?";
+            }
         }
 
-        return $lines;
+        return [
+            'Warning: config/server-kit.php overrides '.implode(', ', array_keys($stray))
+                .' '.(count($stray) === 1 ? 'does' : 'do')." not refer to any server in .env's SERVER_KIT_n_ALIAS ({$aliases}).",
+            '  Rename each to a server\'s alias, or delete it.'.($guesses !== [] ? ' '.implode(' ', $guesses) : ''),
+        ];
     }
 
     public function find(string $name): Server

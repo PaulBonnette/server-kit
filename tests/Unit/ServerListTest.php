@@ -132,8 +132,8 @@ class ServerListTest extends TestCase
         $this->assertSame(['x'], $stray['production']['keys']);
         $this->assertNull($stray['production']['likely'], 'two stray entries: no guessing');
         $lines = $repo->strayOverrideLines($stray);
-        $this->assertStringContainsString("renamed to website? Rename the key 'websit' to 'website'", $lines[2]);
-        $this->assertStringContainsString('Removed from .env? Delete the entry', $lines[1]);
+        $this->assertSame("Warning: config/server-kit.php overrides production, websit do not refer to any server in .env's SERVER_KIT_n_ALIAS (website, test).", $lines[0]);
+        $this->assertSame("  Rename each to a server's alias, or delete it. websit → website?", $lines[1]);
 
         // One stray entry, one server without overrides: probably renamed.
         $one = new ServerRepository(['servers' => ['website' => ['host' => 'a']], 'overrides' => ['production' => ['x' => 1]]]);
