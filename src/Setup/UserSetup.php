@@ -80,7 +80,9 @@ final class UserSetup
         if id "\$u" >/dev/null 2>&1; then
           echo "step=user \$u already exists"
         else
-          asroot useradd --create-home --shell /bin/bash "\$u"
+          # A group with the same name may exist already (e.g. 'admin' on older Ubuntu): use it.
+          if getent group "\$u" >/dev/null; then asroot useradd --create-home --shell /bin/bash -g "\$u" "\$u"
+          else asroot useradd --create-home --shell /bin/bash "\$u"; fi
           # '*' = no password at all (not "locked"), so key logins work and password logins can't.
           asroot usermod -p '*' "\$u"
           echo "step=created user \$u (no password: key login only)"

@@ -14,20 +14,42 @@ final class DeployScripts
 
     SH;
 
-    /** Is the server set up, and what is in the app folder? */
-    public static function probe(string $path): string
+    /**
+     * Run $script as $user (the app user) instead of the login user, through
+     * passwordless sudo. Null, or already logged in as $user: run it as is.
+     */
+    public static function asUser(?string $user, string $script): string
+    {
+        if ($user === null) {
+            return $script;
+        }
+        $u = escapeshellarg($user);
+
+        return <<<SH
+        if [ "\$(id -un)" = {$u} ]; then as=''; else as="sudo -n -u {$u} -H"; fi
+        cd /
+        exec \$as bash -c 'cd "\$HOME" && exec bash -s' <<'SERVER_KIT_AS_USER'
+        {$script}
+        SERVER_KIT_AS_USER
+        SH;
+    }
+
+    /** Is the server set up, and what is in the app folder? Git is asked as $appUser, who owns the clone. */
+    public static function probe(string $path, ?string $appUser = null): string
     {
         $dir = escapeshellarg($path);
+        $git = $appUser === null ? 'git' : 'asapp git';
+        $asapp = $appUser === null ? '' : 'asapp() { if [ "$(id -un)" = '.escapeshellarg($appUser).' ]; then "$@"; else sudo -n -u '.escapeshellarg($appUser).' -H "$@"; fi; }';
 
-        return self::PRELUDE.<<<SH
+        return self::PRELUDE.$asapp."\n".<<<SH
         echo "user=\$(id -un)"
         echo "root=\$([ "\$(id -u)" = 0 ] && echo yes || echo no)"
-        for tool in nginx php git composer; do
+        for tool in caddy nginx php git composer; do
           echo "has_\$tool=\$(command -v \$tool >/dev/null && echo yes || echo no)"
         done
         if [ ! -d {$dir} ]; then echo "folder=missing"
-        elif [ -d {$dir}/.git ]; then echo "folder=clone"; echo "origin=\$(git -C {$dir} remote get-url origin 2>/dev/null || true)"
-          echo "branch=\$(git -C {$dir} branch --show-current 2>/dev/null || true)"; echo "commit=\$(git -C {$dir} log -1 --format=%h 2>/dev/null || true)"
+        elif [ -d {$dir}/.git ]; then echo "folder=clone"; echo "origin=\$({$git} -C {$dir} remote get-url origin 2>/dev/null || true)"
+          echo "branch=\$({$git} -C {$dir} branch --show-current 2>/dev/null || true)"; echo "commit=\$({$git} -C {$dir} log -1 --format=%h 2>/dev/null || true)"
         elif [ -z "\$(ls -A {$dir})" ]; then echo "folder=empty"
         else echo "folder=other"
         fi
@@ -75,15 +97,16 @@ final class DeployScripts
         SH;
     }
 
-    /** Make the app folder if it's missing: owned by the user, group www-data. */
-    public static function folder(string $path): string
+    /** Make the app folder if it's missing: owned by $owner (default: the login user), group www-data. */
+    public static function folder(string $path, ?string $owner = null): string
     {
         $dir = escapeshellarg($path);
+        $who = $owner === null ? '"$(id -un)"' : escapeshellarg($owner);
 
         return self::PRELUDE.<<<SH
         if [ ! -d {$dir} ]; then
           asroot mkdir -p {$dir}
-          asroot chown "\$(id -un)":www-data {$dir} 2>/dev/null || asroot chown "\$(id -un)" {$dir}
+          asroot chown {$who}:www-data {$dir} 2>/dev/null || asroot chown {$who} {$dir}
           asroot chmod 2775 {$dir}
           echo "step=made {$path}"
         fi

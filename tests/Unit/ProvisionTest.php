@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Firewall\FirewallPlan;
 use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
+use PaulBonnette\ServerKit\Health\Checks\Caddy;
 use PaulBonnette\ServerKit\Health\Checks\Services;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Status;
@@ -126,6 +127,9 @@ class ProvisionTest extends TestCase
             Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['role' => 'python'])),
             Provision::firewallStatus(), Provision::firewallOff(), Provision::commands(['asroot true'], 'done'),
             (new Services)->command($laravel),
+            Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), fn () => ['203.0.113.9']), Provision::caddy($laravel),
+            Provision::nginx(), Provision::laravel($this->server(['path' => '/var/www/app'], ['standards.services' => ['cron']])),
+            (new Caddy)->command($this->server(['url' => 'https://example.com'])), (new Caddy)->command($laravel),
         ] as $script) {
             $file = tempnam(sys_get_temp_dir(), 'sk');
             file_put_contents($file, $script);
@@ -133,5 +137,118 @@ class ProvisionTest extends TestCase
             unlink($file);
             $this->assertSame(0, $code, implode("\n", $out)."\n".$script);
         }
+    }
+
+    public function test_caddy_serves_the_domain_over_443_only(): void
+    {
+        $here = fn () => ['203.0.113.9'];
+        $script = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), $here);
+
+        $this->assertStringContainsString("\nexample.com {", $script);
+        $this->assertStringContainsString('disable_http_challenge', $script);
+        $this->assertStringContainsString('auto_https disable_redirects', $script);
+        $this->assertStringContainsString('Restart=on-failure', $script);
+        $this->assertStringNotContainsString(':80', $script);
+        $this->assertStringContainsString('caddy validate', $script, 'a broken Caddyfile is never installed');
+
+        $none = Provision::caddy($this->server(['path' => '/var/www/app']), $here);
+        $this->assertStringNotContainsString('php_fastcgi', $none, 'no domain: no site');
+
+        $bad = Provision::caddy($this->server(['path' => "/var/www/a'pp", 'url' => 'https://example.com']), $here);
+        $this->assertStringContainsString('error=', $bad);
+    }
+
+    public function test_www_is_added_only_when_its_dns_points_here(): void
+    {
+        $server = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com']);
+
+        $same = Provision::caddy($server, fn () => ['203.0.113.9']);
+        $this->assertStringContainsString("www.example.com {\n\tredir https://example.com{uri} permanent", $same);
+        $this->assertStringContainsString('www.example.com redirects to example.com', $same);
+
+        $elsewhere = Provision::caddy($server, fn (string $name) => $name === 'example.com' ? ['203.0.113.9'] : ['198.51.100.1']);
+        $this->assertStringNotContainsString('www.example.com {', $elsewhere);
+        $this->assertStringContainsString('Add a CNAME www.example.com → example.com', $elsewhere);
+
+        $missing = Provision::caddy($server, fn (string $name) => $name === 'example.com' ? ['203.0.113.9'] : []);
+        $this->assertStringNotContainsString('www.example.com {', $missing);
+
+        $www = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://www.example.com']), fn () => ['203.0.113.9']);
+        $this->assertStringContainsString("example.com {\n\tredir https://www.example.com{uri} permanent", $www, 'a www. domain gets the bare one');
+
+        $sub = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://app.example.com']), fn () => ['203.0.113.9']);
+        $this->assertStringNotContainsString('redir https', $sub, 'subdomains get no www.');
+
+        $this->assertSame('www.example.com', Provision::alias('example.com'));
+        $this->assertSame('example.com', Provision::alias('www.example.com'));
+        $this->assertNull(Provision::alias('app.example.com'));
+        $this->assertNull(Provision::alias('www.app.example.com'));
+    }
+
+    public function test_web_server_follows_standards_services(): void
+    {
+        $caddy = $this->server(['path' => '/var/www/app']);
+        $nginx = $this->server(['path' => '/var/www/app'], ['standards.services' => ['nginx', 'php*-fpm', 'cron']]);
+        $none = $this->server(['path' => '/var/www/app'], ['standards.services' => ['php*-fpm', 'cron']]);
+
+        $this->assertSame('caddy', Provision::webServer($caddy), 'the default');
+        $this->assertSame('nginx', Provision::webServer($nginx));
+        $this->assertNull(Provision::webServer($none));
+
+        $this->assertStringContainsString('install --no-install-recommends caddy', Provision::laravel($caddy));
+        $this->assertStringNotContainsString('install --no-install-recommends nginx', Provision::laravel($caddy));
+
+        $this->assertStringContainsString('install --no-install-recommends nginx', Provision::laravel($nginx));
+        $this->assertStringNotContainsString('install --no-install-recommends caddy', Provision::laravel($nginx), 'no Caddy');
+        $this->assertStringNotContainsString('disable --now nginx', Provision::laravel($nginx), 'nginx is left running');
+
+        $this->assertStringContainsString('no web server', Provision::laravel($none));
+    }
+
+    public function test_the_app_user_runs_the_app_without_sudo(): void
+    {
+        $script = Provision::laravel($this->server(['path' => '/var/www/app']));
+
+        $this->assertStringContainsString("a='deploy'", $script);
+        $this->assertStringContainsString('error=logged in as $a, the app user', $script, 'never set up while logged in as the app user');
+        $this->assertStringContainsString('rm -f "/etc/sudoers.d/90-server-kit-$a"', $script);
+        $this->assertStringContainsString('gpasswd -d "$a"', $script);
+        $this->assertStringContainsString('install -d -m 2775 -o "$a" -g www-data', $script);
+        $this->assertStringContainsString('asroot crontab -u "$a" -', $script, 'the scheduler runs as the app user');
+
+        $this->expectException(\InvalidArgumentException::class);
+        Provision::appUser($this->server(config: ['app.user' => 'root']));
+    }
+
+    public function test_setup_summary_says_what_will_be_installed(): void
+    {
+        $site = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['standards.php.extensions' => ['curl', 'intl', 'ctype']]);
+        $this->assertSame([
+            "Caddy serving https://example.com (and www.example.com if its DNS points here): certificate over port 443, renews itself; stops nginx if it's running",
+            'PHP-FPM with curl, intl, sqlite3',
+            'Composer',
+            'app user deploy: runs the app, no sudo (taken away if it has any)',
+            'app folder /var/www/app, owned by deploy, with the Laravel scheduler in its crontab',
+        ], Provision::summary($site));
+
+        $nginx = Provision::summary($this->server(config: ['standards.services' => ['nginx'], 'standards.node' => '24', 'app.scheduler' => false]));
+        $this->assertStringStartsWith('nginx with its default site', $nginx[0]);
+        $this->assertSame('Composer, Node and npm', $nginx[2]);
+        $this->assertSame('no app folder yet (SERVER_KIT_n_PATH)', $nginx[4]);
+
+        $this->assertStringStartsWith('no web server', Provision::summary($this->server(config: ['standards.services' => ['cron']]))[0]);
+        $this->assertStringStartsWith("Caddy, serving nothing until there's a domain", Provision::summary($this->server())[0]);
+        $this->assertSame(['python3 with venv and pip, git', 'project folder /home/pi/app'], Provision::summary($this->server(['role' => 'python', 'path' => '/home/pi/app'])));
+
+        $turn = Provision::summary($this->server(config: ['standards.services' => ['caddy', 'php*-fpm', 'cron', 'coturn']]));
+        $this->assertSame('not installed by setup, only checked by health: coturn', end($turn));
+    }
+
+    public function test_default_firewall_keeps_port_80_closed(): void
+    {
+        $policy = FirewallPolicy::fromConfig((array) $this->server()->setting('firewall'));
+
+        $this->assertFalse($policy->allows('203.0.113.50', 80));
+        $this->assertTrue($policy->allows('203.0.113.50', 443));
     }
 }

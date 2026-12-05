@@ -1,0 +1,232 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Console;
+
+use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
+use Symfony\Component\Process\Process;
+
+/**
+ * Change a server's settings in .env (SERVER_KIT_n_*). In a terminal with no
+ * options it asks for each one, the current value as the default; with options
+ * it changes only those. A new address, or --forget-key after rebuilding a
+ * server, removes the old saved host key so SSH connects to the new one.
+ */
+class EditCommand extends Command
+{
+    use FirstServer;
+    use Targets;
+
+    protected $signature = 'server:edit
+        {server-name? : Shortcut for --server}
+        {--server= : Server name}
+        {--name= : New name}
+        {--host= : IP address or domain}
+        {--user= : Log in as}
+        {--port= : SSH port}
+        {--url= : The site\'s domain, e.g. example.com ("-" to clear)}
+        {--path= : The app folder, e.g. /var/www/example.com}
+        {--role= : laravel or python}
+        {--tags= : Comma-separated tags ("-" to clear)}
+        {--branch= : The branch deploy puts on it}
+        {--identity= : SSH key file to log in with ("-" to clear)}
+        {--forget-key : Forget the saved SSH host key (after rebuilding the server)}';
+
+    protected $description = 'Change a server\'s settings in .env (address, user, domain, ...)';
+
+    /** option => [.env key, question] */
+    private const FIELDS = [
+        'name' => ['NAME', 'Name'],
+        'host' => ['HOST', 'IP address or domain'],
+        'user' => ['USER', 'Log in as (a rebuilt cloud server: root)'],
+        'port' => ['PORT', 'SSH port'],
+        'url' => ['URL', 'Site\'s domain ("-" for none)'],
+        'path' => ['PATH', 'App folder'],
+        'role' => ['ROLE', 'Role (laravel or python)'],
+        'tags' => ['TAGS', 'Tags, comma separated ("-" for none)'],
+        'branch' => ['BRANCH', 'Branch deploy puts on it'],
+        'identity' => ['IDENTITY', 'SSH key file ("-" for your usual keys)'],
+    ];
+
+    /** Asked in a terminal when no option is given (the rest stay option-only). */
+    private const ASKED = ['host', 'user', 'port', 'url', 'path', 'role', 'tags', 'branch'];
+
+    public function handle(ServerRepository $servers): int
+    {
+        Warning::show($this);
+
+        $server = $this->oneServer($servers, 'server-name');
+        if ($server === null) {
+            return self::FAILURE;
+        }
+
+        $env = $this->laravel->basePath('.env');
+        $content = is_readable($env) ? (string) file_get_contents($env) : '';
+        if (EnvFile::serverIndex($content, $server->name) === null) {
+            $this->components->error("{$server->name} isn't in .env (no SERVER_KIT_n_NAME={$server->name} line): edit it where it's defined, e.g. config/server-kit.php.");
+
+            return self::FAILURE;
+        }
+
+        $current = self::current($server);
+        $given = array_filter(array_intersect_key($this->options(), self::FIELDS), fn ($v) => $v !== null);
+        $forget = (bool) $this->option('forget-key');
+
+        if ($given === [] && ! $forget) {
+            if (! $this->input->isInteractive()) {
+                $this->components->error('Without a terminal, say what to change, e.g. composer server edit '.$server->name.' --host=203.0.113.10 --user=root');
+
+                return self::FAILURE;
+            }
+            $this->line("Editing <options=bold>{$server->name}</>. Press Enter to keep a value.");
+            foreach (self::ASKED as $field) {
+                $given[$field] = $this->askFor($field, $current[$field], $server);
+            }
+        }
+
+        // Check and tidy what was given; stop at the first bad value when not asking.
+        $new = [];
+        foreach ($given as $field => $value) {
+            $value = self::normalize($field, trim((string) $value));
+            if (($problem = self::problem($field, $value, $server)) !== null) {
+                $this->components->error($problem);
+
+                return self::FAILURE;
+            }
+            if ($value !== $current[$field]) {
+                $new[$field] = $value;
+            }
+        }
+
+        if ($new === [] && ! $forget) {
+            $this->line('Nothing changed.');
+
+            return self::SUCCESS;
+        }
+
+        $name = $server->name;
+        foreach ($new as $field => $value) {
+            $saved = $field === 'url' && $value !== '' ? "https://{$value}" : $value;   // as deploy saves it
+            $content = EnvFile::setServerValue($content, $name, self::FIELDS[$field][0], $saved) ?? $content;
+            if ($field === 'name') {
+                $name = $value;
+            }
+        }
+        if ($new !== [] && @file_put_contents($env, $content) === false) {
+            $this->components->error("Couldn't write .env.");
+
+            return self::FAILURE;
+        }
+        self::loadServersFrom($content);
+
+        foreach ($new as $field => $value) {
+            $was = $current[$field] === '' ? '(none)' : $current[$field];
+            $this->components->task(".env: {$field} {$was} → ".($value === '' ? '(none)' : $value), fn () => true);
+        }
+
+        // A new address, or the same address on a rebuilt server: the saved host key is stale.
+        if (isset($new['host']) || isset($new['port']) || $forget || $this->askRebuilt($given, $server)) {
+            $this->forgetHostKey($server->host, $server->port);
+        }
+
+        if (isset($new['name'])) {
+            $this->line("<fg=yellow>!</> Settings in config/server-kit.php under 'overrides' => ['{$server->name}' => ...] apply to {$name} only once you rename them there too.");
+        }
+        if (isset($new['path']) && $current['path'] !== '') {
+            $this->line("<fg=yellow>!</> The copy in {$current['path']} stays on the server: deploy puts the app in {$new['path']} next time.");
+        }
+
+        return self::SUCCESS;
+    }
+
+    /** @return array<string, string> the server's settings as they appear in .env ('' = none) */
+    private static function current(Server $server): array
+    {
+        return [
+            'name' => $server->name,
+            'host' => $server->host,
+            'user' => (string) $server->user,
+            'port' => (string) $server->port,
+            'url' => $server->url !== null ? (string) preg_replace('#^https://#', '', $server->url) : '',
+            'path' => (string) $server->path,
+            'role' => $server->role,
+            'tags' => implode(',', $server->tags),
+            'branch' => $server->branch,
+            'identity' => (string) $server->identity,
+        ];
+    }
+
+    private function askFor(string $field, string $current, Server $server): string
+    {
+        while (true) {
+            $value = trim((string) $this->ask(self::FIELDS[$field][1], $current === '' ? null : $current));
+            $problem = self::problem($field, self::normalize($field, $value), $server);
+            if ($problem === null) {
+                return $value;
+            }
+            $this->line("  <fg=yellow>!</> {$problem}");
+        }
+    }
+
+    private static function normalize(string $field, string $value): string
+    {
+        if ($value === '-' && in_array($field, ['url', 'tags', 'identity'], true)) {
+            return '';
+        }
+
+        return match ($field) {
+            'name', 'role', 'host' => strtolower($value),
+            'url' => $value === '' ? '' : strtolower((string) preg_replace('#^https?://#i', '', rtrim($value, '/'))),
+            'path' => rtrim($value, '/'),
+            'tags' => implode(',', array_filter(array_map('trim', explode(',', strtolower($value))))),
+            default => $value,
+        };
+    }
+
+    /** Why $value can't be used for $field, or null. */
+    private static function problem(string $field, string $value, Server $server): ?string
+    {
+        $known = (array) config('server-kit.servers', []);
+
+        return match ($field) {
+            'name' => ! preg_match('/^[a-z0-9][a-z0-9-]*$/', $value) || $value === 'all'
+                ? "{$value}: use letters, digits and -."
+                : ($value !== $server->name && isset($known[$value]) ? "{$value} is taken." : null),
+            'host' => self::validHost($value) ? null : "{$value} isn't an IP address or domain.",
+            'user' => preg_match('/^[a-z_][a-z0-9_-]{0,31}$/', $value) ? null : "{$value} isn't a user name.",
+            'port' => ctype_digit($value) && (int) $value >= 1 && (int) $value <= 65535 ? null : "{$value} isn't a port (1-65535).",
+            'url' => $value === '' || preg_match('/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/i', $value) ? null : "{$value} isn't a domain, e.g. example.com.",
+            'path' => $value === '' ? ($server->path === null ? null : 'The app folder can\'t be empty.') : PathCommand::problem($value),
+            'role' => in_array($value, ['laravel', 'python'], true) ? null : "Role is laravel or python, not {$value}.",
+            'tags' => preg_match('/^([a-z0-9-]+(,[a-z0-9-]+)*)?$/', $value) ? null : 'Tags: letters, digits and -, separated by commas.',
+            'branch' => preg_match('#^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+(?<![./])$#', $value) ? null : "{$value} isn't a valid branch name.",
+            'identity' => $value === '' || ! preg_match('/[\x00-\x1f]/', $value) ? null : 'That isn\'t a file path.',
+            default => null,
+        };
+    }
+
+    /** Same address after asking: was the server rebuilt? Then its host key changed. */
+    private function askRebuilt(array $given, Server $server): bool
+    {
+        return array_key_exists('host', $given)
+            && $this->input->isInteractive()
+            && ! $this->option('forget-key')
+            && $this->confirm("Was {$server->name} rebuilt (a fresh install at the same address)? Then forget its old SSH host key", false);
+    }
+
+    private function forgetHostKey(string $host, int $port): void
+    {
+        $known = (getenv('HOME') ?: ($_SERVER['HOME'] ?? '')).'/.ssh/known_hosts';
+        if (! is_file($known)) {
+            return;
+        }
+        $entry = $port === 22 ? $host : "[{$host}]:{$port}";
+        $remove = new Process(['ssh-keygen', '-R', $entry, '-f', $known]);
+        $remove->run();
+        $this->components->task(
+            "~/.ssh/known_hosts: old host key for {$entry} ".(str_contains($remove->getOutput(), 'updated') ? 'removed' : 'not there'),
+            fn () => true,
+        );
+    }
+}

@@ -160,4 +160,11 @@ class CommandsTest extends TestCase
 
         $this->assertSame(['os', 'disk'], $checks);
     }
+
+    public function test_user_refuses_to_give_the_app_user_sudo(): void
+    {
+        $this->artisan('server:user', ['--server' => 'web', '--name' => 'deploy', '--yes' => true])
+            ->expectsOutputToContain('is the app user')
+            ->assertFailed();
+    }
 }

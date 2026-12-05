@@ -21,7 +21,7 @@ use Symfony\Component\Process\Process;
  *
  *   1. logged in as root? first run server:user (non-root sudo user, key-only SSH)
  *   2. base: updates, automatic security updates, fail2ban, time sync, cron, ufw
- *   3. role: laravel (nginx, PHP-FPM, Composer, app folder, scheduler) or python
+ *   3. role: laravel (Caddy or nginx, PHP-FPM, Composer, app folder, scheduler) or python
  *   4. firewall: exactly the configured rules; never switched on unless this
  *      connection's address is allowed SSH, and switched off again if a new
  *      login fails afterwards
@@ -81,6 +81,15 @@ class SetupCommand extends Command
             return self::FAILURE;
         }
 
+        // The app user runs the app and must not keep sudo: stop before changing anything.
+        if ($server->role === 'laravel' && ($info['user'] ?? '') === Provision::appUser($server)) {
+            $this->components->error("Logged in as {$info['user']}, the app user (app.user). It runs the app, so it must not have sudo, and setup takes that away.");
+            $this->line("  First make the admin user server-kit logs in as: composer server user --server={$server->name}");
+            $this->line('  Then run setup again.');
+
+            return self::FAILURE;
+        }
+
         if (($info['sudo'] ?? '') === 'none') {
             $this->components->error("{$info['user']} can't use sudo without a password. Run: composer server user --server={$server->name} (as a user that can).");
 
@@ -89,7 +98,7 @@ class SetupCommand extends Command
 
         // 1. Never set up as root: make the sudo user first and continue as it.
         if (($info['sudo'] ?? '') === 'root') {
-            $name = (string) ($this->option('name') ?: $server->setting('security.user', 'deploy'));
+            $name = (string) ($this->option('name') ?: $server->setting('security.user', 'admin'));
             $this->newLine();
             $this->line("Logged in as root. First: user <options=bold>{$name}</> with sudo and your key, then SSH key-only with no root login.");
             if (! $this->ask_('Do that now?', true)) {
@@ -109,9 +118,9 @@ class SetupCommand extends Command
         $this->newLine();
         $this->line("Setting up <options=bold>{$server->name}</> as <options=bold>{$server->destination()}</> for role <options=bold>{$server->role}</>:");
         $this->line('  • '.($this->option('no-upgrade') ? 'no updates' : 'install pending updates').', automatic security updates, fail2ban, time sync, cron');
-        $this->line($server->role === 'laravel'
-            ? '  • nginx, PHP-FPM ('.implode(', ', Provision::phpPackages($server)).'), Composer'.($server->path ? ", app folder {$server->path}, scheduler" : '')
-            : '  • python3, venv, pip, git'.($server->path ? ", project folder {$server->path}" : ''));
+        foreach (Provision::summary($server) as $item) {
+            $this->line("  • {$item}");
+        }
         if (! $this->option('no-firewall')) {
             $this->line('  • firewall (ufw): exactly the rules in config, shown before switching on');
         }

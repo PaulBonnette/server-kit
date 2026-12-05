@@ -17,7 +17,7 @@ class HealthCommand extends Command
         {servers?* : Shortcut for --server (names or tags)}
         {--server=* : Server names or tags, repeatable or comma-separated (default: all)}
         {--tag=* : Only servers with this tag}
-        {--category=* : Only checks in this category (system, patches, security, software, laravel, backup, jobs)}
+        {--category=* : Only checks in this category (system, patches, security, software, web, laravel, backup, jobs)}
         {--check=* : Only these checks, by name}
         {--details : Show every check, with details}
         {--json : Print the results as JSON}';

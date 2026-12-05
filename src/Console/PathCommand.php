@@ -38,13 +38,8 @@ class PathCommand extends Command
         }
 
         $path = rtrim($path, '/');
-        if (! str_starts_with($path, '/') || preg_match('#(^|/)\.\.?(/|$)|[\x00-\x1f]#', $path)) {
-            $this->components->error("{$path} isn't a full path: start it with /, e.g. /var/www/example.com");
-
-            return self::FAILURE;
-        }
-        if (substr_count($path, '/') < 2) {
-            $this->components->error("{$path} is a system folder: use a folder inside it, e.g. /var/www/example.com");
+        if (($problem = self::problem($path)) !== null) {
+            $this->components->error($problem);
 
             return self::FAILURE;
         }
@@ -64,5 +59,15 @@ class PathCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** Why $path can't be the app folder, or null when it can. */
+    public static function problem(string $path): ?string
+    {
+        return match (true) {
+            ! str_starts_with($path, '/') || (bool) preg_match('#(^|/)\.\.?(/|$)|[\x00-\x1f]#', $path) => "{$path} isn't a full path: start it with /, e.g. /var/www/example.com",
+            substr_count($path, '/') < 2 => "{$path} is a system folder: use a folder inside it, e.g. /var/www/example.com",
+            default => null,
+        };
     }
 }

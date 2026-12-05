@@ -9,6 +9,7 @@ Manage the remote servers that **Laravel and Python projects** run on (Ubuntu se
 ```bash
 composer server list --ping                     # servers in .env, and whether SSH reaches them
 composer server add                             # add a server to .env (asks for address, name, login)
+composer server edit test                       # change a server's address, login, domain, ... (asks; or --host= --user= ...)
 composer server ssh --server=production         # open a shell in the app folder
 composer server health                          # every check on every server, in parallel
 composer server health --server=web-1,web-2     # only these (names or tags)
@@ -62,7 +63,7 @@ The first time you run any `composer server ...` command with no server in `.env
 ```dotenv
 SERVER_KIT_1_NAME=production
 SERVER_KIT_1_HOST=203.0.113.9
-SERVER_KIT_1_USER=deploy
+SERVER_KIT_1_USER=admin
 SERVER_KIT_1_PATH=/var/www/example.com        # app folder (a 'current' symlink inside is followed)
 SERVER_KIT_1_URL=https://example.com          # for the HTTP and certificate checks
 SERVER_KIT_1_TAGS=web,production
@@ -82,13 +83,19 @@ SERVER_KIT_SSH_FROM=198.51.100.25             # your address(es): IPs or CIDR ra
 SERVER_KIT_2_SSH_FROM=192.168.1.0/24          # garden-pi: only from the LAN
 ```
 
+To change a server, `composer server edit <name>` asks for each setting with the current value as the default, or changes only what you pass (`--host`, `--user`, `--port`, `--url`, `--path`, `--role`, `--tags`, `--branch`, `--identity`, `--name`; `-` clears the domain, tags or key file). A new address forgets the old SSH host key. **Rebuilt a server at the same address?** Its host key changed, and SSH refuses to connect until the old one is gone:
+
+```bash
+composer server edit test --user=root --forget-key
+```
+
 Also accepted: `SERVER_KIT_n_PORT` and `SERVER_KIT_n_IDENTITY` (a key file). Servers can be listed directly in `config/server-kit.php` under `servers` too.
 
 ## Roles
 
 | Role | For | Runs on |
 |---|---|---|
-| `laravel` | Laravel apps (nginx, PHP-FPM, scheduler, queues) | Ubuntu 26.04 |
+| `laravel` | Laravel apps (Caddy, PHP-FPM, scheduler, queues) | Ubuntu 26.04 |
 | `python` | Python projects (systemd services and timers, a virtualenv) | Ubuntu 26.04, Raspberry Pi OS |
 
 Both get the system, patch and security checks. Each role's list of checks is in `roles` in the config, and `role_overrides` sets its standards (allowed OS versions, services, firewall rules). The old role name `pi` still works and means `python`.
@@ -103,13 +110,15 @@ Both get the system, patch and security checks. Each role's list of checks is in
 | patches | `updates` | pending updates and **security** updates (simulated `apt-get dist-upgrade`, no root needed) |
 | | `reboot` | a reboot is waiting, and for how long |
 | security | `firewall` | ufw is active, default incoming is deny, **every allow rule matches the config, port by port and source by source**, and **SSH is not open to everyone** |
-| | `admin-user` | server-kit logs in as a non-root user with passwordless sudo, not root |
+| | `admin-user` | server-kit logs in as a non-root user with passwordless sudo: not root, and not the app user |
+| | `app-user` | the app user exists, owns the app folder, has no sudo, and can't log in over SSH (laravel role) |
 | | `access` | the login user has a backup key (at least `security.min_keys`, default 2) |
 | | `ssh` | no password login of any kind, root can't log in (`sshd -T`) |
 | | `fail2ban` | running, and its jails |
 | | `auto-updates` | unattended-upgrades installed, switched on, and actually running |
 | software | `services` | each systemd unit in `standards.services` is active |
 | | `php` `composer` `node` | installed, minimum version, required PHP extensions |
+| web | `caddy` | running, restarted by systemd if it stops, a certificate for the domain (and its `www.` name) with enough days left, and no failed attempts to get or renew it in the last 24 hours (read on the server, so it works even when the site isn't reachable from your machine) |
 | | `python` | python3 and the project's venv are recent enough; `pip check` finds no broken dependencies |
 | laravel | `app-env` | `APP_ENV` is right and `APP_DEBUG` is off (only those two lines are read) |
 | | `scheduler` | something runs `schedule:run` |
@@ -122,22 +131,29 @@ Both get the system, patch and security checks. Each role's list of checks is in
 
 ### Root access
 
-`firewall` and `ssh` need root to read ufw and sshd settings. They use `sudo -n` (never a password prompt) and show as skipped if that isn't allowed. To allow just those two commands for a `deploy` user:
+`firewall` and `ssh` need root to read ufw and sshd settings. They use `sudo -n` (never a password prompt) and show as skipped if that isn't allowed. To allow just those two commands for a user that otherwise has no sudo (here `ops`):
 
 ```
 # /etc/sudoers.d/server-kit
-deploy ALL=(root) NOPASSWD: /usr/sbin/ufw status verbose, /usr/sbin/sshd -T
+ops ALL=(root) NOPASSWD: /usr/sbin/ufw status verbose, /usr/sbin/sshd -T
 ```
 
-## The server user: non-root, sudo, keys only
+## The server users: an admin with sudo, an app user without
 
-server-kit assumes your SSH key is already installed on every server (on a new cloud server that is usually root's key). From there it expects:
+server-kit assumes your SSH key is already installed on every server (on a new cloud server that is usually root's key). From there it expects two users:
 
-- **A non-root user** (`deploy` by default, `security.user`). server-kit logs in as this user, and it owns the app and runs Composer and Artisan. **Composer and the app must never run as root.**
-- **Passwordless sudo** for that user, for server setup. Logins are key-only, so the user has no password to type.
+| User | Setting | sudo | SSH login | Used for |
+|---|---|---|---|---|
+| `admin` | `security.user` | passwordless | your keys | server-kit logs in as this one: setup, health, firewall |
+| `deploy` | `app.user` (laravel role) | **none** | none | owns the app folder and the deploy key; runs Composer, Artisan and the scheduler |
+
+Everything the app runs, including every dependency's install scripts, runs as the app user. Without sudo, a bad package can reach the app and its `.env`, but not root, SSH or the firewall. server-kit runs the app's commands with `sudo -u deploy`. To run one yourself: `sudo -u deploy php artisan ...` from the app folder. **Composer and the app must never run as root, or as the admin user.**
+
+Also expected:
+
 - **No password login of any kind** (`PasswordAuthentication`, `KbdInteractiveAuthentication`, `PermitEmptyPasswords` all `no`), and **root can't log in** (`PermitRootLogin no`).
 
-The `admin-user` and `ssh` checks fail when that isn't so, and tell you to run:
+The `admin-user`, `app-user` and `ssh` checks fail when that isn't so. `setup` creates the app user, and takes sudo away from it if it had any. For the admin user, run:
 
 ```bash
 composer server user --server=production
@@ -145,16 +161,27 @@ composer server user --server=production
 
 That command, over your current key login:
 
-1. creates `deploy` with no password (key login only), or fixes it if it exists
-2. gives it passwordless sudo (`/etc/sudoers.d/90-server-kit-deploy`, checked with `visudo` first)
+1. creates `admin` with no password (key login only), or fixes it if it exists. It refuses the app user's name
+2. gives it passwordless sudo (`/etc/sudoers.d/90-server-kit-admin`, checked with `visudo` first)
 3. installs the key(s) you log in with now (plus `--key=~/.ssh/other.pub` if given)
-4. tests a **brand-new** login as `deploy`, including sudo, and stops without touching SSH if it fails
+4. tests a **brand-new** login as `admin`, including sudo, and stops without touching SSH if it fails
 5. makes SSH key-only with no root login (`/etc/ssh/sshd_config.d/00-server-kit.conf`, checked with `sshd -t`), then tests a new login again and **puts the old settings back if it fails**
-6. offers to set `SERVER_KIT_n_USER=deploy` in `.env`
+6. offers to set `SERVER_KIT_n_USER=admin` in `.env`
 
 One SSH connection is opened at the start and kept open for the whole run, so the command can still undo its change even after root login is off. It asks before changing anything (`--yes` skips the questions; `--no-lockdown` stops after step 4). Running it again is safe.
 
-Passwordless sudo means whoever holds that user's key effectively has root. That is the usual trade-off for a key-only setup run by one person. If others will share access, consider a separate admin user.
+Passwordless sudo means whoever holds the admin user's key effectively has root. That is the usual trade-off for a key-only setup run by one person, and why the app never runs as that user.
+
+### Servers set up before the app user
+
+Older servers log in as `deploy`, which had sudo and ran the app. To move one over (the `admin-user` check fails until you do):
+
+```bash
+composer server user --server=production     # makes 'admin' with sudo and your keys; .env then logs in as admin
+composer server setup --server=production    # takes sudo away from deploy, moves the scheduler to it
+```
+
+`deploy` keeps its SSH keys until you remove them (the `app-user` check warns while it has any). The app folder, the clone and the deploy key stay where they are.
 
 ## Never lose your way in
 
@@ -190,7 +217,7 @@ From a fresh Ubuntu 26.04 (or Raspberry Pi OS) server where your key logs in as 
 1. **user**: runs `server user` first if it is logged in as root (non-root sudo user, key-only SSH, no root login), then carries on as that user
 2. **base**: installs pending updates (`--no-upgrade` skips this), turns on automatic security updates, installs fail2ban (guarding SSH through the journal), time sync, cron and ufw
 3. **role**
-   - `laravel`: nginx, PHP-FPM with the extensions in `standards.php.extensions` (plus `standards.php_packages`), Composer (the installer's checksum is verified), Node if `standards.node` is set, the app folder (`SERVER_KIT_n_PATH`, owned by the user, group `www-data`) and a cron entry for the scheduler
+   - `laravel`: the app user (`app.user`, no sudo), Caddy (or nginx if that's in `standards.services` instead, see [HTTPS](#https)), PHP-FPM with the extensions in `standards.php.extensions` (plus `standards.php_packages`), Composer (the installer's checksum is verified), Node if `standards.node` is set, the app folder (`SERVER_KIT_n_PATH`, owned by the app user, group `www-data`) and the scheduler in the app user's crontab
    - `python`: python3 with venv and pip, git, and the project folder
 4. **firewall**: exactly the rules in the config. SSH is allowed only from `SERVER_KIT_SSH_FROM`: when the address you're connecting from isn't in it, setup offers to add it (to `.env` too). It is **never switched on unless the address you're connecting from is allowed SSH**, and if a new login fails right after, it is switched off again. Rules not in the config are removed (strict mode), after asking
 5. **health check** of the result
@@ -213,15 +240,31 @@ The first time, deploy:
 4. checks the server can read the repository. A public one is cloned over https. For a **private** one it offers a read-only **deploy key**: a key made on the server for that one repository, which can read it and nothing else. With the GitHub CLI (`gh`) logged in, the key is added to the repository for you; otherwise deploy shows the key and the page to paste it on, and waits
 5. clones that branch into the app folder
 
-Installing the app (Composer, `.env`, database, assets, web server) is the next part of deploy and isn't built yet.
+With Caddy, each deploy also points it at the domain (see [HTTPS](#https)), so a domain given at the first deploy is served from then on. Installing the app (Composer, `.env`, database, assets) is the next part of deploy and isn't built yet.
 
-Each repository gets its own key (`~/.ssh/deploy_<host>-<owner>-<repo>`) and SSH alias on the server, since a deploy key works for one repository only. GitHub's host key is built in; for other hosts the key is trusted the first time. When you retire a server, delete its key from the repository's deploy keys.
+For laravel servers the deploy key, the clone and the app folder belong to the app user (`deploy`), not the admin user server-kit logs in as. Each repository gets its own key (`~/.ssh/deploy_<host>-<owner>-<repo>` in the app user's home) and SSH alias on the server, since a deploy key works for one repository only. GitHub's host key is built in; for other hosts the key is trusted the first time. When you retire a server, delete its key from the repository's deploy keys.
+
+## HTTPS
+
+The web server is whichever of `caddy` and `nginx` is in `standards.services`: Caddy by default, and only Caddy comes with HTTPS. With `nginx` listed instead, setup installs nginx with its default site, no certificate, and leaves it at that (add a port 80 firewall rule if you serve plain HTTP). With neither, no web server is installed.
+
+With Caddy, laravel servers run [Caddy](https://caddyserver.com), which serves `{path}/public` (or `{path}/current/public`) for the domain in `SERVER_KIT_n_URL` and gets its certificate from Let's Encrypt by itself. **Nothing listens on port 80**, and the firewall keeps it closed: Let's Encrypt checks the domain over port 443 instead (the TLS-ALPN-01 challenge), on the first request and at every renewal.
+
+- **Renewal is automatic.** Caddy renews when about a third of the certificate's lifetime is left and keeps serving the old one until the new one is in place.
+- **Caddy restarts itself.** setup adds a systemd drop-in (`Restart=on-failure`), so there is no need for supervisord. systemd also starts it at boot.
+- **What it needs:** the domain's DNS points at the server, and port 443 reaches Caddy directly. A proxy in front that handles HTTPS itself (Cloudflare's orange cloud, a load balancer) makes the check fail. Wildcard certificates aren't possible this way.
+- **`www.` is handled too.** A bare domain (`example.com`) also gets `www.example.com`, which redirects to it; a `www.` domain gets the bare one. That second name is added only when its DNS already points to the same address (usually a CNAME `www → example.com`), checked from your machine at each setup and deploy. Without the record, setup says so and leaves it out; add the CNAME and deploy again. Subdomains like `app.example.com` get no `www.`.
+- **Visitors typing `http://`** get no answer, since port 80 is closed. Browsers try HTTPS first for most typed addresses now.
+- **The Caddyfile** (`/etc/caddy/Caddyfile`) is written by setup and deploy and replaced each time. A new one is checked with `caddy validate` first, and the old one is kept if it fails.
+- **Checked by `health`:** the `caddy` check (on the server, for each name) and the `certificate` check (from your machine).
+
+A server set up before Caddy had nginx: setup stops and switches nginx off, installs Caddy, and offers to remove the port 80 firewall rule.
 
 ## Firewall rules
 
 Every port lists exactly who may connect. Sources are names or raw IPs / CIDR ranges.
 
-**SSH is never open to everyone by default.** The default rule allows port 22 only from the `admin` source, which comes from `SERVER_KIT_SSH_FROM` in `.env` (or `SERVER_KIT_n_SSH_FROM` for one server) and is empty until you set it. `setup` offers to add the address you connect from. The `firewall` check fails on any server whose SSH port is open to everyone, even if the rules say so, unless `firewall.ssh_from_anywhere` is `true`. It warns while SSH is allowed from a single address, since a home IP that changes would lock you out: add a second address or a range (`firewall.ssh_min_sources`, 0 = don't check). Ports 80 and 443 stay open to everyone.
+**SSH is never open to everyone by default.** The default rule allows port 22 only from the `admin` source, which comes from `SERVER_KIT_SSH_FROM` in `.env` (or `SERVER_KIT_n_SSH_FROM` for one server) and is empty until you set it. `setup` offers to add the address you connect from. The `firewall` check fails on any server whose SSH port is open to everyone, even if the rules say so, unless `firewall.ssh_from_anywhere` is `true`. It warns while SSH is allowed from a single address, since a home IP that changes would lock you out: add a second address or a range (`firewall.ssh_min_sources`, 0 = don't check). Port 443 stays open to everyone; port 80 is closed (see [HTTPS](#https)). To open it, add `['port' => 80, 'proto' => 'tcp', 'from' => ['any']]` to the rules.
 
 Your own rules can use the same sources:
 
@@ -262,7 +305,8 @@ Per server or per role, rules can be added or removed:
 - [x] `user`: non-root sudo user and key-only SSH
 - [x] `setup`: provision a fresh server for its role
 - [x] `deploy`: first server, app folder, setup, repository access, clone
-- [ ] `deploy`: install the app (Composer, `.env`, database, assets, web server), then updates and `rollback`
+- [x] HTTPS: Caddy, certificates over port 443 that renew themselves
+- [ ] `deploy`: install the app (Composer, `.env`, database, assets), then updates and `rollback`
 - [ ] `fix` (repair what audit finds, without a full setup)
 - [ ] central "ops" project: all servers, scheduled checks, alerts, history
 

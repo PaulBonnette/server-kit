@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 use PaulBonnette\ServerKit\Health\Checks;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Tests\TestCase;
 
 class ChecksTest extends TestCase
@@ -82,21 +83,21 @@ class ChecksTest extends TestCase
     {
         $check = new Checks\Firewall;
         $ufw = fn (string $rules) => new Output("Status: active\nDefault: deny (incoming), allow (outgoing)\n\nTo  Action  From\n--  ------  ----\n{$rules}");
-        $everyone = $ufw("22/tcp   ALLOW IN   Anywhere\n80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
+        $everyone = $ufw("22/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
 
         // The default: SSH only from the admin source (SERVER_KIT_SSH_FROM).
         $mine = $this->server(config: ['firewall.sources.admin' => ['198.51.100.7', '203.0.113.0/24']]);
-        $ok = $ufw("22/tcp   ALLOW IN   198.51.100.7\n22/tcp   ALLOW IN   203.0.113.0/24\n80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
+        $ok = $ufw("22/tcp   ALLOW IN   198.51.100.7\n22/tcp   ALLOW IN   203.0.113.0/24\n443/tcp   ALLOW IN   Anywhere\n");
         $this->assertSame(Status::Ok, $check->evaluate($mine, $ok)->status);
 
         // Only one address: a warning, since a new home IP would lock you out.
-        $one = $ufw("22/tcp   ALLOW IN   198.51.100.7\n80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
+        $one = $ufw("22/tcp   ALLOW IN   198.51.100.7\n443/tcp   ALLOW IN   Anywhere\n");
         $single = $check->evaluate($this->server(config: ['firewall.sources.admin' => ['198.51.100.7']]), $one);
         $this->assertSame(Status::Warn, $single->status);
         $this->assertSame("SSH is allowed only from 198.51.100.7: if that IP changes, you're locked out", $single->message);
         $this->assertStringContainsString('second address or range', (string) $single->hint);
         // A range is enough, and the warning can be switched off.
-        $range = $ufw("22/tcp   ALLOW IN   198.51.100.0/24\n80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
+        $range = $ufw("22/tcp   ALLOW IN   198.51.100.0/24\n443/tcp   ALLOW IN   Anywhere\n");
         $this->assertSame(Status::Ok, $check->evaluate($this->server(config: ['firewall.sources.admin' => ['198.51.100.0/24']]), $range)->status);
         $this->assertSame(Status::Ok, $check->evaluate($this->server(config: ['firewall.sources.admin' => ['198.51.100.7'], 'firewall.ssh_min_sources' => 0]), $one)->status);
 
@@ -108,7 +109,6 @@ class ChecksTest extends TestCase
         // Even when the config itself opens SSH to everyone...
         $config = ['firewall.rules' => [
             ['port' => 22, 'proto' => 'tcp', 'from' => ['any']],
-            ['port' => 80, 'proto' => 'tcp', 'from' => ['any']],
             ['port' => 443, 'proto' => 'tcp', 'from' => ['any']],
         ]];
         $this->assertSame(Status::Fail, $check->evaluate($this->server(config: $config), $everyone)->status);
@@ -123,7 +123,7 @@ class ChecksTest extends TestCase
         $this->assertContains('✗ 22/tcp open to ANY, not in config', $unset->details);
 
         // Nothing set and no SSH rule: nobody could get in once the rules are applied.
-        $nobody = $check->evaluate($this->server(config: ['firewall.sources.admin' => []]), $ufw("80/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n"));
+        $nobody = $check->evaluate($this->server(config: ['firewall.sources.admin' => []]), $ufw("443/tcp   ALLOW IN   Anywhere\n"));
         $this->assertSame(Status::Fail, $nobody->status);
         $this->assertSame('SERVER_KIT_SSH_FROM is not set, so no one can SSH in once the firewall rules are applied', $nobody->message);
 
@@ -161,9 +161,34 @@ class ChecksTest extends TestCase
         $this->assertStringContainsString('logging in as root', $root->message);
         $this->assertStringContainsString('composer server user --server=web', $root->hint);
 
-        $this->assertSame(Status::Ok, $check->evaluate($this->server(), new Output("user=deploy\nuid=1000\nsudo=nopasswd\nkeys=2"))->status);
-        $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("user=deploy\nuid=1000\nsudo=password\nkeys=1"))->status);
-        $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("user=deploy\nuid=1000\nsudo=none\nkeys=1"))->status);
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(), new Output("user=admin\nuid=1000\nsudo=nopasswd\nkeys=2"))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("user=admin\nuid=1000\nsudo=password\nkeys=1"))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("user=admin\nuid=1000\nsudo=none\nkeys=1"))->status);
+
+        $app = $check->evaluate($this->server(), new Output("user=deploy\nuid=1000\nsudo=nopasswd\nkeys=2"));
+        $this->assertSame(Status::Fail, $app->status, 'logging in as the app user, which has sudo');
+        $this->assertStringContainsString('the app user', $app->message);
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(['role' => 'python']), new Output("user=deploy\nuid=1000\nsudo=nopasswd\nkeys=2"))->status, 'python: no app user');
+    }
+
+    public function test_app_user(): void
+    {
+        $check = new Checks\AppUser;
+        $server = $this->server(['path' => '/var/www/app']);
+
+        $this->assertFalse($check->applies($this->server(['role' => 'python'])));
+        $this->assertStringContainsString("u='deploy'", $check->command($server));
+
+        $ok = $check->evaluate($server, new Output("exists=yes\ngroups=\nsudo=no\nkeys=0\nowner=deploy"));
+        $this->assertSame(Status::Ok, $ok->status);
+        $this->assertSame('deploy: no sudo, no SSH login, owns /var/www/app', $ok->message);
+
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output('exists=no'))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("exists=yes\ngroups=\nsudo=yes\nkeys=0\nowner=deploy"))->status, 'a sudoers rule');
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("exists=yes\ngroups=sudo \nsudo=no\nkeys=0\nowner=deploy"))->status, 'the sudo group');
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("exists=yes\ngroups=\nsudo=no\nkeys=0\nowner=admin"))->status, 'someone else owns the app');
+        $this->assertSame(Status::Warn, $check->evaluate($server, new Output("exists=yes\ngroups=\nsudo=no\nkeys=2\nowner=deploy"))->status, 'can log in over SSH');
+        $this->assertSame(Status::Skip, $check->evaluate($server, new Output("exists=yes\ngroups=\nsudo: a password is required"))->status);
     }
 
     public function test_services(): void
@@ -251,5 +276,45 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("now={$now}\ncount=3\nnewest=".($now - 3 * 86400).' 5242880 /var/backups/app/old.zip'))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("now={$now}\ncount=0"))->status);
         $this->assertFalse($check->applies($this->server()));
+    }
+
+    public function test_caddy(): void
+    {
+        $check = new Checks\Caddy;
+        $site = $this->server(['url' => 'https://example.com']);
+        $now = time();
+        $days = fn (int $d) => $now + $d * 86400 + 3600;
+        $out = fn (string $lines) => new Output("state=active\nrestart=on-failure\nnow={$now}\n{$lines}");
+
+        $this->assertTrue($check->applies($site));
+        $this->assertFalse($check->applies($this->server(['role' => 'python'])));
+        $this->assertStringContainsString("'www.example.com'", $check->command($site));
+
+        $this->assertSame(Status::Fail, $check->evaluate($site, new Output('installed=no'))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($site, new Output("state=failed\nrestart=on-failure"))->status);
+
+        $ok = $check->evaluate($site, $out("site_example.com=yes\nexpires_example.com={$days(80)}\nerrors_example.com=0\nsite_www.example.com=no"));
+        $this->assertSame(Status::Ok, $ok->status, 'no www. in the Caddyfile: not its DNS yet, nothing to check');
+        $this->assertSame('running, example.com: 80 days left, renews itself', $ok->message);
+
+        $both = $check->evaluate($site, $out("site_example.com=yes\nexpires_example.com={$days(80)}\nerrors_example.com=0\nsite_www.example.com=yes\nexpires_www.example.com={$days(70)}\nerrors_www.example.com=0"));
+        $this->assertSame('running, example.com: 80 days left, www.example.com: 70 days left, renew themselves', $both->message);
+
+        $www = $check->evaluate($site, $out("site_example.com=yes\nexpires_example.com={$days(80)}\nerrors_example.com=0\nsite_www.example.com=yes\nexpires_www.example.com=0\nerrors_www.example.com=2\nlast_error_www.example.com=connection refused"));
+        $this->assertSame(Status::Warn, $www->status);
+        $this->assertStringContainsString('no certificate for www.example.com yet. 2 failed attempts', $www->message);
+
+        $renewing = $check->evaluate($site, $out("site_example.com=yes\nexpires_example.com={$days(50)}\nerrors_example.com=3\nlast_error_example.com=timeout"));
+        $this->assertSame(Status::Warn, $renewing->status, 'renewals failing shows long before the days run low');
+        $this->assertStringContainsString('timeout', $renewing->message);
+
+        $this->assertSame(Status::Fail, $check->evaluate($site, $out("site_example.com=yes\nexpires_example.com={$days(5)}\nerrors_example.com=0"))->status);
+        $this->assertSame(Status::Warn, $check->evaluate($site, $out('site_example.com=no'))->status, "Caddyfile doesn't serve the domain");
+        $this->assertSame(Status::Warn, $check->evaluate($site, new Output("state=active\nrestart=no\nnow={$now}\nsite_example.com=yes\nexpires_example.com={$days(80)}"))->status, 'not restarted if it stops');
+
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(), $out(''))->status, 'no domain yet');
+        $this->assertSame(['app.example.com'], array_values(array_filter(
+            [Provision::siteHost($this->server(['url' => 'https://app.example.com'])), Provision::alias('app.example.com')]
+        )), 'subdomains get no www.');
     }
 }

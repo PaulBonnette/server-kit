@@ -17,7 +17,7 @@ abstract class Check
     /** Short name shown in reports, e.g. 'firewall'. */
     abstract public function name(): string;
 
-    /** system | patches | security | software | laravel | backup | jobs */
+    /** system | patches | security | software | web | laravel | backup | jobs */
     abstract public function category(): string;
 
     /** Shell command to run on the server, or null for a local check. */

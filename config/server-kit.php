@@ -75,7 +75,7 @@ return [
         'node' => null,                 // e.g. '24' (minimum major); null = don't check
 
         // systemd units that must be active. * matches any version ('php*-fpm').
-        'services' => ['nginx', 'php*-fpm', 'cron'],
+        'services' => ['caddy', 'php*-fpm', 'cron'],
 
         'resources' => [
             'disks' => ['/'],
@@ -97,10 +97,11 @@ return [
     |--------------------------------------------------------------------------
     */
     'security' => [
-        // The non-root user server-kit logs in as: owns the app, runs Composer and
-        // Artisan, and has passwordless sudo for setup. `composer server user <server>`
-        // creates it. Logging in as root fails the admin-user check.
-        'user' => 'deploy',
+        // The non-root user server-kit logs in as, with passwordless sudo for setup.
+        // It never runs the app: that's app.user, which has no sudo, so a bad
+        // dependency can't become root. `composer server user <server>` creates it.
+        // Logging in as root, or as the app user, fails the admin-user check.
+        'user' => 'admin',
         'ssh_password_login' => false,  // false = any password login fails (keys only)
         'ssh_root_login' => false,      // false = root must not log in (a key-only root login is a warning)
         'fail2ban' => true,
@@ -137,7 +138,6 @@ return [
 
         'rules' => [
             ['port' => 22, 'proto' => 'tcp', 'from' => ['admin'], 'comment' => 'SSH'],
-            ['port' => 80, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'HTTP'],
             ['port' => 443, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'HTTPS'],
         ],
 
@@ -158,15 +158,21 @@ return [
     | Laravel application (role 'laravel')
     |--------------------------------------------------------------------------
     | SERVER_KIT_n_PATH is the app folder. If it contains a 'current' symlink
-    | (zero-downtime layout) that is used.
+    | (zero-downtime layout) that is used. Caddy serves {path}/public over HTTPS
+    | for the domain in SERVER_KIT_n_URL, and gets and renews the certificate over
+    | port 443, so port 80 stays closed.
     */
     'app' => [
+        // Owns the app folder and runs Composer, Artisan and the scheduler. No sudo
+        // and no SSH login: server-kit runs its commands with `sudo -u`. Must not be
+        // security.user. setup creates it (and takes sudo away from it if it had any).
+        'user' => 'deploy',
         'expect_env' => 'production',
         'debug_must_be_off' => true,
         'scheduler' => true,            // a cron entry or systemd timer runs schedule:run
         'queue_workers' => 0,           // minimum running queue:work / horizon processes
         'http_path' => '/up',           // must answer 200 (null = skip)
-        'certificate_min_days' => 14,   // TLS certificate on SERVER_KIT_n_URL (null = skip)
+        'certificate_min_days' => 14,   // TLS certificate on SERVER_KIT_n_URL (null = skip); also used by the caddy check
     ],
 
     /*
@@ -216,6 +222,7 @@ return [
             Checks\TimeSync::class,
             Checks\Firewall::class,
             Checks\AdminUser::class,
+            Checks\AppUser::class,
             Checks\Access::class,
             Checks\SshConfig::class,
             Checks\Fail2ban::class,
@@ -229,6 +236,7 @@ return [
             Checks\QueueWorkers::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
+            Checks\Caddy::class,
             Checks\HttpOk::class,
             Checks\Certificate::class,
         ],

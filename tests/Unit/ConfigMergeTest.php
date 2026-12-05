@@ -36,7 +36,7 @@ class ConfigMergeTest extends TestCase
         (new \PaulBonnette\ServerKit\ServerKitServiceProvider($this->app))->register();
 
         $this->assertNotEmpty(config('server-kit.roles.laravel'));
-        $this->assertSame(['nginx', 'php*-fpm', 'cron'], config('server-kit.standards.services'));
+        $this->assertSame(['caddy', 'php*-fpm', 'cron'], config('server-kit.standards.services'));
         $this->assertSame(3, config('server-kit.overrides.web')['app.queue_workers']);
     }
 

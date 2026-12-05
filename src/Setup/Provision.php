@@ -92,7 +92,7 @@ final class Provision
         SH;
     }
 
-    /** nginx, PHP-FPM with the configured extensions, Composer, optional Node, the app folder and the scheduler. */
+    /** The web server (see webServer()), PHP-FPM with the configured extensions, Composer, optional Node, the app folder and the scheduler. */
     public static function laravel(Server $server): string
     {
         $packages = array_map(fn ($p) => escapeshellarg($p), self::phpPackages($server));
@@ -101,33 +101,34 @@ final class Provision
             ? "apt_get install --no-install-recommends nodejs npm >/dev/null\necho \"step=Node \$(node --version) and npm installed\""
             : '';
 
-        $app = '';
+        $app = self::appUserScript($server);
         if ($server->path !== null) {
             $path = escapeshellarg($server->path);
-            $app = <<<SH
+            $app .= "\n".<<<SH
             app={$path}
-            u=\$(id -un)
-            if [ "\$u" != root ]; then asroot usermod -aG www-data "\$u"; fi
-            asroot install -d -m 2775 -o "\$u" -g www-data "\$app"
-            echo "step=app folder \$app (owner \$u, group www-data)"
+            asroot install -d -m 2775 -o "\$a" -g www-data "\$app"
+            if [ "\$(stat -c %U "\$app")" != "\$a" ]; then asroot chown -R "\$a":www-data "\$app"; fi
+            echo "step=app folder \$app (owner \$a, group www-data)"
             SH;
             if ($server->setting('app.scheduler', true)) {
                 $app .= "\n".<<<SH
                 line="* * * * * cd {$path}/current 2>/dev/null || cd {$path}; [ -f artisan ] && php artisan schedule:run >> /dev/null 2>&1"
-                if [ "\$u" != root ]; then
-                  { crontab -l 2>/dev/null | grep -v 'artisan schedule:run' || true; echo "\$line"; } | crontab -
-                  echo "step=Laravel scheduler runs every minute (crontab of \$u)"
+                { asroot crontab -u "\$a" -l 2>/dev/null | grep -v 'artisan schedule:run' || true; echo "\$line"; } | asroot crontab -u "\$a" -
+                # Not as the login user any more: it has sudo.
+                if crontab -l 2>/dev/null | grep -q 'artisan schedule:run'; then
+                  { crontab -l 2>/dev/null | grep -v 'artisan schedule:run' || true; } | crontab -
+                  echo "step=scheduler removed from \$(id -un)'s crontab"
                 fi
+                echo "step=Laravel scheduler runs every minute as \$a"
                 SH;
             }
         }
 
         return self::PRELUDE.<<<SH
-        apt_get install --no-install-recommends nginx php-fpm php-cli {$packageList} >/dev/null
-        asroot systemctl enable --now nginx >/dev/null 2>&1
+        apt_get install --no-install-recommends php-fpm php-cli {$packageList} >/dev/null
         for unit in \$(asroot systemctl list-unit-files --no-legend 'php*-fpm.service' | awk '{print \$1}'); do asroot systemctl enable --now "\$unit" >/dev/null 2>&1; done
         if ! asroot systemctl list-units --no-legend --plain --state=active 'php*-fpm.service' | grep -q .; then echo "error=PHP-FPM did not start"; exit 1; fi
-        echo "step=nginx and PHP \$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')-FPM installed (with: \$(echo {$packageList} | tr -d "'"))"
+        echo "step=PHP \$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')-FPM installed (with: \$(echo {$packageList} | tr -d "'"))"
 
         if command -v composer >/dev/null; then
           echo "step=Composer already installed"
@@ -143,6 +144,249 @@ final class Provision
         fi
         {$node}
         {$app}
+        SH."\n".match (self::webServer($server)) {
+            'caddy' => self::caddy($server),
+            'nginx' => self::nginx(),
+            default => "echo 'step=no web server: neither caddy nor nginx is in standards.services'\n",
+        };
+    }
+
+    /**
+     * What laravel() or python() will do on this server, one item per line, for
+     * setup to show before it asks. Built from the same settings the scripts use.
+     *
+     * @return list<string>
+     */
+    public static function summary(Server $server): array
+    {
+        // standards.services that setup doesn't install: health checks them, you install them.
+        $own = array_diff((array) $server->setting('standards.services', []), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd']);
+        $yours = $own !== [] ? 'not installed by setup, only checked by health: '.implode(', ', $own) : null;
+
+        if ($server->role !== 'laravel') {
+            return array_values(array_filter([
+                'python3 with venv and pip, git',
+                $server->path !== null ? "project folder {$server->path}" : null,
+                $yours,
+            ]));
+        }
+
+        $host = self::siteHost($server);
+        $web = match (self::webServer($server)) {
+            'caddy' => $host !== '' && $server->path !== null
+                ? "Caddy serving https://{$host}".(self::alias($host) !== null ? ' (and '.self::alias($host).' if its DNS points here)' : '')
+                    .": certificate over port 443, renews itself; stops nginx if it's running"
+                : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder; stops nginx if it's running",
+            'nginx' => 'nginx with its default site (no HTTPS: that comes with caddy in standards.services)',
+            default => 'no web server (neither caddy nor nginx is in standards.services)',
+        };
+        $extensions = array_map(fn ($p) => preg_replace('/^php-/', '', $p), self::phpPackages($server));
+        $node = $server->setting('standards.node');
+
+        return array_values(array_filter([
+            $web,
+            'PHP-FPM'.($extensions !== [] ? ' with '.implode(', ', $extensions) : ''),
+            'Composer'.($node !== null ? ', Node and npm' : ''),
+            'app user '.self::appUser($server).': runs the app, no sudo (taken away if it has any)',
+            $server->path !== null
+                ? "app folder {$server->path}, owned by ".self::appUser($server).($server->setting('app.scheduler', true) ? ', with the Laravel scheduler in its crontab' : '')
+                : 'no app folder yet (SERVER_KIT_n_PATH)',
+            $yours,
+        ]));
+    }
+
+    /**
+     * The app user (app.user): owns the app and runs Composer, Artisan and the
+     * scheduler. It gets no sudo, so code from the app or a dependency can't
+     * become root; sudo it had from server-kit (or the sudo group) is taken away.
+     * Sets $a for the rest of the script.
+     */
+    private static function appUserScript(Server $server): string
+    {
+        $user = escapeshellarg(self::appUser($server));
+
+        return <<<SH
+        a={$user}
+        if [ "\$(id -un)" = "\$a" ]; then echo "error=logged in as \$a, the app user, which must not have sudo. Run: composer server user (it makes a separate admin user), then set up again"; exit 1; fi
+        if ! id "\$a" >/dev/null 2>&1; then
+          asroot useradd --create-home --shell /bin/bash "\$a"
+          echo "step=created app user \$a (no password, no sudo, no SSH keys)"
+        fi
+        asroot usermod -aG www-data "\$a"
+        if [ -e "/etc/sudoers.d/90-server-kit-\$a" ]; then asroot rm -f "/etc/sudoers.d/90-server-kit-\$a"; echo "step=sudo taken away from \$a (server-kit's sudoers rule)"; fi
+        if id -nG "\$a" | tr ' ' '\n' | grep -qxE 'sudo|admin|wheel'; then
+          for g in sudo admin wheel; do asroot gpasswd -d "\$a" "\$g" >/dev/null 2>&1 || true; done
+          echo "step=\$a removed from the sudo group"
+        fi
+        SH;
+    }
+
+    /** The user that owns and runs the app (app.user, default 'deploy'). */
+    public static function appUser(Server $server): string
+    {
+        return UserSetup::validateName((string) $server->setting('app.user', 'deploy'));
+    }
+
+    /**
+     * Which web server a laravel server gets: whichever of 'caddy' and 'nginx' is in
+     * standards.services (caddy if both), or null for none. Only Caddy comes with
+     * HTTPS certificates; nginx is installed with its default site, nothing more.
+     */
+    public static function webServer(Server $server): ?string
+    {
+        $services = (array) $server->setting('standards.services', []);
+        foreach (['caddy', 'nginx'] as $web) {
+            if (in_array($web, $services, true)) {
+                return $web;
+            }
+        }
+
+        return null;
+    }
+
+    /** nginx with its default site (no HTTPS: that comes with Caddy). */
+    public static function nginx(): string
+    {
+        return self::PRELUDE.<<<'SH'
+        apt_get install --no-install-recommends nginx >/dev/null
+        asroot systemctl enable --now nginx >/dev/null 2>&1
+        echo "step=nginx installed (default site, no HTTPS: list caddy in standards.services for certificates)"
+
+        SH;
+    }
+
+    /**
+     * Caddy serves the app over HTTPS and gets and renews its certificate by itself.
+     * Nothing listens on port 80: Let's Encrypt checks the domain over port 443
+     * (TLS-ALPN-01), so the firewall can keep 80 closed. systemd restarts Caddy if
+     * it stops. Safe to run again: a new Caddyfile is reloaded gracefully, nothing else is touched.
+     *
+     * A bare domain (example.com) also gets www.example.com, redirecting to it; a
+     * www. domain gets the bare one. Only when DNS already points that name at the
+     * same address, so Caddy never chases a certificate for a name that isn't here.
+     *
+     * @param  (callable(string): list<string>)|null  $resolve  name => its IPv4/IPv6 addresses
+     */
+    public static function caddy(Server $server, ?callable $resolve = null): string
+    {
+        $resolve ??= self::resolve(...);
+        $host = self::siteHost($server);
+        $path = (string) $server->path;
+
+        $site = '';
+        $wwwStep = '';
+        if ($host !== '' && $path !== '') {
+            if (! preg_match('/^[a-z0-9.-]+$/', $host) || ! preg_match('#^/[A-Za-z0-9._/-]*$#', $path)) {
+                return self::PRELUDE."echo 'error=the domain or app folder has characters Caddy config can'\''t take: use letters, digits, dots, dashes (and / in the folder)'; exit 1\n";
+            }
+            $site = <<<CADDY
+
+            {$host} {
+            \troot * __ROOT__
+            \tencode zstd gzip
+            \tphp_fastcgi unix/__SOCK__
+            \tfile_server
+            \timport tls-443
+            }
+
+            CADDY;
+
+            $alias = self::alias($host);
+            if ($alias !== null) {
+                $addresses = $resolve($host);
+                if ($addresses !== [] && array_intersect($addresses, $resolve($alias)) !== []) {
+                    $site .= <<<CADDY
+
+                    {$alias} {
+                    \tredir https://{$host}{uri} permanent
+                    \timport tls-443
+                    }
+
+                    CADDY;
+                    $wwwStep = "step={$alias} redirects to {$host}";
+                } else {
+                    $wwwStep = "step={$alias} left out: its DNS doesn't point to the same address as {$host} yet. Add a CNAME {$alias} → {$host}, then deploy again";
+                }
+            }
+        }
+
+        $caddyfile = escapeshellarg(<<<CADDY
+        # Written by server-kit (setup and deploy): changes here are replaced.
+        # No port 80: certificates come from Let's Encrypt over port 443 (TLS-ALPN).
+        {
+        \tauto_https disable_redirects
+        }
+
+        (tls-443) {
+        \ttls {
+        \t\tissuer acme {
+        \t\t\tdisable_http_challenge
+        \t\t}
+        \t}
+        }
+        {$site}
+        CADDY);
+        $app = escapeshellarg($path);
+        $hostArg = escapeshellarg($site !== '' ? $host : '');   // empty: no site to serve
+        $wwwStep = $wwwStep !== '' ? 'echo '.escapeshellarg($wwwStep) : '';
+
+        return self::PRELUDE.<<<SH
+        if systemctl is-active -q nginx 2>/dev/null; then
+          asroot systemctl disable --now nginx >/dev/null 2>&1
+          echo "step=nginx stopped and switched off: Caddy serves the site now"
+        fi
+        command -v caddy >/dev/null || apt_get install --no-install-recommends caddy >/dev/null
+        restart=no
+        reload=no
+
+        # Caddy reaches PHP-FPM's socket and the app's files through the www-data group.
+        if ! id -nG caddy | grep -qw www-data; then asroot usermod -aG www-data caddy; restart=yes; fi
+
+        # systemd starts Caddy again if it stops.
+        dropin=/etc/systemd/system/caddy.service.d/server-kit.conf
+        want=\$(printf '[Service]\nRestart=on-failure\nRestartSec=5s')
+        if [ "\$(cat \$dropin 2>/dev/null)" != "\$want" ]; then
+          asroot install -d /etc/systemd/system/caddy.service.d
+          printf '%s\n' "\$want" | asroot tee \$dropin >/dev/null
+          asroot systemctl daemon-reload
+          restart=yes
+        fi
+        echo "step=Caddy installed, restarted by systemd if it stops"
+
+        app={$app}
+        root="\$app/public"
+        if [ -L "\$app/current" ]; then root="\$app/current/public"; fi
+        sock=\$(ls /run/php/php*-fpm.sock 2>/dev/null | grep -v '/php-fpm.sock\$' | sort -V | tail -1)
+        if [ -z "\$sock" ] && [ -n {$hostArg} ]; then echo "error=no PHP-FPM socket in /run/php"; exit 1; fi
+
+        new=\$(mktemp)
+        printf '%s' {$caddyfile} | sed -e "s|__ROOT__|\$root|" -e "s|__SOCK__|\$sock|" > "\$new"
+        chmod 644 "\$new"
+        if ! asroot cmp -s "\$new" /etc/caddy/Caddyfile; then
+          if ! out=\$(asroot runuser -u caddy -- caddy validate --adapter caddyfile --config "\$new" 2>&1); then
+            rm -f "\$new"
+            echo "error=the new Caddyfile is not valid, the old one was kept: \$(printf '%s' "\$out" | tail -1)"
+            exit 1
+          fi
+          asroot install -m 644 "\$new" /etc/caddy/Caddyfile
+          reload=yes
+        fi
+        rm -f "\$new"
+
+        asroot systemctl enable caddy >/dev/null 2>&1
+        # A new group or unit setting needs a restart; a new Caddyfile only a reload (no dropped connections).
+        if [ "\$restart" = yes ] || ! systemctl is-active -q caddy; then asroot systemctl restart caddy
+        elif [ "\$reload" = yes ]; then asroot systemctl reload caddy
+        fi
+        sleep 1
+        if ! systemctl is-active -q caddy; then echo "error=Caddy did not start: \$(asroot journalctl -u caddy -n 1 --no-pager -o cat 2>/dev/null)"; exit 1; fi
+        if [ -n {$hostArg} ]; then
+          echo "step=Caddy serves https://"{$hostArg}" from \$root (certificate from Let's Encrypt over port 443, renews itself)"
+        else
+          echo "step=Caddy running, serving nothing yet: no domain (SERVER_KIT_n_URL) or app folder (SERVER_KIT_n_PATH)"
+        fi
+        {$wwwStep}
+
         SH;
     }
 
@@ -180,6 +424,33 @@ final class Provision
     public static function firewallOff(): string
     {
         return self::PRELUDE."asroot ufw --force disable >/dev/null\necho 'step=firewall switched off again'";
+    }
+
+    /** The domain Caddy serves, from SERVER_KIT_n_URL ('' when none). */
+    public static function siteHost(Server $server): string
+    {
+        return $server->url !== null ? strtolower((string) parse_url($server->url, PHP_URL_HOST)) : '';
+    }
+
+    /**
+     * The www. counterpart that redirects to $host: www.example.com for example.com,
+     * example.com for www.example.com, and none for other subdomains (app.example.com).
+     */
+    public static function alias(string $host): ?string
+    {
+        if (str_starts_with($host, 'www.')) {
+            return substr_count($host, '.') === 2 ? substr($host, 4) : null;
+        }
+
+        return substr_count($host, '.') === 1 ? "www.{$host}" : null;
+    }
+
+    /** @return list<string> the name's A and AAAA addresses (CNAMEs followed), from DNS */
+    private static function resolve(string $name): array
+    {
+        $records = @dns_get_record($name, DNS_A | DNS_AAAA) ?: [];
+
+        return array_values(array_unique(array_filter(array_map(fn ($r) => $r['ip'] ?? $r['ipv6'] ?? null, $records))));
     }
 
     /** @return list<string> apt packages for the configured PHP extensions */

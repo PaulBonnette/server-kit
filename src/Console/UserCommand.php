@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Access;
+use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Setup\UserSetup;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Process\Process;
@@ -30,7 +31,7 @@ class UserCommand extends Command
     protected $signature = 'server:user
         {server-name? : Shortcut for --server}
         {--server= : Server name}
-        {--name= : User to create or fix (default: security.user, normally "deploy")}
+        {--name= : User to create or fix (default: security.user, normally "admin")}
         {--key= : Also install this public key file for the user}
         {--no-lockdown : Only set up the user; leave SSH settings alone}
         {--wait=300 : Seconds to wait for you to confirm your own login before undoing the SSH change}
@@ -53,7 +54,12 @@ class UserCommand extends Command
             return self::FAILURE;
         }
         $server = $servers->find($target);
-        $name = UserSetup::validateName((string) ($this->option('name') ?: $server->setting('security.user', 'deploy')));
+        $name = UserSetup::validateName((string) ($this->option('name') ?: $server->setting('security.user', 'admin')));
+        if ($server->role === 'laravel' && $name === Provision::appUser($server)) {
+            $this->components->error("{$name} is the app user (app.user): it runs the app and must not have sudo. Pick another name for the admin user (security.user).");
+
+            return self::FAILURE;
+        }
         $key = $this->readKey();
 
         $this->controlPath = sys_get_temp_dir().'/server-kit-'.substr(sha1($server->destination().getmypid()), 0, 12);

@@ -60,7 +60,9 @@ class DeployTest extends TestCase
             DeployScripts::canRead($repo->sshUrl()),
             DeployScripts::deployKey($repo, "server-kit it's"),
             DeployScripts::deployKey(GitRemote::parse('git@gitlab.com:g/app.git'), 'server-kit x'),
-            DeployScripts::folder('/var/www/app'),
+            DeployScripts::folder('/var/www/app'), DeployScripts::folder('/var/www/app', 'deploy'),
+            DeployScripts::probe('/var/www/app', 'deploy'),
+            DeployScripts::asUser('deploy', DeployScripts::canRead($repo->sshUrl())),
             DeployScripts::cloneInto($repo->sshUrl(), "/var/www/app", "feature/x"),
         ] as $script) {
             $bash = new Process(['bash', '-n']);
@@ -94,6 +96,24 @@ class DeployTest extends TestCase
         $this->assertSame(1, substr_count($config, 'Host repo-github-com-owner-my-app'));
         $this->assertStringContainsString("IdentityFile {$this->dir}/.ssh/deploy_github-com-owner-my-app", $config);
         $this->assertSame(GitRemote::GITHUB_HOST_KEY."\n", file_get_contents("{$this->dir}/.ssh/known_hosts"));
+    }
+
+    public function test_scripts_run_as_the_app_user(): void
+    {
+        $me = trim((string) shell_exec('id -un'));
+        $script = DeployScripts::asUser('deploy', 'echo "who=$(id -un)"');
+        $this->assertStringContainsString("sudo -n -u 'deploy' -H", $script);
+
+        // Already that user: runs as is, from its home folder, with stdin to itself.
+        $p = new Process(['bash', '-s']);
+        $p->setInput(DeployScripts::asUser($me, "echo \"who=\$(id -un)\"\necho \"dir=\$(pwd)\"\nread -r x || echo stdin=empty"));
+        $p->run();
+        $this->assertSame(0, $p->getExitCode(), $p->getErrorOutput());
+        $this->assertStringContainsString("who={$me}", $p->getOutput());
+        $this->assertStringContainsString('dir='.getenv('HOME'), $p->getOutput());
+        $this->assertStringContainsString('stdin=empty', $p->getOutput());
+
+        $this->assertSame('echo hi', DeployScripts::asUser(null, 'echo hi'));
     }
 
     public function test_probe_reports_the_app_folder(): void
@@ -247,6 +267,75 @@ class DeployTest extends TestCase
             ->expectsOutputToContain('The copy in /var/www/app on test stays there')
             ->assertSuccessful();
         $this->assertStringContainsString("SERVER_KIT_3_PATH=/var/www/example.com\n", file_get_contents("{$this->dir}/.env"));
+    }
+
+    public function test_edit_changes_a_server_in_env(): void
+    {
+        $this->project();
+        $home = getenv('HOME');
+        putenv("HOME={$this->dir}");   // never touch the real known_hosts
+        try {
+            mkdir("{$this->dir}/.ssh");
+            (new Process(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', "{$this->dir}/k"]))->mustRun();
+            file_put_contents("{$this->dir}/.ssh/known_hosts", '203.0.113.9 '.implode(' ', array_slice(explode(' ', trim(file_get_contents("{$this->dir}/k.pub"))), 0, 2))."\n");
+
+            $this->artisan('server:edit', ['--server' => 'test', '--host' => '203.0.113.20', '--user' => 'root', '--url' => 'https://Example.com/'])
+                ->expectsOutputToContain('host 203.0.113.9 → 203.0.113.20')
+                ->expectsOutputToContain('old host key for 203.0.113.9 removed')
+                ->assertSuccessful();
+
+            $env = file_get_contents("{$this->dir}/.env");
+            $this->assertStringContainsString("SERVER_KIT_3_HOST=203.0.113.20\n", $env);
+            $this->assertStringContainsString("SERVER_KIT_3_USER=root\n", $env);
+            $this->assertStringContainsString("SERVER_KIT_3_URL=https://example.com\n", $env, 'saved the way deploy saves it');
+            $this->assertStringNotContainsString('203.0.113.9 ', file_get_contents("{$this->dir}/.ssh/known_hosts"));
+
+            // Rebuilt at the same address: only the host key goes.
+            $this->artisan('server:edit', ['--server' => 'test', '--forget-key' => true])->assertSuccessful();
+
+            foreach ([['--port' => '0'], ['--role' => 'php'], ['--path' => 'var/www'], ['--host' => 'not a host'], ['--user' => 'Bad User'], ['--name' => 'all']] as $bad) {
+                $this->artisan('server:edit', ['--server' => 'test', ...$bad])->assertFailed();
+            }
+            $this->artisan('server:edit', ['--server' => 'test', '--url' => '-', '--tags' => 'web, Prod'])->assertSuccessful();
+            $env = file_get_contents("{$this->dir}/.env");
+            $this->assertStringContainsString("SERVER_KIT_3_URL=\n", $env);
+            $this->assertStringContainsString("SERVER_KIT_3_TAGS=web,prod\n", $env);
+
+            $this->artisan('server:edit', ['--server' => 'test', '--name' => 'staging'])
+                ->expectsOutputToContain("'overrides' => ['test' => ...]")
+                ->assertSuccessful();
+            $this->assertStringContainsString("SERVER_KIT_3_NAME=staging\n", file_get_contents("{$this->dir}/.env"));
+
+            $this->artisan('server:edit', ['--server' => 'staging', '--no-interaction' => true])->assertFailed();   // no terminal, nothing to change
+        } finally {
+            putenv("HOME={$home}");
+        }
+    }
+
+    public function test_edit_asks_for_each_setting_in_a_terminal(): void
+    {
+        $this->project();
+        $home = getenv('HOME');
+        putenv("HOME={$this->dir}");
+        try {
+            // A rebuilt server: same address, log in as root again, forget the old host key.
+            $this->artisan('server:edit', ['--server' => 'test'])
+                ->expectsQuestion('IP address or domain', '203.0.113.9')
+                ->expectsQuestion('Log in as (a rebuilt cloud server: root)', 'root')
+                ->expectsQuestion('SSH port', '22')
+                ->expectsQuestion('Site\'s domain ("-" for none)', '')
+                ->expectsQuestion('App folder', '/var/www/app')
+                ->expectsQuestion('Role (laravel or python)', 'laravel')
+                ->expectsQuestion('Tags, comma separated ("-" for none)', '')
+                ->expectsQuestion('Branch deploy puts on it', 'main')
+                ->expectsConfirmation('Was test rebuilt (a fresh install at the same address)? Then forget its old SSH host key', 'yes')
+                ->expectsOutputToContain('user (none) → root')
+                ->assertSuccessful();
+
+            $this->assertStringContainsString("SERVER_KIT_3_USER=root\n", file_get_contents("{$this->dir}/.env"));
+        } finally {
+            putenv("HOME={$home}");
+        }
     }
 
     public function test_add_asks_for_the_next_server(): void

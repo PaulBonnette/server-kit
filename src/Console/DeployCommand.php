@@ -7,6 +7,7 @@ use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Process\Process;
 
@@ -14,8 +15,11 @@ use Symfony\Component\Process\Process;
  * Put this project on a server. The first time, it asks for what's missing
  * (app folder, domain), offers to set the server up, and gets the server
  * read access to the repository (a read-only deploy key) before cloning.
+ * The deploy key, the clone and everything run in the app folder belong to
+ * the app user (app.user), which has no sudo.
  *
- * Installing the app (composer, .env, database, assets, web server) is next.
+ * Caddy, when it's the web server, is pointed at the domain each time. Installing the app (composer,
+ * .env, database, assets) is next.
  */
 class DeployCommand extends Command
 {
@@ -57,7 +61,7 @@ class DeployCommand extends Command
             return self::FAILURE;
         }
         $missing = $server->role === 'laravel'
-            ? in_array('no', [$probe['has_nginx'], $probe['has_php'], $probe['has_git']], true)
+            ? in_array('no', [$probe['has_'.(Provision::webServer($server) ?? 'php')] ?? 'no', $probe['has_php'], $probe['has_git']], true)
             : $probe['has_git'] === 'no';
         if ($probe['root'] === 'yes' || $missing) {
             $this->newLine();
@@ -93,15 +97,21 @@ class DeployCommand extends Command
             if ($url === null) {
                 return self::FAILURE;
             }
-            if ($this->remote($ssh, $server, DeployScripts::folder((string) $server->path)) === null
-                || $this->remote($ssh, $server, DeployScripts::cloneInto($url, (string) $server->path, $server->branch), timeout: 600) === null) {
+            $app = self::appUser($server);
+            if ($this->remote($ssh, $server, DeployScripts::folder((string) $server->path, $app)) === null
+                || $this->remote($ssh, $server, DeployScripts::asUser($app, DeployScripts::cloneInto($url, (string) $server->path, $server->branch)), timeout: 600) === null) {
                 return self::FAILURE;
             }
         }
 
+        // 5. Caddy (when it's the web server) serves the domain, which may have been given just now.
+        if ($server->role === 'laravel' && Provision::webServer($server) === 'caddy' && $this->remote($ssh, $server, Provision::caddy($server), timeout: 600) === null) {
+            return self::FAILURE;
+        }
+
         $this->newLine();
         $this->components->info("The code is on {$server->name} in {$server->path}.");
-        $this->line('Installing it (composer, .env, database, assets, web server) is the next part of deploy: not built yet.');
+        $this->line('Installing it (composer, .env, database, assets) is the next part of deploy: not built yet.');
 
         return self::SUCCESS;
     }
@@ -240,9 +250,9 @@ class DeployCommand extends Command
     /** @return array<string, string>|null */
     private function probe(Ssh $ssh, Server $server): ?array
     {
-        $out = $this->remote($ssh, $server, DeployScripts::probe((string) $server->path));
+        $out = $this->remote($ssh, $server, DeployScripts::probe((string) $server->path, self::appUser($server)));
 
-        return $out === null ? null : self::pairs($out) + ['root' => 'no', 'has_nginx' => 'no', 'has_php' => 'no', 'has_git' => 'no', 'folder' => 'missing', 'branch' => '', 'commit' => ''];
+        return $out === null ? null : self::pairs($out) + ['root' => 'no', 'has_caddy' => 'no', 'has_nginx' => 'no', 'has_php' => 'no', 'has_git' => 'no', 'folder' => 'missing', 'branch' => '', 'commit' => ''];
     }
 
     /** The URL the server can clone from: public over https, private with a read-only deploy key. */
@@ -260,7 +270,7 @@ class DeployCommand extends Command
             return null;
         }
 
-        $out = $this->remote($ssh, $server, DeployScripts::deployKey($repo, "server-kit {$server->name}"));
+        $out = $this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::deployKey($repo, "server-kit {$server->name}")));
         $key = self::pairs((string) $out)['pubkey'] ?? '';
         if ($key === '') {
             return null;
@@ -292,7 +302,13 @@ class DeployCommand extends Command
 
     private function canRead(Ssh $ssh, Server $server, string $url): bool
     {
-        return (self::pairs((string) $this->remote($ssh, $server, DeployScripts::canRead($url), quiet: true))['read'] ?? '') === 'yes';
+        return (self::pairs((string) $this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::canRead($url)), quiet: true))['read'] ?? '') === 'yes';
+    }
+
+    /** Laravel apps are cloned, owned and run by the app user (no sudo); others by the login user. */
+    private static function appUser(Server $server): ?string
+    {
+        return $server->role === 'laravel' ? Provision::appUser($server) : null;
     }
 
     /** With the GitHub CLI logged in, add the key for them. */

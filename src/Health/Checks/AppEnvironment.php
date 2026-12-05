@@ -26,8 +26,9 @@ class AppEnvironment extends Check
         return <<<SH
         d={$path}; [ -d "\$d/current" ] && d="\$d/current"
         if [ ! -d "\$d" ]; then echo "NO-DIR=\$d"; exit 0; fi
-        if [ ! -r "\$d/.env" ]; then echo "NO-ENV=\$d/.env"; exit 0; fi
-        grep -E '^(APP_ENV|APP_DEBUG)=' "\$d/.env"
+        # .env belongs to the app user and may not be readable by the login user.
+        if ! asroot test -r "\$d/.env"; then echo "NO-ENV=\$d/.env"; exit 0; fi
+        asroot grep -E '^(APP_ENV|APP_DEBUG)=' "\$d/.env"
         SH;
     }
 
