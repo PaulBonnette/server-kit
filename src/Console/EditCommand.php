@@ -185,9 +185,10 @@ class EditCommand extends Command
             return '';
         }
         while (true) {
+            $shown = $field === 'path' && $current === '' && $server->app === 'laravel' ? PathCommand::standard($this->laravel->basePath()) : $current;
             $value = $field === 'db-password'   // not echoed or shown; Enter keeps it
                 ? (trim((string) $this->secret('Database password (Enter to keep, - to clear)')) ?: $current)
-                : trim((string) $this->ask($field === 'type' ? 'Type ('.implode(', ', array_keys((array) config('server-kit.types', []))).')' : self::FIELDS[$field][1], $current === '' ? null : $current));
+                : trim((string) $this->ask($field === 'type' ? 'Type ('.implode(', ', array_keys((array) config('server-kit.types', []))).')' : self::FIELDS[$field][1], $shown === '' ? null : $shown));
             $problem = self::problem($field, self::normalize($field, $value), $server);
             if ($problem === null) {
                 return $value;

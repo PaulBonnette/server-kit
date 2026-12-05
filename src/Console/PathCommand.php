@@ -62,6 +62,12 @@ class PathCommand extends Command
     }
 
     /** Why $path can't be the app folder, or null when it can. */
+    /** The usual app folder: /var/www/ and this project's folder name. */
+    public static function standard(string $project): string
+    {
+        return '/var/www/'.(trim((string) preg_replace('/[^a-z0-9.-]+/', '-', strtolower(basename($project))), '-') ?: 'app');
+    }
+
     public static function problem(string $path): ?string
     {
         return match (true) {

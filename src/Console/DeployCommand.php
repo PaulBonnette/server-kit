@@ -235,7 +235,7 @@ class DeployCommand extends Command
         $changed = false;
 
         if ($server->path === null) {
-            $default = '/var/www/'.(preg_replace('/[^a-z0-9.-]+/', '-', strtolower(basename($this->laravel->basePath()))) ?: 'app');
+            $default = PathCommand::standard($this->laravel->basePath());
             $path = '';
             while (! str_starts_with($path, '/')) {
                 $path = rtrim(trim((string) $this->ask("Where should the app live on {$server->name}?", $default)), '/');
