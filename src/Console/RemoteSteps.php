@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Console;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\UserSetup;
 use PaulBonnette\ServerKit\Ssh\Ssh;
+use PaulBonnette\ServerKit\Ssh\SshError;
 
 /** Run setup scripts on a server and show their `step=` lines as they arrive. */
 trait RemoteSteps
@@ -35,7 +36,9 @@ trait RemoteSteps
             if ($quiet) {
                 return null;
             }
-            $why = $messages['errors'][0] ?? (self::lastLines($process->getErrorOutput()) ?: 'exit code '.$process->getExitCode());
+            $why = $messages['errors'][0] ?? ($process->getExitCode() === 255
+                ? SshError::explain($server, $process->getErrorOutput())   // ssh itself failed
+                : (self::lastLines($process->getErrorOutput()) ?: 'exit code '.$process->getExitCode()));
             $this->components->error("{$server->destination()}: {$why}");
 
             return null;

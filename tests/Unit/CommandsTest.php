@@ -129,6 +129,17 @@ class CommandsTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_ssh_failures_are_explained(): void
+    {
+        $server = new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', 'root');
+        $changed = "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nHost key verification failed.\n";
+
+        $this->assertStringContainsString('composer server edit web --forget-key', \PaulBonnette\ServerKit\Ssh\SshError::explain($server, $changed));
+        $this->assertStringContainsString("root@203.0.113.9 doesn't accept your SSH key (publickey)", \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "root@203.0.113.9: Permission denied (publickey).\n"));
+        $this->assertSame('ssh: connect to host 203.0.113.9 port 22: Connection timed out',
+            \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "Warning: Permanently added 'x' (ED25519) to the list of known hosts.\nssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
+    }
+
     public function test_the_only_server_is_used_without_naming_it(): void
     {
         config(['server-kit.servers' => ['web' => ['host' => '203.0.113.9', 'user' => 'deploy', 'path' => '/var/www/app']]]);

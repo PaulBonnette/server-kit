@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Health;
 use Illuminate\Contracts\Container\Container;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Ssh\Ssh;
+use PaulBonnette\ServerKit\Ssh\SshError;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -94,9 +95,7 @@ final class HealthRunner
 
             // 255 = ssh itself failed (unreachable, refused, bad key, host key changed).
             if ($process->getExitCode() === 255) {
-                $error = trim($process->getErrorOutput()) ?: 'ssh exited with 255';
-
-                return new ServerReport($server, false, self::firstLine($error), seconds: microtime(true) - $started);
+                return new ServerReport($server, false, SshError::explain($server, $process->getErrorOutput()) ?: 'ssh exited with 255', seconds: microtime(true) - $started);
             }
 
             $outputs = RemoteScript::parse($process->getOutput())['outputs'];
@@ -119,19 +118,5 @@ final class HealthRunner
         }
 
         return new ServerReport($server, true, null, $results, $categories, microtime(true) - $started);
-    }
-
-    private static function firstLine(string $text): string
-    {
-        $lines = array_values(array_filter(array_map('trim', preg_split('/\R/', $text))));
-
-        // Skip ssh's "Warning: Permanently added ..." noise.
-        foreach ($lines as $line) {
-            if (! str_starts_with($line, 'Warning: Permanently added')) {
-                return $line;
-            }
-        }
-
-        return $lines[0] ?? '';
     }
 }
