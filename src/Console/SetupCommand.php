@@ -128,7 +128,7 @@ class SetupCommand extends Command
             $this->line('  • firewall (ufw): exactly the rules in config, shown before switching on');
         }
         $this->newLine();
-        if (! $this->go('Go ahead?')) {
+        if (! $this->ask_('Go ahead?', true)) {
             return self::FAILURE;
         }
 
