@@ -4,9 +4,54 @@ namespace PaulBonnette\ServerKit\Console;
 
 use PaulBonnette\ServerKit\Servers\ServerList;
 
-/** Edits SERVER_KIT_n_* lines in a .env file's text. */
+/**
+ * Edits SERVER_KIT_n_* lines in a .env file's text. Whatever it changes, the
+ * server-kit settings start with the notice and the settings for every server
+ * (added first when they're missing).
+ */
 final class EnvFile
 {
+    public const NOTICE = '# server-kit is a work in progress: not recommended for servers you care about yet.';
+
+    public const SSH_FROM_COMMENT = '# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.';
+
+    /**
+     * The notice and SERVER_KIT_SSH_FROM, before the first server-kit line (or
+     * at the end), when they aren't there yet. Lines already there stay where they are.
+     */
+    public static function withHeader(string $content): string
+    {
+        $hasNotice = str_contains($content, self::NOTICE);
+        $hasSshFrom = preg_match('/^SERVER_KIT_SSH_FROM=/m', $content) === 1;
+        if ($hasNotice && $hasSshFrom) {
+            return $content;
+        }
+
+        $block = ($hasNotice ? '' : self::NOTICE."\n").($hasSshFrom ? '' : self::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n");
+        if (! $hasNotice && $hasSshFrom) {
+            // Right above SERVER_KIT_SSH_FROM (and its comment).
+            $at = preg_match('/^(?:'.preg_quote(self::SSH_FROM_COMMENT, '/').'\n)?SERVER_KIT_SSH_FROM=/m', $content, $m, PREG_OFFSET_CAPTURE) ? $m[0][1] : 0;
+
+            return substr($content, 0, $at).$block.substr($content, $at);
+        }
+        if ($hasNotice) {
+            // Right below the notice.
+            $at = strpos($content, self::NOTICE) + strlen(self::NOTICE) + 1;
+
+            return substr($content, 0, $at).$block.substr($content, $at);
+        }
+        // Before the first server-kit line (a comment just above it goes with it), or at the end.
+        if (preg_match('/^(?:#.*\n)?SERVER_KIT_/m', $content, $m, PREG_OFFSET_CAPTURE)) {
+            $at = $m[0][1];
+            $gap = $at > 1 && substr($content, $at - 2, 2) !== "\n\n" ? "\n" : '';
+
+            return substr($content, 0, $at).$gap.$block."\n".substr($content, $at);
+        }
+        $content = rtrim($content, "\n");
+
+        return ($content === '' ? '' : $content."\n\n").$block;
+    }
+
     /**
      * Set SERVER_KIT_n_USER for the server whose SERVER_KIT_n_ALIAS is $server.
      * Returns the new text, or null if no NAME line names that server.
@@ -24,7 +69,7 @@ final class EnvFile
     {
         $n = self::serverIndex($content, $server);
 
-        return $n === null ? null : self::set($content, $n, $key, $value);
+        return $n === null ? null : self::withHeader(self::set($content, $n, $key, $value));
     }
 
     /** Whether the server's SERVER_KIT_n_{KEY} line exists, even with an empty value. */
@@ -44,6 +89,7 @@ final class EnvFile
      */
     public static function addServer(string $content, array $values): array
     {
+        $content = self::withHeader($content);
         preg_match_all('/^SERVER_KIT_(\d+)_([A-Z_]+)=(.*)$/m', $content, $lines, PREG_SET_ORDER);
         $hosts = [];
         foreach ($lines as [, $n, $key, $value]) {
@@ -73,30 +119,27 @@ final class EnvFile
 
     /**
      * Add $address to the SSH sources: the server's own SERVER_KIT_n_SSH_FROM
-     * line if it has one, otherwise SERVER_KIT_SSH_FROM (added at the end if missing).
+     * line if it has one, otherwise SERVER_KIT_SSH_FROM.
      *
      * @return array{0: string, 1: string} the new text and the key that changed
      */
     public static function addSshFrom(string $content, string $server, string $address): array
     {
+        $content = self::withHeader($content);
         $key = 'SERVER_KIT_SSH_FROM';
         $n = self::serverIndex($content, $server);
         if ($n !== null && preg_match("/^SERVER_KIT_{$n}_SSH_FROM=/m", $content)) {
             $key = "SERVER_KIT_{$n}_SSH_FROM";
         }
 
-        if (preg_match("/^{$key}=(.*)$/m", $content, $line)) {
-            $list = ServerList::addresses($line[1]);
-            if (! in_array($address, $list, true)) {
-                $list[] = $address;
-            }
-
-            return [self::replaceLine($content, $key, implode(',', $list)), $key];
+        // The line is there: the server's own, or SERVER_KIT_SSH_FROM, which withHeader adds.
+        preg_match("/^{$key}=(.*)$/m", $content, $line);
+        $list = ServerList::addresses($line[1] ?? '');
+        if (! in_array($address, $list, true)) {
+            $list[] = $address;
         }
 
-        $content = rtrim($content, "\n");
-
-        return [($content === '' ? '' : $content."\n\n")."# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\n{$key}={$address}\n", $key];
+        return [self::replaceLine($content, $key, implode(',', $list)), $key];
     }
 
     /** The server's n in SERVER_KIT_n_*, from its SERVER_KIT_n_ALIAS line (or the old _NAME), or null. */

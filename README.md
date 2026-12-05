@@ -89,7 +89,7 @@ SERVER_KIT_2_TYPE=pi-sensor
 SERVER_KIT_2_PATH=/home/pi/my-project         # project folder; its venv is .venv inside
 ```
 
-Who may SSH in is set once for all servers, and can be replaced per server (see [Firewall rules](#firewall-rules)):
+Whenever server-kit changes `.env`, its settings start with a notice that server-kit is a work in progress and with `SERVER_KIT_SSH_FROM` (added above the servers first, if they aren't there). Who may SSH in is set once for all servers, and can be replaced per server (see [Firewall rules](#firewall-rules)):
 
 ```dotenv
 SERVER_KIT_SSH_FROM=198.51.100.25             # your address(es): IPs or CIDR ranges, comma separated
