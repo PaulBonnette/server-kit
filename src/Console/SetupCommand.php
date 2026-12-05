@@ -97,14 +97,17 @@ class SetupCommand extends Command
         if (($info['sudo'] ?? '') === 'root') {
             $name = (string) ($this->option('name') ?: $server->setting('security.user', 'admin'));
             $this->newLine();
-            $this->line("Logged in as root. First: user <options=bold>{$name}</> with sudo and your key, then SSH key-only with no root login.");
-            if (! $this->ask_('Do that now?', true)) {
+            $this->line('Best practice is to disable root login.');
+            $this->line("Creating '{$name}' account with sudo rights and SSH only to replace.");
+            $this->line("Only disabling root login and passwords after we confirm {$name} can log in.");
+            if (! $this->ask_('Ready to test to confirm?', true)) {
                 return self::FAILURE;
             }
             $code = $this->call('server:user', array_filter([
                 '--server' => $server->name,
                 '--name' => $name,
                 '--yes' => (bool) $this->option('yes'),
+                '--agreed' => true,
             ]));
             if ($code !== self::SUCCESS) {
                 return self::FAILURE;

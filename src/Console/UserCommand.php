@@ -35,7 +35,8 @@ class UserCommand extends Command
         {--key= : Also install this public key file for the user}
         {--no-lockdown : Only set up the user; leave SSH settings alone}
         {--wait=300 : Seconds to wait for you to confirm your own login before undoing the SSH change}
-        {--yes : Don\'t ask before each step}';
+        {--yes : Don\'t ask before each step}
+        {--agreed : (used by setup) The plan was shown and agreed to: start}';
 
     protected $description = 'Set up a non-root user with sudo and your SSH key, then turn off password and root login';
 
@@ -45,7 +46,9 @@ class UserCommand extends Command
 
     public function handle(ServerRepository $servers, Ssh $ssh): int
     {
-        Warning::show($this);
+        if (! $this->option('agreed')) {
+            Warning::show($this);   // setup showed it
+        }
 
         $server = $this->oneServer($servers, 'server-name');
         if ($server === null) {
@@ -83,10 +86,27 @@ class UserCommand extends Command
         }
     }
 
+    private function plan(string $user, string $name, ?string $key): void
+    {
+        $this->newLine();
+        $this->line("Logged in as <options=bold>{$user}</>. This will:");
+        $this->line("  1. create user <options=bold>{$name}</> (no password, key login only), or fix it if it exists");
+        $this->line("  2. give {$name} passwordless sudo (/etc/sudoers.d/90-server-kit-{$name}, checked with visudo)");
+        $this->line("  3. install the SSH key(s) you log in with now".($key ? ' plus '.$this->option('key') : '')." for {$name}");
+        $this->line("  4. test a brand-new login as {$name}, including sudo");
+        if (! $this->option('no-lockdown')) {
+            $this->line('  5. only if that works: SSH becomes key-only and root can no longer log in');
+            $this->line('     ('.UserSetup::SSHD_FILE.', checked with sshd -t; undone automatically if the next login fails)');
+        }
+        $this->newLine();
+    }
+
     private function setUp(Server $server, string $name, ?string $key, Ssh $fresh): int
     {
         // 1. Connect (this connection stays open for the whole run).
-        $this->components->task("Connecting to {$server->name} as {$server->destination()}", fn () => true);
+        if (! $this->option('agreed')) {
+            $this->components->task("Connecting to {$server->name} as {$server->destination()}", fn () => true);
+        }
         $who = $this->remote($this->master, $server, UserSetup::inspect());
         if ($who === null) {
             return self::FAILURE;
@@ -100,24 +120,16 @@ class UserCommand extends Command
             return self::FAILURE;
         }
 
-        $this->newLine();
-        $this->line("Logged in as <options=bold>{$pairs['user']}</>. This will:");
-        $this->line("  1. create user <options=bold>{$name}</> (no password, key login only), or fix it if it exists");
-        $this->line("  2. give {$name} passwordless sudo (/etc/sudoers.d/90-server-kit-{$name}, checked with visudo)");
-        $this->line("  3. install the SSH key(s) you log in with now".($key ? ' plus '.$this->option('key') : '')." for {$name}");
-        $this->line("  4. test a brand-new login as {$name}, including sudo");
-        if (! $this->option('no-lockdown')) {
-            $this->line('  5. only if that works: SSH becomes key-only and root can no longer log in');
-            $this->line('     ('.UserSetup::SSHD_FILE.', checked with sshd -t; undone automatically if the next login fails)');
-        }
-        $this->newLine();
-
-        if (! $this->option('yes') && ! $this->confirm('Go ahead?', true)) {
-            return self::FAILURE;
+        if (! $this->option('agreed')) {
+            $this->plan($pairs['user'], $name, $key);
+            if (! $this->option('yes') && ! $this->confirm('Go ahead?', true)) {
+                return self::FAILURE;
+            }
         }
 
         // 2. Create or fix the user.
         if ($this->remote($this->master, $server, UserSetup::create($name, $key)) === null) {
+
             return self::FAILURE;
         }
 
