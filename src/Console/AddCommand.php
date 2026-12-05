@@ -17,7 +17,8 @@ class AddCommand extends Command
     protected $signature = 'server:add
         {name? : Alias for it: lowercase letters and digits, starting with a letter (also its database name)}
         {--host= : IP address or domain}
-        {--user= : Log in as (a new cloud server: root)}';
+        {--user= : Log in as (a new cloud server: root)}
+        {--type= : Its type from config/server-kit.php (asked when there are several; without a terminal: the first)}';
 
     protected $description = 'Add a server to .env';
 
@@ -30,6 +31,11 @@ class AddCommand extends Command
     public function handle(): int
     {
         $given = ['name' => $this->argument('name'), 'host' => $this->option('host'), 'user' => $this->option('user')];
+        if ($this->option('type') !== null && ($problem = EditCommand::typeProblem(strtolower((string) $this->option('type')))) !== null) {
+            $this->components->error($problem);
+
+            return self::FAILURE;
+        }
 
         if (! $this->input->isInteractive() && in_array(null, $given, true)) {
             $this->components->error('Without a terminal, give all three: composer server add NAME --host=ADDRESS --user=USER');
@@ -51,7 +57,7 @@ class AddCommand extends Command
             }
         }
 
-        $name = $this->addServer($given);
+        $name = $this->addServer($given + ['type' => $this->option('type')]);
         if ($name === null) {
             return self::FAILURE;
         }

@@ -8,7 +8,8 @@ Manage the remote servers that **Laravel and Python projects** run on (Ubuntu se
 
 ```bash
 composer server list --ping                     # servers in .env, and whether SSH reaches them
-composer server add                             # add a server to .env (asks for address, name, login)
+composer server add                             # add a server to .env (asks for address, alias, type, login)
+composer server config --compare                # your types and services next to today's standard ones
 composer server edit test                       # change a server's address, login, domain, ... (asks; or --host= --user= ...)
 composer server ssh --server=production         # open a shell in the app folder
 composer server health                          # every check on every server, in parallel
@@ -16,7 +17,7 @@ composer server health --server=web-1,web-2     # only these (names or tags)
 composer server audit --server=production       # firewall, SSH, fail2ban, automatic updates, pending patches
 composer server run --server=all -- df -h /     # one command everywhere
 composer server user --server=production        # non-root sudo user + key-only SSH (see below)
-composer server setup --server=production       # set a server up for its role, from a fresh install
+composer server setup --server=production       # set a server up for its type, from a fresh install
 composer server deploy --server=production      # put this project on it (first time: walks you through it)
 composer server branch feature --server=test     # deploy this branch to test (no branch: show which it deploys)
 composer server path /var/www/example.com --server=test   # where the app lives on test (no path: show it)
@@ -33,16 +34,26 @@ Each `composer server <x>` is the same as `php artisan server:<x>`.
 - **Servers live in `.env`** (`SERVER_KIT_1_HOST=...`). Each project lists its own servers; a central project can list all of them.
 - **Plain SSH from your machine**, using your own keys, agent and `~/.ssh/config`. Nothing is installed on the servers and no port is opened. Servers whose firewall only allows SSH from certain IPs keep working, because you connect from one of those IPs.
 - **One SSH session per server**: all of a server's checks run as one script, and all servers are checked at the same time.
-- **Standards in config**: `config/server-kit.php` says what a correct server looks like (OS, PHP version and extensions, services, firewall rules per port, SSH settings, backup age…). `health` reports every difference.
+- **Types and standards in config**: `config/server-kit.php` holds every setting, written out: the types of server (what each runs, on which systems), the ports each service opens, PHP version and extensions, SSH settings, backup age… `health` reports every difference.
 
 ## Install
 
 ```bash
 composer require --dev paulbonnette/server-kit
-php artisan vendor:publish --tag=server-kit-config   # optional
+composer server config      # writes config/server-kit.php (add does it too, the first time)
 ```
 
-The published `config/server-kit.php` is small: it holds **only what your project changes**. Everything else comes from the package defaults (`vendor/paulbonnette/server-kit/config/server-kit.php`, every setting documented there), so a package update brings its new defaults and checks with it. Keyed settings merge key by key; lists (firewall rules, PHP extensions, services…) replace the default list.
+`config/server-kit.php` holds **every setting with its standard value**, so what you read there is what your servers get: change it in place. Nothing is inherited or overridden behind it. Its first lines say when it was written and by which version of server-kit:
+
+```php
+// Written by server-kit dev-main b0447a7 on 2026-12-05. To see what the standard types,
+// services and checks look like now: composer server config --compare
+'written' => ['by' => 'dev-main b0447a7', 'on' => '2026-12-05', 'standard' => '3f9c1a2e'],
+```
+
+When a newer server-kit changes the standard types, services or checks, `health` says so in one line. `composer server config --compare` shows the differences (new in the standard, changed, yours only); copy what you want, then `composer server config --update-written` stamps the file as looked at. A setting a newer server-kit adds that your file doesn't have yet gets its standard value.
+
+An older, small `config/server-kit.php` (only your changes, from before types) still works. `composer server config --force` replaces it with the full file and keeps yours as `config/server-kit.old.php`.
 
 The package is not on Packagist yet. Add the repository first:
 
@@ -62,6 +73,7 @@ The first time you run any `composer server ...` command with no server in `.env
 
 ```dotenv
 SERVER_KIT_1_ALIAS=production
+SERVER_KIT_1_TYPE=laravel-website             # a type from config/server-kit.php
 SERVER_KIT_1_HOST=203.0.113.9
 SERVER_KIT_1_USER=admin
 SERVER_KIT_1_PATH=/var/www/example.com        # app folder (a 'current' symlink inside is followed)
@@ -73,7 +85,7 @@ SERVER_KIT_1_DB_PASSWORD=...                  # optional: the app's database pas
 SERVER_KIT_2_ALIAS=gardenpi
 SERVER_KIT_2_HOST=192.168.1.40
 SERVER_KIT_2_USER=pi
-SERVER_KIT_2_ROLE=python                      # laravel (default) or python
+SERVER_KIT_2_TYPE=pi-sensor
 SERVER_KIT_2_PATH=/home/pi/my-project         # project folder; its venv is .venv inside
 ```
 
@@ -86,7 +98,7 @@ SERVER_KIT_2_SSH_FROM=192.168.1.0/24          # gardenpi: only from the LAN
 
 The **alias** is lowercase letters and digits, starting with a letter (27 at most): the app's database is named after it (`production`), and its database user is `{alias}_user` (`production_user`). `SERVER_KIT_n_NAME`, its old name, still works for now; every command notes it until you rename it (`composer server edit <name> --alias=<alias>` does that for you). A laravel server whose name has symbols, e.g. `web-2`, needs a new alias before deploy.
 
-To change a server, `composer server edit <name>` asks for each setting with the current value as the default, or changes only what you pass (`--host`, `--user`, `--port`, `--url`, `--path`, `--role`, `--tags`, `--branch`, `--identity`, `--alias`, `--db-password`; `-` clears the domain, tags, key file or password). The database password is asked without echo and never shown. A new address forgets the old SSH host key. **Rebuilt a server at the same address?** Its host key changed, and SSH refuses to connect until the old one is gone:
+To change a server, `composer server edit <name>` asks for each setting with the current value as the default, or changes only what you pass (`--host`, `--user`, `--port`, `--url`, `--path`, `--type`, `--tags`, `--branch`, `--identity`, `--alias`, `--db-password`; `-` clears the domain, tags, key file or password). The database password is asked without echo and never shown. A new address forgets the old SSH host key. **Rebuilt a server at the same address?** Its host key changed, and SSH refuses to connect until the old one is gone:
 
 ```bash
 composer server edit test --user=root --forget-key
@@ -94,14 +106,39 @@ composer server edit test --user=root --forget-key
 
 Also accepted: `SERVER_KIT_n_PORT` and `SERVER_KIT_n_IDENTITY` (a key file). Servers can be listed directly in `config/server-kit.php` under `servers` too.
 
-## Roles
+## Types
 
-| Role | For | Runs on |
-|---|---|---|
-| `laravel` | Laravel apps (Caddy, PHP-FPM, scheduler, queues) | Ubuntu 26.04 |
-| `python` | Python projects (systemd services and timers, a virtualenv) | Ubuntu 26.04, Raspberry Pi OS |
+Each server has a type (`SERVER_KIT_n_TYPE`), and a type says everything about that kind of server. The standard ones:
 
-Both get the system, patch and security checks. Each role's list of checks is in `roles` in the config, and `role_overrides` sets its standards (allowed OS versions, services, firewall rules). The old role name `pi` still works and means `python`.
+| Type | For | Services | Runs on |
+|---|---|---|---|
+| `laravel-website` | a Laravel site over HTTPS | ssh, caddy, php*-fpm, cron | Ubuntu 26.04 |
+| `pi-sensor` | a Python program (e.g. on a Raspberry Pi) that reads sensors and sends data out; nothing listens but SSH | ssh, cron | Ubuntu 26.04, Raspberry Pi OS |
+
+In `config/server-kit.php`:
+
+```php
+'types' => [
+    'laravel-website' => [
+        'app' => 'laravel',                               // what deploy and setup do: laravel, python or null
+        'services' => ['ssh', 'caddy', 'php*-fpm', 'cron'], // must be running; their ports are opened
+        'os' => ['ubuntu 26.04'],
+        'checks' => 'laravel',                            // a list from 'checks'
+    ],
+],
+
+'services' => [
+    'ssh'    => ['22/tcp' => 'admin'],                    // admin = SERVER_KIT_SSH_FROM
+    'caddy'  => ['443/tcp' => 'any'],
+    'coturn' => ['3478' => 'any', '49160:49260/udp' => 'any'],
+],
+```
+
+- **A service opens its ports** on every server that runs it, so adding `coturn` to a type's services is all it takes for TURN. A service that opens nothing (`php*-fpm`, `cron`, your own programs) needn't be in `services`.
+- **A server that is a bit different:** copy its type, give the copy a new name, change it, and set that server's `SERVER_KIT_n_TYPE`. A type can also set the login `user` and its own `jobs`.
+- **Your own service with a port:** add it to `services`, e.g. `'office-co-web' => ['8080/tcp' => '192.168.1.0/24']`, and to the type's services.
+
+`SERVER_KIT_n_ROLE`, the older setting, still works (`laravel` is `laravel-website`, `python` and `pi` are `pi-sensor`); every command notes it until you replace it, which `composer server edit <name> --type=...` does for you. `overrides` keyed by a server's alias still work too, but a type of its own is clearer, and a renamed alias leaves them behind (every command warns when one names no server).
 
 ## Checks
 
@@ -114,15 +151,15 @@ Both get the system, patch and security checks. Each role's list of checks is in
 | | `reboot` | a reboot is waiting, and for how long |
 | security | `firewall` | ufw is active, default incoming is deny, **every allow rule matches the config, port by port and source by source**, and **SSH is not open to everyone** |
 | | `admin-user` | server-kit logs in as a non-root user with passwordless sudo: not root, and not the app user |
-| | `app-user` | the app user exists, owns the app folder, has no sudo, and can't log in over SSH (laravel role) |
+| | `app-user` | the app user exists, owns the app folder, has no sudo, and can't log in over SSH (Laravel types) |
 | | `access` | the login user has a backup key (at least `security.min_keys`, default 2) |
 | | `ssh` | no password login of any kind, root can't log in (`sshd -T`) |
 | | `fail2ban` | running, and its jails |
 | | `auto-updates` | unattended-upgrades installed, switched on, and actually running |
-| software | `services` | each systemd unit in `standards.services` is active |
+| software | `services` | each service in the server's type is running |
 | | `php` `composer` `node` | installed, minimum version, required PHP extensions |
 | web | `dns` | the domain (and its `www.` name, if it has a record) points to the server in public DNS, not elsewhere or through Cloudflare's proxy (run from your machine) |
-| | `coturn` | running, listening on its port over UDP and TCP, a shared secret, no relaying into private networks (when `coturn` is in `standards.services`) |
+| | `coturn` | running, listening on its port over UDP and TCP, a shared secret, no relaying into private networks (when `coturn` is in the type's services) |
 | | `caddy` | running, restarted by systemd if it stops, a certificate for the domain (and its `www.` name) with enough days left, and no failed attempts to get or renew it in the last 24 hours (read on the server, so it works even when the site isn't reachable from your machine) |
 | | `python` | python3 and the project's venv are recent enough; `pip check` finds no broken dependencies |
 | laravel | `app-env` | the app's `.env` has production settings: `APP_ENV` (`app.expect_env`), `APP_DEBUG` off, no forced `DEBUGBAR_ENABLED`, an `APP_KEY`, the values in `app.env` (e.g. `LOG_LEVEL=warning`), and only the app user and `www-data` can read it. Warns when `APP_URL` isn't the site's address, `SESSION_SECURE_COOKIE` isn't on for an https site, a MySQL/PostgreSQL `DB_PASSWORD` is empty, or `.env` changed after `config:cache` (the app still runs on the old values). Only those lines are read; for the key and password only whether they're set |
@@ -150,7 +187,7 @@ server-kit assumes your SSH key is already installed on every server (on a new c
 | User | Setting | sudo | SSH login | Used for |
 |---|---|---|---|---|
 | `admin` | `security.user` | passwordless | your keys | server-kit logs in as this one: setup, health, firewall |
-| `deploy` | `app.user` (laravel role) | **none** | none | owns the app folder and the deploy key; runs Composer, Artisan and the scheduler |
+| `deploy` | `app.user` (Laravel types) | **none** | none | owns the app folder and the deploy key; runs Composer, Artisan and the scheduler |
 
 Everything the app runs, including every dependency's install scripts, runs as the app user. Without sudo, a bad package can reach the app and its `.env`, but not root, SSH or the firewall. server-kit runs the app's commands with `sudo -u deploy`. To run one yourself: `sudo -u deploy php artisan ...` from the app folder. **Composer and the app must never run as root, or as the admin user.**
 
@@ -222,10 +259,10 @@ From a fresh Ubuntu 26.04 (or Raspberry Pi OS) server where your key logs in as 
 1. **user**: runs `server user` first if it is logged in as root (non-root sudo user, key-only SSH, no root login), then carries on as that user
 2. **base**: installs pending updates (`--no-upgrade` skips this), turns on automatic security updates, installs fail2ban (guarding SSH through the journal), time sync, cron and ufw
    - **hostname**: the server's name in server-kit (`test`, `production`), so its prompt says `admin@test` rather than the cloud provider's droplet name. cloud-init is told to keep it after reboots. The `hostname` setting picks another name, or `false` leaves it alone. Servers reached by a `.local` name are left alone, since that name comes from the hostname
-3. **role**
-   - `laravel`: the app user (`app.user`, no sudo), Caddy (or nginx if that's in `standards.services` instead, see [HTTPS](#https)), PHP-FPM with the extensions in `standards.php.extensions` (plus `standards.php_packages`), Composer (the installer's checksum is verified), Node if `standards.node` is set, the app folder (`SERVER_KIT_n_PATH`, owned by the app user, group `www-data`) and the scheduler in the app user's crontab
+3. **app** (the type's `app`)
+   - `laravel`: the app user (`app.user`, no sudo), Caddy (or nginx if that's in the type's services instead, see [HTTPS](#https)), PHP-FPM with the extensions in `standards.php.extensions` (plus `standards.php_packages`), Composer (the installer's checksum is verified), Node if `standards.node` is set, the app folder (`SERVER_KIT_n_PATH`, owned by the app user, group `www-data`) and the scheduler in the app user's crontab
    - `python`: python3 with venv and pip, git, and the project folder
-4. **firewall**: exactly the rules in the config. SSH is allowed only from `SERVER_KIT_SSH_FROM`: when the address you're connecting from isn't in it, setup offers to add it (to `.env` too). It is **never switched on unless the address you're connecting from is allowed SSH**, and if a new login fails right after, it is switched off again. Rules not in the config are removed (strict mode), after asking
+4. **firewall**: exactly the ports of the type's services. SSH is allowed only from `SERVER_KIT_SSH_FROM`: when the address you're connecting from isn't in it, setup offers to add it (to `.env` too). It is **never switched on unless the address you're connecting from is allowed SSH**, and if a new login fails right after, it is switched off again. Rules no service opens are removed (strict mode), after asking
 5. **health check** of the result
 
 It asks before each change (`--yes` skips the questions). Running it again is safe: only what's missing or different changes. Tested end to end against fresh Ubuntu 26.04 and Debian 13 servers.
@@ -260,9 +297,9 @@ For laravel servers the deploy key, the clone and the app folder belong to the a
 
 ## HTTPS
 
-The web server is whichever of `caddy` and `nginx` is in `standards.services`: Caddy by default, and only Caddy comes with HTTPS. With `nginx` listed instead, setup installs nginx with its default site, no certificate, and leaves it at that (add a port 80 firewall rule if you serve plain HTTP). With neither, no web server is installed.
+The web server is whichever of `caddy` and `nginx` is in the type's services: Caddy in `laravel-website`, and only Caddy comes with HTTPS. With `nginx` listed instead, setup installs nginx with its default site, no certificate, and leaves it at that (the `nginx` service opens ports 80 and 443). With neither, no web server is installed.
 
-With Caddy, laravel servers run [Caddy](https://caddyserver.com), which serves `{path}/public` (or `{path}/current/public`) for the domain in `SERVER_KIT_n_URL` and gets its certificate from Let's Encrypt by itself. **Nothing listens on port 80**, and the firewall keeps it closed: Let's Encrypt checks the domain over port 443 instead (the TLS-ALPN-01 challenge), on the first request and at every renewal.
+With Caddy, Laravel servers run [Caddy](https://caddyserver.com), which serves `{path}/public` (or `{path}/current/public`) for the domain in `SERVER_KIT_n_URL` and gets its certificate from Let's Encrypt by itself. **Nothing listens on port 80**, and the firewall keeps it closed: Let's Encrypt checks the domain over port 443 instead (the TLS-ALPN-01 challenge), on the first request and at every renewal.
 
 - **Renewal is automatic.** Caddy renews when about a third of the certificate's lifetime is left and keeps serving the old one until the new one is in place.
 - **Caddy restarts itself.** setup adds a systemd drop-in (`Restart=on-failure`), so there is no need for supervisord. systemd also starts it at boot.
@@ -277,23 +314,23 @@ A server set up before Caddy had nginx: setup stops and switches nginx off, inst
 
 ## TURN relay (coturn)
 
-For WebRTC apps (calls, peer-to-peer games) that need a relay when two browsers can't reach each other directly. Put `coturn` in `standards.services` and setup:
+For WebRTC apps (calls, peer-to-peer games) that need a relay when two browsers can't reach each other directly. Put `coturn` in the type's services and setup:
 
-- installs coturn and writes `/etc/turnserver.conf` from the `coturn` settings (port 3478, relay ports 49160-49260, realm = the site's domain), restarted by systemd if it stops
+- installs coturn and writes `/etc/turnserver.conf` from the `coturn` settings (realm = the site's domain) and its ports in `services.coturn` (3478, relay range 49160-49260), restarted by systemd if it stops
 - **makes the shared secret on the server** the first time, and keeps it after that. Passwords are short-lived and signed by the app with that secret (`use-auth-secret`, the TURN REST API), so it isn't an open relay. Put the same secret in the app's `.env` (e.g. `TURN_SECRET`); to read it: `composer server run --server=production -- sudo grep static-auth-secret /etc/turnserver.conf`
 - **never relays into private or internal networks** (`denied-peer-ip` for 10.x, 172.16.x, 192.168.x, 127.x, 169.254.x where cloud metadata lives, and their IPv6 equivalents), so a valid password can't be used to reach the server's own network
-- opens the port (UDP and TCP) and relay range (UDP) to everyone in the firewall, unless rules for those ports are there already
+- opens those ports in the firewall, as `services.coturn` says (to everyone, by default)
 - turns off coturn's admin console and TLS (plain TURN on 3478 only)
 
 The `coturn` health check confirms it's running, listening over UDP and TCP, using a secret and refusing private networks. Whether the app's secret matches can't be seen from the server. A server behind NAT (a Pi at home) also needs `external-ip=<public address>` in the config, which server-kit doesn't set yet.
 
 ## Firewall rules
 
-Every port lists exactly who may connect. Sources are names or raw IPs / CIDR ranges.
+The firewall opens exactly the ports of the server's services (see [Types](#types)), each to the sources its service lists: `any`, `admin`, a name from `firewall.sources`, or raw IPs / CIDR ranges.
 
-**SSH is never open to everyone by default.** The default rule allows port 22 only from the `admin` source, which comes from `SERVER_KIT_SSH_FROM` in `.env` (or `SERVER_KIT_n_SSH_FROM` for one server) and is empty until you set it. `setup` offers to add the address you connect from. The `firewall` check fails on any server whose SSH port is open to everyone, even if the rules say so, unless `firewall.ssh_from_anywhere` is `true`. It warns while SSH is allowed from a single address, since a home IP that changes would lock you out: add a second address or a range (`firewall.ssh_min_sources`, 0 = don't check). Port 443 stays open to everyone; port 80 is closed (see [HTTPS](#https)). To open it, add `['port' => 80, 'proto' => 'tcp', 'from' => ['any']]` to the rules.
+**SSH is never open to everyone by default.** The `ssh` service allows port 22 only from the `admin` source, which comes from `SERVER_KIT_SSH_FROM` in `.env` (or `SERVER_KIT_n_SSH_FROM` for one server) and is empty until you set it. `setup` offers to add the address you connect from. The `firewall` check fails on any server whose SSH port is open to everyone, even if the config says so, unless `firewall.ssh_from_anywhere` is `true`. It warns while SSH is allowed from a single address, since a home IP that changes would lock you out: add a second address or a range (`firewall.ssh_min_sources`, 0 = don't check). Caddy's port 443 is open to everyone; port 80 is closed (see [HTTPS](#https)).
 
-Your own rules can use the same sources:
+Named sources keep the services readable:
 
 ```php
 'firewall' => [
@@ -301,36 +338,26 @@ Your own rules can use the same sources:
     'sources' => [
         'any'    => ['0.0.0.0/0', '::/0'],
         'admin'  => [...],             // from SERVER_KIT_SSH_FROM
-        'router' => ['192.168.1.1'],
         'office' => ['203.0.113.10'],
         'proxy'  => ['198.51.100.5'],
     ],
-    'rules' => [
-        ['port' => 22,  'proto' => 'tcp', 'from' => ['admin', 'office'], 'comment' => 'SSH'],
-        ['port' => 80,  'proto' => 'tcp', 'from' => ['proxy']],
-        ['port' => 443, 'proto' => 'tcp', 'from' => ['proxy']],
-    ],
     'strict' => true,   // any other allow rule on the server = fail
 ],
-```
 
-Per server or per role, rules can be added or removed:
-
-```php
-'overrides' => [
-    'staging' => [
-        'firewall.rules.add'    => [['port' => 8080, 'proto' => 'tcp', 'from' => ['office']]],
-        'firewall.rules.remove' => [80],
-    ],
+'services' => [
+    'ssh'   => ['22/tcp' => ['admin', 'office']],
+    'caddy' => ['443/tcp' => 'proxy'],
 ],
 ```
+
+Rules written out in `firewall.rules` (the older format) are still applied, and win over a service's rule for the same port.
 
 ## Roadmap
 
 - [x] `list`, `ssh`, `run`
 - [x] `health` and `audit`
 - [x] `user`: non-root sudo user and key-only SSH
-- [x] `setup`: provision a fresh server for its role
+- [x] `setup`: provision a fresh server for its type
 - [x] `deploy`: first server, app folder, setup, repository access, clone
 - [x] HTTPS: Caddy, certificates over port 443 that renew themselves
 - [x] `deploy`: the app's `.env` (first time), with a key, database and TURN secret

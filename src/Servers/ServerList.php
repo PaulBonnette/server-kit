@@ -9,7 +9,7 @@ namespace PaulBonnette\ServerKit\Servers;
 final class ServerList
 {
     /** NAME is ALIAS's old name, still read. */
-    private const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'ROLE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD'];
+    private const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'ROLE', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD'];
 
     /**
      * @param  array<string, mixed>|null  $env  defaults to $_ENV + $_SERVER + getenv()
@@ -43,6 +43,21 @@ final class ServerList
         }
 
         return $servers;
+    }
+
+    /** @return array<int, string> n => the type to use, for each server still with SERVER_KIT_n_ROLE (not _TYPE) */
+    public static function oldRoles(?array $env = null): array
+    {
+        $env ??= $_ENV + $_SERVER + (getenv() ?: []);
+        $old = [];
+        foreach ($env as $key => $value) {
+            if (is_string($key) && preg_match('/^SERVER_KIT_(\d+)_ROLE$/', $key, $m) && ! isset($env["SERVER_KIT_{$m[1]}_TYPE"])) {
+                $old[(int) $m[1]] = ServerRepository::typeName(['role' => (string) $value]);
+            }
+        }
+        ksort($old);
+
+        return $old;
     }
 
     /** @return list<int> the n of each server still named by SERVER_KIT_n_NAME (not _ALIAS) */

@@ -204,7 +204,7 @@ final class Provision
         SH."\n".match (self::webServer($server)) {
             'caddy' => self::caddy($server),
             'nginx' => self::nginx(),
-            default => "echo 'step=no web server: neither caddy nor nginx is in standards.services'\n",
+            default => "echo 'step=no web server: neither caddy nor nginx is in the services of its type'\n",
         };
     }
 
@@ -239,8 +239,8 @@ final class Provision
                 ? "Caddy serving https://{$host} once its DNS points here".(self::alias($host) !== null ? ' (and '.self::alias($host).' too, if it does)' : '')
                     .": certificate over port 443, renews itself; stops nginx if it's running"
                 : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder; stops nginx if it's running",
-            'nginx' => 'nginx with its default site (no HTTPS: that comes with caddy in standards.services)',
-            default => 'no web server (neither caddy nor nginx is in standards.services)',
+            'nginx' => 'nginx with its default site (no HTTPS: that comes with caddy in the services of its type)',
+            default => 'no web server (neither caddy nor nginx is in the services of its type)',
         };
         $extensions = array_map(fn ($p) => preg_replace('/^php-/', '', $p), self::phpPackages($server));
         $node = $server->setting('standards.node');
@@ -313,7 +313,7 @@ final class Provision
         return self::PRELUDE.<<<'SH'
         apt_get install --no-install-recommends nginx >/dev/null
         asroot systemctl enable --now nginx >/dev/null 2>&1
-        echo "step=nginx installed (default site, no HTTPS: list caddy in standards.services for certificates)"
+        echo "step=nginx installed (default site, no HTTPS: list caddy in the services of its type for certificates)"
 
         SH;
     }

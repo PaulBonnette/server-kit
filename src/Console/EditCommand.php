@@ -27,7 +27,7 @@ class EditCommand extends Command
         {--port= : SSH port}
         {--url= : The site\'s domain, e.g. example.com ("-" to clear)}
         {--path= : The app folder, e.g. /var/www/example.com}
-        {--role= : laravel or python}
+        {--type= : Its type from config/server-kit.php (laravel-website, pi-sensor, ...)}
         {--tags= : Comma-separated tags ("-" to clear)}
         {--branch= : The branch deploy puts on it}
         {--identity= : SSH key file to log in with ("-" to clear)}
@@ -44,7 +44,7 @@ class EditCommand extends Command
         'port' => ['PORT', 'SSH port'],
         'url' => ['URL', 'Site\'s domain ("-" for none)'],
         'path' => ['PATH', 'App folder'],
-        'role' => ['ROLE', 'Role (laravel or python)'],
+        'type' => ['TYPE', 'Type'],
         'tags' => ['TAGS', 'Tags, comma separated ("-" for none)'],
         'branch' => ['BRANCH', 'Branch deploy puts on it'],
         'identity' => ['IDENTITY', 'SSH key file ("-" for your usual keys)'],
@@ -52,7 +52,7 @@ class EditCommand extends Command
     ];
 
     /** Asked in a terminal when no option is given (the rest stay option-only). */
-    private const ASKED = ['host', 'user', 'port', 'url', 'path', 'db-password', 'role', 'tags', 'branch'];
+    private const ASKED = ['host', 'user', 'port', 'url', 'path', 'db-password', 'type', 'tags', 'branch'];
 
     public function handle(ServerRepository $servers): int
     {
@@ -174,7 +174,7 @@ class EditCommand extends Command
             'port' => (string) $server->port,
             'url' => $server->url !== null ? (string) preg_replace('#^https://#', '', $server->url) : '',
             'path' => (string) $server->path,
-            'role' => $server->role,
+            'type' => $server->type,
             'tags' => implode(',', $server->tags),
             'branch' => $server->branch,
             'identity' => (string) $server->identity,
@@ -192,7 +192,7 @@ class EditCommand extends Command
         while (true) {
             $value = $field === 'db-password'   // not echoed or shown; Enter keeps it
                 ? (trim((string) $this->secret('Database password (Enter to keep, - to clear)')) ?: $current)
-                : trim((string) $this->ask(self::FIELDS[$field][1], $current === '' ? null : $current));
+                : trim((string) $this->ask($field === 'type' ? 'Type ('.implode(', ', array_keys((array) config('server-kit.types', []))).')' : self::FIELDS[$field][1], $current === '' ? null : $current));
             $problem = self::problem($field, self::normalize($field, $value), $server);
             if ($problem === null) {
                 return $value;
@@ -208,7 +208,7 @@ class EditCommand extends Command
         }
 
         return match ($field) {
-            'alias', 'role', 'host' => strtolower($value),
+            'alias', 'type', 'host' => strtolower($value),
             'url' => $value === '' ? '' : strtolower((string) preg_replace('#^https?://#i', '', rtrim($value, '/'))),
             'path' => rtrim($value, '/'),
             'tags' => implode(',', array_filter(array_map('trim', explode(',', strtolower($value))))),
@@ -228,13 +228,21 @@ class EditCommand extends Command
             'port' => ctype_digit($value) && (int) $value >= 1 && (int) $value <= 65535 ? null : "{$value} isn't a port (1-65535).",
             'url' => $value === '' || preg_match('/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/i', $value) ? null : "{$value} isn't a domain, e.g. example.com.",
             'path' => $value === '' ? ($server->path === null ? null : 'The app folder can\'t be empty.') : PathCommand::problem($value),
-            'role' => in_array($value, ['laravel', 'python'], true) ? null : "Role is laravel or python, not {$value}.",
+            'type' => self::typeProblem($value),
             'tags' => preg_match('/^([a-z0-9-]+(,[a-z0-9-]+)*)?$/', $value) ? null : 'Tags: letters, digits and -, separated by commas.',
             'branch' => preg_match('#^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+(?<![./])$#', $value) ? null : "{$value} isn't a valid branch name.",
             'db-password' => $value === '' ? null : self::passwordProblem($value),
             'identity' => $value === '' || ! preg_match('/[\x00-\x1f]/', $value) ? null : 'That isn\'t a file path.',
             default => null,
         };
+    }
+
+    /** Why $type isn't a type in the config, or null. */
+    public static function typeProblem(string $type): ?string
+    {
+        $types = array_keys((array) config('server-kit.types', []));
+
+        return in_array($type, $types, true) ? null : "{$type} isn't a type in config/server-kit.php (".implode(', ', $types).').';
     }
 
     /** Why $password can't be the database password, or null. Kept to characters that are safe in .env and SQL. */

@@ -3,7 +3,8 @@
 namespace PaulBonnette\ServerKit\Servers;
 
 /**
- * One server, with the settings that apply to it (config + role + server overrides).
+ * One server, with the settings that apply to it (config + its type). $role is
+ * its type's app: laravel, python or none.
  */
 final class Server
 {
@@ -23,6 +24,7 @@ final class Server
         public readonly ?string $identity = null,
         public readonly array $config = [],
         public readonly string $branch = 'main',   // the branch deploy puts on it
+        public readonly string $type = 'laravel-website',   // from 'types' in the config
     ) {}
 
     /**
@@ -71,7 +73,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $user, $this->port, $this->path,
-            $this->url, $this->role, $this->tags, $this->identity, $this->config, $this->branch,
+            $this->url, $this->role, $this->tags, $this->identity, $this->config, $this->branch, $this->type,
         );
     }
 
@@ -79,7 +81,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $this->user, $this->port, $this->path,
-            $this->url, $this->role, $this->tags, $identity, $this->config, $this->branch,
+            $this->url, $this->role, $this->tags, $identity, $this->config, $this->branch, $this->type,
         );
     }
 
@@ -87,7 +89,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $this->user, $this->port, $this->path,
-            $this->url, $this->role, $this->tags, $this->identity, $config, $this->branch,
+            $this->url, $this->role, $this->tags, $this->identity, $config, $this->branch, $this->type,
         );
     }
 }

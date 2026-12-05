@@ -110,9 +110,10 @@ final class EnvFile
     private static function set(string $content, int $n, string $key, string $value): string
     {
         $full = "SERVER_KIT_{$n}_{$key}";
-        // Setting the alias renames an old SERVER_KIT_n_NAME line.
-        if ($key === 'ALIAS' && ! preg_match("/^{$full}=/m", $content) && preg_match("/^SERVER_KIT_{$n}_NAME=/m", $content)) {
-            return (string) preg_replace_callback("/^SERVER_KIT_{$n}_NAME=.*$/m", fn () => "{$full}={$value}", $content, 1);
+        // Setting the alias renames an old SERVER_KIT_n_NAME line, the type an old _ROLE line.
+        $old = ['ALIAS' => 'NAME', 'TYPE' => 'ROLE'][$key] ?? null;
+        if ($old !== null && ! preg_match("/^{$full}=/m", $content) && preg_match("/^SERVER_KIT_{$n}_{$old}=/m", $content)) {
+            return (string) preg_replace_callback("/^SERVER_KIT_{$n}_{$old}=.*$/m", fn () => "{$full}={$value}", $content, 1);
         }
         if (preg_match("/^{$full}=/m", $content)) {
             return self::replaceLine($content, $full, $value);

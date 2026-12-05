@@ -31,14 +31,12 @@ abstract class TestCase extends Orchestra
     /**
      * A server with the package's default config.
      *
-     * @param  array<string, mixed>  $config  dot-notation keys that replace defaults
+     * @param  array<string, mixed>  $config  dot-notation keys that replace defaults (after its type's)
      */
     protected function server(array $entry = [], array $config = []): Server
     {
         $base = require __DIR__.'/../config/server-kit.php';
-        foreach ($config as $key => $value) {
-            data_set($base, $key, $value);
-        }
+        $base['overrides'] = ['web' => $config];
         $base['servers'] = ['web' => $entry + ['host' => '203.0.113.9', 'user' => 'deploy']];
 
         return (new ServerRepository($base))->find('web');

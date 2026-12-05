@@ -9,8 +9,8 @@ use InvalidArgumentException;
  */
 final class ServerRepository
 {
-    /** Older role names still accepted. */
-    private const ROLE_ALIASES = ['pi' => 'python'];
+    /** The type for a server that still has SERVER_KIT_n_ROLE (or none). */
+    public const ROLE_TYPES = ['laravel' => 'laravel-website', 'python' => 'pi-sensor', 'pi' => 'pi-sensor'];
 
     /** @param  array<string, mixed>  $config  the whole server-kit config */
     public function __construct(private readonly array $config) {}
@@ -163,8 +163,13 @@ final class ServerRepository
             throw new InvalidArgumentException("Server '{$name}' has no host.");
         }
 
-        $role = (string) ($entry['role'] ?? 'laravel');
-        $role = self::ROLE_ALIASES[$role] ?? $role;
+        $type = self::typeName($entry);
+        $types = (array) ($this->config['types'] ?? []);
+        if (! isset($types[$type]) || ! is_array($types[$type])) {
+            throw new InvalidArgumentException("Server '{$name}' has type '{$type}', which isn't in 'types' in config/server-kit.php"
+                .($types === [] ? ' (there are none: composer server config writes the standard ones).' : ' ('.implode(', ', array_keys($types)).').'));
+        }
+        $role = (string) ($types[$type]['app'] ?? 'none');
         $tags = $entry['tags'] ?? [];
         if (is_string($tags)) {
             $tags = array_values(array_filter(array_map('trim', explode(',', $tags))));
@@ -180,24 +185,59 @@ final class ServerRepository
             role: $role,
             tags: $tags,
             identity: isset($entry['identity']) ? (string) $entry['identity'] : null,
-            config: $this->resolveConfig($name, $role, $entry['ssh_from'] ?? null, [
+            config: $this->resolveConfig($name, $type, $entry['ssh_from'] ?? null, [
                 'database_password' => $entry['db_password'] ?? null,
             ]),
             branch: trim((string) ($entry['branch'] ?? '')) ?: 'main',
+            type: $type,
         );
     }
 
+    /** The server's type: SERVER_KIT_n_TYPE, or the one for its old ROLE. */
+    public static function typeName(array $entry): string
+    {
+        $type = strtolower(trim((string) ($entry['type'] ?? '')));
+        if ($type !== '') {
+            return $type;
+        }
+        $role = strtolower(trim((string) ($entry['role'] ?? 'laravel')));
+
+        return self::ROLE_TYPES[$role] ?? $role;
+    }
+
     /**
-     * Base config, then role overrides, then server overrides. A server's own
-     * ssh_from (SERVER_KIT_n_SSH_FROM) replaces the 'admin' firewall source, and
-     * its database password (SERVER_KIT_n_DB_PASSWORD) sets app.database_password.
+     * The settings for one server: everything in the config, with its type's
+     * services, systems, checks, user and jobs, then (rarely used) the server's
+     * own overrides and the old role_overrides. A server's own ssh_from
+     * (SERVER_KIT_n_SSH_FROM) replaces the 'admin' firewall source, and its
+     * database password (SERVER_KIT_n_DB_PASSWORD) sets app.database_password.
+     * The firewall rules are its services' ports.
      *
      * @param  array<string, mixed>  $app  app.* values from the server's own settings
      */
-    public function resolveConfig(string $name, string $role, mixed $sshFrom = null, array $app = []): array
+    public function resolveConfig(string $name, string $type, mixed $sshFrom = null, array $app = []): array
     {
         $config = $this->config;
-        unset($config['servers'], $config['role_overrides'], $config['overrides']);
+        unset($config['servers'], $config['role_overrides'], $config['overrides'], $config['types']);
+
+        $def = (array) ($this->config['types'][$type] ?? []);
+        $role = (string) ($def['app'] ?? 'none');
+        if (isset($def['services'])) {
+            $config['standards']['services'] = array_values((array) $def['services']);
+        }
+        if (isset($def['os'])) {
+            $config['standards']['os'] = self::systems((array) $def['os']);
+        }
+        if (isset($def['user'])) {
+            $config['security']['user'] = (string) $def['user'];
+        }
+        if (isset($def['jobs'])) {
+            $config['jobs'] = array_merge((array) ($config['jobs'] ?? []), (array) $def['jobs']);
+        }
+        $checks = $def['checks'] ?? $role;
+        $config['health_checks'] = is_array($checks)
+            ? array_values($checks)
+            : (array) ($this->config['checks'][$checks] ?? $this->config['roles'][$checks] ?? []);
 
         foreach ([$this->config['role_overrides'][$role] ?? [], $this->config['overrides'][$name] ?? []] as $overrides) {
             foreach ($overrides as $key => $value) {
@@ -214,29 +254,64 @@ final class ServerRepository
             }
         }
 
-        return self::coturnRules($config);
+        return self::serviceRules($config);
     }
 
-    /**
-     * coturn in standards.services opens its port (UDP and TCP) and relay range
-     * (UDP) to everyone, unless rules for those ports are there already.
-     */
-    private static function coturnRules(array $config): array
+    /** ['ubuntu 26.04', ...] (or the older [['id' => ..., 'version' => ...]]) as id/version pairs. */
+    private static function systems(array $list): array
     {
-        if (! in_array('coturn', (array) ($config['standards']['services'] ?? []), true)) {
-            return $config;
-        }
-        $have = array_map(fn (array $rule) => (string) $rule['port'], $config['firewall']['rules'] ?? []);
-        $port = (string) ($config['coturn']['port'] ?? 3478);
-        $relay = (string) ($config['coturn']['relay_ports'] ?? '49160:49260');
-
-        foreach ([[$port, 'any', 'TURN'], [$relay, 'udp', 'TURN relay']] as [$p, $proto, $comment]) {
-            if (! in_array($p, $have, true)) {
-                $config['firewall']['rules'][] = ['port' => $p, 'proto' => $proto, 'from' => ['any'], 'comment' => $comment];
+        $systems = [];
+        foreach ($list as $os) {
+            if (is_array($os)) {
+                $systems[] = $os;
+            } elseif (preg_match('/^\s*(\S+)\s+(\S+)\s*$/', (string) $os, $m)) {
+                $systems[] = ['id' => strtolower($m[1]), 'version' => $m[2]];
+            } else {
+                throw new InvalidArgumentException("os '{$os}' in config/server-kit.php: use 'id version', like 'ubuntu 26.04'.");
             }
         }
 
+        return $systems;
+    }
+
+    /**
+     * The firewall rules: the ports of the server's services (from 'services'),
+     * after any rules written out in firewall.rules, which win for their ports.
+     * coturn's port and relay range come from its ports there.
+     */
+    private static function serviceRules(array $config): array
+    {
+        $have = array_map(fn (array $rule) => (string) ($rule['port'] ?? ''), $config['firewall']['rules'] ?? []);
+        foreach ((array) ($config['standards']['services'] ?? []) as $service) {
+            foreach (self::ports((array) ($config['services'][$service] ?? [])) as [$port, $proto, $from]) {
+                if (! in_array($port, $have, true)) {
+                    $config['firewall']['rules'][] = ['port' => $port, 'proto' => $proto, 'from' => $from, 'comment' => $service];
+                    $have[] = $port;
+                }
+                if ($service === 'coturn') {
+                    $config['coturn'][str_contains($port, ':') ? 'relay_ports' : 'port'] ??= str_contains($port, ':') ? $port : (int) $port;
+                }
+            }
+        }
+        $config['firewall']['rules'] ??= [];
+
         return $config;
+    }
+
+    /**
+     * A service's ports: '443/tcp' => 'any', '3478' => ['admin', '10.0.0.0/8'].
+     *
+     * @return list<array{0: string, 1: string, 2: list<string>}> port, proto, sources
+     */
+    public static function ports(array $spec): array
+    {
+        $ports = [];
+        foreach ($spec as $key => $from) {
+            [$port, $proto] = array_pad(explode('/', (string) $key, 2), 2, 'any');
+            $ports[] = [trim($port), strtolower(trim($proto)), array_values(array_map('strval', (array) $from))];
+        }
+
+        return $ports;
     }
 
     private static function applyOverride(array $config, string $key, mixed $value): array

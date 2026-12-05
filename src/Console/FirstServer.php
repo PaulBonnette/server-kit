@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Console;
 
 use Dotenv\Dotenv;
 use InvalidArgumentException;
+use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
@@ -45,7 +46,7 @@ trait FirstServer
      * Ask for what's not given, save it to .env and load it. Null when .env
      * couldn't be written.
      *
-     * @param  array{host?: ?string, name?: ?string, user?: ?string}  $given
+     * @param  array{host?: ?string, name?: ?string, user?: ?string, type?: ?string}  $given
      */
     private function addServer(array $given = []): ?string
     {
@@ -69,6 +70,14 @@ trait FirstServer
             $name = strtolower(trim((string) $this->ask('Alias for it, like website or staging (lowercase letters and digits; also its database name)')));
         }
 
+        $type = strtolower(trim((string) ($given['type'] ?? '')));
+        $types = array_keys((array) config('server-kit.types', []));
+        if ($type === '') {
+            $type = count($types) === 1 || ! $this->input->isInteractive()
+                ? ($types[0] ?? 'laravel-website')
+                : (string) $this->choice('What kind of server is it? (types in config/server-kit.php)', $types);
+        }
+
         $user = trim((string) ($given['user'] ?? ''));
         if ($user === '') {
             $user = trim((string) $this->ask('Log in as (a new cloud server: root)', 'root'));
@@ -76,16 +85,22 @@ trait FirstServer
 
         $env = $this->laravel->basePath('.env');
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
-        [$content, $n] = EnvFile::addServer($content, ['ALIAS' => $name, 'HOST' => $host, 'USER' => $user]);
+        [$content, $n] = EnvFile::addServer($content, ['ALIAS' => $name, 'TYPE' => $type, 'HOST' => $host, 'USER' => $user]);
 
         if (@file_put_contents($env, $content) === false) {
-            $this->components->warn("Couldn't write .env. Add these lines to it:\n  SERVER_KIT_{$n}_ALIAS={$name}\n  SERVER_KIT_{$n}_HOST={$host}\n  SERVER_KIT_{$n}_USER={$user}");
+            $this->components->warn("Couldn't write .env. Add these lines to it:\n  SERVER_KIT_{$n}_ALIAS={$name}\n  SERVER_KIT_{$n}_TYPE={$type}\n  SERVER_KIT_{$n}_HOST={$host}\n  SERVER_KIT_{$n}_USER={$user}");
             self::loadServersFrom($content);
 
             return null;
         }
         $this->components->task(".env: SERVER_KIT_{$n}_* saved ({$name})", fn () => true);
         self::loadServersFrom($content);
+
+        // The first time: every setting in the project, where it can be read and changed.
+        $config = $this->laravel->configPath('server-kit.php');
+        if (! is_file($config) && is_dir(dirname($config)) && @file_put_contents($config, ConfigFile::text()) !== false) {
+            $this->components->task("config/server-kit.php written: types ({$type}, ...), services and every other setting", fn () => true);
+        }
 
         return $name;
     }

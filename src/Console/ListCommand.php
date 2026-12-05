@@ -41,7 +41,7 @@ class ListCommand extends Command
             }
         }
 
-        $headers = ['Name', 'Role', 'Connect', 'Path', 'URL', 'Tags'];
+        $headers = ['Name', 'Type', 'Connect', 'Path', 'URL', 'Tags'];
         if ($reachable !== []) {
             $headers[] = 'SSH';
         }
@@ -49,7 +49,7 @@ class ListCommand extends Command
         $this->table($headers, array_map(function (Server $s) use ($reachable) {
             $row = [
                 $s->name,
-                $s->role,
+                $s->type,
                 $s->destination().($s->port !== 22 ? ":{$s->port}" : ''),
                 $s->path ?? '',
                 $s->url ?? '',

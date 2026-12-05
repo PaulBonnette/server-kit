@@ -54,7 +54,7 @@ class ServerListTest extends TestCase
         $this->assertSame('web', $server->database());
         $this->assertSame('web_user', $server->databaseUser());
         $this->assertNull($server->setting('app.database_password'));
-        $withPassword = (new ServerRepository(['servers' => ['web' => ['host' => 'a', 'db_password' => 'correct-horse-battery']]]))->find('web');
+        $withPassword = ($this->repo(['servers' => ['web' => ['host' => 'a', 'db_password' => 'correct-horse-battery']]]))->find('web');
         $this->assertSame('correct-horse-battery', $withPassword->setting('app.database_password'));
     }
 
@@ -71,7 +71,7 @@ class ServerListTest extends TestCase
 
     public function test_select_by_name_tag_and_all(): void
     {
-        $repo = new ServerRepository([
+        $repo = $this->repo([
             'servers' => [
                 'web-1' => ['host' => 'a', 'tags' => 'web,production'],
                 'web-2' => ['host' => 'b', 'tags' => ['web', 'staging']],
@@ -91,7 +91,7 @@ class ServerListTest extends TestCase
 
     public function test_role_and_server_overrides_apply_in_order(): void
     {
-        $repo = new ServerRepository([
+        $repo = $this->repo([
             'servers' => [
                 'staging' => ['host' => 'a'],
                 'pi' => ['host' => 'b', 'role' => 'python'],
@@ -112,7 +112,8 @@ class ServerListTest extends TestCase
 
         $staging = $repo->find('staging');
         $this->assertSame('staging', $staging->setting('app.expect_env'));
-        $this->assertSame(['22', '80', '8080'], array_map(fn ($r) => (string) $r['port'], $staging->setting('firewall.rules')));
+        // Rules written out first, then the ports of its services that aren't there yet (caddy's 443).
+        $this->assertSame(['22', '80', '8080', '443'], array_map(fn ($r) => (string) $r['port'], $staging->setting('firewall.rules')));
 
         $pi = $repo->find('pi');
         $this->assertSame('production', $pi->setting('app.expect_env'));
@@ -121,7 +122,7 @@ class ServerListTest extends TestCase
 
     public function test_overrides_for_no_server_are_found(): void
     {
-        $repo = new ServerRepository([
+        $repo = $this->repo([
             'servers' => ['website' => ['host' => 'a'], 'test' => ['host' => 'b']],
             'overrides' => ['production' => ['x' => 1], 'websit' => ['x' => 1], 'test' => ['x' => 1]],
         ]);
@@ -136,9 +137,9 @@ class ServerListTest extends TestCase
         $this->assertSame("  Rename each to a server's alias, or delete it. websit → website?", $lines[1]);
 
         // One stray entry, one server without overrides: probably renamed.
-        $one = new ServerRepository(['servers' => ['website' => ['host' => 'a']], 'overrides' => ['production' => ['x' => 1]]]);
+        $one = $this->repo(['servers' => ['website' => ['host' => 'a']], 'overrides' => ['production' => ['x' => 1]]]);
         $this->assertSame('website', $one->strayOverrides()['production']['likely']);
-        $this->assertSame([], (new ServerRepository(['overrides' => ['production' => []]]))->strayOverrides());
+        $this->assertSame([], ($this->repo(['overrides' => ['production' => []]]))->strayOverrides());
     }
 
     public function test_ssh_from_addresses(): void
@@ -149,9 +150,10 @@ class ServerListTest extends TestCase
 
         // The package default: SSH only from the 'admin' source, which is empty until set.
         $defaults = require __DIR__.'/../../config/server-kit.php';
-        $ssh = array_values(array_filter($defaults['firewall']['rules'], fn ($r) => (int) $r['port'] === 22));
-        $this->assertSame(['admin'], $ssh[0]['from']);
-        $this->assertSame(['admin'], $defaults['role_overrides']['python']['firewall.rules'][0]['from']);
+        $this->assertSame(['22/tcp' => 'admin'], $defaults['services']['ssh']);
+        foreach ($defaults['types'] as $type) {
+            $this->assertContains('ssh', $type['services']);
+        }
         $this->assertFalse($defaults['firewall']['ssh_from_anywhere']);
 
         // SERVER_KIT_n_SSH_FROM replaces the admin source for that server only.
@@ -161,15 +163,23 @@ class ServerListTest extends TestCase
         ]);
         $this->assertSame('198.51.100.1, 198.51.100.2', $servers['web']['ssh_from']);
 
-        $repo = new ServerRepository(['servers' => $servers, 'firewall' => ['sources' => ['admin' => ['203.0.113.7']]]]);
+        $repo = $this->repo(['servers' => $servers, 'firewall' => ['sources' => ['admin' => ['203.0.113.7']]]]);
         $this->assertSame(['198.51.100.1', '198.51.100.2'], $repo->find('web')->setting('firewall.sources.admin'));
         $this->assertSame(['203.0.113.7'], $repo->find('pi')->setting('firewall.sources.admin'));
     }
 
     public function test_old_pi_role_name_means_python(): void
     {
-        $repo = new ServerRepository(['servers' => ['sensor' => ['host' => 'a', 'role' => 'pi']]]);
+        $repo = $this->repo(['servers' => ['sensor' => ['host' => 'a', 'role' => 'pi']]]);
 
         $this->assertSame('python', $repo->find('sensor')->role);
+    }
+
+    /** A repository with the package's standard types and services, like a real project. */
+    private function repo(array $config): ServerRepository
+    {
+        $defaults = require __DIR__.'/../../config/server-kit.php';
+
+        return new ServerRepository($config + ['types' => $defaults['types'], 'services' => $defaults['services']]);
     }
 }

@@ -154,12 +154,13 @@ class DeployTest extends TestCase
             ->expectsQuestion("Server's IP address or domain", 'not a host!')
             ->expectsQuestion("Server's IP address or domain", '203.0.113.9')
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'test')
+            ->expectsChoice('What kind of server is it? (types in config/server-kit.php)', 'laravel-website', ['laravel-website', 'pi-sensor'])
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('root@203.0.113.9')
             ->assertSuccessful();
 
         $this->assertSame(
-            "APP_NAME=x\n\n# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
+            "APP_NAME=x\n\n# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-website\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
     }
@@ -301,7 +302,7 @@ class DeployTest extends TestCase
             // Rebuilt at the same address: only the host key goes.
             $this->artisan('server:edit', ['--server' => 'test', '--forget-key' => true])->assertSuccessful();
 
-            foreach ([['--port' => '0'], ['--role' => 'php'], ['--path' => 'var/www'], ['--host' => 'not a host'], ['--user' => 'Bad User'], ['--alias' => 'all'], ['--alias' => 'web-2'], ['--alias' => '2web']] as $bad) {
+            foreach ([['--port' => '0'], ['--type' => 'php'], ['--path' => 'var/www'], ['--host' => 'not a host'], ['--user' => 'Bad User'], ['--alias' => 'all'], ['--alias' => 'web-2'], ['--alias' => '2web']] as $bad) {
                 $this->artisan('server:edit', ['--server' => 'test', ...$bad])->assertFailed();
             }
             $this->artisan('server:edit', ['--server' => 'test', '--url' => '-', '--tags' => 'web, Prod'])->assertSuccessful();
@@ -340,7 +341,7 @@ class DeployTest extends TestCase
                 ->expectsQuestion('Site\'s domain ("-" for none)', '')
                 ->expectsQuestion('App folder', '/var/www/app')
                 ->expectsOutputToContain('Database password will be initialized on the server with a random string.')
-                ->expectsQuestion('Role (laravel or python)', 'laravel')
+                ->expectsQuestion('Type (laravel-website, pi-sensor)', 'laravel-website')
                 ->expectsQuestion('Tags, comma separated ("-" for none)', '')
                 ->expectsQuestion('Branch deploy puts on it', 'main')
                 ->expectsConfirmation('Was test rebuilt (a fresh install at the same address)? Then forget its old SSH host key', 'yes')
@@ -427,6 +428,7 @@ class DeployTest extends TestCase
         $this->app->setBasePath($this->dir);
         $env = "SERVER_KIT_1_NAME=production\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=deploy\n";
         file_put_contents("{$this->dir}/.env", $env);
+        mkdir("{$this->dir}/config");
         config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9', 'user' => 'deploy']]]);
 
         $this->artisan('server:add')
@@ -435,12 +437,24 @@ class DeployTest extends TestCase
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'production')
             ->expectsOutputToContain('production is taken')
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'staging')
+            ->expectsChoice('What kind of server is it? (types in config/server-kit.php)', 'laravel-website', ['laravel-website', 'pi-sensor'])
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
+            ->expectsOutputToContain('config/server-kit.php written')
             ->expectsOutputToContain('composer server setup --server=staging')
             ->assertSuccessful();
+        $this->assertArrayHasKey('written', require "{$this->dir}/config/server-kit.php");
+
+        // The config command: already there, then replaced (the old one kept), then compared.
+        file_put_contents("{$this->dir}/config/server-kit.php", "<?php return ['overrides' => ['staging' => ['app.queue_workers' => 2]]];");
+        $this->artisan('server:config')->expectsOutputToContain('is already there')->assertSuccessful();
+        $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('from before types')->assertSuccessful();
+        $this->artisan('server:config', ['--force' => true])->expectsOutputToContain('Yours is in config/server-kit.old.php')->assertSuccessful();
+        $this->assertStringContainsString('app.queue_workers', file_get_contents("{$this->dir}/config/server-kit.old.php"));
+        $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('Types, services and checks are the same.')->assertSuccessful();
+        $this->artisan('server:config', ['--update-written' => true])->expectsOutputToContain('written stamp set')->assertSuccessful();
 
         $this->assertSame(
-            $env."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
+            $env."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_TYPE=laravel-website\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
         $this->assertArrayHasKey('staging', config('server-kit.servers'));
@@ -474,7 +488,7 @@ class DeployTest extends TestCase
             ->assertFailed();
         $this->artisan('server:add', ['name' => 'web2', '--host' => '198.51.100.2', '--user' => 'root', '--no-interaction' => true])
             ->assertSuccessful();
-        $this->assertStringContainsString("SERVER_KIT_1_ALIAS=web2\nSERVER_KIT_1_HOST=198.51.100.2\nSERVER_KIT_1_USER=root\n", file_get_contents("{$this->dir}/.env"));
+        $this->assertStringContainsString("SERVER_KIT_1_ALIAS=web2\nSERVER_KIT_1_TYPE=laravel-website\nSERVER_KIT_1_HOST=198.51.100.2\nSERVER_KIT_1_USER=root\n", file_get_contents("{$this->dir}/.env"));
     }
 
     public function test_env_file_servers(): void

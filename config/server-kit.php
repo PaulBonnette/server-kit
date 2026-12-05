@@ -8,14 +8,14 @@ use PaulBonnette\ServerKit\Servers\ServerList;
 | server-kit (WORK IN PROGRESS: do not use on servers you care about yet)
 |--------------------------------------------------------------------------
 |
-| How settings are resolved for one server:
-|   1. everything in this file,
-|   2. then 'role_overrides' for the server's role (e.g. 'python'),
-|   3. then 'overrides' for the server's name.
-| Override keys use dot notation ('firewall.strict' => false). Two special
-| keys edit the rule list instead of replacing it:
-|   'firewall.rules.add'    => [ [rule], [rule] ]
-|   'firewall.rules.remove' => [ 3306, '6001:6002' ]   (by port)
+| Every setting is in this file, with its standard value: change what you
+| need. Each server in .env names a type (SERVER_KIT_1_TYPE=laravel-website),
+| and gets that type's services, operating systems and checks. A service's
+| ports are opened in the firewall for every server that runs it.
+|
+| `composer server config` writes a copy of this file into your project.
+| 'written' says when: `composer server config --compare` shows what the
+| standard types, services and checks look like now.
 |
 */
 
@@ -29,15 +29,67 @@ return [
     |   SERVER_KIT_1_ALIAS=production      SERVER_KIT_1_HOST=203.0.113.9
     |   SERVER_KIT_1_USER=deploy           SERVER_KIT_1_PORT=22
     |   SERVER_KIT_1_PATH=/var/www/app     SERVER_KIT_1_URL=https://example.com
-    |   SERVER_KIT_1_ROLE=laravel|python   SERVER_KIT_1_TAGS=web,production
+    |   SERVER_KIT_1_TYPE=laravel-website  SERVER_KIT_1_TAGS=web,production
+    |   (a type from 'types' below; SERVER_KIT_1_ROLE=laravel|python still works)
     |   SERVER_KIT_1_IDENTITY=~/.ssh/id_ed25519   (optional key file)
     |   SERVER_KIT_1_DB_PASSWORD=...       (optional; otherwise random, made on the server)
     | The alias is lowercase letters and digits, starting with a letter: the app's
     | database is named after it, and its user is {alias}_user.
     | You can also list servers here directly, keyed by name, with the same
-    | keys in lower case: 'web-2' => ['host' => '...', 'role' => 'laravel'].
+    | keys in lower case: 'web2' => ['host' => '...', 'type' => 'laravel-website'].
     */
     'servers' => ServerList::fromEnv(),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Types: what each kind of server runs
+    |--------------------------------------------------------------------------
+    | A server's type is SERVER_KIT_n_TYPE in .env. For a server that is a bit
+    | different, copy a type, give the copy a new name, change it, and use that
+    | name in .env. A type has:
+    |   'app'      => what deploy and setup do: 'laravel', 'python' or null (none)
+    |   'services' => systemd units that must be running ('services' below opens their ports)
+    |   'os'       => accepted systems, 'id version' from /etc/os-release
+    |   'checks'   => which list of health checks ('checks' below)
+    |   'user'     => optional: the login user, instead of security.user
+    |   'jobs'     => optional: timer-started services and their most allowed age
+    */
+    'types' => [
+        // A Laravel site behind Caddy over HTTPS.
+        'laravel-website' => [
+            'app' => 'laravel',
+            'services' => ['ssh', 'caddy', 'php*-fpm', 'cron'],
+            'os' => ['ubuntu 26.04'],
+            'checks' => 'laravel',
+        ],
+        // A Python program, e.g. on a Raspberry Pi, reading sensors and sending
+        // the readings out: nothing listens but SSH.
+        'pi-sensor' => [
+            'app' => 'python',
+            'services' => ['ssh', 'cron'],
+            'os' => ['ubuntu 26.04', 'debian 12', 'debian 13', 'raspbian 12'],   // Raspberry Pi OS 64-bit is debian
+            'checks' => 'python',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Services: the ports each one opens
+    |--------------------------------------------------------------------------
+    | 'port/proto' => who may connect: 'any', 'admin' (SERVER_KIT_SSH_FROM), a
+    | name from firewall.sources, an IP address or range, or a list of them.
+    | 'from:to' is a range, and no /proto means both tcp and udp. A service that
+    | opens nothing (php*-fpm, cron, your own programs) needn't be listed.
+    */
+    'services' => [
+        'ssh' => ['22/tcp' => 'admin'],
+        // HTTPS only: Caddy gets certificates over 443, so port 80 stays closed.
+        'caddy' => ['443/tcp' => 'any'],
+        'nginx' => ['80/tcp' => 'any', '443/tcp' => 'any'],
+        // TURN relay for WebRTC (settings in 'coturn' below): its port, and the media range.
+        'coturn' => ['3478' => 'any', '49160:49260/udp' => 'any'],
+        // 'my-dashboard' => ['8080/tcp' => '192.168.1.0/24'],
+    ],
 
     'ssh' => [
         'binary' => env('SERVER_KIT_SSH', 'ssh'),
@@ -55,13 +107,9 @@ return [
     |--------------------------------------------------------------------------
     | Standards: what a correctly set up server looks like
     |--------------------------------------------------------------------------
+    | (Its operating system and services come from its type.)
     */
     'standards' => [
-
-        // Any of these is accepted. 'id' and 'version' come from /etc/os-release.
-        'os' => [
-            ['id' => 'ubuntu', 'version' => '26.04'],
-        ],
 
         'php' => [
             'version' => '8.4',          // minimum major.minor
@@ -71,14 +119,11 @@ return [
             ],
         ],
 
-        // Extra apt packages for the laravel role (database drivers etc.), e.g. 'php-mysql', 'php-pgsql'.
+        // Extra apt packages for Laravel servers (database drivers etc.), e.g. 'php-mysql', 'php-pgsql'.
         'php_packages' => ['php-sqlite3'],
 
         'composer' => true,
         'node' => null,                 // e.g. '24' (minimum major); null = don't check
-
-        // systemd units that must be active. * matches any version ('php*-fpm').
-        'services' => ['caddy', 'php*-fpm', 'cron'],
 
         'resources' => [
             'disks' => ['/'],
@@ -127,8 +172,8 @@ return [
     |--------------------------------------------------------------------------
     | Firewall (ufw)
     |--------------------------------------------------------------------------
-    | Each rule names a port (or 'from:to' range), a protocol, and exactly who
-    | may connect. Sources are names from 'sources' or raw IPs / CIDR ranges.
+    | The rules are the ports of the server's services (see 'services'). Sources
+    | are names used there.
     */
     'firewall' => [
         'default_incoming' => 'deny',
@@ -144,12 +189,7 @@ return [
             // 'lan'    => ['192.168.1.0/24'],
         ],
 
-        'rules' => [
-            ['port' => 22, 'proto' => 'tcp', 'from' => ['admin'], 'comment' => 'SSH'],
-            ['port' => 443, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'HTTPS'],
-        ],
-
-        // true = any allow rule on the server that isn't listed above fails.
+        // true = any allow rule on the server that no service opens fails.
         'strict' => true,
 
         // SSH open to the whole internet always fails the firewall check, whatever
@@ -163,7 +203,7 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Laravel application (role 'laravel')
+    | Laravel application (types with 'app' => 'laravel')
     |--------------------------------------------------------------------------
     | SERVER_KIT_n_PATH is the app folder. If it contains a 'current' symlink
     | (zero-downtime layout) that is used. Caddy serves {path}/public over HTTPS
@@ -194,17 +234,15 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | coturn: a TURN relay (WebRTC), for servers with 'coturn' in standards.services
+    | coturn: a TURN relay (WebRTC), for types with 'coturn' in their services
     |--------------------------------------------------------------------------
-    | setup installs it, writes /etc/turnserver.conf and opens the port (UDP and
-    | TCP) and relay range (UDP) in the firewall. Passwords are short-lived and
+    | setup installs it and writes /etc/turnserver.conf. Its port and relay range
+    | are the ones in services.coturn. Passwords are short-lived and
     | signed by the app with a shared secret (TURN REST API): setup makes the
     | secret on the server the first time and keeps it; the app's TURN_SECRET
     | must match it. Relaying to private and internal addresses is refused.
     */
     'coturn' => [
-        'port' => 3478,
-        'relay_ports' => '49160:49260',  // UDP range for relayed media: about 2 ports per call
         'realm' => null,                 // null = the site's domain, or the server's name
         'total_quota' => 2000,           // most relayed sessions at once
         'max_allocate_lifetime' => 120,  // seconds a relay lasts without a refresh
@@ -213,7 +251,7 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Python application (role 'python')
+    | Python application (types with 'app' => 'python')
     |--------------------------------------------------------------------------
     | SERVER_KIT_n_PATH is the project folder; its virtualenv is '{path}/{venv}'.
     */
@@ -237,17 +275,19 @@ return [
     | Scheduled jobs (systemd)
     |--------------------------------------------------------------------------
     | Oneshot services started by a timer: the last run must have succeeded
-    | and finished within the given age.
+    | and finished within the given age. For every server; a type's 'jobs'
+    | are for its servers only.
     |   'jobs' => ['sensor-upload.service' => '15 minutes'],
     */
     'jobs' => [],
 
     /*
     |--------------------------------------------------------------------------
-    | Checks to run for each role
+    | Health checks: the lists types choose from ('checks' => 'laravel')
     |--------------------------------------------------------------------------
+    | A check that doesn't fit a server skips itself (Caddy without caddy, ...).
     */
-    'roles' => [
+    'checks' => [
         'laravel' => [
             Checks\OperatingSystem::class,
             Checks\PendingUpdates::class,
@@ -302,36 +342,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Role overrides
+    | One server's own settings (by alias): rarely needed
     |--------------------------------------------------------------------------
-    */
-    'role_overrides' => [
-        // Python projects run on Ubuntu servers or on Raspberry Pis.
-        'python' => [
-            'standards.os' => [
-                ['id' => 'ubuntu', 'version' => '26.04'],
-                ['id' => 'debian', 'version' => '12'],     // Raspberry Pi OS 64-bit (Bookworm)
-                ['id' => 'debian', 'version' => '13'],     // Raspberry Pi OS 64-bit (Trixie)
-                ['id' => 'raspbian', 'version' => '12'],   // Raspberry Pi OS 32-bit
-            ],
-            'standards.services' => ['ssh', 'cron'],
-            'firewall.rules' => [
-                ['port' => 22, 'proto' => 'tcp', 'from' => ['admin'], 'comment' => 'SSH'],
-            ],
-        ],
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Per-server overrides (keyed by server name)
-    |--------------------------------------------------------------------------
+    | Prefer a type of its own. Keys use dot notation. When you change a
+    | server's alias in .env, change it here too.
     */
     'overrides' => [
-        // 'staging' => [
-        //     'app.expect_env' => 'staging',
-        //     'app.debug_must_be_off' => false,
-        //     'firewall.rules.add' => [['port' => 8080, 'proto' => 'tcp', 'from' => ['office']]],
-        //     'firewall.rules.remove' => [80],
-        // ],
+        // 'staging' => ['app.expect_env' => 'staging', 'app.debug_must_be_off' => false],
     ],
 ];

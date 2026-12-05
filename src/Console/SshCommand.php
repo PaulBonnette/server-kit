@@ -35,7 +35,7 @@ class SshCommand extends Command
                 ? array_key_first($all)
                 : select('Which server?', array_combine(
                     array_keys($all),
-                    array_map(fn ($s) => "{$s->name}  ({$s->destination()}, {$s->role})", $all),
+                    array_map(fn ($s) => "{$s->name}  ({$s->destination()}, {$s->type})", $all),
                 ));
         }
 

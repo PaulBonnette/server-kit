@@ -32,10 +32,6 @@ class ServerKitServiceProvider extends ServiceProvider
             return;
         }
 
-        $this->publishes([
-            __DIR__.'/../config/project.stub.php' => config_path('server-kit.php'),
-        ], 'server-kit-config');
-
         $this->commands([
             Console\ListCommand::class,
             Console\AddCommand::class,
@@ -51,6 +47,7 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\BranchCommand::class,
             Console\PathCommand::class,
             Console\EditCommand::class,
+            Console\ConfigCommand::class,
         ]);
     }
 }

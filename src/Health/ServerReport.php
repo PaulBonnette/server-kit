@@ -50,6 +50,7 @@ final class ServerReport
         return [
             'server' => $this->server->name,
             'host' => $this->server->host,
+            'type' => $this->server->type,
             'role' => $this->server->role,
             'reachable' => $this->reachable,
             'error' => $this->error,

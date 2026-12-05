@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\Health\Status;
@@ -32,6 +33,10 @@ class HealthCommand extends Command
     public function handle(ServerRepository $repository, HealthRunner $runner): int
     {
         Warning::show($this);
+        $path = $this->laravel->configPath('server-kit.php');
+        if (! $this->option('json') && ($notice = ConfigFile::notice(is_file($path) ? (array) require $path : null)) !== null) {
+            $this->line("<fg=yellow>{$notice}</>");
+        }
 
         $servers = $repository->select($this->targets('servers'), $this->listOption('tag'));
         if ($servers === []) {
@@ -77,7 +82,7 @@ class HealthCommand extends Command
         foreach ($reports as $report) {
             $this->newLine();
             $name = str_pad($report->server->name, $width);
-            $host = "<fg=gray>{$report->server->destination()} · {$report->server->role}</>";
+            $host = "<fg=gray>{$report->server->destination()} · {$report->server->type}</>";
 
             if (! $report->reachable) {
                 $this->line("<fg=red>✗</> <options=bold>{$name}</>{$host}");

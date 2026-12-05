@@ -35,15 +35,49 @@ class ConfigMergeTest extends TestCase
         $this->app['config']->set('server-kit', ['overrides' => ['web' => ['app.queue_workers' => 3]]]);
         (new \PaulBonnette\ServerKit\ServerKitServiceProvider($this->app))->register();
 
-        $this->assertNotEmpty(config('server-kit.roles.laravel'));
-        $this->assertSame(['caddy', 'php*-fpm', 'cron'], config('server-kit.standards.services'));
+        $this->assertNotEmpty(config('server-kit.checks.laravel'));
+        $this->assertSame(['ssh', 'caddy', 'php*-fpm', 'cron'], config('server-kit.types.laravel-website.services'));
         $this->assertSame(3, config('server-kit.overrides.web')['app.queue_workers']);
     }
 
-    public function test_the_published_stub_is_valid(): void
+    public function test_the_written_file_is_the_standard_one_stamped(): void
     {
-        $stub = require __DIR__.'/../../config/project.stub.php';
-        $this->assertIsArray($stub);
-        $this->assertArrayHasKey('overrides', $stub);
+        $text = \PaulBonnette\ServerKit\ConfigFile::text('2026-12-05');
+        $file = tempnam(sys_get_temp_dir(), 'sk').'.php';
+        file_put_contents($file, $text);
+        $config = require $file;
+
+        $this->assertSame('2026-12-05', $config['written']['on']);
+        $this->assertSame(\PaulBonnette\ServerKit\ConfigFile::fingerprint($config), $config['written']['standard']);
+        $this->assertSame(['laravel-website', 'pi-sensor'], array_keys($config['types']));
+        $this->assertNull(\PaulBonnette\ServerKit\ConfigFile::notice($config), 'current: nothing to say');
+        $this->assertSame([], \PaulBonnette\ServerKit\ConfigFile::compare($config));
+
+        // Stamping again replaces the stamp.
+        $again = \PaulBonnette\ServerKit\ConfigFile::stamp($text, '2027-01-01');
+        $this->assertSame(1, substr_count($again, "'written' =>"));
+        $this->assertStringContainsString("'on' => '2027-01-01'", $again);
+        unlink($file);
+    }
+
+    public function test_an_older_file_is_noticed_and_compared(): void
+    {
+        $config = \PaulBonnette\ServerKit\ConfigFile::standard();
+        $config['written'] = ['by' => 'dev-main abc1234', 'on' => '2026-01-01', 'standard' => 'old'];
+        $config['types']['laravel-website']['services'][] = 'coturn';
+        $config['types']['laravel-website']['os'] = ['ubuntu 24.04'];
+        unset($config['types']['pi-sensor']);
+        $config['types']['mine'] = ['app' => null];
+
+        $this->assertStringContainsString('is from 2026-01-01 (dev-main abc1234)', (string) \PaulBonnette\ServerKit\ConfigFile::notice($config));
+        $lines = \PaulBonnette\ServerKit\ConfigFile::compare($config);
+        $this->assertContains('~ types.laravel-website.services: yours also has coturn', $lines);
+        $this->assertContains('~ types.laravel-website.os: the standard also has ubuntu 26.04', $lines);
+        $this->assertContains('~ types.laravel-website.os: yours also has ubuntu 24.04', $lines);
+        $this->assertStringStartsWith('+ types.pi-sensor: new in the standard', implode("\n", array_filter($lines, fn ($l) => str_contains($l, 'pi-sensor'))));
+        $this->assertContains('  types.mine: yours only', $lines);
+
+        // A small file from before types: write the full one.
+        $this->assertStringContainsString('composer server config --force', (string) \PaulBonnette\ServerKit\ConfigFile::notice(['overrides' => []]));
     }
 }

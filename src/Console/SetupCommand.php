@@ -17,11 +17,11 @@ use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Process\Process;
 
 /**
- * Take a server to the standard for its role, from a fresh install.
+ * Take a server to the standard for its type, from a fresh install.
  *
  *   1. logged in as root? first run server:user (non-root sudo user, key-only SSH)
  *   2. base: updates, automatic security updates, fail2ban, time sync, cron, ufw
- *   3. role: laravel (Caddy or nginx, PHP-FPM, Composer, app folder, scheduler) or python
+ *   3. its type's app: laravel (Caddy or nginx, PHP-FPM, Composer, app folder, scheduler) or python
  *   4. firewall: exactly the configured rules; never switched on unless this
  *      connection's address is allowed SSH, and switched off again if a new
  *      login fails afterwards
@@ -43,7 +43,7 @@ class SetupCommand extends Command
         {--no-firewall : Leave the firewall alone}
         {--yes : Don\'t ask before each step}';
 
-    protected $description = 'Set up a server for its role (Laravel or Python): packages, security, firewall';
+    protected $description = 'Set up a server for its type (Laravel or Python): packages, security, firewall';
 
     public function handle(ServerRepository $servers, Ssh $ssh, HealthRunner $runner): int
     {
@@ -64,7 +64,7 @@ class SetupCommand extends Command
         $server = $servers->find($target);
 
         if (! in_array($server->role, ['laravel', 'python'], true)) {
-            $this->components->error("server:setup knows the roles laravel and python, not '{$server->role}'.");
+            $this->components->error("Type {$server->type} has 'app' => '{$server->role}': setup knows laravel and python.");
 
             return self::FAILURE;
         }
@@ -116,7 +116,7 @@ class SetupCommand extends Command
         }
 
         $this->newLine();
-        $this->line("Setting up <options=bold>{$server->name}</> as <options=bold>{$server->destination()}</> for role <options=bold>{$server->role}</>:");
+        $this->line("Setting up <options=bold>{$server->name}</> as <options=bold>{$server->destination()}</> as a <options=bold>{$server->type}</>:");
         $this->line('  • '.($this->option('no-upgrade') ? 'no updates' : 'install pending updates').', automatic security updates, fail2ban, time sync, cron');
         if (($hostname = Provision::hostnameFor($server)) !== null) {
             $this->line("  • hostname {$hostname} (shown in the prompt; kept after reboots)");

@@ -64,6 +64,7 @@ class ChecksTest extends TestCase
             'firewall.sources' => ['office' => ['198.51.100.10']],
             'firewall.rules' => [['port' => 22, 'proto' => 'tcp', 'from' => ['office']]],
             'firewall.ssh_min_sources' => 0,
+            'standards.services' => ['ssh'],   // its port 22 is the rule above
         ]);
 
         $ok = new Output("Status: active\nDefault: deny (incoming), allow (outgoing)\n\nTo  Action  From\n--  ------  ----\n22/tcp   ALLOW IN   198.51.100.10\n");
