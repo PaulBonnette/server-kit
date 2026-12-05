@@ -135,14 +135,14 @@ final class DeployScripts
         $turn = $turnSecret
             ? <<<'SH'
             secret=$(asroot sed -n 's/^static-auth-secret=//p' /etc/turnserver.conf 2>/dev/null | head -1)
-            if [ -n "$secret" ]; then set_env TURN_SECRET "$secret"; added="$added, TURN_SECRET from coturn"; fi
+            if [ -n "$secret" ]; then set_env TURN_SECRET "$secret"; added="$added; TURN_SECRET from coturn"; fi
             SH
             : '';
 
         return self::PRELUDE.<<<SH
         d={$dir}
         [ -d "\$d/current" ] && d="\$d/current"
-        if asroot test -e "\$d/.env"; then echo "step=.env already there: left as it is"; exit 0; fi
+        if asroot test -e "\$d/.env"; then echo "env=kept"; echo "step=.env already there: left as it is"; exit 0; fi
 
         umask 077   # the copies being edited hold the key: this user only
         new=\$(mktemp)
@@ -171,7 +171,7 @@ final class DeployScripts
             set_env DB_DATABASE "\$file"
             asroot install -d -m 2775 -o {$who} -g www-data "\$d/database"
             if ! asroot test -e "\$file"; then asroot install -m 664 -o {$who} -g www-data /dev/null "\$file"; fi
-            added="\$added, SQLite database \$file (writable by www-data)"
+            added="\$added; SQLite database \$file (writable by www-data)"
             ;;
           mysql|mariadb|pgsql)
             if [ -z "\$pass" ]; then pass=\$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'); how="a random password"; else how="its password"; fi
@@ -185,7 +185,7 @@ final class DeployScripts
         ALTER ROLE "\$dbuser" PASSWORD '\$pass';
         SELECT 'CREATE DATABASE "\$db" OWNER "\$dbuser"' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '\$db')\\gexec
         SQL
-              added="\$added, PostgreSQL database \$db and user \$dbuser with \$how"
+              added="\$added; PostgreSQL database \$db and user \$dbuser with \$how"
             elif [ "\$conn" != pgsql ] && command -v mysql >/dev/null && { systemctl is-active -q mysql || systemctl is-active -q mariadb; }; then
               asroot mysql <<SQL
         CREATE DATABASE IF NOT EXISTS \\`\$db\\`;
@@ -193,9 +193,9 @@ final class DeployScripts
         ALTER USER '\$dbuser'@'localhost' IDENTIFIED BY '\$pass';
         GRANT ALL PRIVILEGES ON \\`\$db\\`.* TO '\$dbuser'@'localhost';
         SQL
-              added="\$added, MySQL database \$db and user \$dbuser with \$how"
+              added="\$added; MySQL database \$db and user \$dbuser with \$how"
             else
-              added="\$added, DB_DATABASE \$db, DB_USERNAME \$dbuser and \$how"
+              added="\$added; DB_DATABASE \$db, DB_USERNAME \$dbuser and \$how"
               echo "step=! no \$conn server runs here: create database \$db and user \$dbuser with the DB_PASSWORD in .env (read it with sudo), or point DB_HOST at your database"
             fi
             ;;
@@ -203,7 +203,11 @@ final class DeployScripts
 
         asroot install -m 640 -o {$who} -g www-data "\$new" "\$d/.env"
         rm -f "\$new"
-        echo "step=.env made from \$from: "{$list}", \$added (owner {$owner}, readable by www-data, no one else)"
+        echo "env=made"
+        echo "env_from=\$from"
+        echo "env_values="{$list}
+        echo "env_set=\$added"
+        echo "step=.env created for the first time, from \$from: "{$list}"; \$added (owner {$owner}, readable by www-data, no one else)"
 
         SH;
     }

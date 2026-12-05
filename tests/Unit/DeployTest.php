@@ -392,10 +392,14 @@ class DeployTest extends TestCase
         $this->assertSame('640', substr(sprintf('%o', fileperms("{$app}/.env")), -3), 'readable by www-data only');
         $this->assertStringNotContainsString('base64:', $out, 'the key is never printed');
         $this->assertStringContainsString('SQLite database', $out);
+        $this->assertStringContainsString("env=made\n", $out, 'deploy tells you it made .env');
+        $this->assertMatchesRegularExpression('/^env_set=new APP_KEY; SQLite database /m', $out);
 
         // Only when there's no .env: an existing one is never touched.
         file_put_contents("{$app}/.env", "MINE=1\n");
-        $this->assertStringContainsString('.env already there: left as it is', $run($app, DeployScripts::env($app, $me, ['APP_ENV' => 'production'])));
+        $kept = $run($app, DeployScripts::env($app, $me, ['APP_ENV' => 'production']));
+        $this->assertStringContainsString('.env already there: left as it is', $kept);
+        $this->assertStringContainsString("env=kept\n", $kept);
         $this->assertSame("MINE=1\n", file_get_contents("{$app}/.env"));
 
         // MySQL with no MySQL on the server: name, user and a random password, and what to do.

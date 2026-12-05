@@ -113,7 +113,8 @@ class DeployCommand extends Command
         }
 
         // 5. The app's .env, the first time only: production settings and a new APP_KEY.
-        if ($server->role === 'laravel' && $this->remote($ssh, $server, DeployScripts::env(
+        $env = null;
+        if ($server->role === 'laravel' && ($env = $this->remote($ssh, $server, DeployScripts::env(
             (string) $server->path,
             Provision::appUser($server),
             self::envValues($server),
@@ -121,7 +122,7 @@ class DeployCommand extends Command
             database: $server->database(),
             username: $server->databaseUser(),
             password: ((string) $server->setting('app.database_password')) ?: null,
-        )) === null) {
+        ))) === null) {
             return self::FAILURE;
         }
 
@@ -132,9 +133,30 @@ class DeployCommand extends Command
 
         $this->newLine();
         $this->components->info("The code is on {$server->name} in {$server->path}.");
+        if ($env !== null) {
+            $this->envSummary($server, self::pairs($env));
+        }
         $this->line('Installing it (composer, database, assets) is the next part of deploy: not built yet.');
 
         return self::SUCCESS;
+    }
+
+    /** Say plainly whether the app's .env was made just now, and what went in it. */
+    private function envSummary(Server $server, array $env): void
+    {
+        $file = "{$server->path}/.env";
+        if (($env['env'] ?? '') === 'made') {
+            $this->line("  <options=bold>.env</> created on {$server->name} for the first time, from {$env['env_from']}:");
+            foreach ([$env['env_values'] ?? '', ...explode(';', $env['env_set'] ?? '')] as $item) {
+                if (trim($item) !== '') {
+                    $this->line('    - '.trim($item));
+                }
+            }
+            $this->line("  Fill in the rest (mail, API keys, ...): composer server ssh {$server->name}, then sudo -u ".Provision::appUser($server)." nano {$file}");
+        } elseif (($env['env'] ?? '') === 'kept') {
+            $this->line("  <options=bold>.env</> was already there: left as it is ({$file}).");
+        }
+        $this->newLine();
     }
 
     /** The app folder and domain: asked the first time, kept in .env. */
