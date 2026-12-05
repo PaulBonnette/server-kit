@@ -337,7 +337,7 @@ class DeployTest extends TestCase
                 ->expectsQuestion('SSH port', '22')
                 ->expectsQuestion('Site\'s domain ("-" for none)', '')
                 ->expectsQuestion('App folder', '/var/www/app')
-                ->expectsQuestion('Database password (Enter: deploy asks)', 'correct-horse-battery')
+                ->expectsQuestion('Database password (Enter: a random one, made on the server)', 'correct-horse-battery')
                 ->expectsQuestion('Role (laravel or python)', 'laravel')
                 ->expectsQuestion('Tags, comma separated ("-" for none)', '')
                 ->expectsQuestion('Branch deploy puts on it', 'main')

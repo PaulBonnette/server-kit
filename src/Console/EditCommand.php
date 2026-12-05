@@ -81,7 +81,7 @@ class EditCommand extends Command
 
                 return self::FAILURE;
             }
-            $this->line("Editing <options=bold>{$server->name}</>. Press Enter to keep a value.");
+            $this->line("Editing <options=bold>{$server->name}</>. Press Enter to keep a value, or type - to clear the domain, tags or password.");
             foreach (self::ASKED as $field) {
                 $given[$field] = $this->askFor($field, $current[$field], $server);
             }
@@ -172,7 +172,7 @@ class EditCommand extends Command
     {
         while (true) {
             $value = $field === 'db-password'   // not echoed or shown; Enter keeps it
-                ? (trim((string) $this->secret('Database password'.($current === '' ? ' (Enter: deploy asks)' : ' (Enter to keep)'))) ?: $current)
+                ? (trim((string) $this->secret('Database password'.($current === '' ? ' (Enter: a random one, made on the server)' : ' (Enter to keep, - to clear)'))) ?: $current)
                 : trim((string) $this->ask(self::FIELDS[$field][1], $current === '' ? null : $current));
             $problem = self::problem($field, self::normalize($field, $value), $server);
             if ($problem === null) {
