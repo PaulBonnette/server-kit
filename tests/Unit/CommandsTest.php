@@ -200,4 +200,15 @@ class CommandsTest extends TestCase
             ->expectsOutputToContain('is the app user')
             ->assertFailed();
     }
+
+    public function test_info_shows_each_server_and_its_code(): void
+    {
+        Artisan::call('server:info', ['servers' => ['web', 'gone']]);
+        $out = Artisan::output();
+
+        $this->assertStringContainsString('web  deploy@localhost · laravel-website', $out);
+        $this->assertMatchesRegularExpression('/branch\s+main: (not deployed yet|.*not a git clone)/', $out);
+        $this->assertStringContainsString('firewall', $out);
+        $this->assertStringContainsString("can't connect", $out);   // gone
+    }
 }

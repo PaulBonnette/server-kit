@@ -9,6 +9,7 @@ Manage the remote servers that **Laravel and Python projects** run on (Ubuntu se
 ```bash
 composer server list --ping                     # servers in .env, and whether SSH reaches them
 composer server add                             # add a server to .env (asks for address, alias, type, login)
+composer server info                            # each server: site, repository and commit (behind?), services, firewall
 composer server config --compare                # your types and services next to today's standard ones
 composer server edit test                       # change a server's address, login, domain, ... (asks; or --host= --user= ...)
 composer server ssh --server=production         # open a shell in the app folder
@@ -257,6 +258,8 @@ From a fresh Ubuntu 26.04 (or Raspberry Pi OS) server where your key logs in as 
 It asks before each change (`--yes` skips the questions). Running it again is safe: only what's missing or different changes. Tested end to end against fresh Ubuntu 26.04 and Debian 13 servers.
 
 ## Deploying
+
+To see what each server has, problems or not: `composer server info` (one server: `composer server info website`). It shows the site and app folder, the repository (this project's `origin`), the commit the server is at and how far behind the branch on origin it is, when that was deployed and the front end built, its services and whether they run, and the firewall its services open. It only reads.
 
 ```bash
 composer server deploy --server=test
