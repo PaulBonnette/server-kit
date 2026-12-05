@@ -395,7 +395,7 @@ class DeployCommand extends Command
 
         $this->line("  <fg=red>✗</> {$server->name} can't read {$repo->name()}: the repository is private.");
         $this->explainDeployKey($server, $repo);
-        if (! $this->confirm("Give {$server->name} read-only access to it?", false)) {
+        if (! $this->confirm("Give {$server->name} read-only access to it?", true)) {
             return null;
         }
 
