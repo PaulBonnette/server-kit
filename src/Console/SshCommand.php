@@ -32,7 +32,7 @@ class SshCommand extends Command
         $name = $this->target('name');
         if ($name === null) {
             $name = count($all) === 1
-                ? array_key_first($all)
+                ? self::onlyServer($this, $all)
                 : select('Which server?', array_combine(
                     array_keys($all),
                     array_map(fn ($s) => "{$s->name}  ({$s->destination()}, {$s->type})", $all),

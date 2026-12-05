@@ -17,7 +17,7 @@ class ChecksTest extends TestCase
 
         $this->assertSame(Status::Ok, $check->evaluate($this->server(), $out)->status);
         $this->assertSame(Status::Warn, $check->evaluate($this->server(), new Output("id=ubuntu\nversion=24.04\npretty=Ubuntu 24.04"))->status);
-        $this->assertSame(Status::Ok, $check->evaluate($this->server(['role' => 'python']), new Output("id=debian\nversion=12\npretty=Debian GNU/Linux 12 (bookworm)"))->status);
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(['type' => 'pi-sensor']), new Output("id=debian\nversion=12\npretty=Debian GNU/Linux 12 (bookworm)"))->status);
     }
 
     public function test_pending_updates(): void
@@ -62,9 +62,9 @@ class ChecksTest extends TestCase
         $check = new Checks\Firewall;
         $server = $this->server(config: [
             'firewall.sources' => ['office' => ['198.51.100.10']],
-            'firewall.rules' => [['port' => 22, 'proto' => 'tcp', 'from' => ['office']]],
+            'services.ssh' => ['22/tcp' => 'office'],
             'firewall.ssh_min_sources' => 0,
-            'standards.services' => ['ssh'],   // its port 22 is the rule above
+            'standards.services' => ['ssh'],
         ]);
 
         $ok = new Output("Status: active\nDefault: deny (incoming), allow (outgoing)\n\nTo  Action  From\n--  ------  ----\n22/tcp   ALLOW IN   198.51.100.10\n");
@@ -108,10 +108,7 @@ class ChecksTest extends TestCase
         $this->assertSame('Allow SSH only from your addresses: composer server setup --server=web --no-upgrade', $result->hint);
 
         // Even when the config itself opens SSH to everyone...
-        $config = ['firewall.rules' => [
-            ['port' => 22, 'proto' => 'tcp', 'from' => ['any']],
-            ['port' => 443, 'proto' => 'tcp', 'from' => ['any']],
-        ]];
+        $config = ['services.ssh' => ['22/tcp' => 'any']];
         $this->assertSame(Status::Fail, $check->evaluate($this->server(config: $config), $everyone)->status);
         // ...unless that is switched on on purpose.
         $this->assertSame(Status::Ok, $check->evaluate($this->server(config: $config + ['firewall.ssh_from_anywhere' => true]), $everyone)->status);
@@ -169,7 +166,7 @@ class ChecksTest extends TestCase
         $app = $check->evaluate($this->server(), new Output("user=deploy\nuid=1000\nsudo=nopasswd\nkeys=2"));
         $this->assertSame(Status::Fail, $app->status, 'logging in as the app user, which has sudo');
         $this->assertStringContainsString('the app user', $app->message);
-        $this->assertSame(Status::Ok, $check->evaluate($this->server(['role' => 'python']), new Output("user=deploy\nuid=1000\nsudo=nopasswd\nkeys=2"))->status, 'python: no app user');
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(['type' => 'pi-sensor']), new Output("user=deploy\nuid=1000\nsudo=nopasswd\nkeys=2"))->status, 'python: no app user');
     }
 
     public function test_app_user(): void
@@ -177,7 +174,7 @@ class ChecksTest extends TestCase
         $check = new Checks\AppUser;
         $server = $this->server(['path' => '/var/www/app']);
 
-        $this->assertFalse($check->applies($this->server(['role' => 'python'])));
+        $this->assertFalse($check->applies($this->server(['type' => 'pi-sensor'])));
         $this->assertStringContainsString("u='deploy'", $check->command($server));
 
         $ok = $check->evaluate($server, new Output("exists=yes\ngroups=\nsudo=no\nkeys=0\nowner=deploy"));
@@ -246,7 +243,7 @@ class ChecksTest extends TestCase
     public function test_python(): void
     {
         $check = new Checks\Python;
-        $server = $this->server(['role' => 'python', 'path' => '/home/pi/app'], ['python.version' => '3.11']);
+        $server = $this->server(['type' => 'pi-sensor', 'path' => '/home/pi/app'], ['python.version' => '3.11']);
 
         $this->assertStringContainsString("'/home/pi/app/.venv'", $check->command($server));
 
@@ -264,7 +261,7 @@ class ChecksTest extends TestCase
         $this->assertSame(['flask 3.1.0 has requirement werkzeug>=3.1, but you have werkzeug 2.0.0.'], $broken->details);
 
         // Without a path there is no venv to look at: only the system python is checked.
-        $this->assertStringNotContainsString('.venv', $check->command($this->server(['role' => 'python'])));
+        $this->assertStringNotContainsString('.venv', $check->command($this->server(['type' => 'pi-sensor'])));
     }
 
     public function test_backup_age(): void
@@ -288,7 +285,7 @@ class ChecksTest extends TestCase
         $out = fn (string $lines) => new Output("state=active\nrestart=on-failure\nnow={$now}\n{$lines}");
 
         $this->assertTrue($check->applies($site));
-        $this->assertFalse($check->applies($this->server(['role' => 'python'])));
+        $this->assertFalse($check->applies($this->server(['type' => 'pi-sensor'])));
         $this->assertStringContainsString("'www.example.com'", $check->command($site));
 
         $this->assertSame(Status::Fail, $check->evaluate($site, new Output('installed=no'))->status);

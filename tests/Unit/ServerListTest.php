@@ -14,7 +14,7 @@ class ServerListTest extends TestCase
         $servers = ServerList::fromEnv([
             'SERVER_KIT_2_ALIAS' => 'pi',
             'SERVER_KIT_2_HOST' => '192.168.1.40',
-            'SERVER_KIT_2_ROLE' => 'python',
+            'SERVER_KIT_2_TYPE' => 'pi-sensor',
             'SERVER_KIT_1_ALIAS' => 'production',
             'SERVER_KIT_1_HOST' => '"203.0.113.9"',
             'SERVER_KIT_1_USER' => 'deploy',
@@ -26,19 +26,8 @@ class ServerListTest extends TestCase
 
         $this->assertSame(['production', 'pi'], array_keys($servers));
         $this->assertSame('203.0.113.9', $servers['production']['host']);
-        $this->assertSame('python', $servers['pi']['role']);
+        $this->assertSame('pi-sensor', $servers['pi']['type']);
         $this->assertArrayNotHasKey('unknown', $servers['production']);
-    }
-
-    public function test_the_old_name_key_still_works_and_is_noticed(): void
-    {
-        $env = [
-            'SERVER_KIT_1_NAME' => 'production', 'SERVER_KIT_1_HOST' => 'a',
-            'SERVER_KIT_2_NAME' => 'old', 'SERVER_KIT_2_ALIAS' => 'test', 'SERVER_KIT_2_HOST' => 'b',
-        ];
-
-        $this->assertSame(['production', 'test'], array_keys(ServerList::fromEnv($env)), 'ALIAS wins over NAME');
-        $this->assertSame([1], ServerList::oldNames($env));
     }
 
     public function test_alias_rules_and_database_names(): void
@@ -75,7 +64,7 @@ class ServerListTest extends TestCase
             'servers' => [
                 'web-1' => ['host' => 'a', 'tags' => 'web,production'],
                 'web-2' => ['host' => 'b', 'tags' => ['web', 'staging']],
-                'pi' => ['host' => 'c', 'role' => 'pi'],
+                'pi' => ['host' => 'c', 'type' => 'pi-sensor'],
             ],
         ]);
 
@@ -89,57 +78,29 @@ class ServerListTest extends TestCase
         $repo->select(['nope']);
     }
 
-    public function test_role_and_server_overrides_apply_in_order(): void
+    public function test_the_firewall_follows_the_services(): void
     {
         $repo = $this->repo([
             'servers' => [
-                'staging' => ['host' => 'a'],
-                'pi' => ['host' => 'b', 'role' => 'python'],
+                'web' => ['host' => 'a'],
+                'pi' => ['host' => 'b', 'type' => 'pi-sensor'],
+                'sensor' => ['host' => 'c', 'type' => 'office'],
             ],
-            'app' => ['expect_env' => 'production'],
-            'firewall' => ['rules' => [
-                ['port' => 22, 'from' => ['any']],
-                ['port' => 80, 'from' => ['any']],
-                ['port' => 3306, 'from' => ['10.0.0.0/8']],
-            ]],
-            'role_overrides' => ['python' => ['firewall.rules' => [['port' => 22, 'from' => ['any']]]]],
-            'overrides' => ['staging' => [
-                'app.expect_env' => 'staging',
-                'firewall.rules.remove' => [3306],
-                'firewall.rules.add' => [['port' => 8080, 'from' => ['198.51.100.5']]],
-            ]],
+            'firewall' => ['sources' => ['lan' => ['192.168.1.0/24']]],
+            'types' => ['office' => ['app' => 'python', 'services' => ['ssh', 'dashboard', 'other'], 'os' => ['debian 12'], 'user' => 'pi', 'jobs' => ['push.service' => '15 minutes']]],
+            'services' => ['dashboard' => ['8080/tcp' => 'lan'], 'other' => ['8080/tcp' => 'any', '9000' => ['lan', '10.0.0.1']]],
         ]);
+        $rules = fn (string $name) => array_map(fn ($r) => "{$r['port']}/{$r['proto']} ".implode('+', $r['from']).' '.$r['comment'], $repo->find($name)->setting('firewall.rules'));
 
-        $staging = $repo->find('staging');
-        $this->assertSame('staging', $staging->setting('app.expect_env'));
-        // Rules written out first, then the ports of its services that aren't there yet (caddy's 443).
-        $this->assertSame(['22', '80', '8080', '443'], array_map(fn ($r) => (string) $r['port'], $staging->setting('firewall.rules')));
+        $this->assertSame(['22/tcp admin ssh', '443/tcp any caddy'], $rules('web'));
+        $this->assertSame(['22/tcp admin ssh'], $rules('pi'), 'nothing listens but SSH');
+        // The first service to open a port has it.
+        $this->assertSame(['22/tcp admin ssh', '8080/tcp lan dashboard', '9000/any lan+10.0.0.1 other'], $rules('sensor'));
 
-        $pi = $repo->find('pi');
-        $this->assertSame('production', $pi->setting('app.expect_env'));
-        $this->assertCount(1, $pi->setting('firewall.rules'));
-    }
-
-    public function test_overrides_for_no_server_are_found(): void
-    {
-        $repo = $this->repo([
-            'servers' => ['website' => ['host' => 'a'], 'test' => ['host' => 'b']],
-            'overrides' => ['production' => ['x' => 1], 'websit' => ['x' => 1], 'test' => ['x' => 1]],
-        ]);
-        $stray = $repo->strayOverrides();
-
-        $this->assertSame(['production', 'websit'], array_keys($stray));
-        $this->assertSame('website', $stray['websit']['likely']);
-        $this->assertSame(['x'], $stray['production']['keys']);
-        $this->assertNull($stray['production']['likely'], 'two stray entries: no guessing');
-        $lines = $repo->strayOverrideLines($stray);
-        $this->assertSame("Warning: config/server-kit.php overrides production, websit do not refer to any server in .env's SERVER_KIT_n_ALIAS (website, test).", $lines[0]);
-        $this->assertSame("  Rename each to a server's alias, or delete it. websit → website?", $lines[1]);
-
-        // One stray entry, one server without overrides: probably renamed.
-        $one = $this->repo(['servers' => ['website' => ['host' => 'a']], 'overrides' => ['production' => ['x' => 1]]]);
-        $this->assertSame('website', $one->strayOverrides()['production']['likely']);
-        $this->assertSame([], ($this->repo(['overrides' => ['production' => []]]))->strayOverrides());
+        $sensor = $repo->find('sensor');
+        $this->assertSame('pi', $sensor->setting('security.user'));
+        $this->assertSame(['push.service' => '15 minutes'], $sensor->setting('jobs'));
+        $this->assertSame([['id' => 'debian', 'version' => '12']], $sensor->setting('standards.os'));
     }
 
     public function test_ssh_from_addresses(): void
@@ -158,8 +119,8 @@ class ServerListTest extends TestCase
 
         // SERVER_KIT_n_SSH_FROM replaces the admin source for that server only.
         $servers = ServerList::fromEnv([
-            'SERVER_KIT_1_NAME' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_1_SSH_FROM' => '198.51.100.1, 198.51.100.2',
-            'SERVER_KIT_2_NAME' => 'pi', 'SERVER_KIT_2_HOST' => 'b',
+            'SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_1_SSH_FROM' => '198.51.100.1, 198.51.100.2',
+            'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b',
         ]);
         $this->assertSame('198.51.100.1, 198.51.100.2', $servers['web']['ssh_from']);
 
@@ -168,11 +129,15 @@ class ServerListTest extends TestCase
         $this->assertSame(['203.0.113.7'], $repo->find('pi')->setting('firewall.sources.admin'));
     }
 
-    public function test_old_pi_role_name_means_python(): void
+    public function test_the_type_says_the_app_and_defaults_to_laravel_website(): void
     {
-        $repo = $this->repo(['servers' => ['sensor' => ['host' => 'a', 'role' => 'pi']]]);
+        $repo = $this->repo(['servers' => ['sensor' => ['host' => 'a', 'type' => 'pi-sensor'], 'web' => ['host' => 'b']]]);
 
-        $this->assertSame('python', $repo->find('sensor')->role);
+        $this->assertSame('python', $repo->find('sensor')->app);
+        $this->assertSame('laravel-website', $repo->find('web')->type);
+        $this->assertSame('laravel', $repo->find('web')->app);
+        $this->expectExceptionMessage("type 'pi', which isn't in 'types'");
+        $this->repo(['servers' => ['old' => ['host' => 'c', 'type' => 'pi']]])->find('old');
     }
 
     /** A repository with the package's standard types and services, like a real project. */
@@ -180,6 +145,9 @@ class ServerListTest extends TestCase
     {
         $defaults = require __DIR__.'/../../config/server-kit.php';
 
-        return new ServerRepository($config + ['types' => $defaults['types'], 'services' => $defaults['services']]);
+        $config['types'] = ($config['types'] ?? []) + $defaults['types'];
+        $config['services'] = ($config['services'] ?? []) + $defaults['services'];
+
+        return new ServerRepository($config);
     }
 }

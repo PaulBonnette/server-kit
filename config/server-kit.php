@@ -30,7 +30,7 @@ return [
     |   SERVER_KIT_1_USER=deploy           SERVER_KIT_1_PORT=22
     |   SERVER_KIT_1_PATH=/var/www/app     SERVER_KIT_1_URL=https://example.com
     |   SERVER_KIT_1_TYPE=laravel-website  SERVER_KIT_1_TAGS=web,production
-    |   (a type from 'types' below; SERVER_KIT_1_ROLE=laravel|python still works)
+    |   (a type from 'types' below; without one, laravel-website)
     |   SERVER_KIT_1_IDENTITY=~/.ssh/id_ed25519   (optional key file)
     |   SERVER_KIT_1_DB_PASSWORD=...       (optional; otherwise random, made on the server)
     | The alias is lowercase letters and digits, starting with a letter: the app's
@@ -338,16 +338,5 @@ return [
             Checks\Jobs::class,
             Checks\BackupAge::class,
         ],
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | One server's own settings (by alias): rarely needed
-    |--------------------------------------------------------------------------
-    | Prefer a type of its own. Keys use dot notation. When you change a
-    | server's alias in .env, change it here too.
-    */
-    'overrides' => [
-        // 'staging' => ['app.expect_env' => 'staging', 'app.debug_must_be_off' => false],
     ],
 ];

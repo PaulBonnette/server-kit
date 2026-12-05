@@ -59,7 +59,7 @@ final class HealthRunner
     /** @return list<Check> */
     public function checksFor(Server $server, array $categories = [], array $only = []): array
     {
-        $classes = (array) $server->setting('health_checks', $server->setting("roles.{$server->role}", []));
+        $classes = (array) $server->setting('health_checks', []);
 
         $checks = [];
         foreach ($classes as $class) {

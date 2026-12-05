@@ -21,7 +21,7 @@ class AppUser extends Check
 
     public function applies(Server $server): bool
     {
-        return $server->role === 'laravel';
+        return $server->app === 'laravel';
     }
 
     public function command(Server $server): ?string

@@ -31,7 +31,13 @@ class RunCommand extends Command
 
         $words = $this->argument('words');
         $named = $this->targets();
-        $targets = $named !== [] ? $named : [array_shift($words)];
+        $all = $servers->all();
+        $first = (string) ($words[0] ?? '');
+        if ($named === [] && count($all) === 1 && ! isset($all[$first]) && $first !== 'all' && ! $all[array_key_first($all)]->hasTag($first)) {
+            $targets = [self::onlyServer($this, $all)];   // every word is the command
+        } else {
+            $targets = $named !== [] ? $named : [array_shift($words)];
+        }
 
         if ($words === []) {
             $this->components->error('No command given. Example: composer server run --server=all -- uptime');

@@ -3,8 +3,7 @@
 namespace PaulBonnette\ServerKit\Servers;
 
 /**
- * One server, with the settings that apply to it (config + its type). $role is
- * its type's app: laravel, python or none.
+ * One server, with the settings that apply to it (the config, with its type's).
  */
 final class Server
 {
@@ -19,7 +18,7 @@ final class Server
         public readonly int $port = 22,
         public readonly ?string $path = null,
         public readonly ?string $url = null,
-        public readonly string $role = 'laravel',
+        public readonly string $app = 'laravel',   // its type's app: laravel, python or none
         public readonly array $tags = [],
         public readonly ?string $identity = null,
         public readonly array $config = [],
@@ -73,7 +72,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $user, $this->port, $this->path,
-            $this->url, $this->role, $this->tags, $this->identity, $this->config, $this->branch, $this->type,
+            $this->url, $this->app, $this->tags, $this->identity, $this->config, $this->branch, $this->type,
         );
     }
 
@@ -81,7 +80,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $this->user, $this->port, $this->path,
-            $this->url, $this->role, $this->tags, $identity, $this->config, $this->branch, $this->type,
+            $this->url, $this->app, $this->tags, $identity, $this->config, $this->branch, $this->type,
         );
     }
 
@@ -89,7 +88,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $this->user, $this->port, $this->path,
-            $this->url, $this->role, $this->tags, $this->identity, $config, $this->branch, $this->type,
+            $this->url, $this->app, $this->tags, $this->identity, $config, $this->branch, $this->type,
         );
     }
 }

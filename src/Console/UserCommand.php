@@ -47,15 +47,12 @@ class UserCommand extends Command
     {
         Warning::show($this);
 
-        $target = $this->target('server-name');
-        if ($target === null) {
-            $this->components->error('Which server? Use --server=<name>.');
-
+        $server = $this->oneServer($servers, 'server-name');
+        if ($server === null) {
             return self::FAILURE;
         }
-        $server = $servers->find($target);
         $name = UserSetup::validateName((string) ($this->option('name') ?: $server->setting('security.user', 'admin')));
-        if ($server->role === 'laravel' && $name === Provision::appUser($server)) {
+        if ($server->app === 'laravel' && $name === Provision::appUser($server)) {
             $this->components->error("{$name} is the app user (app.user): it runs the app and must not have sudo. Pick another name for the admin user (security.user).");
 
             return self::FAILURE;

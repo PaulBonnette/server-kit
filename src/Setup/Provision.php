@@ -224,7 +224,7 @@ final class Provision
                 .': opened in the firewall, secret made on the server, no relaying into private networks'
             : null;
 
-        if ($server->role !== 'laravel') {
+        if ($server->app !== 'laravel') {
             return array_values(array_filter([
                 'python3 with venv and pip, git',
                 $server->path !== null ? "project folder {$server->path}" : null,
@@ -237,8 +237,8 @@ final class Provision
         $web = match (self::webServer($server)) {
             'caddy' => $host !== '' && $server->path !== null
                 ? "Caddy serving https://{$host} once its DNS points here".(self::alias($host) !== null ? ' (and '.self::alias($host).' too, if it does)' : '')
-                    .": certificate over port 443, renews itself; stops nginx if it's running"
-                : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder; stops nginx if it's running",
+                    .": certificate over port 443, renews itself"
+                : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder",
             'nginx' => 'nginx with its default site (no HTTPS: that comes with caddy in the services of its type)',
             default => 'no web server (neither caddy nor nginx is in the services of its type)',
         };
@@ -407,10 +407,6 @@ final class Provision
         $idle = escapeshellarg($idle);
 
         return self::PRELUDE.<<<SH
-        if systemctl is-active -q nginx 2>/dev/null; then
-          asroot systemctl disable --now nginx >/dev/null 2>&1
-          echo "step=nginx stopped and switched off: Caddy serves the site now"
-        fi
         command -v caddy >/dev/null || apt_get install --no-install-recommends caddy >/dev/null
         restart=no
         reload=no

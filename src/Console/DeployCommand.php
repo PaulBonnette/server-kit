@@ -46,7 +46,7 @@ class DeployCommand extends Command
 
         // 1. What the server needs to know, asked once and kept in .env.
         $server = $this->askOnce($server);
-        if ($server->role === 'laravel' && ($problem = Server::aliasProblem($server->name)) !== null) {
+        if ($server->app === 'laravel' && ($problem = Server::aliasProblem($server->name)) !== null) {
             // The alias names the app's database and its user.
             $this->components->error("{$problem} Rename the server first: composer server edit {$server->name} --alias=NEW");
 
@@ -68,7 +68,7 @@ class DeployCommand extends Command
         if ($probe === null) {
             return self::FAILURE;
         }
-        $missing = $server->role === 'laravel'
+        $missing = $server->app === 'laravel'
             ? in_array('no', [$probe['has_'.(Provision::webServer($server) ?? 'php')] ?? 'no', $probe['has_php'], $probe['has_git']], true)
             : $probe['has_git'] === 'no';
         if ($probe['root'] === 'yes' || $missing) {
@@ -114,7 +114,7 @@ class DeployCommand extends Command
 
         // 5. The app's .env, the first time only: production settings and a new APP_KEY.
         $env = null;
-        if ($server->role === 'laravel' && ($env = $this->remote($ssh, $server, DeployScripts::env(
+        if ($server->app === 'laravel' && ($env = $this->remote($ssh, $server, DeployScripts::env(
             (string) $server->path,
             Provision::appUser($server),
             self::envValues($server),
@@ -127,7 +127,7 @@ class DeployCommand extends Command
         }
 
         // 6. Caddy (when it's the web server) serves the domain, which may have been given just now.
-        if ($server->role === 'laravel' && Provision::webServer($server) === 'caddy' && $this->remote($ssh, $server, Provision::caddy($server), timeout: 600) === null) {
+        if ($server->app === 'laravel' && Provision::webServer($server) === 'caddy' && $this->remote($ssh, $server, Provision::caddy($server), timeout: 600) === null) {
             return self::FAILURE;
         }
 
@@ -379,7 +379,7 @@ class DeployCommand extends Command
     /** Laravel apps are cloned, owned and run by the app user (no sudo); others by the login user. */
     private static function appUser(Server $server): ?string
     {
-        return $server->role === 'laravel' ? Provision::appUser($server) : null;
+        return $server->app === 'laravel' ? Provision::appUser($server) : null;
     }
 
     /** With the GitHub CLI logged in, add the key for them. */

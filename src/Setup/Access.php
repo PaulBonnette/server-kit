@@ -87,7 +87,7 @@ final class Access
     /** @return list<string> what to do if SSH doesn't let you in at all */
     public static function recovery(Server $server): array
     {
-        $console = $server->role === 'python'
+        $console = $server->app === 'python'
             ? 'Raspberry Pi: plug in a keyboard and screen, or put the SD card in another computer and edit it there.'
             : "Cloud server: use your provider's web console (on DigitalOcean: the droplet's Console / Recovery Console). It doesn't go through SSH or the firewall.";
 

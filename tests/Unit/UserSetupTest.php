@@ -67,7 +67,7 @@ class UserSetupTest extends TestCase
 
     public function test_env_file_user_update(): void
     {
-        $env = "APP_NAME=x\nSERVER_KIT_1_NAME=production\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n\nSERVER_KIT_2_NAME=garden-pi\nSERVER_KIT_2_HOST=192.168.1.40\n";
+        $env = "APP_NAME=x\nSERVER_KIT_1_ALIAS=production\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n\nSERVER_KIT_2_ALIAS=garden-pi\nSERVER_KIT_2_HOST=192.168.1.40\n";
 
         $this->assertStringContainsString("SERVER_KIT_1_USER=deploy\n", EnvFile::setServerUser($env, 'production', 'deploy'));
         $this->assertStringNotContainsString('SERVER_KIT_1_USER=root', EnvFile::setServerUser($env, 'production', 'deploy'));
@@ -79,12 +79,12 @@ class UserSetupTest extends TestCase
 
     public function test_env_file_ssh_from(): void
     {
-        $env = "APP_NAME=x\nSERVER_KIT_1_NAME=production\nSERVER_KIT_1_HOST=203.0.113.9\n";
+        $env = "APP_NAME=x\nSERVER_KIT_1_ALIAS=production\nSERVER_KIT_1_HOST=203.0.113.9\n";
 
         // No list yet: added above the servers, with the notice, for every server.
         [$text, $key] = EnvFile::addSshFrom($env, 'production', '198.51.100.7');
         $this->assertSame('SERVER_KIT_SSH_FROM', $key);
-        $this->assertSame("APP_NAME=x\n\n".EnvFile::NOTICE."\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=198.51.100.7\n\nSERVER_KIT_1_NAME=production\nSERVER_KIT_1_TYPE=laravel-website\nSERVER_KIT_1_HOST=203.0.113.9\n", $text);
+        $this->assertSame("APP_NAME=x\n\n".EnvFile::NOTICE."\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=198.51.100.7\n\nSERVER_KIT_1_ALIAS=production\nSERVER_KIT_1_TYPE=laravel-website\nSERVER_KIT_1_HOST=203.0.113.9\n", $text);
 
         // A list already: the address is added once.
         [$text] = EnvFile::addSshFrom($text, 'production', '203.0.113.50');

@@ -30,13 +30,10 @@ class KeyCommand extends Command
     {
         Warning::show($this);
 
-        $target = $this->target('server-name');
-        if ($target === null) {
-            $this->components->error('Which server? Use --server=<name>.');
-
+        $server = $this->oneServer($servers, 'server-name');
+        if ($server === null) {
             return self::FAILURE;
         }
-        $server = $servers->find($target);
 
         if ($file = $this->option('add')) {
             $key = Access::readPublicKey((string) $file);

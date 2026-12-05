@@ -11,13 +11,13 @@ class ConfigMergeTest extends TestCase
     {
         $defaults = [
             'standards' => ['php' => ['version' => '8.4', 'extensions' => ['a', 'b', 'c']], 'services' => ['nginx', 'cron']],
-            'roles' => ['laravel' => ['X', 'Y'], 'python' => ['Z']],
-            'overrides' => [],
+            'checks' => ['laravel' => ['X', 'Y'], 'python' => ['Z']],
+            'services' => ['ssh' => ['22/tcp' => 'admin']],
         ];
         $project = [
             'standards' => ['php' => ['extensions' => ['a']]],
-            'roles' => ['laravel' => ['X']],
-            'overrides' => ['web' => ['app.queue_workers' => 2]],
+            'checks' => ['laravel' => ['X']],
+            'services' => ['web' => ['8080/tcp' => 'any']],
         ];
 
         $merged = ConfigMerge::merge($defaults, $project);
@@ -25,19 +25,20 @@ class ConfigMergeTest extends TestCase
         $this->assertSame('8.4', $merged['standards']['php']['version'], 'kept default');
         $this->assertSame(['a'], $merged['standards']['php']['extensions'], 'list replaced, not merged by index');
         $this->assertSame(['nginx', 'cron'], $merged['standards']['services']);
-        $this->assertSame(['X'], $merged['roles']['laravel']);
-        $this->assertSame(['Z'], $merged['roles']['python'], 'other role kept');
-        $this->assertSame(['web' => ['app.queue_workers' => 2]], $merged['overrides']);
+        $this->assertSame(['X'], $merged['checks']['laravel']);
+        $this->assertSame(['Z'], $merged['checks']['python'], 'other list kept');
+        $this->assertSame(['ssh' => ['22/tcp' => 'admin'], 'web' => ['8080/tcp' => 'any']], $merged['services'], 'keyed: both kept');
     }
 
-    public function test_a_small_project_config_still_gets_every_default(): void
+    public function test_a_setting_the_project_file_lacks_gets_its_standard_value(): void
     {
-        $this->app['config']->set('server-kit', ['overrides' => ['web' => ['app.queue_workers' => 3]]]);
+        $this->app['config']->set('server-kit', ['app' => ['queue_workers' => 3]]);
         (new \PaulBonnette\ServerKit\ServerKitServiceProvider($this->app))->register();
 
         $this->assertNotEmpty(config('server-kit.checks.laravel'));
         $this->assertSame(['ssh', 'caddy', 'php*-fpm', 'cron'], config('server-kit.types.laravel-website.services'));
-        $this->assertSame(3, config('server-kit.overrides.web')['app.queue_workers']);
+        $this->assertSame(3, config('server-kit.app.queue_workers'));
+        $this->assertSame('deploy', config('server-kit.app.user'));
     }
 
     public function test_the_written_file_is_the_standard_one_stamped(): void
@@ -78,8 +79,8 @@ class ConfigMergeTest extends TestCase
         $this->assertStringStartsWith('+ types.pi-sensor: new in the standard', implode("\n", array_filter($lines, fn ($l) => str_contains($l, 'pi-sensor'))));
         $this->assertContains('  types.mine: yours only', $lines);
 
-        // A small file from before types: write the full one.
-        $this->assertStringContainsString('composer server config --force', (string) \PaulBonnette\ServerKit\ConfigFile::notice(['overrides' => []]));
+        // A file that doesn't say its version: version 0.
+        $this->assertStringStartsWith('config/server-kit.php is config version 0;', (string) \PaulBonnette\ServerKit\ConfigFile::notice(['types' => []]));
     }
 
     public function test_the_config_version_is_raised_when_the_standard_changes(): void

@@ -41,12 +41,6 @@ class ConfigCommand extends Command
 
                 return self::FAILURE;
             }
-            $project = require $path;
-            if (! isset($project['types'])) {
-                $this->line('Your file holds only your changes (from before types): composer server config --force writes the full one.');
-
-                return self::FAILURE;
-            }
             if (@file_put_contents($path, ConfigFile::stamp((string) file_get_contents($path))) === false) {
                 $this->components->error("Couldn't write {$path}.");
 
@@ -81,7 +75,7 @@ class ConfigCommand extends Command
         }
         $this->components->task('config/server-kit.php written: every setting, with its standard value', fn () => true);
         if ($exists) {
-            $this->line('  Yours is in config/server-kit.old.php: copy back what you had changed (types, services, overrides, ...).');
+            $this->line('  Yours is in config/server-kit.old.php: copy back what you had changed (types, services, ...).');
         }
         $this->line('  Servers pick a type in .env: SERVER_KIT_n_TYPE='.implode(' or ', array_keys((array) (ConfigFile::standard()['types'] ?? []))));
 
@@ -91,12 +85,6 @@ class ConfigCommand extends Command
     private function compare(string $path): int
     {
         $project = (array) require $path;
-        if (! isset($project['types'])) {
-            $this->line('Your file holds only your changes (from before types), so there are no types to compare.');
-            $this->line('  composer server config --force writes the full file (yours is kept as server-kit.old.php).');
-
-            return self::SUCCESS;
-        }
         $written = ConfigFile::written($project);
         $this->line('Your config/server-kit.php'.($written !== null ? ' (config version '.ConfigFile::versionOf($written).', written '.($written['on'] ?? '?').')' : '')
             .', compared with config version '.ConfigFile::VERSION.' in server-kit '.ConfigFile::version().':');

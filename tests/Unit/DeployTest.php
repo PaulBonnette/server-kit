@@ -193,7 +193,7 @@ class DeployTest extends TestCase
         $this->gitIn = $git;
 
         $this->app->setBasePath($this->dir);
-        file_put_contents("{$this->dir}/.env", "SERVER_KIT_3_NAME=test\nSERVER_KIT_3_HOST=203.0.113.9\nSERVER_KIT_3_PATH=/var/www/app\nSERVER_KIT_3_URL=\n".($branch !== '' ? "SERVER_KIT_3_BRANCH={$branch}\n" : ''));
+        file_put_contents("{$this->dir}/.env", "SERVER_KIT_3_ALIAS=test\nSERVER_KIT_3_HOST=203.0.113.9\nSERVER_KIT_3_PATH=/var/www/app\nSERVER_KIT_3_URL=\n".($branch !== '' ? "SERVER_KIT_3_BRANCH={$branch}\n" : ''));
         config(['server-kit.servers' => ['test' => ['host' => '203.0.113.9', 'path' => '/var/www/app', 'url' => '', 'branch' => $branch]]]);
     }
 
@@ -310,16 +310,12 @@ class DeployTest extends TestCase
             $this->assertStringContainsString("SERVER_KIT_3_URL=\n", $env);
             $this->assertStringContainsString("SERVER_KIT_3_TAGS=web,prod\n", $env);
 
-            // The old SERVER_KIT_n_NAME line becomes SERVER_KIT_n_ALIAS.
-            config()->set('server-kit.overrides.test', ['standards.services' => ['caddy']]);
             $this->artisan('server:edit', ['--server' => 'test', '--alias' => 'staging'])
-                ->expectsOutputToContain("settings for 'test' under 'overrides' (standards.services). Rename that key to 'staging'")
                 ->expectsOutputToContain('--server=staging from now on')
                 ->expectsOutputToContain('user (staging_user)')
                 ->assertSuccessful();
             $env = file_get_contents("{$this->dir}/.env");
             $this->assertStringContainsString("SERVER_KIT_3_ALIAS=staging\n", $env);
-            $this->assertStringNotContainsString('SERVER_KIT_3_NAME', $env);
 
             $this->artisan('server:edit', ['--server' => 'staging', '--no-interaction' => true])->assertFailed();   // no terminal, nothing to change
         } finally {
@@ -426,7 +422,7 @@ class DeployTest extends TestCase
     public function test_add_asks_for_the_next_server(): void
     {
         $this->app->setBasePath($this->dir);
-        $env = "SERVER_KIT_1_NAME=production\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=deploy\n";
+        $env = "SERVER_KIT_1_ALIAS=production\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=deploy\n";
         file_put_contents("{$this->dir}/.env", $env);
         mkdir("{$this->dir}/config");
         config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9', 'user' => 'deploy']]]);
@@ -445,13 +441,13 @@ class DeployTest extends TestCase
         $this->assertArrayHasKey('written', require "{$this->dir}/config/server-kit.php");
 
         // The config command: already there, then replaced (the old one kept), then compared.
-        file_put_contents("{$this->dir}/config/server-kit.php", "<?php return ['overrides' => ['staging' => ['app.queue_workers' => 2]]];");
+        file_put_contents("{$this->dir}/config/server-kit.php", "<?php return ['app' => ['queue_workers' => 2], 'types' => ['mine' => []]];");
         $this->artisan('server:config')->expectsOutputToContain('is already there')->assertSuccessful();
-        $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('from before types')->assertSuccessful();
+        $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('types.mine: yours only')->assertSuccessful();
         $this->artisan('server:config', ['--force' => true])->expectsOutputToContain('Yours is in config/server-kit.old.php')->assertSuccessful();
-        $this->assertStringContainsString('app.queue_workers', file_get_contents("{$this->dir}/config/server-kit.old.php"));
+        $this->assertStringContainsString('queue_workers', file_get_contents("{$this->dir}/config/server-kit.old.php"));
         $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('Types, services and checks are the same.')->assertSuccessful();
-        $this->artisan('server:config', ['--update-written' => true])->expectsOutputToContain('written stamp set')->assertSuccessful();
+        $this->artisan('server:config', ['--update-written' => true])->expectsOutputToContain('now config version')->assertSuccessful();
 
         $this->assertSame(
             "# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n".str_replace("production\n", "production\nSERVER_KIT_1_TYPE=laravel-website\n", $env)."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_TYPE=laravel-website\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
@@ -508,12 +504,12 @@ class DeployTest extends TestCase
         // Only the notice: SSH_FROM goes right below it.
         $this->assertSame("{$notice}\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\nSERVER_KIT_1_HOST=a\n", EnvFile::withHeader("{$notice}\nSERVER_KIT_1_HOST=a\n"));
 
-        // Every server says its type: an old ROLE line becomes TYPE, none at all = laravel-website.
+        // Every server says its type, right after its alias: none = laravel-website.
         $this->assertSame(
             "SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_TYPE=laravel-website\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=pi-sensor\nSERVER_KIT_3_ALIAS=blank\n",
-            EnvFile::withTypes("SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_ROLE=python\nSERVER_KIT_3_ALIAS=blank\n"),
+            EnvFile::withTypes("SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=pi-sensor\nSERVER_KIT_3_ALIAS=blank\n"),
         );
-        $this->assertSame([1 => 'web'], \PaulBonnette\ServerKit\Servers\ServerList::untyped(['SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b', 'SERVER_KIT_2_ROLE' => 'python']));
+        $this->assertSame([1 => 'web'], \PaulBonnette\ServerKit\Servers\ServerList::untyped(['SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b', 'SERVER_KIT_2_TYPE' => 'pi-sensor']));
 
         // Any change adds it: here, setting a value.
         $this->assertStringStartsWith("A=1\n\n{$notice}", (string) EnvFile::setServerValue("A=1\nSERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\n", 'web', 'URL', 'x.com'));
@@ -527,7 +523,7 @@ class DeployTest extends TestCase
         $this->assertSame("# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n", $text);
 
         // A block copied from .env.example with no HOST yet is filled in, not duplicated.
-        $example = "APP_NAME=x\n\nSERVER_KIT_1_NAME=production\nSERVER_KIT_1_HOST=\nSERVER_KIT_1_USER=\nSERVER_KIT_1_PATH=\n\nOTHER=1\n";
+        $example = "APP_NAME=x\n\nSERVER_KIT_1_ALIAS=production\nSERVER_KIT_1_HOST=\nSERVER_KIT_1_USER=\nSERVER_KIT_1_PATH=\n\nOTHER=1\n";
         [$text, $n] = EnvFile::addServer($example, ['ALIAS' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
         $this->assertSame(1, $n);
         $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\nSERVER_KIT_1_PATH=\n\nOTHER=1\n", $text);

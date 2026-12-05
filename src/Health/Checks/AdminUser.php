@@ -41,7 +41,7 @@ class AdminUser extends Check
         $want = (string) $server->setting('security.user', 'admin');
         $fix = "Run: composer server user --server={$server->name}";
 
-        if ($server->role === 'laravel' && $user === (string) $server->setting('app.user', 'deploy')) {
+        if ($server->app === 'laravel' && $user === (string) $server->setting('app.user', 'deploy')) {
             return Result::fail("logging in as {$user}, the app user: it runs the app, so it must not have sudo")
                 ->withHint("{$fix}  (creates the admin user '{$want}'), then: composer server setup --server={$server->name}  (takes sudo away from {$user})");
         }

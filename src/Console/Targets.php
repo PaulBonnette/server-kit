@@ -87,9 +87,18 @@ trait Targets
 
                 return null;
             }
-            $name = count($all) === 1 ? array_key_first($all) : $this->choice('Which server?', array_keys($all));
+            $name = count($all) === 1 ? self::onlyServer($this, $all) : $this->choice('Which server?', array_keys($all));
         }
 
         return $servers->find((string) $name);
+    }
+
+    /** The one server there is, said so (no --server needed while there's only one). */
+    protected static function onlyServer(\Illuminate\Console\Command $command, array $all): string
+    {
+        $name = (string) array_key_first($all);
+        $command->line("<fg=gray>Using {$name}, the only server in .env (SERVER_KIT_n_ALIAS).</>");
+
+        return $name;
     }
 }

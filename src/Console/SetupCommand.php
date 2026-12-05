@@ -55,16 +55,13 @@ class SetupCommand extends Command
             return self::FAILURE;
         }
 
-        $target = $this->target('server-name');
-        if ($target === null) {
-            $this->components->error('Which server? Use --server=<name>.');
-
+        $server = $this->oneServer($servers, 'server-name');
+        if ($server === null) {
             return self::FAILURE;
         }
-        $server = $servers->find($target);
 
-        if (! in_array($server->role, ['laravel', 'python'], true)) {
-            $this->components->error("Type {$server->type} has 'app' => '{$server->role}': setup knows laravel and python.");
+        if (! in_array($server->app, ['laravel', 'python'], true)) {
+            $this->components->error("Type {$server->type} has 'app' => '{$server->app}': setup knows laravel and python.");
 
             return self::FAILURE;
         }
@@ -82,7 +79,7 @@ class SetupCommand extends Command
         }
 
         // The app user runs the app and must not keep sudo: stop before changing anything.
-        if ($server->role === 'laravel' && ($info['user'] ?? '') === Provision::appUser($server)) {
+        if ($server->app === 'laravel' && ($info['user'] ?? '') === Provision::appUser($server)) {
             $this->components->error("Logged in as {$info['user']}, the app user (app.user). It runs the app, so it must not have sudo, and setup takes that away.");
             $this->line("  First make the admin user server-kit logs in as: composer server user --server={$server->name}");
             $this->line('  Then run setup again.');
@@ -141,7 +138,7 @@ class SetupCommand extends Command
                 return self::FAILURE;
             }
 
-            $role = $server->role === 'laravel' ? Provision::laravel($server) : Provision::python($server);
+            $role = $server->app === 'laravel' ? Provision::laravel($server) : Provision::python($server);
             if ($this->remote($master, $server, $role, timeout: 1800) === null) {
                 return self::FAILURE;
             }

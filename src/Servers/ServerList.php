@@ -8,8 +8,7 @@ namespace PaulBonnette\ServerKit\Servers;
  */
 final class ServerList
 {
-    /** NAME is ALIAS's old name, still read. */
-    private const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'ROLE', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD'];
+    private const KEYS = ['ALIAS', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD'];
 
     /**
      * @param  array<string, mixed>|null  $env  defaults to $_ENV + $_SERVER + getenv()
@@ -37,58 +36,28 @@ final class ServerList
             if (empty($entry['host'])) {
                 continue;
             }
-            $name = $entry['alias'] ?? $entry['name'] ?? "server{$n}";
-            unset($entry['alias'], $entry['name']);
+            $name = $entry['alias'] ?? "server{$n}";
+            unset($entry['alias']);
             $servers[$name] = $entry;
         }
 
         return $servers;
     }
 
-    /** @return array<int, string> n => alias, for each server with neither SERVER_KIT_n_TYPE nor _ROLE */
+    /** @return array<int, string> n => alias, for each server without SERVER_KIT_n_TYPE */
     public static function untyped(?array $env = null): array
     {
         $env ??= $_ENV + $_SERVER + (getenv() ?: []);
         $untyped = [];
         foreach ($env as $key => $value) {
             if (is_string($key) && preg_match('/^SERVER_KIT_(\d+)_HOST$/', $key, $m) && trim((string) $value) !== ''
-                && ! isset($env["SERVER_KIT_{$m[1]}_TYPE"]) && ! isset($env["SERVER_KIT_{$m[1]}_ROLE"])) {
-                $untyped[(int) $m[1]] = (string) ($env["SERVER_KIT_{$m[1]}_ALIAS"] ?? $env["SERVER_KIT_{$m[1]}_NAME"] ?? "server{$m[1]}");
+                && ! isset($env["SERVER_KIT_{$m[1]}_TYPE"])) {
+                $untyped[(int) $m[1]] = (string) ($env["SERVER_KIT_{$m[1]}_ALIAS"] ?? "server{$m[1]}");
             }
         }
         ksort($untyped);
 
         return $untyped;
-    }
-
-    /** @return array<int, string> n => the type to use, for each server still with SERVER_KIT_n_ROLE (not _TYPE) */
-    public static function oldRoles(?array $env = null): array
-    {
-        $env ??= $_ENV + $_SERVER + (getenv() ?: []);
-        $old = [];
-        foreach ($env as $key => $value) {
-            if (is_string($key) && preg_match('/^SERVER_KIT_(\d+)_ROLE$/', $key, $m) && ! isset($env["SERVER_KIT_{$m[1]}_TYPE"])) {
-                $old[(int) $m[1]] = ServerRepository::typeName(['role' => (string) $value]);
-            }
-        }
-        ksort($old);
-
-        return $old;
-    }
-
-    /** @return list<int> the n of each server still named by SERVER_KIT_n_NAME (not _ALIAS) */
-    public static function oldNames(?array $env = null): array
-    {
-        $env ??= $_ENV + $_SERVER + (getenv() ?: []);
-        $old = [];
-        foreach (array_keys($env) as $key) {
-            if (is_string($key) && preg_match('/^SERVER_KIT_(\d+)_NAME$/', $key, $m) && ! isset($env["SERVER_KIT_{$m[1]}_ALIAS"])) {
-                $old[] = (int) $m[1];
-            }
-        }
-        sort($old);
-
-        return array_values(array_unique($old));
     }
 
     /**

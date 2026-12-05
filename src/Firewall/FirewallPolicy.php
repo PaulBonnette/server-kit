@@ -23,19 +23,20 @@ final class FirewallPolicy
         $rules = [];
 
         foreach ($config['rules'] ?? [] as $i => $rule) {
+            $i = isset($rule['comment']) && $rule['comment'] !== '' ? "services.{$rule['comment']}" : "firewall rule {$i}";
             if (! isset($rule['port'])) {
-                throw new InvalidArgumentException("firewall.rules.{$i} has no port.");
+                throw new InvalidArgumentException("{$i} has no port.");
             }
             $port = (string) $rule['port'];
             if (! preg_match('/^\d+(:\d+)?$/', $port)) {
-                throw new InvalidArgumentException("firewall.rules.{$i}: port '{$port}' must be a number or 'from:to'.");
+                throw new InvalidArgumentException("{$i}: port '{$port}' must be a number or 'from:to'.");
             }
 
             $protos = match (strtolower((string) ($rule['proto'] ?? 'tcp'))) {
                 'tcp' => ['tcp'],
                 'udp' => ['udp'],
                 'any', 'both' => ['tcp', 'udp'],
-                default => throw new InvalidArgumentException("firewall.rules.{$i}: proto must be tcp, udp or any."),
+                default => throw new InvalidArgumentException("{$i}: proto must be tcp, udp or any (or none, for both)."),
             };
 
             foreach ((array) ($rule['from'] ?? []) as $from) {
@@ -75,7 +76,7 @@ final class FirewallPolicy
             return [$normalised];
         }
 
-        throw new InvalidArgumentException("firewall.rules.{$i}: '{$from}' is not a source name, IP address or CIDR range.");
+        throw new InvalidArgumentException("{$i}: '{$from}' is not a source name, IP address or CIDR range.");
     }
 
     public static function validAddress(string $address): bool

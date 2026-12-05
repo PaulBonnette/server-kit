@@ -12,7 +12,7 @@ class CommandsTest extends TestCase
     {
         $app['config']->set('server-kit.servers', [
             'web' => ['host' => 'localhost', 'user' => 'deploy', 'path' => '/tmp/no-such-app', 'tags' => 'web'],
-            'pi' => ['host' => 'localhost', 'user' => 'pi', 'role' => 'python', 'path' => '/tmp/no-such-project'],
+            'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'pi-sensor', 'path' => '/tmp/no-such-project'],
             'gone' => ['host' => 'unreachable.invalid', 'tags' => 'old'],
         ]);
         $app['config']->set('server-kit.jobs', ['sensor-upload.service' => '15 minutes']);
@@ -120,11 +120,23 @@ class CommandsTest extends TestCase
 
     public function test_user_command_needs_a_server_and_refuses_two(): void
     {
-        $this->artisan('server:user', ['--yes' => true])->assertFailed();
+        $this->artisan('server:user', ['--yes' => true, '--no-interaction' => true])
+            ->expectsOutputToContain('Which server? Add --server=NAME.')
+            ->assertFailed();
 
         $this->artisan('server:user', ['--server' => 'web,pi', '--yes' => true])
             ->expectsOutputToContain('one server at a time')
             ->assertFailed();
+    }
+
+    public function test_the_only_server_is_used_without_naming_it(): void
+    {
+        config(['server-kit.servers' => ['web' => ['host' => '203.0.113.9', 'user' => 'deploy', 'path' => '/var/www/app']]]);
+
+        $this->artisan('server:path')
+            ->expectsOutputToContain('Using web, the only server in .env')
+            ->expectsOutputToContain('/var/www/app')
+            ->assertSuccessful();
     }
 
     public function test_unknown_server_is_a_clear_error(): void

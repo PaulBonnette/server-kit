@@ -121,11 +121,11 @@ class ProvisionTest extends TestCase
     public function test_scripts_are_valid_bash(): void
     {
         $laravel = $this->server(['path' => '/var/www/app'], ['standards.node' => '22']);
-        $python = $this->server(['role' => 'python', 'path' => '/home/pi/app']);
+        $python = $this->server(['type' => 'pi-sensor', 'path' => '/home/pi/app']);
 
         foreach ([
             Provision::inspect(), Provision::base(), Provision::base(false), Provision::laravel($laravel), Provision::hostname($laravel),
-            Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['role' => 'python'])),
+            Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['type' => 'pi-sensor'])),
             Provision::firewallStatus(), Provision::firewallOff(), Provision::commands(['asroot true'], 'done'),
             (new Services)->command($laravel),
             $this->caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), fn () => ['203.0.113.9']), Provision::caddy($laravel),
@@ -226,7 +226,7 @@ class ProvisionTest extends TestCase
     {
         $site = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['standards.php.extensions' => ['curl', 'intl', 'ctype']]);
         $this->assertSame([
-            "Caddy serving https://example.com once its DNS points here (and www.example.com too, if it does): certificate over port 443, renews itself; stops nginx if it's running",
+            "Caddy serving https://example.com once its DNS points here (and www.example.com too, if it does): certificate over port 443, renews itself",
             'PHP-FPM with curl, intl, sqlite3',
             'Composer',
             'app user deploy: runs the app, no sudo (taken away if it has any)',
@@ -240,7 +240,7 @@ class ProvisionTest extends TestCase
 
         $this->assertStringStartsWith('no web server', Provision::summary($this->server(config: ['standards.services' => ['cron']]))[0]);
         $this->assertStringStartsWith("Caddy, serving nothing until there's a domain", Provision::summary($this->server())[0]);
-        $this->assertSame(['python3 with venv and pip, git', 'project folder /home/pi/app'], Provision::summary($this->server(['role' => 'python', 'path' => '/home/pi/app'])));
+        $this->assertSame(['python3 with venv and pip, git', 'project folder /home/pi/app'], Provision::summary($this->server(['type' => 'pi-sensor', 'path' => '/home/pi/app'])));
 
         $turn = Provision::summary($this->server(config: ['standards.services' => ['caddy', 'php*-fpm', 'cron', 'coturn', 'redis-server']]));
         $this->assertStringStartsWith('coturn TURN relay on port 3478 (UDP and TCP), media on UDP 49160-49260', $turn[5]);

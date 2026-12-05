@@ -53,7 +53,7 @@ composer server config      # writes config/server-kit.php (add does it too, the
 
 The config version goes up whenever the standard types, services or checks change. When server-kit's is newer than your file's, `health` says so in one line, with what changed in each version since. `composer server config --compare` shows the differences (new in the standard, changed, yours only); copy what you want, then `composer server config --update-written` marks your file as the current version. A setting a newer server-kit adds that your file doesn't have yet gets its standard value.
 
-An older, small `config/server-kit.php` (only your changes, from before types) still works. `composer server config --force` replaces it with the full file and keeps yours as `config/server-kit.old.php`.
+`composer server config --force` replaces your file with the standard one and keeps yours as `config/server-kit.old.php`.
 
 The package is not on Packagist yet. Add the repository first:
 
@@ -89,14 +89,14 @@ SERVER_KIT_2_TYPE=pi-sensor
 SERVER_KIT_2_PATH=/home/pi/my-project         # project folder; its venv is .venv inside
 ```
 
-Whenever server-kit changes `.env`, its settings start with a notice that server-kit is a work in progress and with `SERVER_KIT_SSH_FROM` (added above the servers first, if they aren't there), and every server gets its `SERVER_KIT_n_TYPE` line: `laravel-website` for one that had none, the matching type for an old `ROLE` line. Who may SSH in is set once for all servers, and can be replaced per server (see [Firewall rules](#firewall-rules)):
+Whenever server-kit changes `.env`, its settings start with a notice that server-kit is a work in progress and with `SERVER_KIT_SSH_FROM` (added above the servers first, if they aren't there), and every server gets its `SERVER_KIT_n_TYPE` line right after its alias (`laravel-website` for one that had none). Who may SSH in is set once for all servers, and can be replaced per server (see [Firewall rules](#firewall-rules)):
 
 ```dotenv
 SERVER_KIT_SSH_FROM=198.51.100.25             # your address(es): IPs or CIDR ranges, comma separated
 SERVER_KIT_2_SSH_FROM=192.168.1.0/24          # gardenpi: only from the LAN
 ```
 
-The **alias** is lowercase letters and digits, starting with a letter (27 at most): the app's database is named after it (`production`), and its database user is `{alias}_user` (`production_user`). `SERVER_KIT_n_NAME`, its old name, still works for now; every command notes it until you rename it (`composer server edit <name> --alias=<alias>` does that for you). A laravel server whose name has symbols, e.g. `web-2`, needs a new alias before deploy.
+The **alias** is lowercase letters and digits, starting with a letter (27 at most): the app's database is named after it (`production`), and its database user is `{alias}_user` (`production_user`). To rename a server: `composer server edit <name> --alias=<alias>`.
 
 To change a server, `composer server edit <name>` asks for each setting with the current value as the default, or changes only what you pass (`--host`, `--user`, `--port`, `--url`, `--path`, `--type`, `--tags`, `--branch`, `--identity`, `--alias`, `--db-password`; `-` clears the domain, tags, key file or password). The database password is asked without echo and never shown. A new address forgets the old SSH host key. **Rebuilt a server at the same address?** Its host key changed, and SSH refuses to connect until the old one is gone:
 
@@ -138,7 +138,7 @@ In `config/server-kit.php`:
 - **A server that is a bit different:** copy its type, give the copy a new name, change it, and set that server's `SERVER_KIT_n_TYPE`. A type can also set the login `user` and its own `jobs`.
 - **Your own service with a port:** add it to `services`, e.g. `'office-co-web' => ['8080/tcp' => '192.168.1.0/24']`, and to the type's services.
 
-`SERVER_KIT_n_ROLE`, the older setting, still works (`laravel` is `laravel-website`, `python` and `pi` are `pi-sensor`); every command notes it until you replace it, which `composer server edit <name> --type=...` does for you. `overrides` keyed by a server's alias still work too, but a type of its own is clearer, and a renamed alias leaves them behind (every command warns when one names no server).
+Settings are kept by type, never by alias, so renaming a server changes nothing else.
 
 ## Checks
 
@@ -213,17 +213,6 @@ That command, over your current key login:
 One SSH connection is opened at the start and kept open for the whole run, so the command can still undo its change even after root login is off. It asks before changing anything (`--yes` skips the questions; `--no-lockdown` stops after step 4). Running it again is safe.
 
 Passwordless sudo means whoever holds the admin user's key effectively has root. That is the usual trade-off for a key-only setup run by one person, and why the app never runs as that user.
-
-### Servers set up before the app user
-
-Older servers log in as `deploy`, which had sudo and ran the app. To move one over (the `admin-user` check fails until you do):
-
-```bash
-composer server user --server=production     # makes 'admin' with sudo and your keys; .env then logs in as admin
-composer server setup --server=production    # takes sudo away from deploy, moves the scheduler to it
-```
-
-`deploy` keeps its SSH keys until you remove them (the `app-user` check warns while it has any). The app folder, the clone and the deploy key stay where they are.
 
 ## Never lose your way in
 
@@ -310,8 +299,6 @@ With Caddy, Laravel servers run [Caddy](https://caddyserver.com), which serves `
 - **The Caddyfile** (`/etc/caddy/Caddyfile`) is written by setup and deploy and replaced each time. A new one is checked with `caddy validate` first, and the old one is kept if it fails.
 - **Checked by `health`:** the `dns` check (from your machine), the `caddy` check (on the server, for each name) and the `certificate` check (from your machine).
 
-A server set up before Caddy had nginx: setup stops and switches nginx off, installs Caddy, and offers to remove the port 80 firewall rule.
-
 ## TURN relay (coturn)
 
 For WebRTC apps (calls, peer-to-peer games) that need a relay when two browsers can't reach each other directly. Put `coturn` in the type's services and setup:
@@ -350,7 +337,7 @@ Named sources keep the services readable:
 ],
 ```
 
-Rules written out in `firewall.rules` (the older format) are still applied, and win over a service's rule for the same port.
+When two services open the same port, the first one in the type's list has it.
 
 ## Roadmap
 

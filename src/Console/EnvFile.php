@@ -23,9 +23,8 @@ final class EnvFile
     }
 
     /**
-     * Every server says its type: an old SERVER_KIT_n_ROLE line becomes _TYPE,
-     * and a server with neither gets SERVER_KIT_n_TYPE=laravel-website (what it
-     * was already), right after its alias.
+     * Every server says its type, right after its alias, even the default
+     * laravel-website.
      */
     public static function withTypes(string $content): string
     {
@@ -38,10 +37,7 @@ final class EnvFile
             if (($server['HOST'] ?? '') === '' || isset($server['TYPE'])) {
                 continue;
             }
-            $type = ServerRepository::typeName(isset($server['ROLE']) ? ['role' => $server['ROLE']] : []);
-            $content = isset($server['ROLE'])
-                ? self::set($content, $n, 'TYPE', $type)   // replaces the ROLE line
-                : (string) preg_replace("/^(SERVER_KIT_{$n}_(?:ALIAS|NAME)=.*)$/m", "\$1\nSERVER_KIT_{$n}_TYPE={$type}", $content, 1);
+            $content = self::set($content, $n, 'TYPE', ServerRepository::DEFAULT_TYPE);
         }
 
         return $content;
@@ -86,7 +82,7 @@ final class EnvFile
 
     /**
      * Set SERVER_KIT_n_USER for the server whose SERVER_KIT_n_ALIAS is $server.
-     * Returns the new text, or null if no NAME line names that server.
+     * Returns the new text, or null if no ALIAS line names that server.
      */
     public static function setServerUser(string $content, string $server, string $user): ?string
     {
@@ -95,7 +91,7 @@ final class EnvFile
 
     /**
      * Set SERVER_KIT_n_{KEY} for the server named $server (replaced, or added
-     * after that server's last line). Null if no NAME line names that server.
+     * after that server's last line). Null if no ALIAS line names that server.
      */
     public static function setServerValue(string $content, string $server, string $key, string $value): ?string
     {
@@ -174,24 +170,23 @@ final class EnvFile
         return [self::replaceLine($content, $key, implode(',', $list)), $key];
     }
 
-    /** The server's n in SERVER_KIT_n_*, from its SERVER_KIT_n_ALIAS line (or the old _NAME), or null. */
+    /** The server's n in SERVER_KIT_n_*, from its SERVER_KIT_n_ALIAS line, or null. */
     public static function serverIndex(string $content, string $server): ?int
     {
         $name = preg_quote($server, '/');
 
-        return preg_match('/^SERVER_KIT_(\d+)_(?:ALIAS|NAME)=["\']?'.$name.'["\']?\s*$/m', $content, $m) ? (int) $m[1] : null;
+        return preg_match('/^SERVER_KIT_(\d+)_ALIAS=["\']?'.$name.'["\']?\s*$/m', $content, $m) ? (int) $m[1] : null;
     }
 
     private static function set(string $content, int $n, string $key, string $value): string
     {
         $full = "SERVER_KIT_{$n}_{$key}";
-        // Setting the alias renames an old SERVER_KIT_n_NAME line, the type an old _ROLE line.
-        $old = ['ALIAS' => 'NAME', 'TYPE' => 'ROLE'][$key] ?? null;
-        if ($old !== null && ! preg_match("/^{$full}=/m", $content) && preg_match("/^SERVER_KIT_{$n}_{$old}=/m", $content)) {
-            return (string) preg_replace_callback("/^SERVER_KIT_{$n}_{$old}=.*$/m", fn () => "{$full}={$value}", $content, 1);
-        }
         if (preg_match("/^{$full}=/m", $content)) {
             return self::replaceLine($content, $full, $value);
+        }
+        // A new type goes right after the alias, where it's seen.
+        if ($key === 'TYPE' && preg_match("/^SERVER_KIT_{$n}_ALIAS=.*$/m", $content)) {
+            return (string) preg_replace_callback("/^SERVER_KIT_{$n}_ALIAS=.*$/m", fn ($m) => $m[0]."\n{$full}={$value}", $content, 1);
         }
 
         // Add it after the server's last line.

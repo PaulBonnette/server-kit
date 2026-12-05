@@ -94,29 +94,22 @@ final class ConfigFile
         return isset($project['written']) && is_array($project['written']) ? $project['written'] : null;
     }
 
-    /** The project file's config-version (1 for a stamp from before versions). */
+    /** The project file's config-version (0 when it doesn't say). */
     public static function versionOf(array $written): int
     {
-        return (int) ($written['config-version'] ?? 1);
+        return (int) ($written['config-version'] ?? 0);
     }
 
     /**
      * One line when the project's file has an older config-version than this
-     * server-kit (with what changed since), or holds only changes (written
-     * before types). Null when it's current or there's no file.
+     * server-kit (with what changed since). Null when it's current or there's no file.
      */
     public static function notice(?array $project): ?string
     {
         if ($project === null) {
             return null;
         }
-        $written = self::written($project);
-        if ($written === null) {
-            return isset($project['types'])
-                ? null
-                : 'config/server-kit.php holds only your changes, from before types: composer server config --force writes the full file (yours is kept as server-kit.old.php).';
-        }
-        $mine = self::versionOf($written);
+        $mine = self::versionOf(self::written($project) ?? []);
         if ($mine >= self::VERSION) {
             return null;
         }
@@ -127,7 +120,9 @@ final class ConfigFile
             }
         }
 
-        return "config/server-kit.php is config version {$mine} (written ".($written['on'] ?? '?').'); server-kit now has version '.self::VERSION
+        $on = self::written($project)['on'] ?? null;
+
+        return "config/server-kit.php is config version {$mine}".($on !== null ? " (written {$on})" : '').'; server-kit now has version '.self::VERSION
             .' ('.implode('; ', $changes).'): composer server config --compare';
     }
 

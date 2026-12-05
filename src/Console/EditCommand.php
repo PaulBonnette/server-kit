@@ -150,14 +150,9 @@ class EditCommand extends Command
         return self::SUCCESS;
     }
 
-    /** What else uses the old alias: the project's overrides, scripts, and the server's hostname. */
+    /** What else uses the old alias: scripts, and the server's hostname. */
     private function renamed(string $old, string $new): void
     {
-        $overrides = (array) config("server-kit.overrides.{$old}", []);
-        if (config()->has("server-kit.overrides.{$old}")) {
-            $keys = implode(', ', array_slice(array_map('strval', array_keys($overrides)), 0, 4)).(count($overrides) > 4 ? ', ...' : '');
-            $this->line("<fg=yellow>!</> config/server-kit.php has settings for '{$old}' under 'overrides'".($keys !== '' ? " ({$keys})" : '').". Rename that key to '{$new}', or {$new} loses them (and commit it).");
-        }
         $this->line("  Use --server={$new} from now on (scripts and notes that say --server={$old} need it too).");
         if (config('server-kit.hostname', true) === true) {
             $this->line("  The next setup renames the server's hostname to {$new} (the prompt shows it), unless it's reached by a .local name.");
