@@ -118,7 +118,8 @@ Both get the system, patch and security checks. Each role's list of checks is in
 | | `auto-updates` | unattended-upgrades installed, switched on, and actually running |
 | software | `services` | each systemd unit in `standards.services` is active |
 | | `php` `composer` `node` | installed, minimum version, required PHP extensions |
-| web | `coturn` | running, listening on its port over UDP and TCP, a shared secret, no relaying into private networks (when `coturn` is in `standards.services`) |
+| web | `dns` | the domain (and its `www.` name, if it has a record) points to the server in public DNS, not elsewhere or through Cloudflare's proxy (run from your machine) |
+| | `coturn` | running, listening on its port over UDP and TCP, a shared secret, no relaying into private networks (when `coturn` is in `standards.services`) |
 | | `caddy` | running, restarted by systemd if it stops, a certificate for the domain (and its `www.` name) with enough days left, and no failed attempts to get or renew it in the last 24 hours (read on the server, so it works even when the site isn't reachable from your machine) |
 | | `python` | python3 and the project's venv are recent enough; `pip check` finds no broken dependencies |
 | laravel | `app-env` | `APP_ENV` is right and `APP_DEBUG` is off (only those two lines are read) |
@@ -254,10 +255,11 @@ With Caddy, laravel servers run [Caddy](https://caddyserver.com), which serves `
 - **Renewal is automatic.** Caddy renews when about a third of the certificate's lifetime is left and keeps serving the old one until the new one is in place.
 - **Caddy restarts itself.** setup adds a systemd drop-in (`Restart=on-failure`), so there is no need for supervisord. systemd also starts it at boot.
 - **What it needs:** the domain's DNS points at the server, and port 443 reaches Caddy directly. A proxy in front that handles HTTPS itself (Cloudflare's orange cloud, a load balancer) makes the check fail. Wildcard certificates aren't possible this way.
+- **Only once DNS points here.** Before writing the Caddyfile, setup and deploy look up the domain from your machine and compare it with the server's address. If it points elsewhere, has no record yet, or goes through Cloudflare's proxy, the domain is left out of the Caddyfile and you're told what to fix: Let's Encrypt's check could never pass, and each failed try counts toward its limit of 5 an hour, which can lock you out for a while even after DNS is fixed. Deploy again once it points here. When the server is reached over the LAN or a VPN (a private address), it can't be compared, so the domain is served anyway. A domain on a Reserved IP or load balancer in front of the server never matches: set `app.dns_check` to `false` for that server.
 - **`www.` is handled too.** A bare domain (`example.com`) also gets `www.example.com`, which redirects to it; a `www.` domain gets the bare one. That second name is added only when its DNS already points to the same address (usually a CNAME `www → example.com`), checked from your machine at each setup and deploy. Without the record, setup says so and leaves it out; add the CNAME and deploy again. Subdomains like `app.example.com` get no `www.`.
 - **Visitors typing `http://`** get no answer, since port 80 is closed. Browsers try HTTPS first for most typed addresses now.
 - **The Caddyfile** (`/etc/caddy/Caddyfile`) is written by setup and deploy and replaced each time. A new one is checked with `caddy validate` first, and the old one is kept if it fails.
-- **Checked by `health`:** the `caddy` check (on the server, for each name) and the `certificate` check (from your machine).
+- **Checked by `health`:** the `dns` check (from your machine), the `caddy` check (on the server, for each name) and the `certificate` check (from your machine).
 
 A server set up before Caddy had nginx: setup stops and switches nginx off, installs Caddy, and offers to remove the port 80 firewall rule.
 

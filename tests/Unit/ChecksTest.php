@@ -337,4 +337,29 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=1\nauth=1\ndenied=0"))->status, 'relays into private networks');
         $this->assertSame(Status::Skip, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsudo: a password is required"))->status);
     }
+
+    public function test_dns(): void
+    {
+        $check = new Checks\Dns;
+        $site = $this->server(['url' => 'https://example.com']);
+
+        $this->assertTrue($check->applies($site));
+        $this->assertFalse($check->applies($this->server()));
+
+        \PaulBonnette\ServerKit\Servers\Dns::$resolver = fn () => ['203.0.113.9'];
+        $ok = $check->evaluate($site, null);
+        $this->assertSame(Status::Ok, $ok->status);
+        $this->assertSame('example.com → 203.0.113.9, www.example.com → 203.0.113.9', $ok->message);
+
+        \PaulBonnette\ServerKit\Servers\Dns::$resolver = fn (string $name) => $name === 'example.com' ? ['198.51.100.4'] : [];
+        $moved = $check->evaluate($site, null);
+        $this->assertSame(Status::Fail, $moved->status, 'a rebuilt server at a new address, A record not updated');
+        $this->assertStringContainsString('composer server deploy --server=web', (string) $moved->hint);
+
+        \PaulBonnette\ServerKit\Servers\Dns::$resolver = fn (string $name) => $name === 'example.com' ? ['203.0.113.9'] : ['198.51.100.4'];
+        $this->assertSame(Status::Fail, $check->evaluate($site, null)->status, 'www. points elsewhere');
+
+        \PaulBonnette\ServerKit\Servers\Dns::$resolver = fn () => null;
+        $this->assertSame(Status::Skip, $check->evaluate($site, null)->status, "couldn't look it up");
+    }
 }

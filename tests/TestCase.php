@@ -3,12 +3,26 @@
 namespace PaulBonnette\ServerKit\Tests;
 
 use Orchestra\Testbench\TestCase as Orchestra;
+use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\ServerKitServiceProvider;
 
 abstract class TestCase extends Orchestra
 {
+    /** No real DNS in tests: every name points to the test server (203.0.113.9) unless a test says otherwise. */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Dns::$resolver = fn () => ['203.0.113.9'];
+    }
+
+    protected function tearDown(): void
+    {
+        Dns::$resolver = null;
+        parent::tearDown();
+    }
+
     protected function getPackageProviders($app): array
     {
         return [ServerKitServiceProvider::class];

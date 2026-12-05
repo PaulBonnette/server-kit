@@ -8,6 +8,7 @@ use PaulBonnette\ServerKit\Health\Checks\Caddy;
 use PaulBonnette\ServerKit\Health\Checks\Services;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Tests\TestCase;
 
@@ -127,7 +128,7 @@ class ProvisionTest extends TestCase
             Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['role' => 'python'])),
             Provision::firewallStatus(), Provision::firewallOff(), Provision::commands(['asroot true'], 'done'),
             (new Services)->command($laravel),
-            Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), fn () => ['203.0.113.9']), Provision::caddy($laravel),
+            $this->caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), fn () => ['203.0.113.9']), Provision::caddy($laravel),
             Provision::nginx(), Provision::laravel($this->server(['path' => '/var/www/app'], ['standards.services' => ['cron']])),
             Provision::coturn($this->server(['url' => 'https://example.com'])), (new \PaulBonnette\ServerKit\Health\Checks\Coturn)->command($laravel),
             (new Caddy)->command($this->server(['url' => 'https://example.com'])), (new Caddy)->command($laravel),
@@ -163,21 +164,21 @@ class ProvisionTest extends TestCase
     {
         $server = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com']);
 
-        $same = Provision::caddy($server, fn () => ['203.0.113.9']);
+        $same = $this->caddy($server, fn () => ['203.0.113.9']);
         $this->assertStringContainsString("www.example.com {\n\tredir https://example.com{uri} permanent", $same);
         $this->assertStringContainsString('www.example.com redirects to example.com', $same);
 
-        $elsewhere = Provision::caddy($server, fn (string $name) => $name === 'example.com' ? ['203.0.113.9'] : ['198.51.100.1']);
+        $elsewhere = $this->caddy($server, fn (string $name) => $name === 'example.com' ? ['203.0.113.9'] : ['198.51.100.1']);
         $this->assertStringNotContainsString('www.example.com {', $elsewhere);
         $this->assertStringContainsString('Add a CNAME www.example.com → example.com', $elsewhere);
 
-        $missing = Provision::caddy($server, fn (string $name) => $name === 'example.com' ? ['203.0.113.9'] : []);
+        $missing = $this->caddy($server, fn (string $name) => $name === 'example.com' ? ['203.0.113.9'] : []);
         $this->assertStringNotContainsString('www.example.com {', $missing);
 
-        $www = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://www.example.com']), fn () => ['203.0.113.9']);
+        $www = $this->caddy($this->server(['path' => '/var/www/app', 'url' => 'https://www.example.com']), fn () => ['203.0.113.9']);
         $this->assertStringContainsString("example.com {\n\tredir https://www.example.com{uri} permanent", $www, 'a www. domain gets the bare one');
 
-        $sub = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://app.example.com']), fn () => ['203.0.113.9']);
+        $sub = $this->caddy($this->server(['path' => '/var/www/app', 'url' => 'https://app.example.com']), fn () => ['203.0.113.9']);
         $this->assertStringNotContainsString('redir https', $sub, 'subdomains get no www.');
 
         $this->assertSame('www.example.com', Provision::alias('example.com'));
@@ -225,7 +226,7 @@ class ProvisionTest extends TestCase
     {
         $site = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['standards.php.extensions' => ['curl', 'intl', 'ctype']]);
         $this->assertSame([
-            "Caddy serving https://example.com (and www.example.com if its DNS points here): certificate over port 443, renews itself; stops nginx if it's running",
+            "Caddy serving https://example.com once its DNS points here (and www.example.com too, if it does): certificate over port 443, renews itself; stops nginx if it's running",
             'PHP-FPM with curl, intl, sqlite3',
             'Composer',
             'app user deploy: runs the app, no sudo (taken away if it has any)',
@@ -280,11 +281,51 @@ class ProvisionTest extends TestCase
         $this->assertCount(2, $own->setting('firewall.rules'));
     }
 
+    public function test_the_domain_is_left_out_until_it_points_here(): void
+    {
+        $server = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com']);
+
+        $here = $this->caddy($server, fn () => ['203.0.113.9']);
+        $this->assertStringContainsString("\nexample.com {", $here);
+        $this->assertStringContainsString('example.com → 203.0.113.9', $here);
+
+        foreach ([
+            'elsewhere' => [fn () => ['198.51.100.4'], 'example.com points to 198.51.100.4, not web (203.0.113.9): update its A record'],
+            'no record' => [fn () => [], 'example.com has no DNS record yet: add an A record pointing to 203.0.113.9'],
+            'cloudflare' => [fn () => ['104.21.3.4'], 'proxy (104.21.3.4): set its record to DNS only'],
+        ] as $case => [$resolve, $says]) {
+            $script = $this->caddy($server, $resolve);
+            $this->assertStringNotContainsString("\nexample.com {", $script, "{$case}: no site, so no certificate attempts fail");
+            $this->assertStringContainsString($says, $script, $case);
+            $this->assertStringContainsString('left out of Caddy until it points here', $script, $case);
+        }
+
+        // Can't tell (lookup failed, or the server is reached over the LAN or a VPN): serve it anyway.
+        $this->assertStringContainsString("\nexample.com {", $this->caddy($server, fn () => null));
+        $lan = $this->server(['host' => '192.168.1.40', 'path' => '/var/www/app', 'url' => 'https://example.com']);
+        $this->assertStringContainsString("\nexample.com {", $this->caddy($lan, fn () => ['198.51.100.4']));
+
+        // A Reserved IP or load balancer in front: the check can be switched off.
+        $front = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['app.dns_check' => false]);
+        $this->assertStringContainsString("\nexample.com {", $this->caddy($front, fn () => ['198.51.100.4']));
+
+        // Right IPv4, plus an IPv6 address that may be an old server's.
+        $this->assertStringContainsString('(also 2001:db8::9: if that isn', $this->caddy($server, fn () => ['203.0.113.9', '2001:db8::9']));
+    }
+
     public function test_default_firewall_keeps_port_80_closed(): void
     {
         $policy = FirewallPolicy::fromConfig((array) $this->server()->setting('firewall'));
 
         $this->assertFalse($policy->allows('203.0.113.50', 80));
         $this->assertTrue($policy->allows('203.0.113.50', 443));
+    }
+
+    /** Provision::caddy() with DNS answering from $resolve. */
+    private function caddy(\PaulBonnette\ServerKit\Servers\Server $server, callable $resolve): string
+    {
+        Dns::$resolver = $resolve;
+
+        return Provision::caddy($server);
     }
 }

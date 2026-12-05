@@ -172,6 +172,9 @@ return [
         'scheduler' => true,            // a cron entry or systemd timer runs schedule:run
         'queue_workers' => 0,           // minimum running queue:work / horizon processes
         'http_path' => '/up',           // must answer 200 (null = skip)
+        // Serve the domain only once its DNS points at SERVER_KIT_n_HOST. false = serve it
+        // anyway: for a domain on a Reserved IP or load balancer in front of the server.
+        'dns_check' => true,
         'certificate_min_days' => 14,   // TLS certificate on SERVER_KIT_n_URL (null = skip); also used by the caddy check
     ],
 
@@ -255,6 +258,7 @@ return [
             Checks\QueueWorkers::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
+            Checks\Dns::class,
             Checks\Caddy::class,
             Checks\Coturn::class,
             Checks\HttpOk::class,

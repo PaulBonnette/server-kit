@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Setup;
 
+use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /**
@@ -179,7 +180,7 @@ final class Provision
         $host = self::siteHost($server);
         $web = match (self::webServer($server)) {
             'caddy' => $host !== '' && $server->path !== null
-                ? "Caddy serving https://{$host}".(self::alias($host) !== null ? ' (and '.self::alias($host).' if its DNS points here)' : '')
+                ? "Caddy serving https://{$host} once its DNS points here".(self::alias($host) !== null ? ' (and '.self::alias($host).' too, if it does)' : '')
                     .": certificate over port 443, renews itself; stops nginx if it's running"
                 : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder; stops nginx if it's running",
             'nginx' => 'nginx with its default site (no HTTPS: that comes with caddy in standards.services)',
@@ -267,24 +268,35 @@ final class Provision
      * (TLS-ALPN-01), so the firewall can keep 80 closed. systemd restarts Caddy if
      * it stops. Safe to run again: a new Caddyfile is reloaded gracefully, nothing else is touched.
      *
-     * A bare domain (example.com) also gets www.example.com, redirecting to it; a
-     * www. domain gets the bare one. Only when DNS already points that name at the
-     * same address, so Caddy never chases a certificate for a name that isn't here.
-     *
-     * @param  (callable(string): list<string>)|null  $resolve  name => its IPv4/IPv6 addresses
+     * The domain is served only when its DNS points at the server (looked up from
+     * this computer): one pointing elsewhere, with no record, or behind Cloudflare's
+     * proxy can never pass Let's Encrypt's check, and each failed try counts toward
+     * its limit of 5 an hour. A bare domain (example.com) also gets www.example.com,
+     * redirecting to it; a www. domain gets the bare one. Only when DNS already
+     * points that name at the same address, for the same reason.
      */
-    public static function caddy(Server $server, ?callable $resolve = null): string
+    public static function caddy(Server $server): string
     {
-        $resolve ??= self::resolve(...);
         $host = self::siteHost($server);
         $path = (string) $server->path;
 
         $site = '';
         $wwwStep = '';
+        $dnsStep = '';
+        $idle = "step=Caddy running, serving nothing yet: no domain (SERVER_KIT_n_URL) or app folder (SERVER_KIT_n_PATH)";
         if ($host !== '' && $path !== '') {
             if (! preg_match('/^[a-z0-9.-]+$/', $host) || ! preg_match('#^/[A-Za-z0-9._/-]*$#', $path)) {
                 return self::PRELUDE."echo 'error=the domain or app folder has characters Caddy config can'\''t take: use letters, digits, dots, dashes (and / in the folder)'; exit 1\n";
             }
+            [$dns, $found] = Dns::check($host, $server);
+            $dnsStep = 'step='.Dns::describe($dns, $host, $found, $server);
+            if (in_array($dns, [Dns::ELSEWHERE, Dns::NONE, Dns::PROXIED], true) && $server->setting('app.dns_check', true)) {
+                $dnsStep = 'step=! '.Dns::describe($dns, $host, $found, $server);
+                $idle = "step=! {$host} is left out of Caddy until it points here, so no certificate attempts fail. Deploy again once it does";
+                $host = '';
+            }
+        }
+        if ($host !== '' && $path !== '') {
             $site = <<<CADDY
 
             {$host} {
@@ -299,8 +311,8 @@ final class Provision
 
             $alias = self::alias($host);
             if ($alias !== null) {
-                $addresses = $resolve($host);
-                if ($addresses !== [] && array_intersect($addresses, $resolve($alias)) !== []) {
+                $addresses = Dns::resolve($host) ?? [];
+                if ($addresses !== [] && array_intersect($addresses, Dns::resolve($alias) ?? []) !== []) {
                     $site .= <<<CADDY
 
                     {$alias} {
@@ -335,6 +347,8 @@ final class Provision
         $app = escapeshellarg($path);
         $hostArg = escapeshellarg($site !== '' ? $host : '');   // empty: no site to serve
         $wwwStep = $wwwStep !== '' ? 'echo '.escapeshellarg($wwwStep) : '';
+        $dnsStep = $dnsStep !== '' ? 'echo '.escapeshellarg($dnsStep) : '';
+        $idle = escapeshellarg($idle);
 
         return self::PRELUDE.<<<SH
         if systemctl is-active -q nginx 2>/dev/null; then
@@ -389,8 +403,9 @@ final class Provision
         if [ -n {$hostArg} ]; then
           echo "step=Caddy serves https://"{$hostArg}" from \$root (certificate from Let's Encrypt over port 443, renews itself)"
         else
-          echo "step=Caddy running, serving nothing yet: no domain (SERVER_KIT_n_URL) or app folder (SERVER_KIT_n_PATH)"
+          echo {$idle}
         fi
+        {$dnsStep}
         {$wwwStep}
 
         SH;
@@ -549,14 +564,6 @@ final class Provision
         }
 
         return substr_count($host, '.') === 1 ? "www.{$host}" : null;
-    }
-
-    /** @return list<string> the name's A and AAAA addresses (CNAMEs followed), from DNS */
-    private static function resolve(string $name): array
-    {
-        $records = @dns_get_record($name, DNS_A | DNS_AAAA) ?: [];
-
-        return array_values(array_unique(array_filter(array_map(fn ($r) => $r['ip'] ?? $r['ipv6'] ?? null, $records))));
     }
 
     /** @return list<string> apt packages for the configured PHP extensions */
