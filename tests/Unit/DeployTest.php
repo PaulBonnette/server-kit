@@ -6,6 +6,7 @@ use PaulBonnette\ServerKit\Console\EnvFile;
 use PaulBonnette\ServerKit\Deploy\AssetBuild;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
+use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
@@ -670,5 +671,29 @@ class DeployTest extends TestCase
 
         $this->expectExceptionMessage("the npm found is Windows'");
         AssetBuild::nodePath("{$windows}:/usr/bin", "{$this->dir}/no-nvm");
+    }
+
+    public function test_site_state_is_said_plainly(): void
+    {
+        $failed = '{"level":"error","ts":1796504167.3,"logger":"tls.obtain","msg":"could not get certificate from issuer","identifier":"example.com","error":"[example.com] solving challenges: 203.0.113.9: Timeout during connect (likely firewall problem)"}';
+        [$state, $why] = SiteCheck::certificate($failed);
+        $this->assertStringContainsString("Let's Encrypt can't reach port 443", SiteCheck::certificate([
+            '{"msg":"challenge failed","identifier":"example.com","error":"203.0.113.9: Timeout during connect (likely firewall problem)"}',
+            '{"msg":"could not get certificate from issuer","identifier":"example.com","error":"no solvers available for remaining challenges"}',
+        ])[1]);
+        $this->assertSame('failed', $state);
+        $this->assertStringContainsString("Let's Encrypt can't reach port 443", $why);
+        $this->assertStringContainsString('Networking → Firewalls', $why);
+        $this->assertStringContainsString('last try', $why);
+
+        $this->assertSame('ok', SiteCheck::certificate('{"msg":"certificate obtained successfully","identifier":"example.com"}')[0]);
+        $this->assertSame('trying', SiteCheck::certificate('{"msg":"obtaining certificate","identifier":"example.com"}')[0]);
+        $this->assertSame('none', SiteCheck::certificate('')[0]);
+
+        $this->assertSame([true, 'no HTTPS certificate yet'], SiteCheck::fetchError('cURL error 35: TLS connect error: error:0A000438:SSL routines::tlsv1 alert internal error'));
+        $this->assertFalse(SiteCheck::fetchError('cURL error 28: Operation timed out')[0]);
+        $this->assertStringContainsString('composer install', SiteCheck::status(500));
+        $this->assertSame('answers 200', SiteCheck::status(200));
+        $this->assertStringContainsString('"identifier":"example.com"', SiteCheck::caddyLog('example.com'));
     }
 }

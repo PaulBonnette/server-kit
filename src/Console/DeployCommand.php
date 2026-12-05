@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Deploy\AssetBuild;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
+use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
@@ -148,7 +149,8 @@ class DeployCommand extends Command
         }
         $this->line('Installing it (composer, database) is the next part of deploy: not built yet.');
 
-        return self::SUCCESS;
+        // 8. What a visitor gets now.
+        return $server->app !== 'laravel' || $this->siteState($ssh, $server) ? self::SUCCESS : self::FAILURE;
     }
 
     /**
@@ -210,6 +212,56 @@ class DeployCommand extends Command
             ), timeout: 600) !== null;
         } finally {
             @unlink($result['archive']);
+        }
+    }
+
+    /**
+     * Fetch the site from this computer and say what a visitor gets. When it has
+     * no certificate yet, wait up to a minute for Caddy's first try, then say why
+     * from Caddy's log. True when the site answers.
+     */
+    private function siteState(Ssh $ssh, Server $server): bool
+    {
+        $this->newLine();
+        if ($server->url === null) {
+            $this->line("<fg=yellow>!</> <options=bold>The site</>: no domain, so nothing is served. Set one: composer server edit {$server->name} --url=example.com, then deploy again.");
+
+            return false;
+        }
+
+        $host = Provision::siteHost($server);
+        $waited = 0;
+        while (true) {
+            try {
+                $response = \Illuminate\Support\Facades\Http::timeout(15)->withoutRedirecting()->get($server->url);
+                $code = $response->status();
+                $ok = $code >= 200 && $code < 400;
+                $this->line(($ok ? '<fg=green>✓</>' : '<fg=red>✗</>')." <options=bold>{$server->url}</> ".SiteCheck::status($code));
+
+                return $ok;
+            } catch (\Throwable $e) {
+                [$certificate, $what] = SiteCheck::fetchError($e->getMessage());
+            }
+
+            if (! $certificate) {
+                $this->line("<fg=red>✗</> <options=bold>{$server->url}</> {$what}");
+
+                return false;
+            }
+            $log = $this->remote($ssh, $server, SiteCheck::caddyLog($host), quiet: true);
+            $lines = array_map(fn (string $l) => substr($l, 6), preg_grep('/^caddy=/', preg_split('/\R/', (string) $log)));
+            [$state, $why] = SiteCheck::certificate($lines);
+            if ($state === 'failed' || $waited >= 60) {
+                $this->line("<fg=red>✗</> <options=bold>{$server->url}</> doesn't work: {$what}.");
+                $this->line('  '.($state === 'failed' ? $why : 'Caddy is still getting it: look again in a few minutes with composer server info'));
+
+                return false;
+            }
+            if ($waited === 0) {
+                $this->line("  <fg=gray>…</> waiting for Caddy to get {$host}'s certificate");
+            }
+            sleep(5);
+            $waited += 5;
         }
     }
 
