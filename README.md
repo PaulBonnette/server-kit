@@ -168,6 +168,9 @@ Settings are kept by type, never by alias, so renaming a server changes nothing 
 | | `scheduler` | something runs `schedule:run` |
 | | `queue` | enough `queue:work` / Horizon processes |
 | | `http` `certificate` | the site answers 200; the TLS certificate has enough days left (run from your machine) |
+| | `exposed` | files that must never be public aren't served: `.env` (and `.env.backup`, `.env.production`), `.git/config`, `.git/HEAD`, `storage/logs/laravel.log`, `composer.json`. Bots ask for these all day; it fails only when what comes back really is the file (run from your machine) |
+| | `sitemap` | `robots.txt` is there, doesn't shut every search engine out, and names a sitemap that lists the site's pages; warns otherwise (run from your machine) |
+| | `not-found` | the last 24 hours of 404s in Caddy's access log: how many and the addresses asked for most (mostly bots, only reported). Warns about **broken links**: 404s that came from one of the site's own pages |
 | backup | `backups` | the newest file in the backup folder is recent and not empty |
 | jobs | `jobs` | systemd jobs run by timers last succeeded, recently (e.g. a Python upload job) |
 

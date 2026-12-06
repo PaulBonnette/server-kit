@@ -341,6 +341,9 @@ return [
             Checks\Caddy::class,
             Checks\HttpOk::class,
             Checks\Certificate::class,
+            Checks\Exposed::class,
+            Checks\Sitemap::class,
+            Checks\NotFound::class,
         ],
         'python' => [
             Checks\OperatingSystem::class,

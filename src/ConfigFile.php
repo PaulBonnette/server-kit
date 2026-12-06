@@ -16,7 +16,7 @@ final class ConfigFile
      * whenever they change, and say what changed in CHANGES: a test fails until
      * FINGERPRINT matches them again.
      */
-    public const VERSION = 5;
+    public const VERSION = 6;
 
     /** @var array<int, string> config-version => what changed in it */
     public const CHANGES = [
@@ -25,6 +25,7 @@ final class ConfigFile
         3 => 'the login-alerts check (security.login_alerts: a message on your phone when certain users log in)',
         4 => 'coturn removed: no coturn service, settings or check (setup no longer installs it)',
         5 => "'os' removed from types: server-kit needs Ubuntu 26.04 or later, or Debian 13 or later, and stops on anything older (nothing to configure)",
+        6 => 'three web checks for Laravel sites: exposed (private files like .env and .git are not served), sitemap (robots.txt and sitemap.xml for search engines) and not-found (the last day of 404s, and broken links on your own pages)',
     ];
 
     /**
@@ -93,7 +94,7 @@ final class ConfigFile
     }
 
     /** The fingerprint of the standard types, services and checks at VERSION. */
-    public const FINGERPRINT = '2f3ed85c';
+    public const FINGERPRINT = '6b399048';
 
     /** The sections the version covers: what --compare shows. */
     public const STANDARD = ['types', 'services', 'checks'];

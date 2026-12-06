@@ -1,0 +1,82 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Health\Checks;
+
+use Illuminate\Support\Facades\Http;
+use PaulBonnette\ServerKit\Health\Check;
+use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Servers\Server;
+use Throwable;
+
+/**
+ * Local check: search engines can find the site's pages. robots.txt is there,
+ * doesn't shut every search engine out, and names a sitemap; the sitemap
+ * answers with a list of pages. Search engines ask for /sitemap.xml whether or
+ * not there is one, so a missing one shows up as 404s in the access log.
+ */
+class Sitemap extends Check
+{
+    public function name(): string { return 'sitemap'; }
+
+    public function category(): string { return 'web'; }
+
+    public function applies(Server $server): bool
+    {
+        return $server->app === 'laravel';
+    }
+
+    public function command(Server $server): ?string
+    {
+        return null;
+    }
+
+    public function evaluate(Server $server, ?Output $output): Result
+    {
+        if ($server->url === null) {
+            return Result::skip('no domain set');
+        }
+        try {
+            $robots = Http::timeout(8)->get($server->url.'/robots.txt');
+            $text = $robots->successful() ? $robots->body() : null;
+            $named = $text !== null && preg_match('/^\s*Sitemap:\s*(\S+)/mi', $text, $m) ? $m[1] : null;
+            $sitemap = Http::timeout(15)->get($named ?? $server->url.'/sitemap.xml');
+        } catch (Throwable $e) {
+            return Result::warn("{$server->url} did not answer: ".strtok($e->getMessage(), "\n"));
+        }
+
+        $results = [];
+        $body = $sitemap->successful() ? $sitemap->body() : '';
+        $pages = preg_match('/<(urlset|sitemapindex)\b/', $body) ? preg_match_all('/<loc>/', $body) : null;
+        if ($pages === null) {
+            $results[] = Result::warn('no sitemap: '.($named ?? '/sitemap.xml').' answered '.$sitemap->status())
+                ->withHint('Add a /sitemap.xml that lists the site\'s pages (and their dates), and a "Sitemap: https://…/sitemap.xml" line in public/robots.txt.');
+        } elseif ($named === null && $text !== null) {
+            $results[] = Result::warn("robots.txt doesn't name the sitemap")
+                ->withHint("Add this line to public/robots.txt: Sitemap: {$server->url}/sitemap.xml");
+        }
+        if ($text === null) {
+            $results[] = Result::warn('no robots.txt: /robots.txt answered '.$robots->status());
+        } elseif (self::blocksEveryone($text)) {
+            $results[] = Result::warn('robots.txt shuts every search engine out (User-agent: * / Disallow: /)');
+        }
+
+        return Result::worst($results, "sitemap lists {$pages} ".($pages === 1 ? 'page' : 'pages').', robots.txt points to it');
+    }
+
+    /** "User-agent: *" followed by "Disallow: /" in the same group. */
+    public static function blocksEveryone(string $robots): bool
+    {
+        $all = false;
+        foreach (preg_split('/\R/', $robots) as $line) {
+            $line = trim(preg_replace('/#.*/', '', $line));
+            if (preg_match('/^User-agent:\s*(.+)$/i', $line, $m)) {
+                $all = trim($m[1]) === '*';
+            } elseif ($all && preg_match('/^Disallow:\s*\/\s*$/i', $line)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
