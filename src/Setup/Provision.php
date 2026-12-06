@@ -190,7 +190,10 @@ final class Provision
             }
         }
 
+        $database = Database::install($server);
+
         return self::PRELUDE.<<<SH
+        {$database}
         apt_get install --no-install-recommends php-fpm php-cli {$packageList} >/dev/null
         for unit in \$(asroot systemctl list-unit-files --no-legend 'php*-fpm.service' | awk '{print \$1}'); do asroot systemctl enable --now "\$unit" >/dev/null 2>&1; done
         if ! asroot systemctl list-units --no-legend --plain --state=active 'php*-fpm.service' | grep -q .; then echo "error=PHP-FPM did not start"; exit 1; fi
@@ -226,7 +229,7 @@ final class Provision
     public static function summary(Server $server): array
     {
         // standards.services that setup doesn't install: health checks them, you install them.
-        $own = array_diff((array) $server->setting('standards.services', []), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd']);
+        $own = array_diff((array) $server->setting('standards.services', []), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd', ...array_keys(Database::SERVICES)]);
         $yours = $own !== [] ? 'not installed by setup, only checked by health: '.implode(', ', $own) : null;
 
         if ($server->app !== 'laravel') {
@@ -251,6 +254,7 @@ final class Provision
 
         return array_values(array_filter([
             $web,
+            Database::summary($server),
             'PHP-FPM'.($extensions !== [] ? ' with '.implode(', ', $extensions) : ''),
             'Composer'.($node !== null ? ', Node and npm' : ''),
             'app user '.self::appUser($server).': runs the app, no sudo (taken away if it has any)',
@@ -671,6 +675,9 @@ final class Provision
         }
         foreach ((array) $server->setting('standards.php_packages', []) as $package) {
             $packages[] = (string) $package;
+        }
+        if (($driver = Database::phpPackage($server)) !== null) {
+            $packages[] = $driver;
         }
 
         return array_values(array_unique($packages));

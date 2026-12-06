@@ -358,7 +358,7 @@ The first time, deploy:
 6. makes the app's `.env`, **only if there isn't one**. It's a copy of `.env.example` with:
    - `APP_ENV=production` (`app.expect_env`), `APP_DEBUG=false` and `APP_URL` from the domain, `SESSION_SECURE_COOKIE=true` for an https domain, and the values in `app.env` (by default `LOG_LEVEL=warning`): the production settings the `app-env` health check looks for
    - a new `APP_KEY`
-   - the database: for SQLite (Laravel's default), `DB_DATABASE` is the full path to `database/database.sqlite`, which is created writable by PHP. For MySQL, MariaDB or PostgreSQL, `DB_DATABASE` is the server's alias, `DB_USERNAME` is `{alias}_user` and `DB_PASSWORD` is `SERVER_KIT_n_DB_PASSWORD`, or random when that isn't set. If that database server runs on the same machine, the database and user are created with that password; otherwise deploy says to create them
+   - the database: its type's services say which. `postgresql`, `mysql` or `mariadb` there, and setup installed it (no port opened: only the server itself reaches it) with PHP's driver, and deploy sets `DB_CONNECTION` to match. None of them: what the app's `.env.example` says (Laravel's default is SQLite). One database per server: a type that lists two is refused. For SQLite (Laravel's default), `DB_DATABASE` is the full path to `database/database.sqlite`, which is created writable by PHP. For MySQL, MariaDB or PostgreSQL, `DB_DATABASE` is the server's alias, `DB_USERNAME` is `{alias}_user` and `DB_PASSWORD` is `SERVER_KIT_n_DB_PASSWORD`, or random when that isn't set. If that database server runs on the same machine, the database and user are created with that password; otherwise deploy says to create them
 
    The key and a random password are made on the server and never printed or sent to your machine; a `SERVER_KIT_n_DB_PASSWORD` reaches the server inside the script, on SSH's input, never on a command line. `.env` belongs to the app user and is readable by `www-data` (PHP-FPM) and no one else; the `app-env` health check fails if everyone can read it. An existing `.env` is never changed: edit it on the server (`sudo -u deploy nano .env`)
 
@@ -447,15 +447,18 @@ composer test
 
 ### The release test, on a real server
 
-Before a release, server-kit runs on a brand-new server, start to finish. Make a throwaway cloud server (e.g. a DigitalOcean droplet, Ubuntu 26.04 or later) that root can log in to with your SSH key, then:
+Before a release, server-kit runs on a brand-new server, start to finish. Make a throwaway cloud server (e.g. a DigitalOcean droplet, Ubuntu 26.04 or later) that root can log in to with your SSH key, add it to a project's `.env` (`composer server add`), then:
 
 ```bash
-SERVER_KIT_DROPLET=203.0.113.9 composer test:droplet
+composer server selftest
 ```
 
-It runs what a developer would and checks every result: `health` on the fresh server (it must find what a new server lacks), `user`, `setup`, `health` and `health --list`, `setup` again (nothing may break), a reboot, `health` once more, and `audit`. After setup every check must pass, apart from the few that can't without a deploy and a domain (`app-env`, `http`) and the warnings a single address and a single key give.
+It asks which server, and never offers or runs on one marked production (tagged `production` or `prod`, or called that). Before it changes anything it makes sure the server is brand-new, and stops if it isn't: root must log in with your key, and the admin user, `/etc/server-kit`, the app folder and any app's `.env` must not be there. Then you type the server's name.
 
-If a step fails, fix it and carry on from after setup with `SERVER_KIT_DROPLET_RESUME=1` added, instead of rebuilding the server: a failed run keeps its state for that. It refuses a server that isn't fresh (root can't log in, or there's already an admin user), uses its own `known_hosts` (cloud providers reuse addresses), and keeps its `.env` in a temporary folder, so nothing of yours is read or changed. The address only ever comes from the environment, never from a file in the repository. The server is changed for good: rebuild or delete it afterwards. `composer test` doesn't run it.
+It runs what a developer would and checks every result: `health` on the new server (it must find what a new server lacks), `user`, `setup`, `health` and `health --list`, `setup` again (nothing may change), a reboot, `health` once more, and `audit`. After setup every check must pass, apart from the few that can't without a deploy and a domain (`app-env`, `http`) and the warnings a single address and a single key give. It uses the project's own settings, so a type with `postgresql` in its services gets PostgreSQL tested too.
+
+It works in a temporary folder with its own `.env` and `known_hosts` (cloud providers reuse addresses). At the end it writes one thing back to your `.env`: the server now logs in as the admin user. If a step fails, fix it and carry on from after setup with `composer server selftest NAME --resume`, instead of rebuilding the server: it only resumes on a server with the marker an earlier selftest left (`/etc/server-kit/selftest`). The server is changed for good: rebuild or delete it afterwards. `composer test` doesn't run it.
+
 ## License
 
 [MIT](LICENSE) © 2026 Paul Bonnette

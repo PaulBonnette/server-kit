@@ -178,6 +178,9 @@ final class ServerRepository
         if (isset($def['services'])) {
             $config['standards']['services'] = array_values((array) $def['services']);
         }
+        if (($problem = \PaulBonnette\ServerKit\Setup\Database::problem((array) ($config['standards']['services'] ?? []))) !== null) {
+            throw new InvalidArgumentException("Type '{$type}' {$problem}");
+        }
         if (isset($def['user'])) {
             $config['security']['user'] = (string) $def['user'];
         }

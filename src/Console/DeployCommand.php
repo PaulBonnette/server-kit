@@ -10,6 +10,7 @@ use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Database;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Process\Process;
@@ -540,6 +541,7 @@ class DeployCommand extends Command
             'APP_DEBUG' => 'false',
             'APP_URL' => $url,
             'SESSION_SECURE_COOKIE' => str_starts_with($url, 'https://') ? 'true' : '',
+            'DB_CONNECTION' => Database::connection($server) ?? '',   // its type's database service; none: the app's own (SQLite)
             ...AppEnvironment::required($server),   // what the app-env check expects
         ], fn ($v) => $v !== '');
     }

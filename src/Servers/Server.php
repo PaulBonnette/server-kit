@@ -73,7 +73,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $user, $this->port, $this->path,
-            $this->url, $this->app, $this->tags, $this->identity, $this->config, $this->branch, $this->type,
+            $this->url, $this->app, $this->tags, $this->identity, $this->config, $this->branch, $this->type, $this->supported,
         );
     }
 
@@ -81,7 +81,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $this->user, $this->port, $this->path,
-            $this->url, $this->app, $this->tags, $identity, $this->config, $this->branch, $this->type,
+            $this->url, $this->app, $this->tags, $identity, $this->config, $this->branch, $this->type, $this->supported,
         );
     }
 
@@ -89,7 +89,7 @@ final class Server
     {
         return new self(
             $this->name, $this->host, $this->user, $this->port, $this->path,
-            $this->url, $this->app, $this->tags, $this->identity, $config, $this->branch, $this->type,
+            $this->url, $this->app, $this->tags, $this->identity, $config, $this->branch, $this->type, $this->supported,
         );
     }
 }

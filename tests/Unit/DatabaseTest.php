@@ -1,0 +1,84 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Tests\Unit;
+
+use PaulBonnette\ServerKit\ConfigFile;
+use PaulBonnette\ServerKit\Console\DeployCommand;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Database;
+use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+/** A database service in a type's services is the app's database; none is SQLite. */
+class DatabaseTest extends TestCase
+{
+    private function serverWith(array $services): Server
+    {
+        $config = ConfigFile::standard();
+        $config['types']['laravel-caddy']['services'] = $services;
+        $config['servers'] = ['web' => ['host' => '203.0.113.9', 'path' => '/var/www/app', 'url' => 'https://example.com']];
+
+        return (new ServerRepository($config))->find('web');
+    }
+
+    /** @return array<string, array{string, string, string, string}> */
+    public static function databases(): array
+    {
+        return [
+            'postgresql' => ['postgresql', 'postgresql', 'pgsql', 'php-pgsql'],
+            'mysql' => ['mysql', 'mysql-server', 'mysql', 'php-mysql'],
+            'mariadb' => ['mariadb', 'mariadb-server', 'mariadb', 'php-mysql'],
+        ];
+    }
+
+    private static function envValues(Server $server): array
+    {
+        return (new \ReflectionMethod(DeployCommand::class, 'envValues'))->invoke(null, $server);
+    }
+
+    #[DataProvider('databases')]
+    public function test_a_database_service_is_the_apps_database(string $service, string $package, string $connection, string $driver): void
+    {
+        $server = $this->serverWith(['ssh', 'caddy', 'php*-fpm', 'cron', $service]);
+
+        $this->assertSame($service, Database::of($server));
+        // setup installs and starts it, with PHP's driver
+        $script = Provision::laravel($server);
+        $this->assertStringContainsString("install --no-install-recommends '{$package}'", $script);
+        $this->assertStringContainsString("systemctl is-active -q '{$service}'", $script);
+        $this->assertContains($driver, Provision::phpPackages($server));
+        $this->assertStringContainsString('reachable from this server only', implode("\n", Provision::summary($server)));
+        $this->assertStringNotContainsString('only checked by health', implode("\n", Provision::summary($server)), 'setup installs it');
+        // the firewall opens no port for it
+        $this->assertSame(['ssh', 'caddy'], array_column((array) $server->setting('firewall.rules'), 'comment'));
+        // deploy points the app at it
+        $this->assertSame($connection, self::envValues($server)['DB_CONNECTION']);
+        // health's services check runs it
+        $this->assertContains($service, (array) $server->setting('standards.services'));
+    }
+
+    public function test_no_database_service_is_sqlite(): void
+    {
+        $server = $this->serverWith(['ssh', 'caddy', 'php*-fpm', 'cron']);
+
+        $this->assertNull(Database::of($server));
+        $this->assertArrayNotHasKey('DB_CONNECTION', self::envValues($server), "the app's own .env.example says (SQLite)");
+        $this->assertSame('', Database::install($server), 'setup installs no database server');
+        $this->assertNotContains('php-pgsql', Provision::phpPackages($server));
+    }
+
+    public function test_one_database_per_server(): void
+    {
+        $this->expectExceptionMessage("Type 'laravel-caddy' lists postgresql and mysql: a server has one database (or none, for SQLite).");
+        $this->serverWith(['ssh', 'caddy', 'php*-fpm', 'cron', 'postgresql', 'mysql']);
+    }
+
+    public function test_the_written_file_tells_how(): void
+    {
+        foreach (array_keys(Database::SERVICES) as $service) {
+            $this->assertStringContainsString($service, ConfigFile::text());
+        }
+    }
+}

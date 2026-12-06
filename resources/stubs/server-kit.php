@@ -36,9 +36,15 @@ return [
     |   caddy     443/tcp from anyone (certificates come over 443, so 80 stays closed)
     |   nginx     80/tcp and 443/tcp from anyone
     |
+    | The app's database: add one of postgresql, mysql or mariadb to a type's
+    | services. Setup installs it (no port opened: it's reachable from the
+    | server only), deploy points the app at it and makes its database and user,
+    | health checks it runs. None of them: SQLite, a file in the app folder.
+    |
     | A type of your own: start from one of these and change only what differs.
     */
     // 'types' => [
+    //     'laravel-caddy' => ['services' => ['ssh', 'caddy', 'php*-fpm', 'cron', 'postgresql']],
     //     'laravel-worker' => ['like' => 'laravel-caddy', 'about' => 'queue workers, no website', 'services' => ['ssh', 'php*-fpm', 'cron']],
     // ],
 
