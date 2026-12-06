@@ -62,6 +62,7 @@ class SelftestTest extends TestCase
             ->expectsOutputToContain('the app folder')
             ->expectsOutputToContain('give it a new one')
             ->assertFailed();
+        $this->assertDirectoryDoesNotExist(sys_get_temp_dir().'/server-kit-selftest-'.substr(sha1('localhost'), 0, 10), 'nothing left behind');
 
         $this->artisan('server:selftest', ['server-name' => 'locked'])
             ->expectsOutputToContain("root can't log in with your SSH key (server-kit's user command turns root login off, so it isn't new)")

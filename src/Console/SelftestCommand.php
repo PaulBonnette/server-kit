@@ -80,6 +80,18 @@ class SelftestCommand extends Command
 
     public function handle(ServerRepository $servers): int
     {
+        try {
+            return $this->selftest($servers);
+        } finally {
+            // Stopped before it made anything (refused, or not confirmed): leave no folder behind.
+            if (isset($this->dir) && is_dir($this->dir) && ! is_file("{$this->dir}/.env")) {
+                (new Process(['rm', '-rf', $this->dir]))->run();
+            }
+        }
+    }
+
+    private function selftest(ServerRepository $servers): int
+    {
         $server = $this->pick($servers);
         if ($server === null || $this->unsupported($server, 'selftest')) {
             return self::FAILURE;
@@ -190,7 +202,9 @@ class SelftestCommand extends Command
         (new Process(['rm', '-rf', $this->dir]))->run();
         $this->newLine();
         $this->components->info("selftest passed: {$server->name} is set up, and server-kit did everything it should.");
-        $this->line("  <fg=gray>.env now logs in to {$server->name} as {$this->admin}. Its domain and the scheduler are off: it's a test server.</>");
+        $this->line("  <fg=gray>.env now logs in to {$server->name} as {$this->admin}.</>");
+        $this->line("  <fg=yellow>!</> The scheduler is off on {$server->name}, so the app's jobs didn't run during the test, and health says nothing runs it.");
+        $this->line("    To use {$server->name} as a normal server: composer server setup {$server->name} (it turns the scheduler on).");
         $this->carryHostKey();
 
         return self::SUCCESS;
