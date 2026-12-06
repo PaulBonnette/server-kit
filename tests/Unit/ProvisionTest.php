@@ -121,11 +121,11 @@ class ProvisionTest extends TestCase
     public function test_scripts_are_valid_bash(): void
     {
         $laravel = $this->server(['path' => '/var/www/app'], ['standards.node' => '22']);
-        $python = $this->server(['type' => 'pi-sensor', 'path' => '/home/pi/app']);
+        $python = $this->server(['type' => 'python-pi', 'path' => '/home/pi/app']);
 
         foreach ([
             Provision::inspect(), Provision::base(), Provision::base(false), Provision::laravel($laravel), Provision::hostname($laravel),
-            Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['type' => 'pi-sensor'])),
+            Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['type' => 'python-pi'])),
             Provision::firewallStatus(), Provision::firewallOff(), Provision::commands(['asroot true'], 'done'),
             (new Services)->command($laravel),
             $this->caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), fn () => ['203.0.113.9']), Provision::caddy($laravel),
@@ -164,7 +164,7 @@ class ProvisionTest extends TestCase
     {
         $this->assertTrue(Provision::hasStats($this->server(['path' => '/var/www/app'])));
         $this->assertFalse(Provision::hasStats($this->server(['path' => '/var/www/app'], ['app.access_log' => null])));
-        $this->assertFalse(Provision::hasStats($this->server(['type' => 'pi-sensor'])));
+        $this->assertFalse(Provision::hasStats($this->server(['type' => 'python-pi'])));
         $this->assertFalse(Provision::hasStats($this->server(config: ['standards.services' => ['nginx']])));
 
         $script = Provision::goaccess();
@@ -274,7 +274,7 @@ class ProvisionTest extends TestCase
 
         $this->assertStringStartsWith('no web server', Provision::summary($this->server(config: ['standards.services' => ['cron']]))[0]);
         $this->assertStringStartsWith("Caddy, serving nothing until there's a domain", Provision::summary($this->server())[0]);
-        $this->assertSame(['python3 with venv and pip, git', 'project folder /home/pi/app'], Provision::summary($this->server(['type' => 'pi-sensor', 'path' => '/home/pi/app'])));
+        $this->assertSame(['python3 with venv and pip, git', 'project folder /home/pi/app'], Provision::summary($this->server(['type' => 'python-pi', 'path' => '/home/pi/app'])));
 
         $own = Provision::summary($this->server(config: ['standards.services' => ['caddy', 'php*-fpm', 'cron', 'redis-server']]));
         $this->assertSame('not installed by setup, only checked by health: redis-server', end($own));

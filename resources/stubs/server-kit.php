@@ -1,0 +1,80 @@
+<?php
+
+/*
+|--------------------------------------------------------------------------
+| server-kit: this project's settings (WORK IN PROGRESS)
+|--------------------------------------------------------------------------
+| server-kit, because AI: bots try every server for every mistake, so check
+| every server before they do.
+|
+| The standards live in the package: server types, services and their ports,
+| PHP extensions, security settings and health checks. `composer update`
+| brings new checks and fixes; nothing here needs to change for that.
+|
+| Put here only what this project does differently. Each line below shows the
+| standard value: uncomment it and change it.
+|   Every setting, with what it does:    composer server config --all
+|   What this file changes:              composer server config --compare
+|
+| The servers themselves are in .env, never in git (composer server add):
+|   SERVER_KIT_1_ALIAS=production   SERVER_KIT_1_HOST=203.0.113.9
+|   SERVER_KIT_1_TYPE=laravel-caddy SERVER_KIT_1_URL=https://example.com
+*/
+
+return [
+
+    /*
+    | The standard types (as of this server-kit; the live list: composer server
+    | config --all). A server's type is SERVER_KIT_n_TYPE in .env.
+    |
+    |   laravel-caddy   supported          Laravel behind Caddy over HTTPS: medium to heavy load websites
+    |   laravel-nginx   not yet supported  Laravel behind nginx: high-volume websites
+    |   python-pi       not yet supported  Python on a Raspberry Pi: sensors, file servers and the like
+    |
+    |   service   opens
+    |   ssh       22/tcp from 'admin' (SERVER_KIT_SSH_FROM in .env)
+    |   caddy     443/tcp from anyone (certificates come over 443, so 80 stays closed)
+    |   nginx     80/tcp and 443/tcp from anyone
+    |
+    | A type of your own: start from one of these and change only what differs.
+    */
+    // 'types' => [
+    //     'laravel-worker' => ['like' => 'laravel-caddy', 'about' => 'queue workers, no website', 'services' => ['ssh', 'php*-fpm', 'cron']],
+    // ],
+
+    // Your own services, and the ports they open: 'any', 'admin', a source name below, or addresses.
+    // 'services' => ['my-dashboard' => ['8080/tcp' => 'lan']],
+
+    // Who logs in to set servers up (with sudo), and who owns and runs the app (no sudo).
+    // 'security' => ['user' => 'admin'],
+    // 'app' => ['user' => 'deploy'],
+
+    // Who may connect, by name, besides SERVER_KIT_SSH_FROM ('admin') in .env.
+    // 'firewall' => ['sources' => ['office' => ['203.0.113.10'], 'lan' => ['192.168.1.0/24']]],
+
+    // A phone message when these users log in: 'always', 'first-time' or false.
+    // 'security' => ['login_alerts' => ['root' => 'always', 'admin' => 'always']],
+
+    // The Laravel app on the server.
+    // 'app' => [
+    //     'queue_workers' => 0,                    // minimum running queue workers
+    //     'env' => ['LOG_LEVEL' => 'warning'],     // values the production .env must have
+    //     'http_path' => '/up',                    // must answer 200
+    // ],
+
+    // PHP on the server: the minimum version, and extra packages (database drivers).
+    // 'standards' => ['php' => ['version' => '8.4'], 'php_packages' => ['php-sqlite3']],
+
+    // Backups: the newest file under 'path' must be younger than 'max_age'.
+    // 'backups' => ['path' => '/var/backups/myapp', 'max_age' => '26 hours'],
+
+    // Scheduled jobs (systemd timers): the last run succeeded within this age.
+    // 'jobs' => ['sensor-upload.service' => '15 minutes'],
+
+    // Health checks: every standard check runs. Turn one off by name, or add your own.
+    // 'checks' => [
+    //     'skip' => ['sitemap'],
+    //     'add' => [App\Health\QueueDepth::class],
+    // ],
+
+];

@@ -23,7 +23,8 @@ final class Server
         public readonly ?string $identity = null,
         public readonly array $config = [],
         public readonly string $branch = 'main',   // the branch deploy puts on it
-        public readonly string $type = 'laravel-website',   // from 'types' in the config
+        public readonly string $type = 'laravel-caddy',   // from 'types' in the config
+        public readonly bool $supported = true,            // false: a planned type that setup and deploy refuse
     ) {}
 
     /**

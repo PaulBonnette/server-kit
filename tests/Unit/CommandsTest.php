@@ -12,7 +12,7 @@ class CommandsTest extends TestCase
     {
         $app['config']->set('server-kit.servers', [
             'web' => ['host' => 'localhost', 'user' => 'deploy', 'path' => '/tmp/no-such-app', 'tags' => 'web'],
-            'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'pi-sensor', 'path' => '/tmp/no-such-project'],
+            'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'python-pi', 'path' => '/tmp/no-such-project'],
             'gone' => ['host' => 'unreachable.invalid', 'tags' => 'old'],
         ]);
         $app['config']->set('server-kit.jobs', ['sensor-upload.service' => '15 minutes']);
@@ -261,7 +261,7 @@ class CommandsTest extends TestCase
         Artisan::call('server:info', ['servers' => ['web', 'gone']]);
         $out = Artisan::output();
 
-        $this->assertStringContainsString('web  deploy@localhost · laravel-website', $out);
+        $this->assertStringContainsString('web  deploy@localhost · laravel-caddy', $out);
         $this->assertMatchesRegularExpression('/branch\s+main: (not deployed yet|.*not a git clone)/', $out);
         $this->assertStringContainsString('firewall', $out);
         $this->assertStringContainsString("can't connect", $out);   // gone

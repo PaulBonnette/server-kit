@@ -8,14 +8,17 @@ use PaulBonnette\ServerKit\Servers\ServerList;
 | server-kit (WORK IN PROGRESS: do not use on servers you care about yet)
 |--------------------------------------------------------------------------
 |
-| Every setting is in this file, with its standard value: change what you
-| need. Each server in .env names a type (SERVER_KIT_1_TYPE=laravel-website),
-| and gets that type's services, operating systems and checks. A service's
-| ports are opened in the firewall for every server that runs it.
+| server-kit, because AI: bots try every server for every mistake, so check
+| every server before they do.
 |
-| `composer server config` writes a copy of this file into your project.
-| 'written' says when: `composer server config --compare` shows what the
-| standard types, services and checks look like now.
+| The standard: every setting, with its standard value. This file stays in
+| the package. Your project's config/server-kit.php holds only what it changes
+| (`composer server config` writes a short one), so new checks, types and
+| fixes arrive with `composer update`, with nothing to copy.
+|
+| Each server in .env names a type (SERVER_KIT_1_TYPE=laravel-caddy) and gets
+| that type's services and checks. A service's ports are opened in the
+| firewall for every server that runs it.
 |
 */
 
@@ -29,8 +32,8 @@ return [
     |   SERVER_KIT_1_ALIAS=production      SERVER_KIT_1_HOST=203.0.113.9
     |   SERVER_KIT_1_USER=deploy           SERVER_KIT_1_PORT=22
     |   SERVER_KIT_1_PATH=/var/www/app     SERVER_KIT_1_URL=https://example.com
-    |   SERVER_KIT_1_TYPE=laravel-website  SERVER_KIT_1_TAGS=web,production
-    |   (a type from 'types' below; without one, laravel-website)
+    |   SERVER_KIT_1_TYPE=laravel-caddy    SERVER_KIT_1_TAGS=web,production
+    |   (a type from 'types' below; without one, laravel-caddy)
     |   SERVER_KIT_1_IDENTITY=~/.ssh/id_ed25519   (optional key file)
     |   SERVER_KIT_1_DB_PASSWORD=...       (optional; otherwise random, made on the server)
     | The alias is lowercase letters and digits, starting with a letter: the app's
@@ -44,28 +47,38 @@ return [
     |--------------------------------------------------------------------------
     | Types: what each kind of server runs
     |--------------------------------------------------------------------------
-    | A server's type is SERVER_KIT_n_TYPE in .env. For a server that is a bit
-    | different, copy a type, give the copy a new name, change it, and use that
-    | name in .env. A type has:
-    |   'app'      => what deploy and setup do: 'laravel', 'python' or null (none)
-    |   'services' => systemd units that must be running ('services' below opens their ports)
-    |   'checks'   => which list of health checks ('checks' below)
-    |   'user'     => optional: the login user, instead of security.user
-    |   'jobs'     => optional: timer-started services and their most allowed age
+    | A server's type is SERVER_KIT_n_TYPE in .env. A type has:
+    |   'about'      => what it is for, in a few words
+    |   'supported'  => false: planned, not ready. setup and deploy refuse it;
+    |                   health still runs, since checks only read a server
+    |   'app'        => what deploy and setup do: 'laravel', 'python' or null (none)
+    |   'services'   => systemd units that must be running ('services' below opens their ports)
+    |   'check_list' => which list of health checks ('check_lists' below)
+    |   'user'       => optional: the login user, instead of security.user
+    |   'jobs'       => optional: timer-started services and their most allowed age
+    |   'like'       => optional: start from another type, and change only what differs
     */
     'types' => [
-        // A Laravel site behind Caddy over HTTPS.
-        'laravel-website' => [
+        'laravel-caddy' => [
+            'about' => 'Laravel behind Caddy over HTTPS: medium to heavy load websites',
+            'supported' => true,
             'app' => 'laravel',
             'services' => ['ssh', 'caddy', 'php*-fpm', 'cron'],
-            'checks' => 'laravel',
+            'check_list' => 'laravel',
         ],
-        // A Python program, e.g. on a Raspberry Pi, reading sensors and sending
-        // the readings out: nothing listens but SSH.
-        'pi-sensor' => [
+        'laravel-nginx' => [
+            'about' => 'Laravel behind nginx: high-volume websites',
+            'supported' => false,
+            'app' => 'laravel',
+            'services' => ['ssh', 'nginx', 'php*-fpm', 'cron'],
+            'check_list' => 'laravel',
+        ],
+        'python-pi' => [
+            'about' => 'Python on a Raspberry Pi: sensors, file servers and the like',
+            'supported' => false,
             'app' => 'python',
             'services' => ['ssh', 'cron'],
-            'checks' => 'python',
+            'check_list' => 'python',
         ],
     ],
 
@@ -307,11 +320,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Health checks: the lists types choose from ('checks' => 'laravel')
+    | Health checks
     |--------------------------------------------------------------------------
-    | A check that doesn't fit a server skips itself (Caddy without caddy, ...).
+    | Every check in a server's list runs. 'skip' turns checks off by name
+    | ('sitemap', 'node'...), 'add' runs your own check classes too, on every
+    | server.
     */
     'checks' => [
+        'skip' => [],
+        'add' => [],
+    ],
+
+    // The lists types choose from ('check_list' => 'laravel'). A check that
+    // doesn't fit a server skips itself (Caddy without caddy, ...).
+    'check_lists' => [
         'laravel' => [
             Checks\OperatingSystem::class,
             Checks\PendingUpdates::class,

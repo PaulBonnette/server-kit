@@ -27,7 +27,7 @@ class EditCommand extends Command
         {--port= : SSH port}
         {--url= : The site\'s domain, e.g. example.com ("-" to clear)}
         {--path= : The app folder, e.g. /var/www/example.com}
-        {--type= : Its type from config/server-kit.php (laravel-website, pi-sensor, ...)}
+        {--type= : Its type (laravel-caddy; planned: laravel-nginx, python-pi)}
         {--tags= : Comma-separated tags ("-" to clear)}
         {--branch= : The branch deploy puts on it}
         {--identity= : SSH key file to log in with ("-" to clear)}

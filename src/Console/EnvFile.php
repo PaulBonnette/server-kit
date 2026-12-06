@@ -24,7 +24,7 @@ final class EnvFile
 
     /**
      * Every server says its type, right after its alias, even the default
-     * laravel-website.
+     * laravel-caddy.
      */
     public static function withTypes(string $content): string
     {

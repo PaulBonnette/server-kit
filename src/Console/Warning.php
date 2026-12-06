@@ -15,7 +15,7 @@ final class Warning
         }
         $command->line('<fg=yellow>server-kit is a work in progress. Do not rely on it for servers you care about yet.</>');
         foreach (ServerList::untyped() as $n => $alias) {
-            $command->line("<fg=yellow>.env: {$alias} has no SERVER_KIT_{$n}_TYPE, so it's a laravel-website. Add SERVER_KIT_{$n}_TYPE=laravel-website (or another type from config/server-kit.php); server-kit adds it the next time it changes .env.</>");
+            $command->line("<fg=yellow>.env: {$alias} has no SERVER_KIT_{$n}_TYPE, so it's a laravel-caddy. Add SERVER_KIT_{$n}_TYPE=laravel-caddy (or another type: composer server config --all); server-kit adds it the next time it changes .env.</>");
         }
     }
 }

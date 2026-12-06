@@ -2,130 +2,49 @@
 
 namespace PaulBonnette\ServerKit;
 
-use Composer\InstalledVersions;
-
 /**
- * The project's config/server-kit.php: a full copy of the package's config,
- * stamped with 'written' (its config-version, which server-kit, which day), so
- * server-kit can tell when the standard types, services and checks are newer.
+ * The project's config/server-kit.php holds only what the project changes; the
+ * standard (every setting) stays in the package's config/server-kit.php. So
+ * new checks, types and fixes arrive with `composer update`, and the project's
+ * file has no version to keep up. It only has to change when server-kit
+ * renames or removes a setting the file uses: see RENAMED.
  */
 final class ConfigFile
 {
     /**
-     * The config-version of the standard types, services and checks. Raise it
-     * whenever they change, and say what changed in CHANGES: a test fails until
-     * FINGERPRINT matches them again.
+     * Settings server-kit renamed or removed, by dot path ('*' = any key at
+     * that level), with what to do instead. Only these make a project's file
+     * need a change.
+     *
+     * @var array<string, string>
      */
-    public const VERSION = 6;
-
-    /** @var array<int, string> config-version => what changed in it */
-    public const CHANGES = [
-        1 => 'types (laravel-website, pi-sensor) and the ports of each service',
-        2 => "'servers' and firewall 'admin' guarded with class_exists(ServerList::class), so the file loads on a server without server-kit (composer install --no-dev)",
-        3 => 'the login-alerts check (security.login_alerts: a message on your phone when certain users log in)',
-        4 => 'coturn removed: no coturn service, settings or check (setup no longer installs it)',
-        5 => "'os' removed from types: server-kit needs Ubuntu 26.04 or later, or Debian 13 or later, and stops on anything older (nothing to configure)",
-        6 => 'three web checks for Laravel sites: exposed (private files like .env and .git are not served), sitemap (robots.txt and sitemap.xml for search engines) and not-found (the last day of 404s, and broken links on your own pages)',
+    public const RENAMED = [
+        'written' => 'config files have no version any more: delete it',
+        'types.laravel-website' => 'renamed laravel-caddy',
+        'types.pi-sensor' => 'renamed python-pi',
+        'types.*.checks' => "a type names its check list with 'check_list'",
+        'types.*.os' => 'server-kit needs Ubuntu 26.04 or later, or Debian 13 or later: nothing to configure',
+        'checks.laravel' => "the check lists stay in server-kit: turn checks off with 'checks' => ['skip' => [...]], add yours with 'add'",
+        'checks.python' => "the check lists stay in server-kit: turn checks off with 'checks' => ['skip' => [...]], add yours with 'add'",
+        'services.coturn' => 'coturn was removed: setup no longer installs it',
     ];
 
-    /**
-     * Settings server-kit no longer has, by the config-version that removed
-     * them: a project file that still has one should drop it.
-     *
-     * @var array<int, list<string>>  dot paths; 'service:x' = x in services, 'check:X' = check class X in a check list, 'type:k' = key k in any type
-     */
-    public const REMOVED = [
-        4 => ['service:coturn', 'coturn', 'check:Coturn'],
-        5 => ['type:os'],
+    /** Old type names in .env (SERVER_KIT_n_TYPE), and their new ones. */
+    public const RENAMED_TYPES = [
+        'laravel-website' => 'laravel-caddy',
+        'pi-sensor' => 'python-pi',
     ];
 
-    /**
-     * What the project's file still has that server-kit removed, e.g.
-     * "services.coturn (removed in config version 4)".
-     *
-     * @return list<string>
-     */
-    public static function leftovers(array $project): array
-    {
-        $found = [];
-        foreach (self::REMOVED as $version => $paths) {
-            foreach ($paths as $path) {
-                $where = match (true) {
-                    str_starts_with($path, 'service:') => isset($project['services'][substr($path, 8)]) ? 'services.'.substr($path, 8) : null,
-                    str_starts_with($path, 'check:') => self::checkListsWith($project, substr($path, 6)),
-                    str_starts_with($path, 'type:') => self::typesWith($project, substr($path, 5)),
-                    default => array_key_exists($path, $project) ? "'{$path}' settings" : null,
-                };
-                if ($where !== null) {
-                    $found[] = "{$where} (removed in config version {$version})";
-                }
-            }
-        }
-
-        return $found;
-    }
-
-    /** "'os' in types.laravel-website, types.pi-sensor", or null. */
-    private static function typesWith(array $project, string $key): ?string
-    {
-        $types = [];
-        foreach ((array) ($project['types'] ?? []) as $name => $def) {
-            if (is_array($def) && array_key_exists($key, $def)) {
-                $types[] = "types.{$name}";
-            }
-        }
-
-        return $types === [] ? null : "'{$key}' in ".implode(', ', $types);
-    }
-
-    /** "Checks\Coturn::class in checks.laravel, checks.python", or null. */
-    private static function checkListsWith(array $project, string $check): ?string
-    {
-        $lists = [];
-        foreach ((array) ($project['checks'] ?? []) as $name => $classes) {
-            foreach ((array) $classes as $class) {
-                if (is_string($class) && class_basename($class) === $check) {
-                    $lists[] = "checks.{$name}";
-                }
-            }
-        }
-
-        return $lists === [] ? null : "Checks\\{$check}::class in ".implode(', ', $lists);
-    }
-
-    /** The fingerprint of the standard types, services and checks at VERSION. */
-    public const FINGERPRINT = '6b399048';
-
-    /** The sections the version covers: what --compare shows. */
-    public const STANDARD = ['types', 'services', 'checks'];
-
+    /** The standard: every setting, in the package. */
     public static function packagePath(): string
     {
         return dirname(__DIR__).'/config/server-kit.php';
     }
 
-    /** "dev-main b0447a7", "v0.4.0", or "dev" when server-kit isn't installed with Composer. */
-    public static function version(): string
+    /** The short file `composer server config` writes into a project. */
+    public static function stubPath(): string
     {
-        if (! class_exists(InstalledVersions::class) || ! InstalledVersions::isInstalled('paulbonnette/server-kit')
-            || InstalledVersions::getRootPackage()['name'] === 'paulbonnette/server-kit') {   // its own checkout
-            return 'dev';
-        }
-        $pretty = (string) InstalledVersions::getPrettyVersion('paulbonnette/server-kit');
-        $ref = substr((string) InstalledVersions::getReference('paulbonnette/server-kit'), 0, 7);
-
-        return str_starts_with($pretty, 'dev-') && $ref !== '' ? "{$pretty} {$ref}" : $pretty;
-    }
-
-    /** @param  array<string, mixed>  $config */
-    public static function fingerprint(array $config): string
-    {
-        $standard = [];
-        foreach (self::STANDARD as $key) {
-            $standard[$key] = $config[$key] ?? [];
-        }
-
-        return substr(sha1((string) json_encode($standard)), 0, 8);
+        return dirname(__DIR__).'/resources/stubs/server-kit.php';
     }
 
     /** @return array<string, mixed> the package's config as written (not merged) */
@@ -134,132 +53,93 @@ final class ConfigFile
         return require self::packagePath();
     }
 
-    /** The package's config file, stamped for today. */
-    public static function text(?string $date = null): string
+    public static function text(): string
     {
-        return self::stamp((string) file_get_contents(self::packagePath()), $date);
-    }
-
-    /** $text with its 'written' stamp set (replaced, or added at the top of the array). */
-    public static function stamp(string $text, ?string $date = null): string
-    {
-        $date ??= date('Y-m-d');
-        $by = self::version();
-        $v = self::VERSION;
-        $block = "    // Config version {$v}, written by server-kit {$by} on {$date}. When server-kit has a\n"
-            ."    // newer one, health says so; to see how yours differs: composer server config --compare\n"
-            ."    'written' => ['config-version' => {$v}, 'by' => '{$by}', 'on' => '{$date}'],\n";
-
-        $pattern = "/^    \\/\\/ (?:Written by server-kit|Config version).*\\n(?:    \\/\\/.*\\n)*    'written' => \\[.*\\],\\n/m";
-        if (preg_match($pattern, $text)) {
-            return (string) preg_replace_callback($pattern, fn () => $block, $text, 1);
-        }
-
-        return (string) preg_replace_callback('/^return \[\n/m', fn ($m) => $m[0]."\n".$block, $text, 1);
-    }
-
-    /** @return array{by?: string, on?: string, standard?: string}|null the project file's stamp, or null without one */
-    public static function written(array $project): ?array
-    {
-        return isset($project['written']) && is_array($project['written']) ? $project['written'] : null;
-    }
-
-    /** The project file's config-version (0 when it doesn't say). */
-    public static function versionOf(array $written): int
-    {
-        return (int) ($written['config-version'] ?? 0);
+        return (string) file_get_contents(self::stubPath());
     }
 
     /**
-     * When the project's file has an older config-version than this server-kit:
-     * which versions, and the commands to see the changes and to update. When
-     * it's current but still has settings server-kit removed: which. Null when
-     * all is well or there's no file.
+     * What the project's file still has that server-kit renamed or removed,
+     * e.g. "types.laravel-website: renamed laravel-caddy".
+     *
+     * @return list<string>
      */
+    public static function leftovers(array $project): array
+    {
+        $found = [];
+        foreach (self::RENAMED as $path => $instead) {
+            foreach (self::find($project, explode('.', $path)) as $where) {
+                $found[] = "{$where}: {$instead}";
+            }
+        }
+
+        return $found;
+    }
+
+    /** @return list<string> the dot paths in $data that match $segments ('*' = any key) */
+    private static function find(array $data, array $segments, string $prefix = ''): array
+    {
+        $segment = array_shift($segments);
+        $keys = $segment === '*' ? array_keys($data) : (array_key_exists($segment, $data) ? [$segment] : []);
+        $found = [];
+        foreach ($keys as $key) {
+            $path = $prefix === '' ? (string) $key : "{$prefix}.{$key}";
+            if ($segments === []) {
+                $found[] = $path;
+            } elseif (is_array($data[$key])) {
+                $found = [...$found, ...self::find($data[$key], $segments, $path)];
+            }
+        }
+
+        return $found;
+    }
+
+    /** What health says when the project's file uses a renamed or removed setting; null when all is well. */
     public static function notice(?array $project): ?string
     {
-        if ($project === null) {
-            return null;
-        }
-        $mine = self::versionOf(self::written($project) ?? []);
-        if ($mine >= self::VERSION) {
-            $leftovers = self::leftovers($project);
+        $leftovers = $project === null ? [] : self::leftovers($project);
 
-            return $leftovers === [] ? null : "config/server-kit.php still has settings server-kit removed: delete them.\n  - ".implode("\n  - ", $leftovers)
-                ."\n  Or take the current file: composer server config --force   (yours is kept as config/server-kit.old.php)";
-        }
-        $on = self::written($project)['on'] ?? null;
-
-        return "config/server-kit.php should be upgraded from version {$mine}".($on !== null ? " (published {$on})" : '').' to current version '.self::VERSION.".\n"
-            ."  See the changes:  composer server config --compare\n"
-            ."  Take version ".self::VERSION.":   composer server config --force           (yours is kept as config/server-kit.old.php)\n"
-            ."  Keep yours:       composer server config --update-written  (after copying what you want from --compare)";
+        return $leftovers === [] ? null : "config/server-kit.php uses settings server-kit renamed or removed:\n  - ".implode("\n  - ", $leftovers);
     }
 
     /**
-     * How the project's types, services and checks differ from the standard
-     * ones: changed, only in the standard (new), only in yours.
+     * What the project's file changes from the standard: each setting it sets,
+     * with the standard value next to it.
      *
      * @return list<string>
      */
     public static function compare(array $project): array
     {
-        $standard = self::standard();
-        $lines = [];
-        foreach (self::STANDARD as $section) {
-            $mine = (array) ($project[$section] ?? []);
-            $theirs = (array) ($standard[$section] ?? []);
-            foreach ($theirs as $name => $value) {
-                if (! array_key_exists($name, $mine)) {
-                    $lines[] = "+ {$section}.{$name}: new in the standard: ".self::show($value);
-                } elseif ($mine[$name] != $value) {
-                    foreach (self::changes("{$section}.{$name}", $mine[$name], $value) as $line) {
-                        $lines[] = $line;
-                    }
-                }
-            }
-            foreach (array_diff_key($mine, $theirs) as $name => $value) {
-                $lines[] = "  {$section}.{$name}: yours only";
-            }
-        }
-
-        return $lines;
+        return self::changes('', $project, self::standard());
     }
 
     /** @return list<string> */
     private static function changes(string $path, mixed $mine, mixed $theirs): array
     {
-        if (is_array($mine) && is_array($theirs) && ! array_is_list($mine) && ! array_is_list($theirs)) {
+        $keyed = fn ($v) => is_array($v) && ($v === [] || ! array_is_list($v));
+        if (is_array($mine) && ($mine === [] ? $keyed($theirs) : ! array_is_list($mine)) && ($keyed($theirs) || $theirs === null)) {
+            $theirs ??= [];
             $lines = [];
-            foreach (array_unique([...array_keys($theirs), ...array_keys($mine)]) as $key) {
-                if (($mine[$key] ?? null) != ($theirs[$key] ?? null)) {
-                    $lines = [...$lines, ...self::changes("{$path}.{$key}", $mine[$key] ?? null, $theirs[$key] ?? null)];
-                }
+            foreach ($mine as $key => $value) {
+                $at = $path === '' ? (string) $key : "{$path}.{$key}";
+                $lines = [...$lines, ...(array_key_exists($key, $theirs)
+                    ? self::changes($at, $value, $theirs[$key])
+                    : ["+ {$at}: ".self::show($value).' (yours only)'])];
             }
 
             return $lines;
         }
-        if (is_array($mine) && is_array($theirs) && array_is_list($mine) && array_is_list($theirs)) {
-            $added = array_values(array_diff(array_map('strval', $theirs), array_map('strval', $mine)));
-            $removed = array_values(array_diff(array_map('strval', $mine), array_map('strval', $theirs)));
-            $lines = [];
-            if ($added !== []) {
-                $lines[] = "~ {$path}: the standard also has ".implode(', ', array_map([self::class, 'short'], $added));
-            }
-            if ($removed !== []) {
-                $lines[] = "~ {$path}: yours also has ".implode(', ', array_map([self::class, 'short'], $removed));
-            }
-
-            return $lines ?: ["~ {$path}: same items, another order"];
+        if ($mine == $theirs) {
+            return ["= {$path}: ".self::show($mine).' (the same as the standard)'];
         }
 
-        return ["~ {$path}: yours ".self::show($mine).', the standard '.self::show($theirs)];
+        return ["~ {$path}: ".self::show($mine).', the standard '.self::show($theirs)];
     }
 
     private static function show(mixed $value): string
     {
         return match (true) {
-            $value === null => '(none)',
+            $value === null => 'null',
             is_array($value) => (string) json_encode(array_is_list($value) ? array_map([self::class, 'short'], $value) : $value, JSON_UNESCAPED_SLASHES),
             is_bool($value) => $value ? 'true' : 'false',
             default => var_export($value, true),

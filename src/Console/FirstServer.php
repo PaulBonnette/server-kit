@@ -74,8 +74,11 @@ trait FirstServer
         $types = array_keys((array) config('server-kit.types', []));
         if ($type === '') {
             $type = count($types) === 1 || ! $this->input->isInteractive()
-                ? ($types[0] ?? 'laravel-website')
-                : (string) $this->choice('What kind of server is it? (types in config/server-kit.php)', $types);
+                ? ($types[0] ?? 'laravel-caddy')
+                : (string) $this->choice('What kind of server is it?', array_combine($types, array_map(
+                    fn ($t) => (string) (config("server-kit.types.{$t}.about") ?? $t).(config("server-kit.types.{$t}.supported", true) ? '' : ' (not yet supported)'),
+                    $types,
+                )));
         }
 
         $user = trim((string) ($given['user'] ?? ''));
@@ -96,10 +99,10 @@ trait FirstServer
         $this->components->task(".env: SERVER_KIT_{$n}_* saved ({$name})", fn () => true);
         self::loadServersFrom($content);
 
-        // The first time: every setting in the project, where it can be read and changed.
+        // The first time: the project's short settings file, where changes go.
         $config = $this->laravel->configPath('server-kit.php');
         if (! is_file($config) && is_dir(dirname($config)) && @file_put_contents($config, ConfigFile::text()) !== false) {
-            $this->components->task("config/server-kit.php written: types ({$type}, ...), services and every other setting", fn () => true);
+            $this->components->task('config/server-kit.php written: for what this project changes (every setting: composer server config --all)', fn () => true);
         }
 
         return $name;

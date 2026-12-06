@@ -1,10 +1,12 @@
 # server-kit
 
+**server-kit, because AI.** AI-driven bots try every server on the internet for every mistake, all day. server-kit sets your servers up right, deploys to them, and checks every one of them, so you find the mistakes first.
+
 > [!WARNING]
 > **Work in progress. Do not use this yet.**
 > server-kit is new and incomplete. Commands, config and behaviour will change without notice, and it has not been tested on servers other than the author's. Don't rely on it to tell you a server is healthy or secure, and don't point it at servers you care about. It is published so the work is visible, not because it is ready. The [MIT license](LICENSE) applies: **no warranty of any kind**.
 
-Manage the remote servers that **Laravel and Python projects** run on (Ubuntu servers, Raspberry Pis), from a Laravel project: reach them, provision them, secure them, and deploy git project to them, and audit them.
+Manage the servers a **Laravel project** runs on, from the project itself: set them up securely, deploy to them, and check them every day. Laravel on Caddy today; Laravel on nginx and Python on a Raspberry Pi are planned (see [Types](#types)).
 
 ```bash
 composer server list --ping                     # servers in .env, and whether SSH reaches them
@@ -40,7 +42,7 @@ Each `composer server <x>` is the same as `php artisan server:<x>`.
 - **Servers live in `.env`** (`SERVER_KIT_1_HOST=...`). Each project lists its own servers; a central project can list all of them.
 - **Plain SSH from your machine**, using your own keys, agent and `~/.ssh/config`. Nothing is installed on the servers and no port is opened. Servers whose firewall only allows SSH from certain IPs keep working, because you connect from one of those IPs.
 - **One SSH session per server**: all of a server's checks run as one script, and all servers are checked at the same time.
-- **Types and standards in config**: `config/server-kit.php` holds every setting, written out: the types of server (what each runs, on which systems), the ports each service opens, PHP version and extensions, SSH settings, backup age… `health` reports every difference.
+- **Standards in the package, your changes in the project**: server-kit's config holds every setting with its standard value: the types of server, the ports each service opens, PHP version and extensions, SSH settings, the health checks… Your project's `config/server-kit.php` holds only what it does differently, so new checks and fixes arrive with `composer update`. `health` reports every difference between a server and its standard.
 
 ## Install
 
@@ -49,17 +51,23 @@ composer require --dev paulbonnette/server-kit
 composer server config      # writes config/server-kit.php (add does it too, the first time)
 ```
 
-`config/server-kit.php` holds **every setting with its standard value**, so what you read there is what your servers get: change it in place. Nothing is inherited or overridden behind it. Its first lines say which config version it is, and when and by which server-kit it was written:
+`config/server-kit.php` holds **only what this project does differently**. The standards stay in the package: types, services and their ports, PHP extensions, security settings and the health checks. A new file is all comments (each setting with its standard value, ready to uncomment), so it changes nothing until you do:
 
 ```php
-// Config version 1, written by server-kit dev-main b0447a7 on 2026-12-05. When server-kit has a
-// newer one, health says so; to see how yours differs: composer server config --compare
-'written' => ['config-version' => 1, 'by' => 'dev-main b0447a7', 'on' => '2026-12-05'],
+// Health checks: every standard check runs. Turn one off by name, or add your own.
+// 'checks' => [
+//     'skip' => ['sitemap'],
+//     'add' => [App\Health\QueueDepth::class],
+// ],
 ```
 
-The config version goes up whenever the standard types, services or checks change. When server-kit's is newer than your file's, `health` says so in one line, with what changed in each version since. `composer server config --compare` shows the differences (new in the standard, changed, yours only); copy what you want, then `composer server config --update-written` marks your file as the current version. A setting a newer server-kit adds that your file doesn't have yet gets its standard value.
+Because nothing standard is copied into your project, there's no config version to keep up: `composer update` brings new checks, types and fixes, and your file stays as it is. It only needs a change when server-kit renames or removes a setting it uses, and then `health` says which and what to do instead.
 
-`composer server config --force` replaces your file with the standard one and keeps yours as `config/server-kit.old.php`.
+```bash
+composer server config --all        # every setting, with its standard value and what it does
+composer server config --compare    # what your file changes: each setting next to its standard value
+composer server config --force      # write the short file again (yours is kept as config/server-kit.old.php)
+```
 
 The package is not on Packagist yet. Add the repository first:
 
@@ -79,7 +87,7 @@ The first time you run any `composer server ...` command with no server in `.env
 
 ```dotenv
 SERVER_KIT_1_ALIAS=production
-SERVER_KIT_1_TYPE=laravel-website             # a type from config/server-kit.php
+SERVER_KIT_1_TYPE=laravel-caddy               # a type: laravel-caddy (planned: laravel-nginx, python-pi)
 SERVER_KIT_1_HOST=203.0.113.9
 SERVER_KIT_1_USER=admin
 SERVER_KIT_1_PATH=/var/www/example.com        # app folder (a 'current' symlink inside is followed)
@@ -91,11 +99,11 @@ SERVER_KIT_1_DB_PASSWORD=...                  # optional: the app's database pas
 SERVER_KIT_2_ALIAS=gardenpi
 SERVER_KIT_2_HOST=192.168.1.40
 SERVER_KIT_2_USER=pi
-SERVER_KIT_2_TYPE=pi-sensor
+SERVER_KIT_2_TYPE=python-pi
 SERVER_KIT_2_PATH=/home/pi/my-project         # project folder; its venv is .venv inside
 ```
 
-Whenever server-kit changes `.env`, its settings start with a notice that server-kit is a work in progress and with `SERVER_KIT_SSH_FROM` (added above the servers first, if they aren't there), and every server gets its `SERVER_KIT_n_TYPE` line right after its alias (`laravel-website` for one that had none). Who may SSH in is set once for all servers, and can be replaced per server (see [Firewall rules](#firewall-rules)):
+Whenever server-kit changes `.env`, its settings start with a notice that server-kit is a work in progress and with `SERVER_KIT_SSH_FROM` (added above the servers first, if they aren't there), and every server gets its `SERVER_KIT_n_TYPE` line right after its alias (`laravel-caddy` for one that had none). Who may SSH in is set once for all servers, and can be replaced per server (see [Firewall rules](#firewall-rules)):
 
 ```dotenv
 SERVER_KIT_SSH_FROM=198.51.100.25             # your address(es): IPs or CIDR ranges, comma separated
@@ -114,33 +122,37 @@ Also accepted: `SERVER_KIT_n_PORT` and `SERVER_KIT_n_IDENTITY` (a key file). Ser
 
 ## Types
 
-Each server has a type (`SERVER_KIT_n_TYPE`), and a type says everything about that kind of server. The standard ones:
+Each server has a type (`SERVER_KIT_n_TYPE`), and a type says everything about that kind of server. server-kit grows type by type:
 
-| Type | For | Services | Runs on |
+| Type | | For | Services |
 |---|---|---|---|
-| `laravel-website` | a Laravel site over HTTPS | ssh, caddy, php*-fpm, cron | Ubuntu 26.04 or later |
-| `pi-sensor` | a Python program (e.g. on a Raspberry Pi) that reads sensors and sends data out; nothing listens but SSH | ssh, cron | Ubuntu 26.04 or later, Raspberry Pi OS (Debian 13 or later) |
+| `laravel-caddy` | supported | Laravel behind Caddy over HTTPS: medium to heavy load websites | ssh, caddy, php*-fpm, cron |
+| `laravel-nginx` | not yet supported | Laravel behind nginx: high-volume websites | ssh, nginx, php*-fpm, cron |
+| `python-pi` | not yet supported | Python on a Raspberry Pi: sensors, file servers and the like; nothing listens but SSH | ssh, cron |
 
-In `config/server-kit.php`:
+`setup` and `deploy` refuse a type that isn't supported yet, rather than half set up a server. `health` still runs on it, since checks only read a server. Every type runs through the same tests (`tests/Unit/TypesTest.php`), so supporting a planned one means switching on its `'supported'` flag and making what fails there pass.
+
+A type in server-kit's config:
 
 ```php
-'types' => [
-    'laravel-website' => [
-        'app' => 'laravel',                               // what deploy and setup do: laravel, python or null
-        'services' => ['ssh', 'caddy', 'php*-fpm', 'cron'], // must be running; their ports are opened
-        'checks' => 'laravel',                            // a list from 'checks'
-    ],
-],
-
-'services' => [
-    'ssh'    => ['22/tcp' => 'admin'],                    // admin = SERVER_KIT_SSH_FROM
-    'caddy'  => ['443/tcp' => 'any'],
+'laravel-caddy' => [
+    'about' => 'Laravel behind Caddy over HTTPS: medium to heavy load websites',
+    'supported' => true,
+    'app' => 'laravel',                                 // what deploy and setup do: laravel, python or null
+    'services' => ['ssh', 'caddy', 'php*-fpm', 'cron'], // must be running; their ports are opened
+    'check_list' => 'laravel',                          // which list of health checks
 ],
 ```
 
-- **A service opens its ports** on every server that runs it: adding a service with ports to a type's services opens them in the firewall. A service that opens nothing (`php*-fpm`, `cron`, your own programs) needn't be in `services`.
-- **A server that is a bit different:** copy its type, give the copy a new name, change it, and set that server's `SERVER_KIT_n_TYPE`. A type can also set the login `user` and its own `jobs`.
-- **Your own service with a port:** add it to `services`, e.g. `'office-co-web' => ['8080/tcp' => '192.168.1.0/24']`, and to the type's services.
+- **A service opens its ports** on every server that runs it. A service that opens nothing (`php*-fpm`, `cron`, your own programs) needn't be in `services`.
+- **A server that is a bit different:** in your `config/server-kit.php`, make a type `like` a standard one and write only what differs, then set that server's `SERVER_KIT_n_TYPE`:
+  ```php
+  'types' => [
+      'laravel-worker' => ['like' => 'laravel-caddy', 'about' => 'queue workers, no website', 'services' => ['ssh', 'php*-fpm', 'cron']],
+  ],
+  ```
+  A type can also set the login `user` and its own `jobs`.
+- **Your own service with a port:** add it to `services` in your file, e.g. `'my-dashboard' => ['8080/tcp' => '192.168.1.0/24']`, and to your type's services.
 
 Settings are kept by type, never by alias, so renaming a server changes nothing else.
 
@@ -176,6 +188,8 @@ Settings are kept by type, never by alias, so renaming a server changes nothing 
 | | `not-found` | the last 24 hours of 404s in Caddy's access log: how many and the addresses asked for most (mostly bots, only reported). Warns about **broken links**: 404s that came from one of the site's own pages |
 | backup | `backups` | the newest file in the backup folder is recent and not empty |
 | jobs | `jobs` | systemd jobs run by timers last succeeded, recently (e.g. a Python upload job) |
+
+Turn a check off in your `config/server-kit.php` with `'checks' => ['skip' => ['sitemap']]`, or run your own check classes on every server with `'add' => [...]`.
 
 `health` lists every check: passed, warnings and failures. `--warn` shows only the warnings and failures (each server still gets its summary line); `--details` adds each check's detail lines.
 
@@ -367,7 +381,7 @@ For laravel servers the deploy key, the clone and the app folder belong to the a
 
 ## HTTPS
 
-The web server is whichever of `caddy` and `nginx` is in the type's services: Caddy in `laravel-website`, and only Caddy comes with HTTPS. With `nginx` listed instead, setup installs nginx with its default site, no certificate, and leaves it at that (the `nginx` service opens ports 80 and 443). With neither, no web server is installed.
+The web server is whichever of `caddy` and `nginx` is in the type's services: Caddy in `laravel-caddy`, and only Caddy comes with HTTPS. With `nginx` listed instead, setup installs nginx with its default site, no certificate, and leaves it at that (the `nginx` service opens ports 80 and 443). With neither, no web server is installed.
 
 With Caddy, Laravel servers run [Caddy](https://caddyserver.com), which serves `{path}/public` (or `{path}/current/public`) for the domain in `SERVER_KIT_n_URL` and gets its certificate from Let's Encrypt by itself. **Nothing listens on port 80**, and the firewall keeps it closed: Let's Encrypt checks the domain over port 443 instead (the TLS-ALPN-01 challenge), on the first request and at every renewal.
 

@@ -192,6 +192,9 @@ final class HealthRunner
             if ($only !== [] && ! in_array($check->name(), $only, true)) {
                 continue;
             }
+            if (in_array($check->name(), (array) $server->setting('checks.skip', []), true)) {
+                continue;
+            }
             if (! $check->applies($server)) {
                 continue;
             }

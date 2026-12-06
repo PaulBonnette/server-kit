@@ -156,13 +156,13 @@ class DeployTest extends TestCase
             ->expectsQuestion("Server's IP address or domain", 'not a host!')
             ->expectsQuestion("Server's IP address or domain", '203.0.113.9')
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'test')
-            ->expectsChoice('What kind of server is it? (types in config/server-kit.php)', 'laravel-website', ['laravel-website', 'pi-sensor'])
+            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors, file servers and the like (not yet supported)', 'laravel-caddy', 'laravel-nginx', 'python-pi'])
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('root@203.0.113.9')
             ->assertSuccessful();
 
         $this->assertSame(
-            "APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-website\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
+            "APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
     }
@@ -339,7 +339,7 @@ class DeployTest extends TestCase
                 ->expectsQuestion('Site\'s domain ("-" for none)', '')
                 ->expectsQuestion('App folder', '/var/www/app')
                 ->expectsOutputToContain('Database password will be initialized on the server with a random string.')
-                ->expectsQuestion('Type (laravel-website, pi-sensor)', 'laravel-website')
+                ->expectsQuestion('Type (laravel-caddy, laravel-nginx, python-pi)', 'laravel-caddy')
                 ->expectsQuestion('Tags, comma separated ("-" for none)', '')
                 ->expectsQuestion('Branch deploy puts on it', 'main')
                 ->expectsConfirmation('Was test rebuilt (a fresh install at the same address)? Then forget its old SSH host key', 'yes')
@@ -435,24 +435,27 @@ class DeployTest extends TestCase
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'production')
             ->expectsOutputToContain('production is taken')
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'staging')
-            ->expectsChoice('What kind of server is it? (types in config/server-kit.php)', 'laravel-website', ['laravel-website', 'pi-sensor'])
+            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors, file servers and the like (not yet supported)', 'laravel-caddy', 'laravel-nginx', 'python-pi'])
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('config/server-kit.php written')
             ->expectsOutputToContain('composer server setup --server=staging')
             ->assertSuccessful();
-        $this->assertArrayHasKey('written', require "{$this->dir}/config/server-kit.php");
+        $this->assertSame([], require "{$this->dir}/config/server-kit.php", 'the short file changes nothing until you do');
 
-        // The config command: already there, then replaced (the old one kept), then compared.
-        file_put_contents("{$this->dir}/config/server-kit.php", "<?php return ['app' => ['queue_workers' => 2], 'types' => ['mine' => []]];");
+        // The config command: already there, compared, then written again (the old one kept).
+        file_put_contents("{$this->dir}/config/server-kit.php", "<?php return ['app' => ['queue_workers' => 2], 'types' => ['mine' => ['like' => 'laravel-caddy']]];");
         $this->artisan('server:config')->expectsOutputToContain('is already there')->assertSuccessful();
-        $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('types.mine: yours only')->expectsOutputToContain('composer server config --force')->assertSuccessful();
+        $this->artisan('server:config', ['--compare' => true])
+            ->expectsOutputToContain('~ app.queue_workers: 2, the standard 0')
+            ->expectsOutputToContain('+ types.mine: {"like":"laravel-caddy"} (yours only)')
+            ->assertSuccessful();
         $this->artisan('server:config', ['--force' => true])->expectsOutputToContain('Yours is in config/server-kit.old.php')->assertSuccessful();
         $this->assertStringContainsString('queue_workers', file_get_contents("{$this->dir}/config/server-kit.old.php"));
-        $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('config/server-kit.php is up to date (config version '.\PaulBonnette\ServerKit\ConfigFile::VERSION.').')->assertSuccessful();
-        $this->artisan('server:config', ['--update-written' => true])->expectsOutputToContain('now config version')->assertSuccessful();
+        $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('changes nothing')->assertSuccessful();
+        $this->artisan('server:config', ['--all' => true])->expectsOutputToContain("'laravel-nginx' => [")->assertSuccessful();
 
         $this->assertSame(
-            "# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n".str_replace("production\n", "production\nSERVER_KIT_1_TYPE=laravel-website\n", $env)."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_TYPE=laravel-website\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
+            "# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n".str_replace("production\n", "production\nSERVER_KIT_1_TYPE=laravel-caddy\n", $env)."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_TYPE=laravel-caddy\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
         $this->assertArrayHasKey('staging', config('server-kit.servers'));
@@ -486,7 +489,7 @@ class DeployTest extends TestCase
             ->assertFailed();
         $this->artisan('server:add', ['name' => 'web2', '--host' => '198.51.100.2', '--user' => 'root', '--no-interaction' => true])
             ->assertSuccessful();
-        $this->assertStringContainsString("SERVER_KIT_1_ALIAS=web2\nSERVER_KIT_1_TYPE=laravel-website\nSERVER_KIT_1_HOST=198.51.100.2\nSERVER_KIT_1_USER=root\n", file_get_contents("{$this->dir}/.env"));
+        $this->assertStringContainsString("SERVER_KIT_1_ALIAS=web2\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=198.51.100.2\nSERVER_KIT_1_USER=root\n", file_get_contents("{$this->dir}/.env"));
     }
 
     public function test_env_file_starts_with_the_notice_and_ssh_from(): void
@@ -506,12 +509,12 @@ class DeployTest extends TestCase
         // Only the notice: SSH_FROM goes right below it.
         $this->assertSame("{$notice}\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\nSERVER_KIT_1_HOST=a\n", EnvFile::withHeader("{$notice}\nSERVER_KIT_1_HOST=a\n"));
 
-        // Every server says its type, right after its alias: none = laravel-website.
+        // Every server says its type, right after its alias: none = laravel-caddy.
         $this->assertSame(
-            "SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_TYPE=laravel-website\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=pi-sensor\nSERVER_KIT_3_ALIAS=blank\n",
-            EnvFile::withTypes("SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=pi-sensor\nSERVER_KIT_3_ALIAS=blank\n"),
+            "SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=python-pi\nSERVER_KIT_3_ALIAS=blank\n",
+            EnvFile::withTypes("SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=python-pi\nSERVER_KIT_3_ALIAS=blank\n"),
         );
-        $this->assertSame([1 => 'web'], \PaulBonnette\ServerKit\Servers\ServerList::untyped(['SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b', 'SERVER_KIT_2_TYPE' => 'pi-sensor']));
+        $this->assertSame([1 => 'web'], \PaulBonnette\ServerKit\Servers\ServerList::untyped(['SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b', 'SERVER_KIT_2_TYPE' => 'python-pi']));
 
         // Any change adds it: here, setting a value.
         $this->assertStringStartsWith("A=1\n\n{$notice}", (string) EnvFile::setServerValue("A=1\nSERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\n", 'web', 'URL', 'x.com'));

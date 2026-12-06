@@ -36,7 +36,7 @@ abstract class TestCase extends Orchestra
     protected function server(array $entry = [], array $config = []): Server
     {
         $base = require __DIR__.'/../config/server-kit.php';
-        $type = $entry['type'] ?? 'laravel-website';
+        $type = $entry['type'] ?? 'laravel-caddy';
         foreach ($config as $key => $value) {
             // What a type says goes into the server's type; the rest is the general setting.
             match ($key) {

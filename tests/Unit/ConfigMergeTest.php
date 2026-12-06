@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\ConfigMerge;
 use PaulBonnette\ServerKit\Tests\TestCase;
 
@@ -35,83 +36,70 @@ class ConfigMergeTest extends TestCase
         $this->app['config']->set('server-kit', ['app' => ['queue_workers' => 3]]);
         (new \PaulBonnette\ServerKit\ServerKitServiceProvider($this->app))->register();
 
-        $this->assertNotEmpty(config('server-kit.checks.laravel'));
-        $this->assertSame(['ssh', 'caddy', 'php*-fpm', 'cron'], config('server-kit.types.laravel-website.services'));
+        $this->assertNotEmpty(config('server-kit.check_lists.laravel'));
+        $this->assertSame(['skip' => [], 'add' => []], config('server-kit.checks'));
+        $this->assertSame(['ssh', 'caddy', 'php*-fpm', 'cron'], config('server-kit.types.laravel-caddy.services'));
         $this->assertSame(3, config('server-kit.app.queue_workers'));
         $this->assertSame('deploy', config('server-kit.app.user'));
     }
 
-    public function test_the_written_file_is_the_standard_one_stamped(): void
+    public function test_the_written_file_changes_nothing_until_you_do(): void
     {
-        $text = \PaulBonnette\ServerKit\ConfigFile::text('2026-12-05');
-        $file = tempnam(sys_get_temp_dir(), 'sk').'.php';
-        file_put_contents($file, $text);
-        $config = require $file;
+        $project = require ConfigFile::stubPath();
 
-        $this->assertSame('2026-12-05', $config['written']['on']);
-        $this->assertSame(\PaulBonnette\ServerKit\ConfigFile::VERSION, $config['written']['config-version']);
-        $this->assertSame(['laravel-website', 'pi-sensor'], array_keys($config['types']));
-        $this->assertNull(\PaulBonnette\ServerKit\ConfigFile::notice($config), 'current: nothing to say');
-        $this->assertSame([], \PaulBonnette\ServerKit\ConfigFile::compare($config));
-
-        // Stamping again replaces the stamp.
-        $again = \PaulBonnette\ServerKit\ConfigFile::stamp($text, '2027-01-01');
-        $this->assertSame(1, substr_count($again, "'written' =>"));
-        $this->assertStringContainsString("'on' => '2027-01-01'", $again);
-        unlink($file);
+        $this->assertSame([], $project, 'every line is a comment');
+        $this->assertNull(ConfigFile::notice($project));
+        $this->assertSame([], ConfigFile::compare($project));
+        $this->assertSame(ConfigFile::standard(), ConfigMerge::merge(ConfigFile::standard(), $project));
     }
 
-    public function test_an_older_file_is_noticed_and_compared(): void
+    public function test_the_type_list_in_the_written_file_matches_the_standard(): void
     {
-        $config = \PaulBonnette\ServerKit\ConfigFile::standard();
-        $config['written'] = ['config-version' => 0, 'by' => 'dev-main abc1234', 'on' => '2026-01-01'];
-        $config['types']['laravel-website']['services'][] = 'redis-server';
-        $config['types']['laravel-website']['checks'] = 'python';
-        unset($config['types']['pi-sensor']);
-        $config['types']['mine'] = ['app' => null];
-
-        $v = \PaulBonnette\ServerKit\ConfigFile::VERSION;
-        $this->assertSame("config/server-kit.php should be upgraded from version 0 (published 2026-01-01) to current version {$v}.\n"
-            ."  See the changes:  composer server config --compare\n"
-            ."  Take version {$v}:   composer server config --force           (yours is kept as config/server-kit.old.php)\n"
-            .'  Keep yours:       composer server config --update-written  (after copying what you want from --compare)', \PaulBonnette\ServerKit\ConfigFile::notice($config));
-        $lines = \PaulBonnette\ServerKit\ConfigFile::compare($config);
-        $this->assertContains('~ types.laravel-website.services: yours also has redis-server', $lines);
-        $this->assertContains("~ types.laravel-website.checks: yours 'python', the standard 'laravel'", $lines);
-        $this->assertStringStartsWith('+ types.pi-sensor: new in the standard', implode("\n", array_filter($lines, fn ($l) => str_contains($l, 'pi-sensor'))));
-        $this->assertContains('  types.mine: yours only', $lines);
-
-        // A file that doesn't say its version: version 0.
-        $this->assertStringStartsWith("config/server-kit.php should be upgraded from version 0 to current version ".\PaulBonnette\ServerKit\ConfigFile::VERSION.".\n", (string) \PaulBonnette\ServerKit\ConfigFile::notice(['types' => []]));
+        // The short file lists the standard types in a comment: it must say what the package has.
+        $text = ConfigFile::text();
+        foreach (ConfigFile::standard()['types'] as $name => $type) {
+            $support = ($type['supported'] ?? true) ? 'supported' : 'not yet supported';
+            $this->assertMatchesRegularExpression('/^\s*\|\s+'.preg_quote($name, '/').'\s+'.preg_quote($support, '/').'\s+'.preg_quote($type['about'], '/').'$/m', $text, $name);
+        }
+        foreach (array_keys(ConfigFile::standard()['services']) as $service) {
+            $this->assertMatchesRegularExpression('/^\s*\|\s+'.preg_quote($service, '/').'\s+\d/m', $text, "service {$service}");
+        }
     }
 
-    public function test_the_config_version_is_raised_when_the_standard_changes(): void
+    public function test_compare_shows_what_the_file_changes(): void
     {
-        $print = \PaulBonnette\ServerKit\ConfigFile::fingerprint(\PaulBonnette\ServerKit\ConfigFile::standard());
-        $this->assertSame(\PaulBonnette\ServerKit\ConfigFile::FINGERPRINT, $print,
-            "The standard types, services or checks changed: raise ConfigFile::VERSION, say what changed in ConfigFile::CHANGES, and set ConfigFile::FINGERPRINT to '{$print}'.");
-        $this->assertArrayHasKey(\PaulBonnette\ServerKit\ConfigFile::VERSION, \PaulBonnette\ServerKit\ConfigFile::CHANGES);
-    }
+        $lines = ConfigFile::compare([
+            'app' => ['queue_workers' => 2, 'user' => 'deploy'],
+            'types' => ['worker' => ['like' => 'laravel-caddy']],
+            'checks' => ['skip' => ['sitemap']],
+        ]);
 
-    public function test_settings_server_kit_removed_are_pointed_out(): void
-    {
-        $config = \PaulBonnette\ServerKit\ConfigFile::standard();
-        $this->assertSame([], \PaulBonnette\ServerKit\ConfigFile::leftovers($config));
-
-        $config['services']['coturn'] = ['3478' => 'any'];
-        $config['coturn'] = ['realm' => null];
-        $config['checks']['laravel'][] = 'PaulBonnette\\ServerKit\\Health\\Checks\\Coturn';
-        $config['types']['laravel-website']['os'] = ['ubuntu 26.04'];
-        $config['types']['pi-sensor']['os'] = ['debian 13'];
         $this->assertSame([
-            'services.coturn (removed in config version 4)',
-            "'coturn' settings (removed in config version 4)",
-            'Checks\\Coturn::class in checks.laravel (removed in config version 4)',
-            "'os' in types.laravel-website, types.pi-sensor (removed in config version 5)",
-        ], \PaulBonnette\ServerKit\ConfigFile::leftovers($config));
+            '~ app.queue_workers: 2, the standard 0',
+            "= app.user: 'deploy' (the same as the standard)",
+            '+ types.worker: {"like":"laravel-caddy"} (yours only)',
+            '~ checks.skip: ["sitemap"], the standard []',
+        ], $lines);
+    }
 
-        // Marked current but still has them: health says so.
-        $config['written'] = ['config-version' => \PaulBonnette\ServerKit\ConfigFile::VERSION];
-        $this->assertStringStartsWith("config/server-kit.php still has settings server-kit removed: delete them.\n  - services.coturn", (string) \PaulBonnette\ServerKit\ConfigFile::notice($config));
+    public function test_renamed_and_removed_settings_are_pointed_out(): void
+    {
+        $this->assertSame([], ConfigFile::leftovers(ConfigFile::standard()));
+
+        $old = [
+            'written' => ['config-version' => 6],
+            'types' => ['laravel-website' => ['checks' => 'laravel', 'os' => ['ubuntu 26.04']]],
+            'checks' => ['laravel' => ['X']],
+            'services' => ['coturn' => ['3478' => 'any']],
+        ];
+        $this->assertSame([
+            'written: config files have no version any more: delete it',
+            'types.laravel-website: renamed laravel-caddy',
+            "types.laravel-website.checks: a type names its check list with 'check_list'",
+            'types.laravel-website.os: server-kit needs Ubuntu 26.04 or later, or Debian 13 or later: nothing to configure',
+            "checks.laravel: the check lists stay in server-kit: turn checks off with 'checks' => ['skip' => [...]], add yours with 'add'",
+            'services.coturn: coturn was removed: setup no longer installs it',
+        ], ConfigFile::leftovers($old));
+        $this->assertStringStartsWith("config/server-kit.php uses settings server-kit renamed or removed:\n  - written", (string) ConfigFile::notice($old));
     }
 }

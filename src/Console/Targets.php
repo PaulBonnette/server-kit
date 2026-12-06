@@ -93,6 +93,22 @@ trait Targets
         return $servers->find((string) $name);
     }
 
+    /**
+     * A planned type that setup and deploy don't handle yet: say so and stop, rather
+     * than half set up a server. health still works on it: checks only read.
+     */
+    protected function unsupported(Server $server, string $command): bool
+    {
+        if ($server->supported) {
+            return false;
+        }
+        $ready = array_keys(array_filter((array) config('server-kit.types', []), fn ($t) => is_array($t) && ($t['supported'] ?? true)));
+        $this->components->error("{$server->name} is a {$server->type} server, and server-kit doesn't support {$server->type} yet: {$command} works on "
+            .implode(', ', $ready).'. health still checks it.');
+
+        return true;
+    }
+
     /** The one server there is, said so (no --server needed while there's only one). */
     protected static function onlyServer(\Illuminate\Console\Command $command, array $all): string
     {

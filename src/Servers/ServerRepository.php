@@ -10,7 +10,7 @@ use InvalidArgumentException;
 final class ServerRepository
 {
     /** The type of a server without SERVER_KIT_n_TYPE. */
-    public const DEFAULT_TYPE = 'laravel-website';
+    public const DEFAULT_TYPE = 'laravel-caddy';
 
     /** @param  array<string, mixed>  $config  the whole server-kit config */
     public function __construct(private readonly array $config) {}
@@ -109,10 +109,12 @@ final class ServerRepository
         $type = strtolower(trim((string) ($entry['type'] ?? ''))) ?: self::DEFAULT_TYPE;
         $types = (array) ($this->config['types'] ?? []);
         if (! isset($types[$type]) || ! is_array($types[$type])) {
-            throw new InvalidArgumentException("Server '{$name}' has type '{$type}', which isn't in 'types' in config/server-kit.php"
-                .($types === [] ? ' (there are none: composer server config writes the standard ones).' : ' ('.implode(', ', array_keys($types)).').'));
+            $renamed = \PaulBonnette\ServerKit\ConfigFile::RENAMED_TYPES[$type] ?? null;
+            throw new InvalidArgumentException("Server '{$name}' has type '{$type}'"
+                .($renamed !== null ? ", which is now called '{$renamed}': change it in .env." : ", which isn't a type (".implode(', ', array_keys($types)).').'));
         }
-        $app = (string) ($types[$type]['app'] ?? 'none');
+        $def = $this->type($type);
+        $app = (string) ($def['app'] ?? 'none');
         $tags = $entry['tags'] ?? [];
         if (is_string($tags)) {
             $tags = array_values(array_filter(array_map('trim', explode(',', $tags))));
@@ -133,7 +135,29 @@ final class ServerRepository
             ]),
             branch: trim((string) ($entry['branch'] ?? '')) ?: 'main',
             type: $type,
+            supported: (bool) ($def['supported'] ?? true),
         );
+    }
+
+    /**
+     * A type with 'like' resolved: the type it's like, with this one's settings laid over it.
+     *
+     * @return array<string, mixed>
+     */
+    public function type(string $type, array $seen = []): array
+    {
+        $def = (array) ($this->config['types'][$type] ?? []);
+        $like = isset($def['like']) ? (string) $def['like'] : null;
+        unset($def['like']);
+        if ($like === null) {
+            return $def;
+        }
+        if (in_array($like, [$type, ...$seen], true) || ! isset($this->config['types'][$like])) {
+            throw new InvalidArgumentException("Type '{$type}' is like '{$like}', which "
+                .(isset($this->config['types'][$like]) ? 'goes round in a circle.' : "isn't a type."));
+        }
+
+        return \PaulBonnette\ServerKit\ConfigMerge::merge($this->type($like, [...$seen, $type]), $def);
     }
 
     /**
@@ -150,7 +174,7 @@ final class ServerRepository
         $config = $this->config;
         unset($config['servers'], $config['types']);
 
-        $def = (array) ($this->config['types'][$type] ?? []);
+        $def = $this->type($type);
         if (isset($def['services'])) {
             $config['standards']['services'] = array_values((array) $def['services']);
         }
@@ -160,8 +184,11 @@ final class ServerRepository
         if (isset($def['jobs'])) {
             $config['jobs'] = array_merge((array) ($config['jobs'] ?? []), (array) $def['jobs']);
         }
-        $checks = $def['checks'] ?? (string) ($def['app'] ?? '');
-        $config['health_checks'] = is_array($checks) ? array_values($checks) : (array) ($this->config['checks'][$checks] ?? []);
+        $list = $def['check_list'] ?? (string) ($def['app'] ?? '');
+        $config['health_checks'] = array_values(array_unique([
+            ...(is_array($list) ? $list : (array) ($this->config['check_lists'][$list] ?? [])),
+            ...(array) ($this->config['checks']['add'] ?? []),
+        ]));
 
 
         if ($sshFrom !== null && ServerList::addresses($sshFrom) !== []) {

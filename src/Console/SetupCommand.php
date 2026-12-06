@@ -64,6 +64,9 @@ class SetupCommand extends Command
             return self::FAILURE;
         }
 
+        if ($this->unsupported($server, 'setup')) {
+            return self::FAILURE;
+        }
         if (! in_array($server->app, ['laravel', 'python'], true)) {
             $this->components->error("Type {$server->type} has 'app' => '{$server->app}': setup knows laravel and python.");
 

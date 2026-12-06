@@ -42,7 +42,7 @@ class DeployCommand extends Command
         Warning::show($this);
 
         $server = $this->oneServer($servers, 'server-name');
-        if ($server === null) {
+        if ($server === null || $this->unsupported($server, 'deploy')) {
             return self::FAILURE;
         }
 
