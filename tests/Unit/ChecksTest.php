@@ -208,7 +208,9 @@ class ChecksTest extends TestCase
         $check = new Checks\Services;
         $server = $this->server(config: ['standards.services' => ['nginx', 'php8.4-fpm']]);
 
-        $this->assertSame(Status::Ok, $check->evaluate($server, new Output("nginx=active\nphp8.4-fpm=active"))->status);
+        $ok = $check->evaluate($server, new Output("nginx=active\nphp8.4-fpm=active"));
+        $this->assertSame(Status::Ok, $ok->status);
+        $this->assertSame('2 running: nginx, php8.4-fpm', $ok->message, 'which ones, e.g. the database');
         $result = $check->evaluate($server, new Output("nginx=active\nphp8.4-fpm=failed"));
         $this->assertSame(Status::Fail, $result->status);
         $this->assertSame('php8.4-fpm is failed', $result->message);

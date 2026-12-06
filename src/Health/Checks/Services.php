@@ -48,7 +48,8 @@ class Services extends Check
             $results[] = $state === 'active' ? Result::ok() : Result::fail("{$unit} is {$state}");
         }
 
-        $result = Result::worst($results, count($results).' running');
+        $units = (array) $server->setting('standards.services', []);
+        $result = Result::worst($results, count($results).' running: '.implode(', ', $units));
 
         return new Result($result->status, $result->message, $details);
     }
