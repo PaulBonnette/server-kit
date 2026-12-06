@@ -45,6 +45,7 @@ class SetupCommand extends Command
         {--no-upgrade : Don\'t install pending updates}
         {--no-firewall : Leave the firewall alone}
         {--no-alerts : Don\'t install login alerts}
+        {--no-reboot : Don\'t reboot at the end, even when updates need it}
         {--yes : Don\'t ask before each step}';
 
     protected $description = 'Set up a server for its type (Laravel or Python): packages, security, firewall';
@@ -167,7 +168,7 @@ class SetupCommand extends Command
 
             // Login alerts: a failed test message is said, but doesn't stop setup.
             if ($topic !== null) {
-                $this->remote($master, $server, LoginAlerts::install($server, $topic), timeout: 300);
+                $this->remote($master, $server, LoginAlerts::install($server, $topic, alwaysTest: false), timeout: 300);
             }
 
             if (! $this->option('no-firewall') && ! $this->firewall($server, $master, $fresh)) {
@@ -177,6 +178,10 @@ class SetupCommand extends Command
             $close = $master->command($server);
             array_splice($close, -1, 0, ['-O', 'exit']);
             (new Process($close))->run();
+        }
+
+        if (! $this->rebootIfNeeded($server, $fresh)) {
+            return self::FAILURE;
         }
 
         return $this->report($server, $runner);
@@ -313,13 +318,47 @@ class SetupCommand extends Command
         if (! $this->ask_('Install login alerts?', true)) {
             return null;
         }
-        $had = LoginAlerts::topic($server) !== null;
-        $topic = $this->ntfyTopic($server, (bool) $this->option('yes'));
-        if ($topic !== null && $had) {
-            $this->subscribeTo($server, $topic);   // a new topic was shown already
+        // A new topic is shown with how to subscribe; an existing one you're subscribed to already.
+        return $this->ntfyTopic($server, (bool) $this->option('yes'));
+    }
+
+    /**
+     * Updates that need a reboot (a new kernel, mostly) take effect only after one:
+     * reboot now, wait for SSH to come back, and let the health check see the result.
+     * Asked (Enter = yes); --yes reboots, --no-reboot leaves it to you.
+     */
+    private function rebootIfNeeded(Server $server, Ssh $ssh): bool
+    {
+        $check = $ssh->script($server, '[ -f /var/run/reboot-required ] && echo reboot=yes || echo reboot=no', 30);
+        $check->run();
+        if (! str_contains($check->getOutput(), 'reboot=yes')) {
+            return true;
+        }
+        $this->newLine();
+        if ($this->option('no-reboot') || ! $this->ask_('The updates need a reboot to take effect (a new kernel). Reboot now?', true)) {
+            $this->line("  <fg=yellow>!</> Reboot later: composer server run {$server->name} -- sudo reboot");
+
+            return true;
         }
 
-        return $topic;
+        $reboot = $ssh->script($server, 'sudo -n systemctl reboot', 30);
+        $reboot->run();   // the connection drops as the server goes down
+        $this->line('  … rebooting, waiting for SSH to come back');
+        sleep(10);
+        $deadline = time() + 300;
+        while (time() < $deadline) {
+            $probe = $ssh->script($server, 'systemctl is-system-running --wait >/dev/null 2>&1; echo up', 150);
+            $probe->run();
+            if (str_contains($probe->getOutput(), 'up')) {
+                $this->line('  <fg=green>✓</> rebooted, and back');
+
+                return true;
+            }
+            sleep(5);
+        }
+        $this->components->error("{$server->name} didn't come back within 5 minutes of the reboot. Try: composer server health --server={$server->name}");
+
+        return false;
     }
 
     /** A change to the server: --yes says yes; asked, Enter says no and nothing happens. */

@@ -171,6 +171,21 @@ class LoginAlertsTest extends TestCase
         $this->assertStringContainsString("if [ no = yes ]; then\n  if ! command -v fail2ban-client", $off);
     }
 
+    public function test_a_repeat_install_sends_a_test_message_only_when_something_changed(): void
+    {
+        $quiet = LoginAlerts::install($this->server(), 'topic', alwaysTest: false);
+        $this->assertStringContainsString('if [ $changed = no ] && [ no = no ]; then', $quiet);
+        $this->assertStringContainsString('login alerts already in place, nothing changed', $quiet);
+        $this->assertStringContainsString('if [ $changed = no ] && [ yes = no ]; then', LoginAlerts::install($this->server(), 'topic'), 'composer server alerts always tests');
+
+        foreach ([$quiet, LoginAlerts::install($this->server(), 'topic')] as $script) {
+            $check = new \Symfony\Component\Process\Process(['bash', '-n']);
+            $check->setInput($script);
+            $check->run();
+            $this->assertTrue($check->isSuccessful(), $check->getErrorOutput());
+        }
+    }
+
     /** Runs the real failed-login script with journalctl and curl replaced. */
     private function failedLogin(string $ip, string $journal): ?string
     {

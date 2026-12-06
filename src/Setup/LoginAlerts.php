@@ -196,8 +196,9 @@ final class LoginAlerts
      * counts as known for the connecting user, so first-time doesn't message
      * you about yourself. Safe to run again.
      */
-    public static function install(Server $server, string $topic): string
+    public static function install(Server $server, string $topic, bool $alwaysTest = true): string
     {
+        $always = $alwaysTest ? 'yes' : 'no';
         $script = escapeshellarg(rtrim((string) file_get_contents(dirname(__DIR__, 2).'/resources/login-alert.sh')));
         $conf = escapeshellarg(self::conf($server, $topic));
         $url = escapeshellarg(self::url($server).'/'.$topic);
@@ -222,12 +223,14 @@ final class LoginAlerts
         if ! command -v curl >/dev/null; then
           asroot env DEBIAN_FRONTEND=noninteractive apt-get -y -q -o DPkg::Lock::Timeout=300 install --no-install-recommends curl >/dev/null
         fi
-        put() { if [ "\$(asroot cat "\$1" 2>/dev/null)" != "\$3" ]; then asroot install -d -m 755 "\$(dirname "\$1")"; printf '%s\\n' "\$3" | asroot tee "\$1" >/dev/null; fi; asroot chown root:root "\$1"; asroot chmod "\$2" "\$1"; }
+        changed=no
+        put() { if [ "\$(asroot cat "\$1" 2>/dev/null)" != "\$3" ]; then asroot install -d -m 755 "\$(dirname "\$1")"; printf '%s\\n' "\$3" | asroot tee "\$1" >/dev/null; changed=yes; fi; asroot chown root:root "\$1"; asroot chmod "\$2" "\$1"; }
         put {$confPath} 600 {$conf}
         if [ {$hasUsers} = yes ]; then
           put {$scriptPath} 755 {$script}
           if ! grep -qF {$scriptPath} {$pam}; then
             printf '\\n# server-kit: a message on your phone when certain users log in (composer server alerts)\\nsession optional pam_exec.so quiet %s\\n' {$scriptPath} | asroot tee -a {$pam} >/dev/null
+            changed=yes
           fi
           echo "step=login alerts on for {$who}"
         else
@@ -239,10 +242,15 @@ final class LoginAlerts
           if ! command -v fail2ban-client >/dev/null; then
             echo "step=fail2ban isn't installed, so failed logins send no message (setup installs it)"
           else
+            before=\$changed; changed=no
             put {$failedPath} 755 {$failedScript}
             put {$actionFile} 644 {$action}
             put {$jailFile} 644 {$jail}
-            asroot fail2ban-client reload >/dev/null 2>&1 || asroot systemctl restart fail2ban
+            if [ \$changed = yes ] || ! asroot fail2ban-client status {$jailName} >/dev/null 2>&1; then
+              changed=yes
+              asroot fail2ban-client reload >/dev/null 2>&1 || asroot systemctl restart fail2ban
+            fi
+            [ \$before = yes ] && changed=yes
             for i in 1 2 3 4 5 6 7 8 9 10; do asroot fail2ban-client status {$jailName} >/dev/null 2>&1 && break; sleep 1; done
             if ! asroot fail2ban-client status {$jailName} >/dev/null 2>&1; then
               echo "error=fail2ban didn't start the {$jailName} jail: \$(asroot journalctl -u fail2ban -n 3 --no-pager -o cat 2>/dev/null | tr '\\n' ' ')"; exit 1
@@ -265,6 +273,11 @@ final class LoginAlerts
           echo "step=\$from counts as known for \$me (no message for this computer)"
         fi
 
+        # A test message when something changed (or always, when asked): a setup run again stays quiet.
+        if [ \$changed = no ] && [ {$always} = no ]; then
+          echo "step=login alerts already in place, nothing changed (composer server alerts --test sends a test message)"
+          exit 0
+        fi
         if ! out=\$(curl -fsS -m 10 -H "Title: server-kit on "{$name} -H "Tags: key" -d "Login alerts are on for "{$name}". This is a test." {$url} 2>&1); then
           echo "error=installed, but the server couldn't send a test message: \$out"; exit 1
         fi

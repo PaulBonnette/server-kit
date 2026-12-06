@@ -186,6 +186,7 @@ class DropletTest extends TestCase
         $this->step('server setup: everything the type needs');
         $setup = $this->command('server:setup', ['server-name' => 'droplet', '--yes' => true]);
         $this->assertStringContainsString('Some only pass after the app is deployed', $setup, 'setup says app-env and http wait for a deploy');
+        $this->assertStringContainsString('test message sent from droplet', $setup, 'new alerts send a test message');
         $this->assertNotEmpty(config('server-kit.firewall.sources.admin'), 'setup let this computer in (SERVER_KIT_SSH_FROM)');
 
         $this->afterSetup();
@@ -195,8 +196,7 @@ class DropletTest extends TestCase
     private function afterSetup(): void
     {
         $this->step('health after setup');
-        $after = $this->health();
-        $this->assertHealthy($after, self::EXPECTED_AFTER_SETUP + ['reboot' => $after['reboot']['status'] === 'warn' ? 'warn' : 'ok'], 'after setup');
+        $this->assertHealthy($this->health(), self::EXPECTED_AFTER_SETUP, 'after setup (it rebooted when the updates needed it)');
 
         $this->step('health --list: one line, with the counts');
         $list = $this->command('server:health', ['servers' => ['droplet'], '--list' => true], exit: 1);
@@ -204,8 +204,11 @@ class DropletTest extends TestCase
         $this->assertStringContainsString('composer server health --server=droplet', $list);
 
         $this->step('server setup again: nothing to change, nothing breaks');
-        $this->command('server:setup', ['server-name' => 'droplet', '--yes' => true]);
-        $this->assertHealthy($this->health(), self::EXPECTED_AFTER_SETUP + ['reboot' => $after['reboot']['status'] === 'warn' ? 'warn' : 'ok'], 'after setup again');
+        $again = $this->command('server:setup', ['server-name' => 'droplet', '--yes' => true]);
+        $this->assertStringContainsString('login alerts already in place, nothing changed', $again, 'no second test message');
+        $this->assertStringNotContainsString('test message sent', $again);
+        $this->assertStringNotContainsString('rebooting', $again, 'nothing new to reboot for');
+        $this->assertHealthy($this->health(), self::EXPECTED_AFTER_SETUP, 'after setup again');
 
         $this->step('reboot: everything comes back by itself');
         $this->ssh('admin', 'sudo -n systemctl reboot');
