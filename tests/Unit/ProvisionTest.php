@@ -263,9 +263,9 @@ class ProvisionTest extends TestCase
             'Composer',
             'app user deploy: runs the app, no sudo (taken away if it has any)',
             'app folder /var/www/app, owned by deploy, with the Laravel scheduler in its crontab',
-            'access log for composer server stats (GoAccess), kept 14 days',
+            'access log for composer server stats (GoAccess), kept 14 days, and daily visitor numbers kept for trends (no addresses)',
         ], Provision::summary($site));
-        $this->assertNotContains('access log for composer server stats (GoAccess), kept 14 days',
+        $this->assertNotContains('access log for composer server stats (GoAccess), kept 14 days, and daily visitor numbers kept for trends (no addresses)',
             Provision::summary($this->server(['path' => '/var/www/app'], ['app.access_log' => null])), 'no log: no GoAccess');
 
         $nginx = Provision::summary($this->server(config: ['standards.services' => ['nginx'], 'standards.node' => '24', 'app.scheduler' => false]));

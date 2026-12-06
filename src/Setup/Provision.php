@@ -253,7 +253,7 @@ final class Provision
             $server->path !== null
                 ? "app folder {$server->path}, owned by ".self::appUser($server).($server->setting('app.scheduler', true) ? ', with the Laravel scheduler in its crontab' : '')
                 : 'no app folder yet (SERVER_KIT_n_PATH)',
-            self::hasStats($server) ? 'access log for composer server stats (GoAccess), kept '.self::accessLogDays($server).' days' : null,
+            self::hasStats($server) ? 'access log for composer server stats (GoAccess), kept '.self::accessLogDays($server).' days, and daily visitor numbers kept for trends (no addresses)' : null,
             $turn,
             $yours,
         ]));
@@ -629,6 +629,57 @@ final class Provision
     public static function hasStats(Server $server): bool
     {
         return $server->app === 'laravel' && self::webServer($server) === 'caddy' && self::accessLogDays($server) !== null;
+    }
+
+    /** Where the daily summaries are kept on the server (numbers only, no addresses). */
+    public const STATS_SUMMARY = '/var/lib/server-kit/stats.jsonl';
+
+    /**
+     * Stats for setup: GoAccess, and the daily summary for trends (stats --trend):
+     * a script that adds each finished day's numbers to STATS_SUMMARY, run by a
+     * systemd timer just after midnight UTC, and once now for the days already
+     * in the log. Safe to run again.
+     */
+    public static function stats(): string
+    {
+        $script = escapeshellarg(rtrim((string) file_get_contents(dirname(__DIR__, 2).'/resources/daily-stats.py')));   // rtrim: $(cat) drops the last newline
+        $summary = self::STATS_SUMMARY;
+        $unit = escapeshellarg(<<<UNIT
+        # Written by server-kit (setup): changes here are replaced.
+        [Unit]
+        Description=server-kit: yesterday's visitor numbers from Caddy's access log (composer server stats --trend)
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/bin/python3 /usr/local/lib/server-kit/daily-stats.py /var/log/caddy/access.log {$summary}
+        UNIT);
+        $timer = escapeshellarg(<<<'UNIT'
+        # Written by server-kit (setup): changes here are replaced.
+        [Unit]
+        Description=server-kit: daily visitor numbers, just after midnight UTC
+
+        [Timer]
+        OnCalendar=*-*-* 00:15:00 UTC
+        Persistent=true
+
+        [Install]
+        WantedBy=timers.target
+        UNIT);
+
+        return self::goaccess().<<<SH
+        command -v python3 >/dev/null || apt_get install --no-install-recommends python3 >/dev/null
+        changed=no
+        put() { if [ "\$(asroot cat "\$1" 2>/dev/null)" != "\$2" ]; then asroot install -d "\$(dirname "\$1")"; printf '%s\n' "\$2" | asroot tee "\$1" >/dev/null; changed=yes; fi; }
+        put /usr/local/lib/server-kit/daily-stats.py {$script}
+        put /etc/systemd/system/server-kit-stats.service {$unit}
+        put /etc/systemd/system/server-kit-stats.timer {$timer}
+        [ "\$changed" = yes ] && asroot systemctl daemon-reload
+        asroot systemctl enable --now server-kit-stats.timer >/dev/null 2>&1
+        asroot systemctl start server-kit-stats.service
+        days=\$(asroot sh -c 'cat {$summary} 2>/dev/null' | grep -c . || true)
+        echo "step=daily visitor numbers kept in {$summary} (no addresses), added just after midnight UTC: \$days day(s) so far (composer server stats --trend)"
+
+        SH;
     }
 
     /** GoAccess, which makes the reports of composer server stats from the access log. Safe to run again. */

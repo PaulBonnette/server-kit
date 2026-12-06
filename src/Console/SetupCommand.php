@@ -146,7 +146,7 @@ class SetupCommand extends Command
                 return self::FAILURE;
             }
 
-            if (Provision::hasStats($server) && $this->remote($master, $server, Provision::goaccess(), timeout: 600) === null) {
+            if (Provision::hasStats($server) && $this->remote($master, $server, Provision::stats(), timeout: 600) === null) {
                 return self::FAILURE;
             }
 

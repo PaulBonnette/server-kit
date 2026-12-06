@@ -8,6 +8,7 @@ use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Ssh\SshError;
+use PaulBonnette\ServerKit\Stats\Trend;
 use Symfony\Component\Process\Process;
 
 use function Laravel\Prompts\select;
@@ -35,7 +36,9 @@ class StatsCommand extends Command
         {name? : Shortcut for --server}
         {--server= : Server name (asks if left out)}
         {--html : Write an HTML report and copy it to this computer, instead of the live terminal view}
-        {--days= : Only the last N days}';
+        {--days= : Only the last N days}
+        {--trend : Visitors by week from the daily summaries, kept for good (no addresses)}
+        {--by=week : With --trend: week or month}';
 
     protected $description = 'Show visitors and traffic from the site\'s access log (GoAccess, on the server)';
 
@@ -59,6 +62,10 @@ class StatsCommand extends Command
             $this->components->error('--days must be a whole number of days, 1 or more.');
 
             return self::FAILURE;
+        }
+
+        if ($this->option('trend')) {
+            return $this->trend($server, $ssh);
         }
 
         $state = $ssh->script($server, self::probe(), 60);
@@ -111,6 +118,59 @@ class StatsCommand extends Command
         file_put_contents($file, $html->getOutput());
         $this->components->info("Report saved: {$file}");
         $this->open($file);
+
+        return self::SUCCESS;
+    }
+
+    /** The daily summaries by week or month, then the latest period's top pages and referrers. */
+    private function trend(Server $server, Ssh $ssh): int
+    {
+        $by = (string) $this->option('by');
+        if (! in_array($by, ['week', 'month'], true)) {
+            $this->components->error('--by must be week or month.');
+
+            return self::FAILURE;
+        }
+        $read = $ssh->script($server, 'sudo -n cat '.escapeshellarg(Provision::STATS_SUMMARY).' 2>/dev/null || echo missing=yes', 60);
+        $read->run();
+        if (! $read->isSuccessful()) {
+            $this->components->error(SshError::explain($server, $read->getErrorOutput()));
+
+            return self::FAILURE;
+        }
+        $periods = Trend::periods(Trend::parse($read->getOutput()), $by);
+        if ($periods === []) {
+            $this->components->warn(str_contains($read->getOutput(), 'missing=yes')
+                ? "No daily summaries on {$server->name} yet: setup adds them (composer server setup {$server->name} --no-upgrade), then each finished day is added just after midnight UTC."
+                : "No finished day on {$server->name} yet: each day is added just after midnight UTC.");
+
+            return self::FAILURE;
+        }
+
+        $periods = array_slice($periods, -12);
+        $this->line('<fg=gray>Daily summaries on '.$server->name.', by '.$by.' (UTC). A period\'s visitors add up its days: someone who comes on 3 days counts 3 times. Change: visitors a day, against the '.$by.' before.</>');
+        $this->table(
+            [$by === 'week' ? 'week of' : 'month', 'days', 'visitors', 'a day', 'page views', 'data', '404s', 'bots', 'change'],
+            array_map(fn (array $p) => [
+                $p['period'],
+                $p['days'],
+                number_format($p['visitors']),
+                number_format($p['per_day'], 1),
+                number_format($p['page_views']),
+                Trend::bytes($p['bytes']),
+                number_format($p['not_found']),
+                number_format($p['bot_requests']),
+                $p['change'] === null ? '' : ($p['change'] >= 0 ? '+' : '').round($p['change']).'%',
+            ], $periods),
+        );
+
+        $last = end($periods);
+        foreach (['pages' => 'Top pages', 'referrers' => 'Top referrers'] as $list => $title) {
+            if ($last[$list] !== []) {
+                $top = array_slice($last[$list], 0, 5, true);
+                $this->line("<options=bold>{$title}</>, {$by} of {$last['period']}: ".implode(', ', array_map(fn ($name, $count) => "{$name} ({$count})", array_keys($top), $top)));
+            }
+        }
 
         return self::SUCCESS;
     }

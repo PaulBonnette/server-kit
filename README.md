@@ -10,7 +10,7 @@ Manage the remote servers that **Laravel and Python projects** run on (Ubuntu se
 composer server list --ping                     # servers in .env, and whether SSH reaches them
 composer server add                             # add a server to .env (asks for address, alias, type, login)
 composer server info                            # each server: site, repository and commit (behind?), services, firewall
-composer server stats website                   # visitors and traffic from the access log (GoAccess); --html for a report
+composer server stats website                   # visitors and traffic from the access log (GoAccess); --html for a report, --trend by week or month
 composer server config --compare                # your types and services next to today's standard ones
 composer server edit test                       # change a server's address, login, domain, ... (asks; or --host= --user= ...)
 composer server ssh --server=production         # open a shell in the app folder
@@ -267,6 +267,8 @@ To see what each server has, problems or not: `composer server info` (one server
 `composer server stats website` shows visitors and traffic, live in the terminal (q quits), from the site's access log, with [GoAccess](https://goaccess.io) on the server: visitors, page views, top pages, referrers, 404s, browsers and systems, bandwidth, by hour. Add `--html` for an HTML report saved in `storage/app/server-kit/` and opened in your browser, and `--days=7` for the last week only. Nothing goes to an outside service, and nothing is added to the site's pages. Setup installs GoAccess (Ubuntu's package) wherever Caddy keeps an access log; on a server set up before that, stats offers to install it.
 
 Caddy writes the log (JSON, `/var/log/caddy/access.log`) starting with the first deploy or setup after you update server-kit. It holds visitors' full addresses, for looking into abuse, so only Caddy and root can read it, and logrotate rolls it daily and deletes it after `keep_days` (14). Reports show addresses anonymized (the last part zeroed). `'access_log' => null` turns the log off. Caddy's own rolling only goes by size, so a quiet site would keep its log forever: that's why logrotate does it. The `caddy` health check warns when a site has no access log.
+
+For trends over weeks and months, `composer server stats website --trend` (`--by=month` for months) shows a table of the last 12 periods: days, visitors, visitors a day, page views, data, 404s, bot requests, and the change in visitors a day against the period before, then the latest period's top pages and referrers. It reads daily summaries kept on the server in `/var/lib/server-kit/stats.jsonl`: numbers only, no addresses, so they're kept for good while the access log is deleted after 14 days. Setup installs the script that writes them and a systemd timer (`server-kit-stats.timer`) that runs it just after midnight UTC, adding each finished day, and runs it once straight away for the days already in the log. Visitors are counted per day (an address and browser together, only in memory): a week's visitors add up its days, so someone who comes on three days counts three times. Bots (crawlers, uptime checkers, curl and the like) are counted apart and left out of visitors and page views. Page views are HTML pages answered with 2xx or 3xx.
 
 ```bash
 composer server deploy --server=test
