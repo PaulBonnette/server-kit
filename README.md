@@ -16,7 +16,7 @@ composer server edit test                       # change a server's address, log
 composer server ssh --server=production         # open a shell in the app folder
 composer server health                          # every check on every server, in parallel: passed, warnings, failures
 composer server health --warn                   # every server, but only its warnings and failures
-composer server health --list                   # one line per server, worst first: its worst problem (--warn: problem servers only)
+composer server health --list                   # one line per server: how many checks passed ✓, warned ! and failed ✗
 composer server health --server=web-1,web-2     # only these (names or tags)
 composer server audit --server=production       # firewall, SSH, fail2ban, automatic updates, pending patches
 composer server links                           # every link on each site works (--external: links to other sites too)
@@ -179,7 +179,18 @@ Settings are kept by type, never by alias, so renaming a server changes nothing 
 
 `health` lists every check: passed, warnings and failures. `--warn` shows only the warnings and failures (each server still gets its summary line); `--details` adds each check's detail lines.
 
-`--list` is for many servers: one line each, failing servers first, then those with warnings, with each one's worst problem and how many more it has. `--list --warn` leaves out the servers where everything is fine, so a morning look at hundreds of servers is a few lines. Every server runs at the same time: up to 64 SSH sessions at once, while the checks that run from your machine (`http`, `certificate`, `dns`, `exposed`, `sitemap`) run for 16 servers at a time in separate processes (on Linux and macOS; elsewhere one server after another). `health` exits with code 1 when anything fails, so it can run from cron or CI.
+`--list` is the quick look at every server: one line each, in the order they're configured, with its domain, its address, and how many checks passed (green ✓), warned (yellow !) and failed (red ✗). An unhealthy server stands out at a glance; the last line names it, and `composer server health --server=NAME` shows its details and how to fix each problem. `--list --warn` leaves out the healthy servers, for when there are hundreds.
+
+```
+website  example.com   203.0.113.10  29 ✓
+test     no domain     203.0.113.11  21 ✓  1 !  5 ✗
+sensor   no domain     203.0.113.12  14 ✓
+
+2 healthy · 1 failing
+The details, and how to fix each problem: composer server health --server=test
+```
+
+Every server runs at the same time: up to 64 SSH sessions at once, while the checks that run from your machine (`http`, `certificate`, `dns`, `exposed`, `sitemap`) run for 16 servers at a time in separate processes (on Linux and macOS; elsewhere one server after another). `health` exits with code 1 when anything fails, so it can run from cron or CI.
 
 ### Links
 

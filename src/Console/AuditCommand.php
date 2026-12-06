@@ -10,7 +10,7 @@ class AuditCommand extends HealthCommand
         {--tag=* : Only servers with this tag}
         {--category=* : (ignored: audit always runs the security and patch checks)}
         {--check=* : Only these checks, by name}
-        {--list : One line per server: its worst problem (with --warn: only servers with problems)}
+        {--list : One line per server: how many checks passed, warned and failed (with --warn: only servers with problems)}
         {--warn : Only warnings and failures (every server still gets its summary line)}
         {--details : Detail lines for every check, not only for failures}
         {--json : Print the results as JSON}';

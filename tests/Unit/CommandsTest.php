@@ -91,15 +91,20 @@ class CommandsTest extends TestCase
         }
     }
 
-    public function test_health_list_shows_one_line_per_server_worst_first(): void
+    public function test_health_list_shows_one_line_per_server_with_counts(): void
     {
         Artisan::call('server:health', ['servers' => ['web', 'pi', 'gone'], '--list' => true]);
-        $lines = array_values(array_filter(explode("\n", Artisan::output()), fn ($l) => preg_match('/^\S (web|pi|gone)\s/u', $l)));
+        $output = Artisan::output();
+        $lines = array_values(array_filter(explode("\n", $output), fn ($l) => preg_match('/^(web|pi|gone)\s/', $l)));
 
         $this->assertCount(3, $lines, 'one line per server');
-        $this->assertMatchesRegularExpression('/^✗ (web|pi|gone)/u', $lines[0], 'failures come first');
-        $this->assertStringContainsString("can't connect", implode("\n", $lines));
-        $this->assertMatchesRegularExpression('/^✗ web\s+\S+ .+\(\+\d+ more failed/mu', implode("\n", $lines), 'the worst problem, and how many more');
+        $this->assertSame(['web', 'pi', 'gone'], array_map(fn ($l) => strtok($l, ' '), $lines), 'in the order they are configured');
+        $this->assertMatchesRegularExpression('/^web\s+no domain\s+localhost\s+\d+ ✓  \d+ !  \d+ ✗$/u', $lines[0]);
+        $this->assertStringContainsString("✗ can't connect", $lines[2]);
+        $this->assertStringContainsString('composer server health --server=', $output, 'says how to see the details');
+
+        Artisan::call('server:health', ['servers' => ['web', 'pi', 'gone'], '--list' => true, '--warn' => true]);
+        $this->assertStringContainsString('failing', Artisan::output());
     }
 
     public function test_local_checks_come_back_from_their_worker_processes(): void

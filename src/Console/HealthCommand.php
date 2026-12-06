@@ -20,7 +20,7 @@ class HealthCommand extends Command
         {--tag=* : Only servers with this tag}
         {--category=* : Only checks in this category (system, patches, security, software, web, laravel, backup, jobs)}
         {--check=* : Only these checks, by name}
-        {--list : One line per server: its worst problem (with --warn: only servers with problems)}
+        {--list : One line per server: how many checks passed, warned and failed (with --warn: only servers with problems)}
         {--warn : Only warnings and failures (every server still gets its summary line)}
         {--details : Detail lines for every check, not only for failures}
         {--json : Print the results as JSON}';
@@ -136,60 +136,55 @@ class HealthCommand extends Command
     }
 
     /**
-     * One line per server, worst first: its worst problem, and how many more.
-     * For a quick look at many servers; health --server=NAME shows the rest.
+     * One line per server, in the order they're configured: its domain and address,
+     * then how many checks passed, warned and failed. Unhealthy servers stand out at a
+     * glance; health --server=NAME (without --list) shows the details.
      *
      * @param  array<string, ServerReport>  $reports
      */
     private function renderList(array $reports, int $width): void
     {
-        $order = array_keys($reports);
-        uasort($reports, fn (ServerReport $a, ServerReport $b) => [$b->worst()->weight(), array_search($a->server->name, $order, true)]
-            <=> [$a->worst()->weight(), array_search($b->server->name, $order, true)]);
+        $shown = array_filter($reports, fn (ServerReport $r) => ! $this->option('warn') || in_array($r->worst(), [Status::Fail, Status::Warn], true));
+        $domain = fn (ServerReport $r) => $r->server->url === null ? 'no domain' : (string) parse_url($r->server->url, PHP_URL_HOST);
+        $domainWidth = max(array_map(fn ($r) => mb_strlen($domain($r)), $reports)) + 2;
+        $hostWidth = max(array_map(fn ($r) => mb_strlen($r->server->host), $reports)) + 2;
 
         $this->newLine();
-        $shown = 0;
-        foreach ($reports as $report) {
-            $worst = $report->worst();
-            if ($this->option('warn') && ! in_array($worst, [Status::Fail, Status::Warn], true)) {
-                continue;
-            }
-            $shown++;
+        foreach ($shown as $report) {
             $name = str_pad($report->server->name, $width);
-            $mark = "<fg={$worst->color()}>{$worst->symbol()}</>";
-
+            $where = sprintf(
+                '<fg=%s>%s</><fg=gray>%s</>',
+                $report->server->url === null ? 'gray' : 'default', mb_str_pad($domain($report), $domainWidth), mb_str_pad($report->server->host, $hostWidth),
+            );
             if (! $report->reachable) {
-                $this->line("{$mark} <options=bold>{$name}</><fg=red>".strtok((string) $report->error, "\n").'</>');
+                $this->line("<options=bold>{$name}</>{$where}<fg=red>✗ ".strtok((string) $report->error, "\n").'</>');
 
                 continue;
             }
-            $problems = array_filter($report->results, fn ($r) => in_array($r->status, [Status::Fail, Status::Warn], true));
-            if ($problems === []) {
-                $this->line("{$mark} <options=bold>{$name}</><fg=gray>all {$report->count(Status::Ok)} checks ok</>");
-
-                continue;
-            }
-            $check = array_key_first(array_filter($problems, fn ($r) => $r->status === $worst));
-            $more = array_filter([
-                ($f = $report->count(Status::Fail) - ($worst === Status::Fail ? 1 : 0)) > 0 ? "{$f} more failed" : null,
-                ($w = $report->count(Status::Warn) - ($worst === Status::Warn ? 1 : 0)) > 0 ? "{$w} ".($worst === Status::Warn ? 'more ' : '').'warning'.($w > 1 ? 's' : '') : null,
+            $counts = array_filter([
+                $report->count(Status::Ok) ? "<fg=green>{$report->count(Status::Ok)} ✓</>" : null,
+                $report->count(Status::Warn) ? "<fg=yellow>{$report->count(Status::Warn)} !</>" : null,
+                $report->count(Status::Fail) ? "<fg=red>{$report->count(Status::Fail)} ✗</>" : null,
             ]);
-            $this->line(sprintf(
-                '%s <options=bold>%s</>%-13s <fg=%s>%s</>%s',
-                $mark, $name, $check, $worst->color(), $problems[$check]->message,
-                $more ? '  <fg=gray>(+'.implode(', ', $more).')</>' : '',
-            ));
+            $this->line("<options=bold>{$name}</>{$where}".implode('  ', $counts));
         }
 
-        $count = fn (Status $s) => count(array_filter($reports, fn ($r) => $r->worst() === $s));
+        $failing = array_keys(array_filter($reports, fn ($r) => $r->worst() === Status::Fail));
+        $warning = array_keys(array_filter($reports, fn ($r) => $r->worst() === Status::Warn));
+        $ok = count($reports) - count($failing) - count($warning);
         $this->newLine();
-        if ($shown === 0) {
+        if ($shown === []) {
             $this->line('<fg=green>No server has a warning or failure.</>');
         }
         $this->line(implode(' · ', array_filter([
-            '<fg=green>'.$count(Status::Ok).' ok</>',
-            $count(Status::Warn) ? '<fg=yellow>'.$count(Status::Warn).' with warnings</>' : null,
-            $count(Status::Fail) ? '<fg=red>'.$count(Status::Fail).' failing</>' : null,
-        ])).' <fg=gray>(health --server=NAME shows every check on one server)</>');
+            "<fg=green>{$ok} healthy</>",
+            $warning ? '<fg=yellow>'.count($warning).' with warnings</>' : null,
+            $failing ? '<fg=red>'.count($failing).' failing</>' : null,
+        ])));
+        $problems = array_merge($failing, $warning);
+        if ($problems !== []) {
+            $names = implode(',', array_slice($problems, 0, 5)).(count($problems) > 5 ? ',…' : '');
+            $this->line("<fg=gray>The details, and how to fix each problem:</> composer server health --server={$names}");
+        }
     }
 }
