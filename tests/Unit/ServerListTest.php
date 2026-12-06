@@ -87,7 +87,7 @@ class ServerListTest extends TestCase
                 'sensor' => ['host' => 'c', 'type' => 'office'],
             ],
             'firewall' => ['sources' => ['lan' => ['192.168.1.0/24']]],
-            'types' => ['office' => ['app' => 'python', 'services' => ['ssh', 'dashboard', 'other'], 'os' => ['debian 12'], 'user' => 'pi', 'jobs' => ['push.service' => '15 minutes']]],
+            'types' => ['office' => ['app' => 'python', 'services' => ['ssh', 'dashboard', 'other'], 'user' => 'pi', 'jobs' => ['push.service' => '15 minutes']]],
             'services' => ['dashboard' => ['8080/tcp' => 'lan'], 'other' => ['8080/tcp' => 'any', '9000' => ['lan', '10.0.0.1']]],
         ]);
         $rules = fn (string $name) => array_map(fn ($r) => "{$r['port']}/{$r['proto']} ".implode('+', $r['from']).' '.$r['comment'], $repo->find($name)->setting('firewall.rules'));
@@ -100,7 +100,6 @@ class ServerListTest extends TestCase
         $sensor = $repo->find('sensor');
         $this->assertSame('pi', $sensor->setting('security.user'));
         $this->assertSame(['push.service' => '15 minutes'], $sensor->setting('jobs'));
-        $this->assertSame([['id' => 'debian', 'version' => '12']], $sensor->setting('standards.os'));
     }
 
     public function test_ssh_from_addresses(): void

@@ -115,8 +115,8 @@ Each server has a type (`SERVER_KIT_n_TYPE`), and a type says everything about t
 
 | Type | For | Services | Runs on |
 |---|---|---|---|
-| `laravel-website` | a Laravel site over HTTPS | ssh, caddy, php*-fpm, cron | Ubuntu 26.04 |
-| `pi-sensor` | a Python program (e.g. on a Raspberry Pi) that reads sensors and sends data out; nothing listens but SSH | ssh, cron | Ubuntu 26.04, Raspberry Pi OS |
+| `laravel-website` | a Laravel site over HTTPS | ssh, caddy, php*-fpm, cron | Ubuntu 26.04 or later |
+| `pi-sensor` | a Python program (e.g. on a Raspberry Pi) that reads sensors and sends data out; nothing listens but SSH | ssh, cron | Ubuntu 26.04 or later, Raspberry Pi OS (Debian 13 or later) |
 
 In `config/server-kit.php`:
 
@@ -125,7 +125,6 @@ In `config/server-kit.php`:
     'laravel-website' => [
         'app' => 'laravel',                               // what deploy and setup do: laravel, python or null
         'services' => ['ssh', 'caddy', 'php*-fpm', 'cron'], // must be running; their ports are opened
-        'os' => ['ubuntu 26.04'],
         'checks' => 'laravel',                            // a list from 'checks'
     ],
 ],
@@ -142,11 +141,13 @@ In `config/server-kit.php`:
 
 Settings are kept by type, never by alias, so renaming a server changes nothing else.
 
+**Operating system:** server-kit is made for **Ubuntu 26.04 or later** (and Debian 13 or later, which is what Raspberry Pi OS is). There's nothing to configure: on an older or other system, `setup` and `user` stop before changing anything, and the `os` health check fails.
+
 ## Checks
 
 | Category | Check | What it looks at |
 |---|---|---|
-| system | `os` | OS and version match `standards.os` |
+| system | `os` | Ubuntu 26.04 or later, or Debian 13 or later (fails on anything older) |
 | | `disk` `memory` `load` | usage against the limits in `standards.resources` |
 | | `time` | the clock is synced (NTP) |
 | patches | `updates` | pending updates and **security** updates (simulated `apt-get dist-upgrade`, no root needed) |

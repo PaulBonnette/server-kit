@@ -154,9 +154,6 @@ final class ServerRepository
         if (isset($def['services'])) {
             $config['standards']['services'] = array_values((array) $def['services']);
         }
-        if (isset($def['os'])) {
-            $config['standards']['os'] = self::systems((array) $def['os']);
-        }
         if (isset($def['user'])) {
             $config['security']['user'] = (string) $def['user'];
         }
@@ -177,21 +174,6 @@ final class ServerRepository
         }
 
         return self::serviceRules($config);
-    }
-
-    /** ['ubuntu 26.04', ...] as id/version pairs. */
-    private static function systems(array $list): array
-    {
-        $systems = [];
-        foreach ($list as $os) {
-            if (is_string($os) && preg_match('/^\s*(\S+)\s+(\S+)\s*$/', (string) $os, $m)) {
-                $systems[] = ['id' => strtolower($m[1]), 'version' => $m[2]];
-            } else {
-                throw new InvalidArgumentException('os '.json_encode($os)." in config/server-kit.php: use 'id version', like 'ubuntu 26.04'.");
-            }
-        }
-
-        return $systems;
     }
 
     /**

@@ -16,8 +16,22 @@ class ChecksTest extends TestCase
         $out = new Output("id=ubuntu\nversion=26.04\npretty=Ubuntu 26.04 LTS\narch=x86_64\nkernel=7.0.0");
 
         $this->assertSame(Status::Ok, $check->evaluate($this->server(), $out)->status);
-        $this->assertSame(Status::Warn, $check->evaluate($this->server(), new Output("id=ubuntu\nversion=24.04\npretty=Ubuntu 24.04"))->status);
-        $this->assertSame(Status::Ok, $check->evaluate($this->server(['type' => 'pi-sensor']), new Output("id=debian\nversion=12\npretty=Debian GNU/Linux 12 (bookworm)"))->status);
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(), new Output("id=ubuntu\nversion=26.10\npretty=Ubuntu 26.10"))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("id=ubuntu\nversion=24.04\npretty=Ubuntu 24.04"))->status);
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(['type' => 'pi-sensor']), new Output("id=debian\nversion=13\npretty=Debian GNU/Linux 13 (trixie)"))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(['type' => 'pi-sensor']), new Output("id=debian\nversion=12\npretty=Debian GNU/Linux 12 (bookworm)"))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("id=fedora\nversion=44\npretty=Fedora 44"))->status);
+    }
+
+    public function test_supported_systems(): void
+    {
+        $this->assertNull(\PaulBonnette\ServerKit\Setup\SupportedOs::problem('ubuntu', '26.04'));
+        $this->assertNull(\PaulBonnette\ServerKit\Setup\SupportedOs::problem('ubuntu', '28.04'));
+        $this->assertNull(\PaulBonnette\ServerKit\Setup\SupportedOs::problem('debian', '14'));
+        $this->assertNull(\PaulBonnette\ServerKit\Setup\SupportedOs::problem('raspbian', '13'));
+        $this->assertSame('Ubuntu 25.10 is too old: server-kit needs Ubuntu 26.04 or later, or Debian 13 or later (Raspberry Pi OS).', \PaulBonnette\ServerKit\Setup\SupportedOs::problem('ubuntu', '25.10', 'Ubuntu 25.10'));
+        $this->assertStringContainsString("isn't supported", (string) \PaulBonnette\ServerKit\Setup\SupportedOs::problem('centos', '9'));
+        $this->assertStringContainsString('too old', (string) \PaulBonnette\ServerKit\Setup\SupportedOs::problem('debian', ''));
     }
 
     public function test_pending_updates(): void

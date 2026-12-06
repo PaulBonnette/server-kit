@@ -7,6 +7,7 @@ use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Access;
 use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Setup\SupportedOs;
 use PaulBonnette\ServerKit\Setup\UserSetup;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Process\Process;
@@ -112,6 +113,12 @@ class UserCommand extends Command
             return self::FAILURE;
         }
         $pairs = self::pairs($who);
+
+        if (($problem = SupportedOs::problem($pairs['os'] ?? '', $pairs['version'] ?? '', $pairs['pretty'] ?? '')) !== null) {
+            $this->components->error($problem.' Nothing was changed.');
+
+            return self::FAILURE;
+        }
 
         if (($pairs['sudo'] ?? '') === 'none') {
             $this->components->error("{$pairs['user']} is not root and can't use sudo without a password, so it can't set anything up.");

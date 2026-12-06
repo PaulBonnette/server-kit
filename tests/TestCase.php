@@ -31,7 +31,7 @@ abstract class TestCase extends Orchestra
     /**
      * A server with the package's default config.
      *
-     * @param  array<string, mixed>  $config  dot-notation keys that replace defaults ('standards.services' and 'standards.os': its type's)
+     * @param  array<string, mixed>  $config  dot-notation keys that replace defaults ('standards.services': its type's)
      */
     protected function server(array $entry = [], array $config = []): Server
     {
@@ -41,7 +41,6 @@ abstract class TestCase extends Orchestra
             // What a type says goes into the server's type; the rest is the general setting.
             match ($key) {
                 'standards.services' => $base['types'][$type]['services'] = $value,
-                'standards.os' => $base['types'][$type]['os'] = $value,
                 default => data_set($base, $key, $value),
             };
         }

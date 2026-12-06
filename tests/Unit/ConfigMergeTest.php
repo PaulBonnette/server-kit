@@ -66,7 +66,7 @@ class ConfigMergeTest extends TestCase
         $config = \PaulBonnette\ServerKit\ConfigFile::standard();
         $config['written'] = ['config-version' => 0, 'by' => 'dev-main abc1234', 'on' => '2026-01-01'];
         $config['types']['laravel-website']['services'][] = 'redis-server';
-        $config['types']['laravel-website']['os'] = ['ubuntu 24.04'];
+        $config['types']['laravel-website']['checks'] = 'python';
         unset($config['types']['pi-sensor']);
         $config['types']['mine'] = ['app' => null];
 
@@ -77,8 +77,7 @@ class ConfigMergeTest extends TestCase
             .'  Keep yours:       composer server config --update-written  (after copying what you want from --compare)', \PaulBonnette\ServerKit\ConfigFile::notice($config));
         $lines = \PaulBonnette\ServerKit\ConfigFile::compare($config);
         $this->assertContains('~ types.laravel-website.services: yours also has redis-server', $lines);
-        $this->assertContains('~ types.laravel-website.os: the standard also has ubuntu 26.04', $lines);
-        $this->assertContains('~ types.laravel-website.os: yours also has ubuntu 24.04', $lines);
+        $this->assertContains("~ types.laravel-website.checks: yours 'python', the standard 'laravel'", $lines);
         $this->assertStringStartsWith('+ types.pi-sensor: new in the standard', implode("\n", array_filter($lines, fn ($l) => str_contains($l, 'pi-sensor'))));
         $this->assertContains('  types.mine: yours only', $lines);
 
@@ -102,10 +101,13 @@ class ConfigMergeTest extends TestCase
         $config['services']['coturn'] = ['3478' => 'any'];
         $config['coturn'] = ['realm' => null];
         $config['checks']['laravel'][] = 'PaulBonnette\\ServerKit\\Health\\Checks\\Coturn';
+        $config['types']['laravel-website']['os'] = ['ubuntu 26.04'];
+        $config['types']['pi-sensor']['os'] = ['debian 13'];
         $this->assertSame([
             'services.coturn (removed in config version 4)',
             "'coturn' settings (removed in config version 4)",
             'Checks\\Coturn::class in checks.laravel (removed in config version 4)',
+            "'os' in types.laravel-website, types.pi-sensor (removed in config version 5)",
         ], \PaulBonnette\ServerKit\ConfigFile::leftovers($config));
 
         // Marked current but still has them: health says so.

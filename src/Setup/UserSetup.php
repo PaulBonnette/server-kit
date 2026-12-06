@@ -59,6 +59,10 @@ final class UserSetup
     public static function inspect(): string
     {
         return <<<'SH'
+        . /etc/os-release
+        echo "os=$ID"
+        echo "version=$VERSION_ID"
+        echo "pretty=$PRETTY_NAME"
         echo "user=$(id -un)"
         echo "uid=$(id -u)"
         if [ "$(id -u)" = 0 ]; then echo "sudo=root"; elif sudo -n true 2>/dev/null; then echo "sudo=nopasswd"; else echo "sudo=none"; fi

@@ -49,7 +49,6 @@ return [
     | name in .env. A type has:
     |   'app'      => what deploy and setup do: 'laravel', 'python' or null (none)
     |   'services' => systemd units that must be running ('services' below opens their ports)
-    |   'os'       => accepted systems, 'id version' from /etc/os-release
     |   'checks'   => which list of health checks ('checks' below)
     |   'user'     => optional: the login user, instead of security.user
     |   'jobs'     => optional: timer-started services and their most allowed age
@@ -59,7 +58,6 @@ return [
         'laravel-website' => [
             'app' => 'laravel',
             'services' => ['ssh', 'caddy', 'php*-fpm', 'cron'],
-            'os' => ['ubuntu 26.04'],
             'checks' => 'laravel',
         ],
         // A Python program, e.g. on a Raspberry Pi, reading sensors and sending
@@ -67,7 +65,6 @@ return [
         'pi-sensor' => [
             'app' => 'python',
             'services' => ['ssh', 'cron'],
-            'os' => ['ubuntu 26.04', 'debian 12', 'debian 13', 'raspbian 12'],   // Raspberry Pi OS 64-bit is debian
             'checks' => 'python',
         ],
     ],

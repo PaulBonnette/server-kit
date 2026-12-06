@@ -6,6 +6,7 @@ use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Setup\SupportedOs;
 
 class OperatingSystem extends Check
 {
@@ -22,20 +23,8 @@ class OperatingSystem extends Check
     {
         $os = $output->pairs();
         $label = trim(($os['pretty'] ?? 'unknown').' '.($os['arch'] ?? ''));
-        $allowed = (array) $server->setting('standards.os', []);
+        $problem = SupportedOs::problem($os['id'] ?? '', $os['version'] ?? '');
 
-        if ($allowed === []) {
-            return Result::ok($label);
-        }
-
-        foreach ($allowed as $want) {
-            if (($os['id'] ?? null) === ($want['id'] ?? null) && ($os['version'] ?? null) === (string) ($want['version'] ?? '')) {
-                return Result::ok($label);
-            }
-        }
-
-        $expected = implode(', ', array_map(fn ($w) => "{$w['id']} {$w['version']}", $allowed));
-
-        return Result::warn("{$label} (expected {$expected})");
+        return $problem === null ? Result::ok($label) : Result::fail("{$label}: needs ".SupportedOs::DESCRIBED);
     }
 }

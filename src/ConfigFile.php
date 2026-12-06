@@ -16,7 +16,7 @@ final class ConfigFile
      * whenever they change, and say what changed in CHANGES: a test fails until
      * FINGERPRINT matches them again.
      */
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     /** @var array<int, string> config-version => what changed in it */
     public const CHANGES = [
@@ -24,16 +24,18 @@ final class ConfigFile
         2 => "'servers' and firewall 'admin' guarded with class_exists(ServerList::class), so the file loads on a server without server-kit (composer install --no-dev)",
         3 => 'the login-alerts check (security.login_alerts: a message on your phone when certain users log in)',
         4 => 'coturn removed: no coturn service, settings or check (setup no longer installs it)',
+        5 => "'os' removed from types: server-kit needs Ubuntu 26.04 or later, or Debian 13 or later, and stops on anything older (nothing to configure)",
     ];
 
     /**
      * Settings server-kit no longer has, by the config-version that removed
      * them: a project file that still has one should drop it.
      *
-     * @var array<int, list<string>>  dot paths; 'service:x' = x in services, 'check:X' = check class X in a check list
+     * @var array<int, list<string>>  dot paths; 'service:x' = x in services, 'check:X' = check class X in a check list, 'type:k' = key k in any type
      */
     public const REMOVED = [
         4 => ['service:coturn', 'coturn', 'check:Coturn'],
+        5 => ['type:os'],
     ];
 
     /**
@@ -50,6 +52,7 @@ final class ConfigFile
                 $where = match (true) {
                     str_starts_with($path, 'service:') => isset($project['services'][substr($path, 8)]) ? 'services.'.substr($path, 8) : null,
                     str_starts_with($path, 'check:') => self::checkListsWith($project, substr($path, 6)),
+                    str_starts_with($path, 'type:') => self::typesWith($project, substr($path, 5)),
                     default => array_key_exists($path, $project) ? "'{$path}' settings" : null,
                 };
                 if ($where !== null) {
@@ -59,6 +62,19 @@ final class ConfigFile
         }
 
         return $found;
+    }
+
+    /** "'os' in types.laravel-website, types.pi-sensor", or null. */
+    private static function typesWith(array $project, string $key): ?string
+    {
+        $types = [];
+        foreach ((array) ($project['types'] ?? []) as $name => $def) {
+            if (is_array($def) && array_key_exists($key, $def)) {
+                $types[] = "types.{$name}";
+            }
+        }
+
+        return $types === [] ? null : "'{$key}' in ".implode(', ', $types);
     }
 
     /** "Checks\Coturn::class in checks.laravel, checks.python", or null. */
@@ -77,7 +93,7 @@ final class ConfigFile
     }
 
     /** The fingerprint of the standard types, services and checks at VERSION. */
-    public const FINGERPRINT = 'bcc903f0';
+    public const FINGERPRINT = '2f3ed85c';
 
     /** The sections the version covers: what --compare shows. */
     public const STANDARD = ['types', 'services', 'checks'];

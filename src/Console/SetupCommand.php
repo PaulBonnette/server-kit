@@ -14,6 +14,7 @@ use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Access;
 use PaulBonnette\ServerKit\Setup\LoginAlerts;
 use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Setup\SupportedOs;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Process\Process;
 
@@ -77,7 +78,9 @@ class SetupCommand extends Command
         $info = self::pairs($info);
         $this->line("<options=bold>{$server->name}</>: {$info['pretty']}, logged in as {$info['user']}");
 
-        if (! $this->osAllowed($server, $info) && ! $this->ask_("{$info['pretty']} isn't in standards.os. Set it up anyway?", false)) {
+        if (($problem = SupportedOs::problem($info['os'] ?? '', $info['version'] ?? '', $info['pretty'] ?? '')) !== null) {
+            $this->components->error($problem.' Nothing was changed.');
+
             return self::FAILURE;
         }
 
@@ -286,17 +289,6 @@ class SetupCommand extends Command
         $this->remote($master, $server, Provision::firewallOff());
 
         return false;
-    }
-
-    private function osAllowed(Server $server, array $info): bool
-    {
-        foreach ((array) $server->setting('standards.os', []) as $os) {
-            if (($os['id'] ?? null) === ($info['os'] ?? '') && (string) ($os['version'] ?? '') === ($info['version'] ?? '')) {
-                return true;
-            }
-        }
-
-        return (array) $server->setting('standards.os', []) === [];
     }
 
     /**
