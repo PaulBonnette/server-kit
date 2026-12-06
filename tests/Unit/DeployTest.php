@@ -745,11 +745,13 @@ class DeployTest extends TestCase
     public function test_install_runs_composer_then_migrations_then_caches(): void
     {
         $script = DeployScripts::install('/var/www/shop');
-        $order = array_map(fn ($s) => strpos($script, $s), ['composer install --no-dev', 'chmod -R ug+rwX storage', 'migrate --force', 'artisan optimize', 'queue:restart']);
+        $order = array_map(fn ($s) => strpos($script, $s), ['composer install --no-dev', '-exec chmod ug+rwX', 'migrate --force', 'artisan optimize', 'queue:restart']);
         $sorted = $order;
         sort($sorted);
         $this->assertNotContains(false, $order);
         $this->assertSame($sorted, $order);
+        $this->assertStringContainsString('find storage bootstrap/cache -user "$(id -un)" -exec chmod', $script, "PHP-FPM's files (www-data's) can't be chmod-ed by the app user: only its own are");
+        $this->assertStringNotContainsString('chmod -R', $script);
     }
 
     public function test_an_unguarded_config_file_is_caught_before_deploying(): void

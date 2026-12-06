@@ -344,7 +344,9 @@ final class DeployScripts
           echo "step=composer install (no dev packages)"
         fi
         mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
-        chmod -R ug+rwX storage bootstrap/cache
+        # Only the app user's own files: PHP-FPM's (compiled views, cache) are www-data's, and
+        # only a file's owner may chmod it. www-data can write those already.
+        find storage bootstrap/cache -user "\$(id -un)" -exec chmod ug+rwX {} +
         [ -e public/storage ] || run 'storage:link' php artisan storage:link --no-interaction
         out=\$(php artisan migrate --force --no-interaction 2>&1) || { echo "error=migrations failed: \$(printf '%s' "\$out" | grep -v '^\s*\$' | tail -3 | tr '\\n' ' ' | cut -c1-400)"; exit 1; }
         n=\$(printf '%s\\n' "\$out" | grep -c 'DONE' || true)
