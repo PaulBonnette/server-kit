@@ -63,7 +63,7 @@ class EditCommand extends Command
             return self::FAILURE;
         }
 
-        $env = $this->laravel->basePath('.env');
+        $env = EnvFile::path($this->laravel);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         if (EnvFile::serverIndex($content, $server->name) === null) {
             $this->components->error("{$server->name} isn't in .env (no SERVER_KIT_n_ALIAS={$server->name} line): edit it where it's defined, e.g. config/server-kit.php.");

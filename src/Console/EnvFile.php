@@ -16,6 +16,15 @@ final class EnvFile
 
     public const SSH_FROM_COMMENT = '# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.';
 
+    /**
+     * The project's .env file: Laravel's environment file (base path unless
+     * changed; selftest points it at its own).
+     */
+    public static function path(\Illuminate\Contracts\Container\Container $app): string
+    {
+        return method_exists($app, 'environmentFilePath') ? $app->environmentFilePath() : $app->basePath('.env');
+    }
+
     /** Whatever server-kit changes in .env: the notice and SSH_FROM first, and every server with its type. */
     public static function tidy(string $content): string
     {

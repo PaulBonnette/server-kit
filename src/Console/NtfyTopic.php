@@ -26,7 +26,7 @@ trait NtfyTopic
         }
 
         $topic = LoginAlerts::newTopic();
-        $env = $this->laravel->basePath('.env');
+        $env = EnvFile::path($this->laravel);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         if (@file_put_contents($env, EnvFile::setGlobal($content, 'NTFY_TOPIC', $topic, self::$topicComment)) === false) {
             $this->components->error("Couldn't write .env: add SERVER_KIT_NTFY_TOPIC={$topic} to it yourself, then run composer server alerts.");

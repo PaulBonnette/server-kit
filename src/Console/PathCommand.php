@@ -44,7 +44,7 @@ class PathCommand extends Command
             return self::FAILURE;
         }
 
-        $env = $this->laravel->basePath('.env');
+        $env = EnvFile::path($this->laravel);
         $content = EnvFile::setServerValue(is_readable($env) ? (string) file_get_contents($env) : '', $server->name, 'PATH', $path);
         if ($content === null || @file_put_contents($env, $content) === false) {
             $this->components->error("Couldn't save it to .env: no SERVER_KIT_n_ALIAS={$server->name} line there, or .env isn't writable.");

@@ -270,7 +270,7 @@ class SetupCommand extends Command
             return null;
         }
 
-        $env = $this->laravel->basePath('.env');
+        $env = EnvFile::path($this->laravel);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         [$updated, $key] = EnvFile::addSshFrom($content, $server->name, $client);
         if (@file_put_contents($env, $updated) === false) {

@@ -16,7 +16,8 @@ use Symfony\Component\Process\Process;
  * server-kit's release test, on a real, brand-new server: what a developer
  * would run, start to finish, with each result checked. Health on the new
  * server, user, setup, health and health --list, setup again (nothing may
- * change), a reboot, health once more and the audit.
+ * change), deploy (this project, twice), a reboot, health once more and the
+ * audit. Run it from any project: its types, database and front end are tested.
  *
  *   composer server selftest            asks which server
  *   composer server selftest --resume   carries on after setup, after a failure
@@ -25,9 +26,10 @@ use Symfony\Component\Process\Process;
  *   - a server tagged production, or called production or prod;
  *   - a server that isn't new: root can't log in with your key, the admin user
  *     is there, server-kit has set it up, or an app or its .env is there.
- * Then you type the server's name. It works in a project folder of its own (its
- * own .env and known_hosts) and writes back to your .env only at the end: the
- * server's user, now the admin user.
+ * Then you type the server's name. It keeps its own .env and known_hosts, and
+ * gives the server no domain (never your live one) and no scheduler or queue
+ * workers (the app's jobs don't run there). At the end it writes the server's
+ * new login user back to your .env and removes the deploy key from GitHub.
  */
 class SelftestCommand extends Command
 {
@@ -54,6 +56,16 @@ class SelftestCommand extends Command
         'not-found' => ['skip'],
     ];
 
+    /** After a deploy (no domain): the app's .env is there, so app-env passes too. */
+    public const EXPECTED_AFTER_DEPLOY = [
+        'firewall' => ['ok', 'warn'],
+        'access' => ['ok', 'warn'],
+        'http' => ['warn'],
+        'exposed' => ['skip'],
+        'sitemap' => ['skip'],
+        'not-found' => ['skip'],
+    ];
+
     private string $dir;
 
     private string $alias;
@@ -74,6 +86,8 @@ class SelftestCommand extends Command
         $this->dir = sys_get_temp_dir().'/server-kit-selftest-'.substr(sha1($server->host), 0, 10);
         $resume = (bool) $this->option('resume');
         $project = $this->laravel->basePath();
+        // The app's jobs never run on a test server: no scheduler, no queue workers.
+        config(['server-kit.app.scheduler' => false, 'server-kit.app.queue_workers' => 0]);
 
         if ($resume && ! is_file("{$this->dir}/.env")) {
             $this->components->error("Nothing to resume: no earlier selftest of {$server->name} stopped with a failure. Run it without --resume.");
@@ -102,6 +116,16 @@ class SelftestCommand extends Command
         }
         $this->line("  <fg=green>✓</> {$server->name} is ".($resume ? 'the server an earlier selftest set up' : 'brand-new: root logs in, nothing of server-kit or an app on it'));
 
+        // The project it deploys: from its repository, so it needs one.
+        $origin = new Process(['git', 'config', '--get', 'remote.origin.url'], $project);
+        $origin->run();
+        $repo = trim($origin->getOutput());
+        if ($repo === '') {
+            $this->components->error('The selftest deploys this project, from its git repository: it has no origin. Run it from a project on GitHub (or another git host).');
+
+            return self::FAILURE;
+        }
+
         // 2. You say so, by name.
         if (! $this->input->isInteractive()) {
             $this->components->error('The selftest asks you to type the server\'s name: run it in a terminal.');
@@ -109,7 +133,9 @@ class SelftestCommand extends Command
             return self::FAILURE;
         }
         $this->newLine();
-        $this->line("  The selftest sets up {$server->name} ({$server->host}) as a {$server->type} server, reboots it, and leaves it set up.");
+        $this->line("  The selftest sets up {$server->name} ({$server->host}) as a {$server->type} server, deploys this project to it");
+        $this->line("  ({$server->branch} from {$repo}, without the scheduler or queue workers, so none of the app's jobs run there),");
+        $this->line('  reboots it, and leaves it set up. A private repository gets a read-only deploy key, removed again at the end.');
         if (trim((string) $this->ask("Type {$server->name} to go on")) !== $server->name) {
             $this->components->warn('Not the name: nothing was changed.');
 
@@ -117,7 +143,8 @@ class SelftestCommand extends Command
         }
 
         // 3. In a project folder of its own: its .env, your settings, your SSH_FROM and ntfy topic.
-        $mine = self::readEnv("{$project}/.env");
+        $envPath = $this->laravel->environmentPath();
+        $mine = self::readEnv(EnvFile::path($this->laravel));
         if (! $resume) {
             file_put_contents("{$this->dir}/.env", implode("\n", [
                 'SERVER_KIT_SSH_FROM='.($mine['SERVER_KIT_SSH_FROM'] ?? ''),
@@ -128,12 +155,15 @@ class SelftestCommand extends Command
                 "SERVER_KIT_1_HOST={$server->host}",
                 'SERVER_KIT_1_USER=root',
                 'SERVER_KIT_1_PATH='.($server->path ?? '/var/www/app'),
+                'SERVER_KIT_1_URL=',   // no domain: never the one in your .env, which may be a live site's
+                "SERVER_KIT_1_BRANCH={$server->branch}",
                 ...($server->port !== 22 ? ["SERVER_KIT_1_PORT={$server->port}"] : []),
                 '',
             ]));
         }
 
-        $this->laravel->setBasePath($this->dir);
+        // Its own .env; the project (its git, its front end, its config) stays yours.
+        $this->laravel->useEnvironmentPath($this->dir);
         try {
             $this->reloadEnv();
             $resume ? $this->afterSetup() : $this->fromTheStart();
@@ -141,17 +171,19 @@ class SelftestCommand extends Command
             $this->newLine();
             $this->components->error("selftest failed: {$failed->getMessage()}");
             $this->line("  <fg=gray>What it made is kept in {$this->dir}. Fix it, then carry on after setup: composer server selftest {$server->name} --resume</>");
+            $this->line('  <fg=gray>A deploy key it gave the server stays until a selftest passes (or you delete it on the repository\'s deploy keys page).</>');
 
             return self::FAILURE;
         } finally {
-            $this->laravel->setBasePath($project);
+            $this->laravel->useEnvironmentPath($envPath);
         }
 
-        $this->carryBack("{$project}/.env");
+        $this->carryBack(EnvFile::path($this->laravel));
+        $this->removeDeployKey($repo);
         (new Process(['rm', '-rf', $this->dir]))->run();
         $this->newLine();
         $this->components->info("selftest passed: {$server->name} is set up, and server-kit did everything it should.");
-        $this->line("  <fg=gray>.env now logs in to {$server->name} as {$this->admin}. Next: composer server deploy {$server->name}</>");
+        $this->line("  <fg=gray>.env now logs in to {$server->name} as {$this->admin}. Its domain and the scheduler are off: it's a test server.</>");
         $this->knownHostsHint();
 
         return self::SUCCESS;
@@ -227,8 +259,10 @@ class SelftestCommand extends Command
     {
         $env = self::readEnv("{$this->dir}/.env");
         $user = (string) ($env['SERVER_KIT_1_USER'] ?? $this->admin);
+        // Its own deploy put an .env in the app folder; any other is someone's app.
+        $app = escapeshellarg(($env['SERVER_KIT_1_PATH'] ?? '/var/www/app').'/*');
         $probe = $this->ssh()->script($server->withUser($user), 'if sudo -n test -f '.self::MARKER." ; then echo marker=yes; fi\n"
-            .'for f in $(sudo -n find / -xdev -maxdepth 5 -name .env -type f \( -path \'/var/www/*\' -o -path \'/srv/*\' -o -path \'/home/*\' -o -path \'/opt/*\' \) 2>/dev/null | head -3); do echo "found=an app\'s .env: $f"; done'."\necho probe=done\n", 60);
+            .'for f in $(sudo -n find / -xdev -maxdepth 5 -name .env -type f \( -path \'/var/www/*\' -o -path \'/srv/*\' -o -path \'/home/*\' -o -path \'/opt/*\' \) ! -path '.$app.' 2>/dev/null | head -3); do echo "found=an app\'s .env: $f"; done'."\necho probe=done\n", 60);
         $probe->run();
 
         if (! str_contains($probe->getOutput(), 'probe=done')) {
@@ -302,6 +336,14 @@ class SelftestCommand extends Command
         $this->expect(! str_contains($again, 'rebooting'), 'setup again should have nothing to reboot for');
         $this->expectHealthy($this->health(), 'after setup again');
 
+        $this->step('server deploy: this project, from its repository, with its front end built here');
+        $deploy = $this->command('server:deploy', ['server-name' => $this->alias, '--yes' => true, '--no-interaction' => true], exit: 1);
+        $this->expect((bool) preg_match('/Deployed [0-9a-f]{7} to '.preg_quote($this->alias, '/').'/', $deploy), 'deploy should say what it deployed');
+        $this->expect(str_contains($deploy, 'no domain, so nothing is served'), 'with no domain, deploy should say nothing is served (and exit 1)');
+        $this->expectHealthy($this->health(), 'after deploy', deployed: true);
+        $this->command('server:deploy', ['server-name' => $this->alias, '--yes' => true, '--no-interaction' => true], exit: 1);
+        $this->expectHealthy($this->health(), 'after deploying again', deployed: true);
+
         $this->step('reboot: everything comes back by itself');
         $this->sshAs($this->admin, 'sudo -n systemctl reboot');
         sleep(15);
@@ -311,7 +353,7 @@ class SelftestCommand extends Command
             sleep(5);
         }
         sleep(20);   // let services finish starting
-        $this->expectHealthy($this->health(), 'after the reboot');
+        $this->expectHealthy($this->health(), 'after the reboot', deployed: true);
 
         $this->step('audit: the security standard');
         $audit = $this->command('server:audit', ['servers' => [$this->alias]]);
@@ -357,16 +399,49 @@ class SelftestCommand extends Command
     }
 
     /** Every check ok, except those EXPECTED_AFTER_SETUP names, which must be one of what it allows. */
-    private function expectHealthy(array $results, string $when): void
+    private function expectHealthy(array $results, string $when, bool $deployed = false): void
     {
+        $expected = $deployed ? self::EXPECTED_AFTER_DEPLOY : self::EXPECTED_AFTER_SETUP;
+        $yours = array_map(fn ($class) => $this->laravel->make($class)->name(), (array) config('server-kit.checks.add', []));
         $wrong = [];
         foreach ($results as $check => $result) {
-            $allowed = self::EXPECTED_AFTER_SETUP[$check] ?? ['ok'];
+            $allowed = $expected[$check] ?? ['ok'];
             if (! in_array($result['status'], $allowed, true)) {
-                $wrong[] = "{$check}: {$result['status']} (expected ".implode(' or ', $allowed)."): {$result['message']}";
+                $wrong[] = "{$check}: {$result['status']} (expected ".implode(' or ', $allowed)."): {$result['message']}"
+                    .(in_array($check, $yours, true) ? ' (your project\'s own check)' : '');
             }
         }
-        $this->expect($wrong === [], "health {$when}:\n  ".implode("\n  ", $wrong));
+        $this->expect($wrong === [], "health {$when}:\n  ".implode("\n  ", $wrong)
+            .($deployed ? "\n  (After a deploy a failure can be this project's, e.g. a value its .env needs: look before blaming server-kit.)" : ''));
+    }
+
+    /** The read-only key deploy gave the server, taken off the repository again (GitHub, with gh). */
+    private function removeDeployKey(string $url): void
+    {
+        $repo = \PaulBonnette\ServerKit\Deploy\GitRemote::parse($url);
+        $title = "server-kit: {$this->alias}";
+        if ($repo === null || ! $repo->isGitHub()) {
+            return;
+        }
+        $list = new Process(['gh', 'repo', 'deploy-key', 'list', '--repo', $repo->path, '--json', 'id,title']);
+        try {
+            $list->run();
+        } catch (\Throwable) {
+        }
+        if (! $list->isSuccessful()) {
+            $this->line("  <fg=yellow>!</> If deploy added a key called \"{$title}\" to {$repo->name()}, delete it: ".($repo->keysPage() ?? 'its deploy keys page'));
+
+            return;
+        }
+        foreach ((array) json_decode($list->getOutput(), true) as $key) {
+            if (($key['title'] ?? '') === $title) {
+                $delete = new Process(['gh', 'repo', 'deploy-key', 'delete', (string) $key['id'], '--repo', $repo->path]);
+                $delete->run();
+                $this->line($delete->isSuccessful()
+                    ? "  <fg=green>✓</> deploy key \"{$title}\" removed from {$repo->name()}"
+                    : "  <fg=yellow>!</> couldn't remove deploy key \"{$title}\" from {$repo->name()}: delete it on ".($repo->keysPage() ?? 'its deploy keys page'));
+            }
+        }
     }
 
     /** Run a server-kit command, show its output as it comes, and return it. */

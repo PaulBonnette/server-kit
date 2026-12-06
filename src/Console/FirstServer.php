@@ -86,7 +86,7 @@ trait FirstServer
             $user = trim((string) $this->ask('Log in as (a new cloud server: root)', 'root'));
         }
 
-        $env = $this->laravel->basePath('.env');
+        $env = EnvFile::path($this->laravel);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         [$content, $n] = EnvFile::addServer($content, ['ALIAS' => $name, 'TYPE' => $type, 'HOST' => $host, 'USER' => $user]);
 

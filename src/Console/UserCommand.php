@@ -237,7 +237,7 @@ class UserCommand extends Command
             return;
         }
 
-        $env = $this->laravel->basePath('.env');
+        $env = EnvFile::path($this->laravel);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         $updated = EnvFile::setServerUser($content, $server->name, $name);
 

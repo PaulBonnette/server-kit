@@ -34,7 +34,8 @@ class DeployCommand extends Command
 
     protected $signature = 'server:deploy
         {server-name? : Shortcut for --server}
-        {--server= : Server name}';
+        {--server= : Server name}
+        {--yes : Don\'t ask: deploy what is on origin even with local changes, and give the server read-only access to the repository}';
 
     protected $description = 'Put this project on a server (first time: folder, setup, repository access, clone)';
 
@@ -301,7 +302,7 @@ class DeployCommand extends Command
     /** The app folder and domain: asked the first time, kept in .env. */
     private function askOnce(Server $server): Server
     {
-        $env = $this->laravel->basePath('.env');
+        $env = EnvFile::path($this->laravel);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         $changed = false;
 
@@ -339,7 +340,7 @@ class DeployCommand extends Command
 
     private function reload(string $name): Server
     {
-        $env = $this->laravel->basePath('.env');
+        $env = EnvFile::path($this->laravel);
         if (is_readable($env)) {
             self::loadServersFrom((string) file_get_contents($env));
         }
@@ -456,7 +457,7 @@ class DeployCommand extends Command
         $this->newLine();
         $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.'.($changed > 0 ? " ('git diff' to list)" : ''));
 
-        return $this->confirm('Deploy anyway?', false);
+        return $this->option('yes') || $this->confirm('Deploy anyway?', false);
     }
 
     /** @return array<string, string>|null */
@@ -479,7 +480,7 @@ class DeployCommand extends Command
 
         $this->line("  <fg=red>✗</> {$server->name} can't read {$repo->name()}: the repository is private.");
         $this->explainDeployKey($server, $repo);
-        if (! $this->confirm("Give {$server->name} read-only access to it?", true)) {
+        if (! $this->option('yes') && ! $this->confirm("Give {$server->name} read-only access to it?", true)) {
             return null;
         }
 

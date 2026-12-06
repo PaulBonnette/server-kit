@@ -74,6 +74,7 @@ class SelftestTest extends TestCase
 
         $this->artisan('server:selftest', ['server-name' => 'new'])
             ->expectsOutputToContain('new is brand-new')
+            ->expectsOutputToContain('deploys this project to it')
             ->expectsQuestion('Type new to go on', 'yes')
             ->expectsOutputToContain('Not the name: nothing was changed.')
             ->assertFailed();
@@ -81,6 +82,26 @@ class SelftestTest extends TestCase
         $this->artisan('server:selftest', ['server-name' => 'new', '--no-interaction' => true])
             ->expectsOutputToContain("asks you to type the server's name")
             ->assertFailed();
+    }
+
+    public function test_it_deploys_the_project_so_the_project_needs_a_repository(): void
+    {
+        $this->newServerSsh();
+        $empty = sys_get_temp_dir().'/server-kit-no-repo-'.getmypid();
+        @mkdir($empty);
+        $this->app->setBasePath($empty);
+
+        $this->artisan('server:selftest', ['server-name' => 'new'])
+            ->expectsOutputToContain('it has no origin')
+            ->assertFailed();
+        @rmdir($empty);
+    }
+
+    public function test_commands_write_the_env_laravel_points_at(): void
+    {
+        $this->app->useEnvironmentPath('/tmp/selftest-here');
+
+        $this->assertSame('/tmp/selftest-here/.env', \PaulBonnette\ServerKit\Console\EnvFile::path($this->app));
     }
 
     public function test_resume_only_after_a_selftest_stopped_there(): void
