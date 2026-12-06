@@ -445,10 +445,10 @@ class DeployTest extends TestCase
         // The config command: already there, then replaced (the old one kept), then compared.
         file_put_contents("{$this->dir}/config/server-kit.php", "<?php return ['app' => ['queue_workers' => 2], 'types' => ['mine' => []]];");
         $this->artisan('server:config')->expectsOutputToContain('is already there')->assertSuccessful();
-        $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('types.mine: yours only')->assertSuccessful();
+        $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('types.mine: yours only')->expectsOutputToContain('composer server config --force')->assertSuccessful();
         $this->artisan('server:config', ['--force' => true])->expectsOutputToContain('Yours is in config/server-kit.old.php')->assertSuccessful();
         $this->assertStringContainsString('queue_workers', file_get_contents("{$this->dir}/config/server-kit.old.php"));
-        $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('Types, services and checks are the same.')->assertSuccessful();
+        $this->artisan('server:config', ['--compare' => true])->expectsOutputToContain('config/server-kit.php is up to date (config version '.\PaulBonnette\ServerKit\ConfigFile::VERSION.').')->assertSuccessful();
         $this->artisan('server:config', ['--update-written' => true])->expectsOutputToContain('now config version')->assertSuccessful();
 
         $this->assertSame(

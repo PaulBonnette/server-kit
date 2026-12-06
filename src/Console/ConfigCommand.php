@@ -95,23 +95,33 @@ class ConfigCommand extends Command
     {
         $project = (array) require $path;
         $written = ConfigFile::written($project);
-        $this->line('Your config/server-kit.php'.($written !== null ? ' (config version '.ConfigFile::versionOf($written).', written '.($written['on'] ?? '?').')' : '')
-            .', compared with config version '.ConfigFile::VERSION.' in server-kit '.ConfigFile::version().':');
-
+        $mine = ConfigFile::versionOf($written ?? []);
         $lines = ConfigFile::compare($project);
-        foreach (ConfigFile::leftovers($project) as $line) {
-            $this->line("  <fg=red>- {$line}: delete it from yours</>");
+        $leftovers = ConfigFile::leftovers($project);
+        $differs = array_filter($lines, fn ($l) => $l[0] === '+' || $l[0] === '~');
+        $yours = array_map(fn ($l) => trim(preg_replace('/: yours only$/', '', $l)), array_filter($lines, fn ($l) => $l[0] === ' ' && str_ends_with($l, ': yours only')));
+
+        if ($mine >= ConfigFile::VERSION && $differs === [] && $leftovers === []) {
+            $this->components->info('config/server-kit.php is up to date (config version '.ConfigFile::VERSION.').');
+            if ($yours !== []) {
+                $this->line('  Your own additions, kept: '.implode(', ', $yours));
+            }
+
+            return self::SUCCESS;
         }
-        if ($lines === []) {
-            $this->line('  Types, services and checks are the same.');
+
+        $this->line('config/server-kit.php'.($written !== null ? " (config version {$mine}, written ".($written['on'] ?? '?').')' : '')
+            .' against config version '.ConfigFile::VERSION.':');
+        foreach ($leftovers as $line) {
+            $this->line("  <fg=red>- {$line}: delete it from yours</>");
         }
         foreach ($lines as $line) {
             $color = match ($line[0]) { '+' => 'green', '~' => 'yellow', default => 'gray' };
             $this->line("  <fg={$color}>{$line}</>");
         }
         $this->newLine();
-        $this->line('Copy what you want from '.ConfigFile::packagePath());
-        $this->line('Then: composer server config --update-written');
+        $this->line('  Take version '.ConfigFile::VERSION.':   composer server config --force           (yours is kept as config/server-kit.old.php)');
+        $this->line('  Keep yours:       copy what you want from '.ConfigFile::packagePath().', then composer server config --update-written');
 
         return self::SUCCESS;
     }
