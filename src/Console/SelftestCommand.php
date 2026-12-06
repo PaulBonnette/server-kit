@@ -29,7 +29,8 @@ use Symfony\Component\Process\Process;
  * Then you type the server's name. It keeps its own .env and known_hosts, and
  * gives the server no domain (never your live one) and no scheduler or queue
  * workers (the app's jobs don't run there). At the end it writes the server's
- * new login user back to your .env and removes the deploy key from GitHub.
+ * new login user back to your .env and the server's new host key to your
+ * known_hosts, and removes the deploy key from GitHub.
  */
 class SelftestCommand extends Command
 {
@@ -74,6 +75,9 @@ class SelftestCommand extends Command
 
     private string $admin;
 
+    /** Your known_hosts: the selftest uses its own, and gives yours the new key at the end. */
+    private string $knownHosts = '';
+
     public function handle(ServerRepository $servers): int
     {
         $server = $this->pick($servers);
@@ -99,6 +103,8 @@ class SelftestCommand extends Command
             @mkdir($this->dir, 0700, true);
             file_put_contents("{$this->dir}/known_hosts", '');
         }
+        $this->knownHosts = (string) (config('server-kit.ssh.options.UserKnownHostsFile')
+            ?: (getenv('HOME') ?: ($_SERVER['HOME'] ?? '')).'/.ssh/known_hosts');
         config(['server-kit.ssh.options.UserKnownHostsFile' => "{$this->dir}/known_hosts"]);
 
         // 1. New, or (--resume) the one this test set up. Only reads; nothing changes yet.
@@ -185,7 +191,7 @@ class SelftestCommand extends Command
         $this->newLine();
         $this->components->info("selftest passed: {$server->name} is set up, and server-kit did everything it should.");
         $this->line("  <fg=gray>.env now logs in to {$server->name} as {$this->admin}. Its domain and the scheduler are off: it's a test server.</>");
-        $this->knownHostsHint();
+        $this->carryHostKey();
 
         return self::SUCCESS;
     }
@@ -502,19 +508,29 @@ class SelftestCommand extends Command
         file_put_contents($file, $content);
     }
 
-    /** A rebuilt server keeps its address but not its key: say so when your known_hosts has an older one. */
-    private function knownHostsHint(): void
+    /**
+     * The server's host key, as the selftest met it on the new server, into
+     * your known_hosts in place of any older one for that address. A rebuilt
+     * server keeps its address but gets a new key: otherwise your next SSH
+     * (health, deploy) would warn that the key changed.
+     */
+    private function carryHostKey(): void
     {
-        $theirs = (string) @file_get_contents("{$this->dir}/known_hosts");
-        $find = new Process(['ssh-keygen', '-F', $this->host]);
-        $find->run();
-        foreach (preg_split('/\R/', $find->getOutput()) as $line) {
-            $parts = preg_split('/\s+/', trim($line));
-            if (count($parts) >= 3 && $line[0] !== '#' && ! str_contains($theirs, $parts[1].' '.$parts[2])) {
-                $this->line("  <fg=yellow>!</> Your known_hosts has an older key for {$this->host} (from before the server was new). Remove it: ssh-keygen -R {$this->host}");
-
-                return;
-            }
+        $keys = trim((string) @file_get_contents("{$this->dir}/known_hosts"));
+        $file = $this->knownHosts;
+        if ($keys === '' || $file === '') {
+            return;
         }
+        $port = $this->server()->port;
+        $entry = $port === 22 ? $this->host : "[{$this->host}]:{$port}";
+        if (is_file($file)) {
+            (new Process(['ssh-keygen', '-R', $entry, '-f', $file]))->run();
+            @unlink("{$file}.old");
+        } else {
+            @mkdir(dirname($file), 0700, true);
+        }
+        file_put_contents($file, $keys."\n", FILE_APPEND);
+        @chmod($file, 0600);
+        $this->line("  <fg=green>✓</> your known_hosts has {$this->alias}'s new host key (any older one for its address is gone)");
     }
 }

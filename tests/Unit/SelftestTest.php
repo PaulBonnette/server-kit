@@ -104,6 +104,28 @@ class SelftestTest extends TestCase
         $this->assertSame('/tmp/selftest-here/.env', \PaulBonnette\ServerKit\Console\EnvFile::path($this->app));
     }
 
+    public function test_a_passed_selftest_gives_your_known_hosts_the_new_key(): void
+    {
+        $dir = sys_get_temp_dir().'/server-kit-known-'.getmypid();
+        @mkdir($dir);
+        file_put_contents("{$dir}/mine", "203.0.113.3 ssh-ed25519 OLDKEY\n203.0.113.99 ssh-ed25519 OTHER\n");
+        file_put_contents("{$dir}/known_hosts", "203.0.113.3 ssh-ed25519 NEWKEY\n");
+
+        $command = $this->app->make(\PaulBonnette\ServerKit\Console\SelftestCommand::class);
+        $command->setLaravel($this->app);
+        $command->setOutput(new \Illuminate\Console\OutputStyle(new \Symfony\Component\Console\Input\ArrayInput([]), new \Symfony\Component\Console\Output\BufferedOutput));
+        foreach (['dir' => $dir, 'alias' => 'new', 'host' => '203.0.113.3', 'knownHosts' => "{$dir}/mine"] as $property => $value) {
+            (new \ReflectionProperty($command, $property))->setValue($command, $value);
+        }
+        (new \ReflectionMethod($command, 'carryHostKey'))->invoke($command);
+
+        $mine = (string) file_get_contents("{$dir}/mine");
+        $this->assertStringNotContainsString('OLDKEY', $mine);
+        $this->assertStringContainsString('203.0.113.3 ssh-ed25519 NEWKEY', $mine);
+        $this->assertStringContainsString('OTHER', $mine, 'other servers stay');
+        (new \Symfony\Component\Process\Process(['rm', '-rf', $dir]))->run();
+    }
+
     public function test_resume_only_after_a_selftest_stopped_there(): void
     {
         (new \Symfony\Component\Process\Process(['rm', '-rf', sys_get_temp_dir().'/server-kit-selftest-'.substr(sha1('203.0.113.3'), 0, 10)]))->run();
