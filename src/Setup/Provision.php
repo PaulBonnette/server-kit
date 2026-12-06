@@ -54,9 +54,18 @@ final class Provision
         SH;
     }
 
-    /** Updates, automatic security updates, fail2ban, time sync, cron, ufw (installed, not yet switched on). */
-    public static function base(bool $upgrade = true): string
+    /**
+     * Updates, automatic security updates, fail2ban, time sync, cron, ufw (installed,
+     * not yet switched on). fail2ban's sshd jail never bans $neverBan (your own
+     * addresses, firewall source 'admin'), so a test or a typo can't lock you out;
+     * failed-login alerts still fire for them.
+     *
+     * @param  list<string>  $neverBan  IP addresses or ranges
+     */
+    public static function base(bool $upgrade = true, array $neverBan = []): string
     {
+        $ignore = implode(' ', ['127.0.0.1/8', '::1', ...array_values(array_filter($neverBan, fn ($a) => is_string($a) && preg_match('~^[0-9A-Fa-f.:]+(/\d{1,3})?$~', $a)))]);
+        $jail = escapeshellarg("# Written by server-kit (setup): changes here are replaced.\n[sshd]\nenabled = true\nbackend = systemd\n# Your own addresses (SERVER_KIT_SSH_FROM) are never banned.\nignoreip = {$ignore}\n");
         $upgradeStep = $upgrade
             ? "echo 'step=installing updates (apt dist-upgrade)'; apt_get dist-upgrade >/dev/null"
             : "echo 'step=skipped installing updates (--no-upgrade)'";
@@ -86,10 +95,10 @@ final class Provision
         echo "step=automatic security updates on (unattended-upgrades, daily)"
 
         # fail2ban watches sshd through the journal: minimal servers have no /var/log/auth.log.
-        printf '[sshd]\\nenabled = true\\nbackend = systemd\\n' | asroot tee /etc/fail2ban/jail.d/server-kit.local >/dev/null
+        printf '%s' {$jail} | asroot tee /etc/fail2ban/jail.d/server-kit.local >/dev/null
         asroot systemctl enable fail2ban >/dev/null 2>&1
         asroot systemctl restart fail2ban
-        echo "step=fail2ban guarding SSH"
+        echo "step=fail2ban guarding SSH (never banning {$ignore})"
         SH;
     }
 
@@ -217,18 +226,13 @@ final class Provision
     public static function summary(Server $server): array
     {
         // standards.services that setup doesn't install: health checks them, you install them.
-        $own = array_diff((array) $server->setting('standards.services', []), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd', 'coturn']);
+        $own = array_diff((array) $server->setting('standards.services', []), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd']);
         $yours = $own !== [] ? 'not installed by setup, only checked by health: '.implode(', ', $own) : null;
-        $turn = self::hasCoturn($server)
-            ? 'coturn TURN relay on port '.$server->setting('coturn.port', 3478).' (UDP and TCP), media on UDP '.str_replace(':', '-', (string) $server->setting('coturn.relay_ports', '49160:49260'))
-                .': opened in the firewall, secret made on the server, no relaying into private networks'
-            : null;
 
         if ($server->app !== 'laravel') {
             return array_values(array_filter([
                 'python3 with venv and pip, git',
                 $server->path !== null ? "project folder {$server->path}" : null,
-                $turn,
                 $yours,
             ]));
         }
@@ -254,7 +258,6 @@ final class Provision
                 ? "app folder {$server->path}, owned by ".self::appUser($server).($server->setting('app.scheduler', true) ? ', with the Laravel scheduler in its crontab' : '')
                 : 'no app folder yet (SERVER_KIT_n_PATH)',
             self::hasStats($server) ? 'access log for composer server stats (GoAccess), kept '.self::accessLogDays($server).' days, and daily visitor numbers kept for trends (no addresses)' : null,
-            $turn,
             $yours,
         ]));
     }
@@ -486,141 +489,6 @@ final class Provision
         fi
         {$dnsStep}
         {$wwwStep}
-
-        SH;
-    }
-
-    /** Private and internal ranges the relay must never reach (the server's network, cloud metadata). */
-    public const TURN_DENIED_PEERS = [
-        '0.0.0.0-0.255.255.255', '10.0.0.0-10.255.255.255', '100.64.0.0-100.127.255.255',
-        '127.0.0.0-127.255.255.255', '169.254.0.0-169.254.255.255', '172.16.0.0-172.31.255.255',
-        '192.0.0.0-192.0.0.255', '192.168.0.0-192.168.255.255', '198.18.0.0-198.19.255.255',
-        '::1', 'fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', 'fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
-    ];
-
-    /**
-     * nftables rules: coturn's user can't connect to this server's own addresses
-     * except the relay ports (and DNS). Its denied-peer-ip can't do this: denying
-     * the public address would also stop one relay sending to another.
-     */
-    public static function coturnLocalRules(int $min, int $max): string
-    {
-        return <<<NFT
-        # Written by server-kit (setup): changes here are replaced.
-        table inet server_kit_coturn
-        delete table inet server_kit_coturn
-        table inet server_kit_coturn {
-          chain output {
-            type filter hook output priority 0; policy accept;
-            meta skuid "turnserver" fib daddr type local meta l4proto { tcp, udp } th dport != { 53, {$min}-{$max} } reject
-          }
-        }
-        NFT;
-    }
-
-    public static function hasCoturn(Server $server): bool
-    {
-        return in_array('coturn', (array) $server->setting('standards.services', []), true);
-    }
-
-    /**
-     * coturn, the TURN relay: installed, /etc/turnserver.conf written from the
-     * 'coturn' settings, restarted by systemd if it stops. The shared secret is
-     * made on the server the first time and kept after that, so it never leaves
-     * the server unless you copy it into the app's .env. Safe to run again.
-     */
-    public static function coturn(Server $server): string
-    {
-        $c = (array) $server->setting('coturn', []);
-        $port = (int) ($c['port'] ?? 3478);
-        [$min, $max] = array_map('intval', explode(':', (string) ($c['relay_ports'] ?? '49160:49260')) + [1 => 0]);
-        $realm = (string) ($c['realm'] ?? '') ?: (self::siteHost($server) ?: $server->name);
-        if ($port < 1 || $port > 65535 || $min < 1024 || $max <= $min || $max > 65535 || ! preg_match('/^[A-Za-z0-9.-]+$/', $realm)) {
-            return self::PRELUDE."echo 'error=the coturn settings are not usable: port 1-65535, relay_ports like 49160:49260 (above 1023), realm letters, digits, dots and dashes'; exit 1\n";
-        }
-        $denied = implode("\n", array_map(fn ($range) => "denied-peer-ip={$range}", self::TURN_DENIED_PEERS));
-        $nft = escapeshellarg(self::coturnLocalRules($min, $max));
-        $quota = (int) ($c['total_quota'] ?? 2000);
-        $lifetime = (int) ($c['max_allocate_lifetime'] ?? 120);
-        $nonce = (int) ($c['stale_nonce'] ?? 600);
-        $conf = escapeshellarg(<<<CONF
-        # Written by server-kit (setup): changes here are replaced. The secret is kept.
-        listening-port={$port}
-        min-port={$min}
-        max-port={$max}
-        fingerprint
-        use-auth-secret
-        static-auth-secret=__SECRET__
-        realm={$realm}
-        total-quota={$quota}
-        max-allocate-lifetime={$lifetime}
-        stale-nonce={$nonce}
-        no-multicast-peers
-        # Browsers only relay over UDP; a TCP relay would let anyone use the server as a proxy.
-        no-tcp-relay
-        no-cli
-        no-tls
-        no-dtls
-        syslog
-        simple-log
-        # Never relay into private or internal networks (the server's own, cloud metadata).
-        {$denied}
-
-        CONF);
-
-        return self::PRELUDE.<<<SH
-        command -v turnserver >/dev/null || apt_get install --no-install-recommends coturn >/dev/null
-        command -v nft >/dev/null || apt_get install --no-install-recommends nftables >/dev/null
-        restart=no
-        # Older packages only start it with this switched on.
-        if [ -f /etc/default/coturn ] && ! grep -qx 'TURNSERVER_ENABLED=1' /etc/default/coturn; then
-          echo 'TURNSERVER_ENABLED=1' | asroot tee -a /etc/default/coturn >/dev/null; restart=yes
-        fi
-
-        # coturn's own user may not reach this server's addresses, except the relay ports (one
-        # relay to another): otherwise a relay user could reach SSH and the rest past ufw, which
-        # lets the server's own traffic through. Loaded each time coturn starts.
-        rules={$nft}
-        if [ "\$(asroot cat /etc/server-kit/coturn-local.nft 2>/dev/null)" != "\$rules" ]; then
-          asroot install -d /etc/server-kit
-          printf '%s\\n' "\$rules" | asroot tee /etc/server-kit/coturn-local.nft >/dev/null
-          restart=yes
-        fi
-        asroot nft -f /etc/server-kit/coturn-local.nft
-
-        dropin=/etc/systemd/system/coturn.service.d/server-kit.conf
-        want=\$(printf '[Service]\\nRestart=on-failure\\nRestartSec=5s\\nExecStartPre=+/usr/sbin/nft -f /etc/server-kit/coturn-local.nft')
-        if [ "\$(asroot cat \$dropin 2>/dev/null)" != "\$want" ]; then
-          asroot install -d /etc/systemd/system/coturn.service.d
-          printf '%s\\n' "\$want" | asroot tee \$dropin >/dev/null
-          asroot systemctl daemon-reload
-          restart=yes
-        fi
-
-        secret=\$(asroot sed -n 's/^static-auth-secret=\\([0-9a-f]\\{32,\\}\\)\$/\\1/p' /etc/turnserver.conf 2>/dev/null | head -1)
-        if [ -z "\$secret" ]; then
-          secret=\$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \\n')
-          echo "step=TURN secret made on the server"
-        fi
-
-        new=\$(mktemp)
-        chmod 600 "\$new"
-        # The secret goes in with a shell built-in: never on a command line, where ps would show it.
-        template={$conf}
-        printf '%s' "\${template/__SECRET__/\$secret}" > "\$new"
-        if ! asroot cmp -s "\$new" /etc/turnserver.conf; then
-          group=\$(getent group turnserver >/dev/null && echo turnserver || echo root)
-          asroot install -m 640 -o root -g "\$group" "\$new" /etc/turnserver.conf
-          restart=yes
-        fi
-        rm -f "\$new"
-
-        asroot systemctl enable coturn >/dev/null 2>&1
-        if [ "\$restart" = yes ] || ! systemctl is-active -q coturn; then asroot systemctl restart coturn; fi
-        sleep 1
-        if ! systemctl is-active -q coturn; then echo "error=coturn did not start: \$(asroot journalctl -u coturn -n 1 --no-pager -o cat 2>/dev/null)"; exit 1; fi
-        echo "step=coturn relays on port {$port} (UDP and TCP), media on {$min}-{$max}, never into private networks or to the server itself"
-        echo "step=the app's TURN_SECRET must match the secret in /etc/turnserver.conf (static-auth-secret=), readable with sudo"
 
         SH;
     }

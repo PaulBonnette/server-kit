@@ -25,6 +25,7 @@ composer server branch feature --server=test     # deploy this branch to test (n
 composer server path /var/www/example.com --server=test   # where the app lives on test (no path: show it)
 composer server key --server=production --add=~/.ssh/backup_ed25519.pub   # add a backup key
 composer server access                          # prove every key still gets in, with sudo
+composer server alerts                          # a message on your phone when root or admin logs in, or a login fails (ntfy); --test, --off
 ```
 
 Each `composer server <x>` is the same as `php artisan server:<x>`.
@@ -132,11 +133,10 @@ In `config/server-kit.php`:
 'services' => [
     'ssh'    => ['22/tcp' => 'admin'],                    // admin = SERVER_KIT_SSH_FROM
     'caddy'  => ['443/tcp' => 'any'],
-    'coturn' => ['3478' => 'any', '49160:49260/udp' => 'any'],
 ],
 ```
 
-- **A service opens its ports** on every server that runs it, so adding `coturn` to a type's services is all it takes for TURN. A service that opens nothing (`php*-fpm`, `cron`, your own programs) needn't be in `services`.
+- **A service opens its ports** on every server that runs it: adding a service with ports to a type's services opens them in the firewall. A service that opens nothing (`php*-fpm`, `cron`, your own programs) needn't be in `services`.
 - **A server that is a bit different:** copy its type, give the copy a new name, change it, and set that server's `SERVER_KIT_n_TYPE`. A type can also set the login `user` and its own `jobs`.
 - **Your own service with a port:** add it to `services`, e.g. `'office-co-web' => ['8080/tcp' => '192.168.1.0/24']`, and to the type's services.
 
@@ -156,12 +156,11 @@ Settings are kept by type, never by alias, so renaming a server changes nothing 
 | | `app-user` | the app user exists, owns the app folder, has no sudo, and can't log in over SSH (Laravel types) |
 | | `access` | the login user has a backup key (at least `security.min_keys`, default 2) |
 | | `ssh` | no password login of any kind, root can't log in (`sshd -T`) |
-| | `fail2ban` | running, and its jails |
+| | `fail2ban` | running, with its `sshd` jail (fails without it), and each jail's failures and bans since fail2ban started |
 | | `auto-updates` | unattended-upgrades installed, switched on, and actually running |
 | software | `services` | each service in the server's type is running |
 | | `php` `composer` `node` | installed, minimum version, required PHP extensions |
 | web | `dns` | the domain (and its `www.` name, if it has a record) points to the server in public DNS, not elsewhere or through Cloudflare's proxy (run from your machine) |
-| | `coturn` | running, listening on its port over UDP and TCP, a shared secret, no relaying into private networks or to the server itself (when `coturn` is in the type's services) |
 | | `caddy` | running, restarted by systemd if it stops, a certificate for the domain (and its `www.` name) with enough days left, and no failed attempts to get or renew it in the last 24 hours since its last success (read on the server, so it works even when the site isn't reachable from your machine) |
 | | `python` | python3 and the project's venv are recent enough; `pip check` finds no broken dependencies |
 | laravel | `app-env` | the app's `.env` has production settings: `APP_ENV` (`app.expect_env`), `APP_DEBUG` off, no forced `DEBUGBAR_ENABLED`, an `APP_KEY`, the values in `app.env` (e.g. `LOG_LEVEL=warning`), and only the app user and `www-data` can read it. Warns when `APP_URL` isn't the site's address, `SESSION_SECURE_COOKIE` isn't on for an https site, a MySQL/PostgreSQL `DB_PASSWORD` is empty, or `.env` changed after `config:cache` (the app still runs on the old values). Only those lines are read; for the key and password only whether they're set |
@@ -239,20 +238,51 @@ Root login and passwords are off, so your SSH key is the way in. server-kit guar
 
 Logged in as the user, `sudo -i` gets you root. To allow root login again, delete `/etc/ssh/sshd_config.d/00-server-kit.conf` and reload ssh.
 
+## Login alerts
+
+A message on your phone when certain users log in over SSH, through [ntfy](https://ntfy.sh) (free app for Android and iOS). For each user, choose when:
+
+```php
+'security' => ['login_alerts' => [
+    'root' => 'always',         // every login (root login is off, so any is a surprise)
+    'admin' => 'always',        // every login, including server-kit's own
+    // 'admin' => 'first-time', // only from an address admin never logged in from before
+    // 'admin' => false,        // no alerts for admin
+]],
+'notify' => ['quiet_minutes' => 10],   // 'always': logins from one address close together are one message
+```
+
+That's the standard: a message whenever root or admin logs in. server-kit logs in as admin, so its own `setup`, `deploy`, `health` and `run` send one too: expected, and a sign the alerts work. A deploy logs in many times, so logins from the same address within `quiet_minutes` (10) of the last one are one message; `0` sends one for every login. A login you didn't expect, from an address you don't know, is the one to look into. For fewer messages, set admin to `first-time`: it remembers each address per user on the server (`/var/lib/server-kit/login-alert/<user>`), and for IPv6 the /64 network, since phones and home routers change the rest of the address often.
+
+**Failed logins** send a message too: a key that isn't allowed, a user that doesn't exist, root (refused, since root can't log in), or a client that gives up while logging in. SSH only takes connections from your own addresses (`SERVER_KIT_SSH_FROM`), so none of this should happen: it means someone on one of those networks, or a hole in the firewall. The message has the SSH log lines about that address, and an attempt at root is marked urgent. It goes through fail2ban, which setup installs and which already reads SSH's log: a jail `server-kit-failed-login` with fail2ban's own `sshd` filter, one failure enough, and an action that only sends the message. It blocks nothing (the `sshd` jail still bans after repeated failures) and then leaves that address alone for an hour, so a burst of tries is one message. Your own mistakes count too: a new laptop without its key, or `ssh root@...` from habit. `'failed_login_alerts' => false` turns it off. `alerts --test` proves it works: after the test message, it logs in as `server-kit-check`, a user that doesn't exist, and waits until fail2ban counts the failure, so a "Failed login" message reaches your phone too. If fail2ban doesn't see it within 20 seconds, the test fails: fail2ban isn't reading SSH's log. Your address is then let go again, so a real failure from it still sends a message. fail2ban's `sshd` jail never bans your own addresses (setup puts `SERVER_KIT_SSH_FROM` in its `ignoreip`; an address added later counts from the next setup), so the test can't lock you out; a failed login from them still sends a message.
+
+To turn them off: say no when `setup` asks, `--off` below for servers that have them, or `'login_alerts' => []` in the config (a user `=> false` for one user), and `'failed_login_alerts' => false`.
+
+```bash
+composer server alerts --server=production      # install or update (default: every server)
+composer server alerts --server=production --test   # test messages from each server, and a deliberate failed login (changes nothing)
+composer server alerts --server=production --off
+```
+
+`setup` asks first thing whether to install login alerts (Enter = yes; `--no-alerts` skips the question). The first time, `setup` or `alerts` makes a long random ntfy topic, saves it in `.env` as `SERVER_KIT_NTFY_TOPIC`, and shows it: in the ntfy app, tap **+** and subscribe to that topic. No account or phone number is needed. Anyone who knows the topic can read the messages, so keep it out of the repository. Each server then sends a test message. To use your own ntfy server, set `SERVER_KIT_NTFY_URL`. The `login-alerts` health check warns when a server's alerts are missing or differ from the config, and **fails when the server can't reach ntfy**, since then no alert would get through. It asks ntfy's health address (`/v1/health`), so a health check sends no message and your phone stays quiet. That proves the server can send; that your phone is subscribed only a test message shows: `composer server alerts --test` sends one from each server, with the settings its alerts use. A server that is down can't tell you anything: for that, run `composer server health` on a schedule from another machine.
+
+How login alerts work: a line in `/etc/pam.d/sshd` runs `/usr/local/lib/server-kit/login-alert` whenever an SSH session opens (`pam_exec`, `optional`). The script sends the message in the background and ignores every failure, so it never blocks or slows a login. Its settings, topic included, are in `/etc/server-kit/login-alert.conf`, readable by root only. Root can switch it off, so it tells you about a login, not about everything afterwards.
+
 ## Setting up a server
 
 ```bash
 composer server setup --server=production
 ```
 
-From a fresh Ubuntu 26.04 (or Raspberry Pi OS) server where your key logs in as root, this:
+From a fresh Ubuntu 26.04 (or Raspberry Pi OS) server where your key logs in as root, it first asks whether you want login alerts on your phone (see [Login alerts](#login-alerts)), then:
 
 1. **user**: runs `server user` first if it is logged in as root (non-root sudo user, key-only SSH, no root login), then carries on as that user
-2. **base**: installs pending updates (`--no-upgrade` skips this), turns on automatic security updates, installs fail2ban (guarding SSH through the journal), time sync, cron and ufw
+2. **base**: installs pending updates (`--no-upgrade` skips this), turns on automatic security updates, installs fail2ban (guarding SSH through the journal; your own `SERVER_KIT_SSH_FROM` addresses are never banned, so a test or a typo can't lock you out), time sync, cron and ufw
    - **hostname**: the server's name in server-kit (`test`, `production`), so its prompt says `admin@test` rather than the cloud provider's droplet name. cloud-init is told to keep it after reboots. The `hostname` setting picks another name, or `false` leaves it alone. Servers reached by a `.local` name are left alone, since that name comes from the hostname
 3. **app** (the type's `app`)
    - `laravel`: the app user (`app.user`, no sudo), Caddy (or nginx if that's in the type's services instead, see [HTTPS](#https)), PHP-FPM with the extensions in `standards.php.extensions` (plus `standards.php_packages`), Composer (the installer's checksum is verified), Node if `standards.node` is set, the app folder (`SERVER_KIT_n_PATH`, owned by the app user, group `www-data`) and the scheduler in the app user's crontab
    - `python`: python3 with venv and pip, git, and the project folder
+   - **login alerts**, if you said yes to the first question (see [Login alerts](#login-alerts))
 4. **firewall**: exactly the ports of the type's services. SSH is allowed only from `SERVER_KIT_SSH_FROM`: when the address you're connecting from isn't in it, setup offers to add it (to `.env` too). It is **never switched on unless the address you're connecting from is allowed SSH**, and if a new login fails right after, it is switched off again. Rules no service opens are removed (strict mode), after asking
 5. **health check** of the result
 
@@ -288,7 +318,6 @@ The first time, deploy:
    - `APP_ENV=production` (`app.expect_env`), `APP_DEBUG=false` and `APP_URL` from the domain, `SESSION_SECURE_COOKIE=true` for an https domain, and the values in `app.env` (by default `LOG_LEVEL=warning`): the production settings the `app-env` health check looks for
    - a new `APP_KEY`
    - the database: for SQLite (Laravel's default), `DB_DATABASE` is the full path to `database/database.sqlite`, which is created writable by PHP. For MySQL, MariaDB or PostgreSQL, `DB_DATABASE` is the server's alias, `DB_USERNAME` is `{alias}_user` and `DB_PASSWORD` is `SERVER_KIT_n_DB_PASSWORD`, or random when that isn't set. If that database server runs on the same machine, the database and user are created with that password; otherwise deploy says to create them
-   - `TURN_SECRET` from coturn's config, when coturn runs there (see [TURN relay](#turn-relay-coturn))
 
    The key and a random password are made on the server and never printed or sent to your machine; a `SERVER_KIT_n_DB_PASSWORD` reaches the server inside the script, on SSH's input, never on a command line. `.env` belongs to the app user and is readable by `www-data` (PHP-FPM) and no one else; the `app-env` health check fails if everyone can read it. An existing `.env` is never changed: edit it on the server (`sudo -u deploy nano .env`)
 
@@ -324,18 +353,6 @@ With Caddy, Laravel servers run [Caddy](https://caddyserver.com), which serves `
 - **Visitors typing `http://`** get no answer, since port 80 is closed. Browsers try HTTPS first for most typed addresses now.
 - **The Caddyfile** (`/etc/caddy/Caddyfile`) is written by setup and deploy and replaced each time. A new one is checked with `caddy validate` first, and the old one is kept if it fails.
 - **Checked by `health`:** the `dns` check (from your machine), the `caddy` check (on the server, for each name) and the `certificate` check (from your machine).
-
-## TURN relay (coturn)
-
-For WebRTC apps (calls, peer-to-peer games) that need a relay when two browsers can't reach each other directly. Put `coturn` in the type's services and setup:
-
-- installs coturn and writes `/etc/turnserver.conf` from the `coturn` settings (realm = the site's domain) and its ports in `services.coturn` (3478, relay range 49160-49260), restarted by systemd if it stops
-- **makes the shared secret on the server** the first time, and keeps it after that. Passwords are short-lived and signed by the app with that secret (`use-auth-secret`, the TURN REST API), so it isn't an open relay. Put the same secret in the app's `.env` (e.g. `TURN_SECRET`); to read it: `composer server run --server=production -- sudo grep static-auth-secret /etc/turnserver.conf`
-- **never relays into private or internal networks** (`denied-peer-ip` for 10.x, 172.16.x, 192.168.x, 127.x, 169.254.x where cloud metadata lives, and their IPv6 equivalents), so a valid password can't be used to reach the server's own network
-- opens those ports in the firewall, as `services.coturn` says (to everyone, by default)
-- turns off coturn's admin console and TLS (plain TURN on 3478 only)
-
-The `coturn` health check confirms it's running, listening over UDP and TCP, using a secret, refusing private networks and TCP relays (`no-tcp-relay`: browsers only relay over UDP, and a TCP relay would make the server a proxy for anyone), and that coturn's own user can't reach the server's own addresses except the relay ports (nftables rules in `/etc/server-kit/coturn-local.nft`, loaded each time coturn starts). Otherwise anyone with relay credentials could reach SSH past ufw, which lets the server's own traffic through. coturn's `denied-peer-ip` can't do this: denying the server's address would stop one relay sending to another. Whether the app's secret matches can't be seen from the server. A server behind NAT (a Pi at home) also needs `external-ip=<public address>` in the config, which server-kit doesn't set yet.
 
 ## Firewall rules
 
@@ -373,7 +390,7 @@ When two services open the same port, the first one in the type's list has it.
 - [x] `setup`: provision a fresh server for its type
 - [x] `deploy`: first server, app folder, setup, repository access, clone
 - [x] HTTPS: Caddy, certificates over port 443 that renew themselves
-- [x] `deploy`: the app's `.env` (first time), with a key, database and TURN secret
+- [x] `deploy`: the app's `.env` (first time), with a key and database
 - [ ] `deploy`: `rollback`, and releases side by side for no downtime
 - [ ] `fix` (repair what audit finds, without a full setup)
 - [ ] central "ops" project: all servers, scheduled checks, alerts, history

@@ -197,7 +197,6 @@ final class ServerRepository
     /**
      * The firewall rules: the ports of the server's services (from 'services');
      * the first service to open a port has it.
-     * coturn's port and relay range come from its ports there.
      */
     private static function serviceRules(array $config): array
     {
@@ -208,9 +207,6 @@ final class ServerRepository
                 if (! in_array($port, $have, true)) {
                     $config['firewall']['rules'][] = ['port' => $port, 'proto' => $proto, 'from' => $from, 'comment' => $service];
                     $have[] = $port;
-                }
-                if ($service === 'coturn') {
-                    $config['coturn'][str_contains($port, ':') ? 'relay_ports' : 'port'] ??= str_contains($port, ':') ? $port : (int) $port;
                 }
             }
         }

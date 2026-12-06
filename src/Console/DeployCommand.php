@@ -128,7 +128,6 @@ class DeployCommand extends Command
             (string) $server->path,
             Provision::appUser($server),
             self::envValues($server),
-            turnSecret: Provision::hasCoturn($server),
             database: $server->database(),
             username: $server->databaseUser(),
             password: ((string) $server->setting('app.database_password')) ?: null,

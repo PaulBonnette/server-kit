@@ -107,11 +107,9 @@ final class DeployScripts
     /**
      * The app's .env, created only when there isn't one: a copy of .env.example
      * (if the project has one) with APP_ENV, APP_DEBUG=false, APP_URL, a new
-     * APP_KEY, and TURN_SECRET from coturn's config when coturn runs there. The
-     * key and secret are made or read on the server and never printed. Owned by
+     * APP_KEY. The key is made on the server and never printed. Owned by
      * the app user, readable by www-data (PHP-FPM), no one else. An existing
-     * .env is never touched. Runs as the login user (it needs sudo for coturn's
-     * secret and the owner).
+     * .env is never touched. Runs as the login user (it needs sudo for the owner).
      *
      * The database user and password are the server's settings when given
      * (they reach the server inside this script, on stdin, never on a command
@@ -120,7 +118,7 @@ final class DeployScripts
      *
      * @param  array<string, string>  $values  KEY => value to set (APP_ENV, APP_URL, ...)
      */
-    public static function env(string $path, string $owner, array $values, bool $turnSecret = false, string $database = 'app', ?string $username = null, ?string $password = null): string
+    public static function env(string $path, string $owner, array $values, string $database = 'app', ?string $username = null, ?string $password = null): string
     {
         $db = escapeshellarg($database);
         $dbUser = escapeshellarg($username ?? $database);
@@ -132,12 +130,6 @@ final class DeployScripts
         foreach ($values as $key => $value) {
             $sets .= 'set_env '.escapeshellarg($key).' '.escapeshellarg($value)."\n";
         }
-        $turn = $turnSecret
-            ? <<<'SH'
-            secret=$(asroot sed -n 's/^static-auth-secret=//p' /etc/turnserver.conf 2>/dev/null | head -1)
-            if [ -n "$secret" ]; then set_env TURN_SECRET "$secret"; added="$added; TURN_SECRET from coturn"; fi
-            SH
-            : '';
 
         return self::PRELUDE.<<<SH
         d={$dir}
@@ -159,7 +151,6 @@ final class DeployScripts
         {$sets}
         set_env APP_KEY "base64:\$(head -c 32 /dev/urandom | base64)"
         added="new APP_KEY"
-        {$turn}
 
         # The database: its name, and for a server database a random password, set up
         # on this server when that database runs here. Passwords go in on stdin only.

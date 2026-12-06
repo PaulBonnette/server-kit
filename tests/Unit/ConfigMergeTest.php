@@ -65,15 +65,15 @@ class ConfigMergeTest extends TestCase
     {
         $config = \PaulBonnette\ServerKit\ConfigFile::standard();
         $config['written'] = ['config-version' => 0, 'by' => 'dev-main abc1234', 'on' => '2026-01-01'];
-        $config['types']['laravel-website']['services'][] = 'coturn';
+        $config['types']['laravel-website']['services'][] = 'redis-server';
         $config['types']['laravel-website']['os'] = ['ubuntu 24.04'];
         unset($config['types']['pi-sensor']);
         $config['types']['mine'] = ['app' => null];
 
         $this->assertSame('config/server-kit.php is config version 0 (written 2026-01-01); server-kit now has version '.\PaulBonnette\ServerKit\ConfigFile::VERSION
-            .' (1: '.\PaulBonnette\ServerKit\ConfigFile::CHANGES[1].'; 2: '.\PaulBonnette\ServerKit\ConfigFile::CHANGES[2].'): composer server config --compare', \PaulBonnette\ServerKit\ConfigFile::notice($config));
+            .' ('.implode('; ', array_map(fn ($v, $what) => "{$v}: {$what}", array_keys(\PaulBonnette\ServerKit\ConfigFile::CHANGES), \PaulBonnette\ServerKit\ConfigFile::CHANGES)).'): composer server config --compare', \PaulBonnette\ServerKit\ConfigFile::notice($config));
         $lines = \PaulBonnette\ServerKit\ConfigFile::compare($config);
-        $this->assertContains('~ types.laravel-website.services: yours also has coturn', $lines);
+        $this->assertContains('~ types.laravel-website.services: yours also has redis-server', $lines);
         $this->assertContains('~ types.laravel-website.os: the standard also has ubuntu 26.04', $lines);
         $this->assertContains('~ types.laravel-website.os: yours also has ubuntu 24.04', $lines);
         $this->assertStringStartsWith('+ types.pi-sensor: new in the standard', implode("\n", array_filter($lines, fn ($l) => str_contains($l, 'pi-sensor'))));

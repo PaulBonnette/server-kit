@@ -86,8 +86,6 @@ return [
         // HTTPS only: Caddy gets certificates over 443, so port 80 stays closed.
         'caddy' => ['443/tcp' => 'any'],
         'nginx' => ['80/tcp' => 'any', '443/tcp' => 'any'],
-        // TURN relay for WebRTC (settings in 'coturn' below): its port, and the media range.
-        'coturn' => ['3478' => 'any', '49160:49260/udp' => 'any'],
         // 'my-dashboard' => ['8080/tcp' => '192.168.1.0/24'],
     ],
 
@@ -166,6 +164,39 @@ return [
         // Private key files on this computer that `composer server access` tests,
         // besides your usual login, e.g. ['~/.ssh/backup_ed25519'].
         'backup_keys' => [],
+
+        // A message on your phone (ntfy, see 'notify') when one of these users logs in
+        // over SSH: 'always' = every login, 'first-time' = only from an address that user
+        // hasn't logged in from before (IPv6: a new /64 network). server-kit logs in as
+        // admin, so its own commands (setup, deploy, health, run...) send a message too:
+        // expected, and a sign the alerts work. setup asks before installing them;
+        // `composer server alerts` installs or updates them, `--off` takes them off.
+        // A user => false = no alerts for that user; [] = none at all.
+        'login_alerts' => [
+            'root' => 'always',
+            'admin' => 'always',
+        ],
+        // A message when an SSH login fails: a key that isn't allowed, a user that doesn't
+        // exist or may not log in (root). SSH only takes your own addresses (firewall), so
+        // this shouldn't happen. Through fail2ban (needs 'fail2ban' => true); one message
+        // per address an hour. Installed with the login alerts.
+        'failed_login_alerts' => true,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Notifications (ntfy)
+    |--------------------------------------------------------------------------
+    | Messages to your phone go through ntfy: install its app and subscribe to
+    | the topic. Anyone who knows the topic can read them, so it lives in .env
+    | and `composer server alerts` makes a long random one when there is none.
+    */
+    'notify' => [
+        'url' => env('SERVER_KIT_NTFY_URL', 'https://ntfy.sh'),   // or your own ntfy server
+        'topic' => env('SERVER_KIT_NTFY_TOPIC'),
+        // 'always' alerts: logins from the same address within this many minutes of the
+        // last one are one message, so a deploy (many logins) buzzes once. 0 = every login.
+        'quiet_minutes' => 10,
     ],
 
     /*
@@ -247,23 +278,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | coturn: a TURN relay (WebRTC), for types with 'coturn' in their services
-    |--------------------------------------------------------------------------
-    | setup installs it and writes /etc/turnserver.conf. Its port and relay range
-    | are the ones in services.coturn. Passwords are short-lived and
-    | signed by the app with a shared secret (TURN REST API): setup makes the
-    | secret on the server the first time and keeps it; the app's TURN_SECRET
-    | must match it. Relaying to private and internal addresses is refused.
-    */
-    'coturn' => [
-        'realm' => null,                 // null = the site's domain, or the server's name
-        'total_quota' => 2000,           // most relayed sessions at once
-        'max_allocate_lifetime' => 120,  // seconds a relay lasts without a refresh
-        'stale_nonce' => 600,            // seconds before a client must authenticate again
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | Python application (types with 'app' => 'python')
     |--------------------------------------------------------------------------
     | SERVER_KIT_n_PATH is the project folder; its virtualenv is '{path}/{venv}'.
@@ -315,6 +329,7 @@ return [
             Checks\Access::class,
             Checks\SshConfig::class,
             Checks\Fail2ban::class,
+            Checks\LoginAlerts::class,
             Checks\UnattendedUpgrades::class,
             Checks\Services::class,
             Checks\Php::class,
@@ -327,7 +342,6 @@ return [
             Checks\BackupAge::class,
             Checks\Dns::class,
             Checks\Caddy::class,
-            Checks\Coturn::class,
             Checks\HttpOk::class,
             Checks\Certificate::class,
         ],
@@ -344,10 +358,10 @@ return [
             Checks\Access::class,
             Checks\SshConfig::class,
             Checks\Fail2ban::class,
+            Checks\LoginAlerts::class,
             Checks\UnattendedUpgrades::class,
             Checks\Services::class,
             Checks\Python::class,
-            Checks\Coturn::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
         ],

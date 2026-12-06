@@ -326,28 +326,6 @@ class ChecksTest extends TestCase
         )), 'subdomains get no www.');
     }
 
-    public function test_coturn(): void
-    {
-        $check = new Checks\Coturn;
-        $server = $this->server(config: ['standards.services' => ['caddy', 'coturn']]);
-
-        $this->assertTrue($check->applies($server));
-        $this->assertFalse($check->applies($this->server()));
-
-        $ok = $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=1\nauth=1\ndenied=12\ntcprelay=1\nlocal=1"));
-        $this->assertSame(Status::Ok, $ok->status);
-        $this->assertSame('running on 3478 (UDP and TCP), shared secret, no private networks or the server itself', $ok->message);
-
-        $this->assertSame(Status::Fail, $check->evaluate($server, new Output('installed=no'))->status);
-        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("state=failed"))->status);
-        $this->assertSame('not listening on port 3478 over UDP', $check->evaluate($server, new Output("state=active\nudp=0\ntcp=1\nsecret=1\nauth=1\ndenied=12\ntcprelay=1\nlocal=1"))->message);
-        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=0\nauth=0\ndenied=12\ntcprelay=1\nlocal=1"))->status, 'open relay');
-        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=1\nauth=1\ndenied=0\ntcprelay=1\nlocal=1"))->status, 'relays into private networks');
-        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=1\nauth=1\ndenied=12\ntcprelay=0\nlocal=1"))->status, 'TCP relay');
-        $this->assertSame("it may relay to this server's own SSH and other services, past the firewall", $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=1\nauth=1\ndenied=12\ntcprelay=1\nlocal=0"))->message);
-        $this->assertSame(Status::Skip, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsudo: a password is required"))->status);
-    }
-
     public function test_dns(): void
     {
         $check = new Checks\Dns;

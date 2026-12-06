@@ -170,6 +170,21 @@ final class EnvFile
         return [self::replaceLine($content, $key, implode(',', $list)), $key];
     }
 
+    /**
+     * Set a setting for all servers (SERVER_KIT_{KEY}): replaced, or added with
+     * its comment right after SERVER_KIT_SSH_FROM.
+     */
+    public static function setGlobal(string $content, string $key, string $value, string $comment): string
+    {
+        $content = self::tidy($content);
+        $full = "SERVER_KIT_{$key}";
+        if (preg_match("/^{$full}=/m", $content)) {
+            return self::replaceLine($content, $full, $value);
+        }
+
+        return (string) preg_replace_callback('/^SERVER_KIT_SSH_FROM=.*$/m', fn ($m) => $m[0]."\n{$comment}\n{$full}={$value}", $content, 1);
+    }
+
     /** The server's n in SERVER_KIT_n_*, from its SERVER_KIT_n_ALIAS line, or null. */
     public static function serverIndex(string $content, string $server): ?int
     {

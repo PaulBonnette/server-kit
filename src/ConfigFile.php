@@ -16,16 +16,18 @@ final class ConfigFile
      * whenever they change, and say what changed in CHANGES: a test fails until
      * FINGERPRINT matches them again.
      */
-    public const VERSION = 2;
+    public const VERSION = 4;
 
     /** @var array<int, string> config-version => what changed in it */
     public const CHANGES = [
         1 => 'types (laravel-website, pi-sensor) and the ports of each service',
         2 => "'servers' and firewall 'admin' guarded with class_exists(ServerList::class), so the file loads on a server without server-kit (composer install --no-dev)",
+        3 => 'the login-alerts check (security.login_alerts: a message on your phone when certain users log in)',
+        4 => 'coturn removed: no coturn service, settings or check (setup no longer installs it)',
     ];
 
     /** The fingerprint of the standard types, services and checks at VERSION. */
-    public const FINGERPRINT = '80c7c2bc';
+    public const FINGERPRINT = 'bcc903f0';
 
     /** The sections the version covers: what --compare shows. */
     public const STANDARD = ['types', 'services', 'checks'];

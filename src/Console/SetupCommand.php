@@ -12,6 +12,7 @@ use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Access;
+use PaulBonnette\ServerKit\Setup\LoginAlerts;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Process\Process;
@@ -32,6 +33,7 @@ use Symfony\Component\Process\Process;
 class SetupCommand extends Command
 {
     use FirstServer;
+    use NtfyTopic;
     use RemoteSteps;
     use Targets;
 
@@ -41,6 +43,7 @@ class SetupCommand extends Command
         {--name= : If logged in as root: the user to create first (default: security.user)}
         {--no-upgrade : Don\'t install pending updates}
         {--no-firewall : Leave the firewall alone}
+        {--no-alerts : Don\'t install login alerts}
         {--yes : Don\'t ask before each step}';
 
     protected $description = 'Set up a server for its type (Laravel or Python): packages, security, firewall';
@@ -93,6 +96,9 @@ class SetupCommand extends Command
             return self::FAILURE;
         }
 
+        // Asked first, before anything changes.
+        $topic = $this->option('no-alerts') ? null : $this->alertsUpFront($server);
+
         // 1. Never set up as root: make the sudo user first and continue as it.
         if (($info['sudo'] ?? '') === 'root') {
             $name = (string) ($this->option('name') ?: $server->setting('security.user', 'admin'));
@@ -127,6 +133,9 @@ class SetupCommand extends Command
         if (! $this->option('no-firewall')) {
             $this->line('  • firewall (ufw): exactly the rules in config, shown before switching on');
         }
+        if ($topic !== null) {
+            $this->line("  • login alerts to ntfy topic {$topic}: a message when ".LoginAlerts::describe($server));
+        }
         $this->newLine();
         if (! $this->ask_('Go ahead?', true)) {
             return self::FAILURE;
@@ -137,7 +146,7 @@ class SetupCommand extends Command
         $fresh = $ssh->withOptions(['ControlMaster' => 'no', 'ControlPath' => 'none']);
 
         try {
-            if ($this->remote($master, $server, Provision::base(! $this->option('no-upgrade'))."\n".Provision::hostname($server), timeout: 3600) === null) {
+            if ($this->remote($master, $server, Provision::base(! $this->option('no-upgrade'), ServerList::addresses($server->setting('firewall.sources.admin', [])))."\n".Provision::hostname($server), timeout: 3600) === null) {
                 return self::FAILURE;
             }
 
@@ -150,8 +159,9 @@ class SetupCommand extends Command
                 return self::FAILURE;
             }
 
-            if (Provision::hasCoturn($server) && $this->remote($master, $server, Provision::coturn($server), timeout: 600) === null) {
-                return self::FAILURE;
+            // Login alerts: a failed test message is said, but doesn't stop setup.
+            if ($topic !== null) {
+                $this->remote($master, $server, LoginAlerts::install($server, $topic), timeout: 300);
             }
 
             if (! $this->option('no-firewall') && ! $this->firewall($server, $master, $fresh)) {
@@ -287,6 +297,34 @@ class SetupCommand extends Command
         }
 
         return (array) $server->setting('standards.os', []) === [];
+    }
+
+    /**
+     * Asked before anything else: login alerts on the phone? Yes (the default)
+     * makes the ntfy topic when there is none, and says what to subscribe to.
+     * Returns the topic, or null for no alerts.
+     */
+    private function alertsUpFront(Server $server): ?string
+    {
+        if (! LoginAlerts::wanted($server)) {
+            return null;
+        }
+        $this->newLine();
+        $this->line('<options=bold>Login alerts</>: a message on your phone (the ntfy app) when '.LoginAlerts::describe($server).'.');
+        $admin = (string) $server->setting('security.user', 'admin');
+        if ((LoginAlerts::users($server)[$admin] ?? null) === 'always') {
+            $this->line("  server-kit logs in as {$admin} too, so expect a message when it works on the server. Say no to leave them off.");
+        }
+        if (! $this->ask_('Install login alerts?', true)) {
+            return null;
+        }
+        $had = LoginAlerts::topic($server) !== null;
+        $topic = $this->ntfyTopic($server, (bool) $this->option('yes'));
+        if ($topic !== null && $had) {
+            $this->subscribeTo($server, $topic);   // a new topic was shown already
+        }
+
+        return $topic;
     }
 
     /** A change to the server: --yes says yes; asked, Enter says no and nothing happens. */
