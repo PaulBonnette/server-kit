@@ -93,4 +93,23 @@ class ConfigMergeTest extends TestCase
             "The standard types, services or checks changed: raise ConfigFile::VERSION, say what changed in ConfigFile::CHANGES, and set ConfigFile::FINGERPRINT to '{$print}'.");
         $this->assertArrayHasKey(\PaulBonnette\ServerKit\ConfigFile::VERSION, \PaulBonnette\ServerKit\ConfigFile::CHANGES);
     }
+
+    public function test_settings_server_kit_removed_are_pointed_out(): void
+    {
+        $config = \PaulBonnette\ServerKit\ConfigFile::standard();
+        $this->assertSame([], \PaulBonnette\ServerKit\ConfigFile::leftovers($config));
+
+        $config['services']['coturn'] = ['3478' => 'any'];
+        $config['coturn'] = ['realm' => null];
+        $config['checks']['laravel'][] = 'PaulBonnette\\ServerKit\\Health\\Checks\\Coturn';
+        $this->assertSame([
+            'services.coturn (removed in config version 4)',
+            "'coturn' settings (removed in config version 4)",
+            'Checks\\Coturn::class in checks.laravel (removed in config version 4)',
+        ], \PaulBonnette\ServerKit\ConfigFile::leftovers($config));
+
+        // Marked current but still has them: health says so.
+        $config['written'] = ['config-version' => \PaulBonnette\ServerKit\ConfigFile::VERSION];
+        $this->assertStringStartsWith("config/server-kit.php still has settings server-kit removed: delete them.\n  - services.coturn", (string) \PaulBonnette\ServerKit\ConfigFile::notice($config));
+    }
 }

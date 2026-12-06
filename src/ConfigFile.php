@@ -26,6 +26,56 @@ final class ConfigFile
         4 => 'coturn removed: no coturn service, settings or check (setup no longer installs it)',
     ];
 
+    /**
+     * Settings server-kit no longer has, by the config-version that removed
+     * them: a project file that still has one should drop it.
+     *
+     * @var array<int, list<string>>  dot paths; 'service:x' = x in services, 'check:X' = check class X in a check list
+     */
+    public const REMOVED = [
+        4 => ['service:coturn', 'coturn', 'check:Coturn'],
+    ];
+
+    /**
+     * What the project's file still has that server-kit removed, e.g.
+     * "services.coturn (removed in config version 4)".
+     *
+     * @return list<string>
+     */
+    public static function leftovers(array $project): array
+    {
+        $found = [];
+        foreach (self::REMOVED as $version => $paths) {
+            foreach ($paths as $path) {
+                $where = match (true) {
+                    str_starts_with($path, 'service:') => isset($project['services'][substr($path, 8)]) ? 'services.'.substr($path, 8) : null,
+                    str_starts_with($path, 'check:') => self::checkListsWith($project, substr($path, 6)),
+                    default => array_key_exists($path, $project) ? "'{$path}' settings" : null,
+                };
+                if ($where !== null) {
+                    $found[] = "{$where} (removed in config version {$version})";
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /** "Checks\Coturn::class in checks.laravel, checks.python", or null. */
+    private static function checkListsWith(array $project, string $check): ?string
+    {
+        $lists = [];
+        foreach ((array) ($project['checks'] ?? []) as $name => $classes) {
+            foreach ((array) $classes as $class) {
+                if (is_string($class) && class_basename($class) === $check) {
+                    $lists[] = "checks.{$name}";
+                }
+            }
+        }
+
+        return $lists === [] ? null : "Checks\\{$check}::class in ".implode(', ', $lists);
+    }
+
     /** The fingerprint of the standard types, services and checks at VERSION. */
     public const FINGERPRINT = 'bcc903f0';
 
@@ -105,8 +155,9 @@ final class ConfigFile
 
     /**
      * When the project's file has an older config-version than this server-kit:
-     * which versions, and the commands to see the changes and to update. Null
-     * when it's current or there's no file.
+     * which versions, and the commands to see the changes and to update. When
+     * it's current but still has settings server-kit removed: which. Null when
+     * all is well or there's no file.
      */
     public static function notice(?array $project): ?string
     {
@@ -115,7 +166,10 @@ final class ConfigFile
         }
         $mine = self::versionOf(self::written($project) ?? []);
         if ($mine >= self::VERSION) {
-            return null;
+            $leftovers = self::leftovers($project);
+
+            return $leftovers === [] ? null : "config/server-kit.php still has settings server-kit removed: delete them.\n  - ".implode("\n  - ", $leftovers)
+                ."\n  Or take the current file: composer server config --force   (yours is kept as config/server-kit.old.php)";
         }
         $on = self::written($project)['on'] ?? null;
 

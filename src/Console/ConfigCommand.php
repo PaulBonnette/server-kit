@@ -41,6 +41,15 @@ class ConfigCommand extends Command
 
                 return self::FAILURE;
             }
+            if (($leftovers = ConfigFile::leftovers((array) require $path)) !== []) {
+                $this->components->error('config/server-kit.php still has settings server-kit removed. Delete them first, then run this again:');
+                foreach ($leftovers as $line) {
+                    $this->line("  - {$line}");
+                }
+                $this->line('  Or take the current file: composer server config --force (yours is kept as config/server-kit.old.php)');
+
+                return self::FAILURE;
+            }
             if (@file_put_contents($path, ConfigFile::stamp((string) file_get_contents($path))) === false) {
                 $this->components->error("Couldn't write {$path}.");
 
@@ -90,6 +99,9 @@ class ConfigCommand extends Command
             .', compared with config version '.ConfigFile::VERSION.' in server-kit '.ConfigFile::version().':');
 
         $lines = ConfigFile::compare($project);
+        foreach (ConfigFile::leftovers($project) as $line) {
+            $this->line("  <fg=red>- {$line}: delete it from yours</>");
+        }
         if ($lines === []) {
             $this->line('  Types, services and checks are the same.');
         }
