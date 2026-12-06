@@ -78,6 +78,8 @@ class AccessTest extends TestCase
         $this->assertSame('ssh -p 2222 -i ~/.ssh/work deploy@203.0.113.9', Access::manualLogin($server));
 
         $this->assertStringContainsString('web console', implode("\n", Access::recovery($server)));
+        $this->assertStringContainsString('Recovery Console', implode("\n", Access::recovery($server)));
+        $this->assertStringContainsString('the Droplet Console does, so the firewall can block it', implode("\n", Access::recovery($server)));
         $this->assertStringContainsString('SD card', implode("\n", Access::recovery($this->server(['type' => 'pi-sensor']))));
         $this->assertStringContainsString('ufw allow from <new IP>', implode("\n", Access::recovery($server)));
     }

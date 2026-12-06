@@ -161,6 +161,18 @@ class ProvisionTest extends TestCase
         $this->assertNull(Provision::accessLogDays($this->server(config: ['app.access_log' => null])));
     }
 
+    public function test_setup_installs_goaccess_where_caddy_keeps_an_access_log(): void
+    {
+        $this->assertTrue(Provision::hasStats($this->server(['path' => '/var/www/app'])));
+        $this->assertFalse(Provision::hasStats($this->server(['path' => '/var/www/app'], ['app.access_log' => null])));
+        $this->assertFalse(Provision::hasStats($this->server(['type' => 'pi-sensor'])));
+        $this->assertFalse(Provision::hasStats($this->server(config: ['standards.services' => ['nginx']])));
+
+        $script = Provision::goaccess();
+        $this->assertStringContainsString('command -v goaccess', $script, 'safe to run again');
+        $this->assertStringContainsString('apt_get install --no-install-recommends goaccess', $script);
+    }
+
     public function test_caddy_serves_the_domain_over_443_only(): void
     {
         $here = fn () => ['203.0.113.9'];
@@ -251,7 +263,10 @@ class ProvisionTest extends TestCase
             'Composer',
             'app user deploy: runs the app, no sudo (taken away if it has any)',
             'app folder /var/www/app, owned by deploy, with the Laravel scheduler in its crontab',
+            'access log for composer server stats (GoAccess), kept 14 days',
         ], Provision::summary($site));
+        $this->assertNotContains('access log for composer server stats (GoAccess), kept 14 days',
+            Provision::summary($this->server(['path' => '/var/www/app'], ['app.access_log' => null])), 'no log: no GoAccess');
 
         $nginx = Provision::summary($this->server(config: ['standards.services' => ['nginx'], 'standards.node' => '24', 'app.scheduler' => false]));
         $this->assertStringStartsWith('nginx with its default site', $nginx[0]);
@@ -263,7 +278,7 @@ class ProvisionTest extends TestCase
         $this->assertSame(['python3 with venv and pip, git', 'project folder /home/pi/app'], Provision::summary($this->server(['type' => 'pi-sensor', 'path' => '/home/pi/app'])));
 
         $turn = Provision::summary($this->server(config: ['standards.services' => ['caddy', 'php*-fpm', 'cron', 'coturn', 'redis-server']]));
-        $this->assertStringStartsWith('coturn TURN relay on port 3478 (UDP and TCP), media on UDP 49160-49260', $turn[5]);
+        $this->assertStringStartsWith('coturn TURN relay on port 3478 (UDP and TCP), media on UDP 49160-49260', $turn[6]);
         $this->assertSame('not installed by setup, only checked by health: redis-server', end($turn));
     }
 

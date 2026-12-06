@@ -77,7 +77,7 @@ class StatsCommand extends Command
             return self::FAILURE;
         }
         if (($p['goaccess'] ?? '') !== 'yes') {
-            if (! $this->confirm("GoAccess (the report maker) isn't on {$server->name} yet. Install it from Ubuntu's packages?", true)) {
+            if (! $this->confirm("GoAccess (the report maker) isn't on {$server->name}: setup installs it, but this server was set up before that. Install it now from Ubuntu's packages?", true)) {
                 return self::FAILURE;
             }
             $install = $ssh->script($server, self::install(), 600);

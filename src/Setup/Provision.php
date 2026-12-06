@@ -253,6 +253,7 @@ final class Provision
             $server->path !== null
                 ? "app folder {$server->path}, owned by ".self::appUser($server).($server->setting('app.scheduler', true) ? ', with the Laravel scheduler in its crontab' : '')
                 : 'no app folder yet (SERVER_KIT_n_PATH)',
+            self::hasStats($server) ? 'access log for composer server stats (GoAccess), kept '.self::accessLogDays($server).' days' : null,
             $turn,
             $yours,
         ]));
@@ -624,10 +625,21 @@ final class Provision
         SH;
     }
 
-    /** GoAccess, which makes the reports of composer server stats from the access log. */
+    /** Setup installs GoAccess where Caddy keeps an access log: a site, with app.access_log on. */
+    public static function hasStats(Server $server): bool
+    {
+        return $server->app === 'laravel' && self::webServer($server) === 'caddy' && self::accessLogDays($server) !== null;
+    }
+
+    /** GoAccess, which makes the reports of composer server stats from the access log. Safe to run again. */
     public static function goaccess(): string
     {
-        return self::PRELUDE."apt_get install --no-install-recommends goaccess >/dev/null\necho 'step=goaccess installed'\n";
+        return self::PRELUDE.<<<'SH'
+        if command -v goaccess >/dev/null; then echo 'step=GoAccess already installed (composer server stats)'
+        else apt_get install --no-install-recommends goaccess >/dev/null; echo 'step=GoAccess installed: makes the reports of composer server stats'
+        fi
+
+        SH;
     }
 
     /** Days the site's access log is kept, or null when there is none (app.access_log). */

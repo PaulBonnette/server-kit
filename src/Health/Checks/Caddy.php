@@ -45,7 +45,8 @@ class Caddy extends Check
         echo "access_log=\$(grep -c 'output file /var/log/caddy/access.log' /etc/caddy/Caddyfile 2>/dev/null || true)"
         log=\$(asroot journalctl -u caddy --since '-24h' --no-pager -o cat 2>&1 || true)
         printf '%s\\n' "\$log" | grep -m1 '^sudo:' || true
-        errs=\$(printf '%s\\n' "\$log" | grep '"level":"error"' | grep -E '"logger":"tls\\.(obtain|renew|issuance)' || true)
+        # Failed tries to get or renew a certificate, and the successes: only failures after a name's last success count.
+        tls=\$(printf '%s\\n' "\$log" | grep -E '("level":"error".*"logger":"tls\\.(obtain|renew|issuance)|certificate obtained successfully)' || true)
         for n in {$names}; do
           grep -qxF "\$n {" /etc/caddy/Caddyfile 2>/dev/null && echo "site_\$n=yes" || echo "site_\$n=no"
           best=0
@@ -54,7 +55,7 @@ class Caddy extends Check
             [ -n "\$end" ] && t=\$(date -d "\$end" +%s 2>/dev/null) && [ "\$t" -gt "\$best" ] && best=\$t
           done
           echo "expires_\$n=\$best"
-          mine=\$(printf '%s\\n' "\$errs" | grep -F "\"identifier\":\"\$n\"" || true)
+          mine=\$(printf '%s\\n' "\$tls" | grep -F "\"identifier\":\"\$n\"" | awk '/certificate obtained successfully/ { buf = ""; next } { buf = buf \$0 "\\n" } END { printf "%s", buf }')
           echo "errors_\$n=\$(printf '%s' "\$mine" | grep -c . || true)"
           echo "last_error_\$n=\$(printf '%s' "\$mine" | tail -1 | sed -n 's/.*"error":"\\([^"]*\\)".*/\\1/p' | cut -c1-200)"
         done

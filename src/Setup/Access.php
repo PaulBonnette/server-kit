@@ -89,7 +89,7 @@ final class Access
     {
         $console = $server->app === 'python'
             ? 'Raspberry Pi: plug in a keyboard and screen, or put the SD card in another computer and edit it there.'
-            : "Cloud server: use your provider's web console (on DigitalOcean: the droplet's Console / Recovery Console). It doesn't go through SSH or the firewall.";
+            : "Cloud server: use your provider's web console. On DigitalOcean that's the Recovery Console: it doesn't go through SSH or the firewall (the Droplet Console does, so the firewall can block it). It needs a password: set root's first with the droplet's Reset root password.";
 
         return [
             'If SSH ever stops letting you in:',

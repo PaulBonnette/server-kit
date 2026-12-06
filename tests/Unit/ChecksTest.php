@@ -291,6 +291,7 @@ class ChecksTest extends TestCase
         $this->assertTrue($check->applies($site));
         $this->assertFalse($check->applies($this->server(['type' => 'pi-sensor'])));
         $this->assertStringContainsString("'www.example.com'", $check->command($site));
+        $this->assertStringContainsString("/certificate obtained successfully/ { buf = \"\"; next }", $check->command($site), 'only failures after the last success count');
 
         $this->assertSame(Status::Fail, $check->evaluate($site, new Output('installed=no'))->status);
         $this->assertSame(Status::Fail, $check->evaluate($site, new Output("state=failed\nrestart=on-failure"))->status);
