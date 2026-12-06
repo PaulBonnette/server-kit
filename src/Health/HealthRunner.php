@@ -6,14 +6,22 @@ use Illuminate\Contracts\Container\Container;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Ssh\SshError;
-use Symfony\Component\Process\Process;
 use Throwable;
 
 /**
- * Runs checks on many servers at once: one SSH session per server, all in parallel.
+ * Runs checks on many servers at once: one SSH session per server, many at a time,
+ * while the checks that run from this machine (http, certificate, dns, exposed,
+ * sitemap) run for several servers at the same time in worker processes.
+ * So hundreds of servers take about as long as the slowest few.
  */
 final class HealthRunner
 {
+    /** SSH sessions open at the same time. */
+    public const SSH_AT_ONCE = 64;
+
+    /** Worker processes for the checks that run from this machine. */
+    public const LOCAL_AT_ONCE = 16;
+
     public function __construct(
         private readonly Ssh $ssh,
         private readonly Container $container,
@@ -28,33 +36,145 @@ final class HealthRunner
     public function run(array $servers, array $categories = [], array $only = []): array
     {
         $jobs = [];
-
         foreach ($servers as $name => $server) {
             $checks = $this->checksFor($server, $categories, $only);
-
             $commands = [];
+            $local = [];
             foreach ($checks as $check) {
                 $command = $check->command($server);
-                if ($command !== null) {
+                if ($command === null) {
+                    $local[] = $check;
+                } else {
                     $commands[$check->name()] = $command;
                 }
             }
+            $jobs[$name] = [
+                'server' => $server, 'checks' => $checks, 'commands' => $commands, 'local' => $local,
+                'process' => null, 'error' => null, 'started' => microtime(true), 'seconds' => null, 'localResults' => null,
+            ];
+        }
 
-            $process = null;
-            if ($commands !== []) {
-                $process = $this->ssh->script($server, RemoteScript::build($commands), (int) $server->setting('ssh.timeout', 90));
+        // Fork only when it saves time: more than one server has checks that run from here.
+        $withLocal = array_keys(array_filter($jobs, fn ($j) => $j['local'] !== []));
+        $fork = count($withLocal) > 1 && function_exists('pcntl_fork') && function_exists('posix_kill');
+
+        $sshQueue = array_keys(array_filter($jobs, fn ($j) => $j['commands'] !== []));
+        $localQueue = $fork ? $withLocal : [];
+        $running = [];   // name => Process
+        $workers = [];   // pid => [name, file]
+
+        while ($sshQueue !== [] || $localQueue !== [] || $running !== [] || $workers !== []) {
+            while ($sshQueue !== [] && count($running) < self::SSH_AT_ONCE) {
+                $name = array_shift($sshQueue);
+                $server = $jobs[$name]['server'];
+                $process = $this->ssh->script($server, RemoteScript::build($jobs[$name]['commands']), (int) $server->setting('ssh.timeout', 90));
+                $jobs[$name]['started'] = microtime(true);
                 $process->start();
+                $jobs[$name]['process'] = $running[$name] = $process;
+            }
+            while ($localQueue !== [] && count($workers) < self::LOCAL_AT_ONCE) {
+                $name = array_shift($localQueue);
+                [$pid, $file] = $this->fork($jobs[$name]['server'], $jobs[$name]['local']);
+                if ($pid === null) {
+                    $jobs[$name]['localResults'] = $this->evaluateLocal($jobs[$name]['server'], $jobs[$name]['local']);
+                } else {
+                    $workers[$pid] = [$name, $file];
+                }
             }
 
-            $jobs[$name] = ['server' => $server, 'checks' => $checks, 'process' => $process, 'started' => microtime(true)];
+            $progress = false;
+            foreach ($running as $name => $process) {
+                try {
+                    $process->checkTimeout();
+                } catch (Throwable $e) {
+                    $jobs[$name]['error'] = 'Timed out: '.$e->getMessage();
+                }
+                if ($jobs[$name]['error'] !== null || ! $process->isRunning()) {
+                    $jobs[$name]['seconds'] = microtime(true) - $jobs[$name]['started'];
+                    unset($running[$name]);
+                    $progress = true;
+                }
+            }
+            foreach ($workers as $pid => [$name, $file]) {
+                if (pcntl_waitpid($pid, $status, WNOHANG) !== 0) {
+                    $jobs[$name]['localResults'] = self::readResults($file, $jobs[$name]['local']);
+                    unset($workers[$pid]);
+                    $progress = true;
+                }
+            }
+            if (! $progress && ($running !== [] || $workers !== [])) {
+                usleep(10_000);
+            }
         }
 
         $reports = [];
         foreach ($jobs as $name => $job) {
-            $reports[$name] = $this->finish($job['server'], $job['checks'], $job['process'], $job['started']);
+            $reports[$name] = $this->finish($job);
         }
 
         return $reports;
+    }
+
+    /**
+     * Run a server's local checks in a child process; its results come back in a temp file.
+     *
+     * @param  list<Check>  $checks
+     * @return array{0: ?int, 1: ?string}  pid and file, or nulls when forking failed
+     */
+    private function fork(Server $server, array $checks): array
+    {
+        $file = tempnam(sys_get_temp_dir(), 'server-kit-health-');
+        $pid = pcntl_fork();
+        if ($pid === -1) {
+            @unlink($file);
+
+            return [null, null];
+        }
+        if ($pid === 0) {
+            file_put_contents($file, serialize($this->evaluateLocal($server, $checks)));
+            // Leave without running destructors or shutdown handlers: the parent's SSH
+            // processes are objects here too, and destroying them would stop them.
+            posix_kill(posix_getpid(), SIGKILL);
+        }
+
+        return [$pid, $file];
+    }
+
+    /**
+     * @param  list<Check>  $checks
+     * @return array<string, Result>
+     */
+    private static function readResults(string $file, array $checks): array
+    {
+        $data = @unserialize((string) @file_get_contents($file), ['allowed_classes' => [Result::class, Status::class]]);
+        @unlink($file);
+        if (is_array($data)) {
+            return $data;
+        }
+        $results = [];
+        foreach ($checks as $check) {
+            $results[$check->name()] = Result::fail('check crashed: its worker process stopped without an answer');
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param  list<Check>  $checks
+     * @return array<string, Result>
+     */
+    private function evaluateLocal(Server $server, array $checks): array
+    {
+        $results = [];
+        foreach ($checks as $check) {
+            try {
+                $results[$check->name()] = $check->evaluate($server, null);
+            } catch (Throwable $e) {
+                $results[$check->name()] = Result::fail('check crashed: '.$e->getMessage());
+            }
+        }
+
+        return $results;
     }
 
     /** @return list<Check> */
@@ -81,42 +201,48 @@ final class HealthRunner
         return $checks;
     }
 
-    /** @param  list<Check>  $checks */
-    private function finish(Server $server, array $checks, ?Process $process, float $started): ServerReport
+    private function finish(array $job): ServerReport
     {
+        $server = $job['server'];
+        $process = $job['process'];
+        $seconds = $job['seconds'] ?? microtime(true) - $job['started'];
         $outputs = [];
 
         if ($process !== null) {
-            try {
-                $process->wait();
-            } catch (Throwable $e) {
-                return new ServerReport($server, false, 'Timed out: '.$e->getMessage(), seconds: microtime(true) - $started);
-            }
+            if ($job['error'] !== null) {
+                $process->stop(0);
 
+                return new ServerReport($server, false, $job['error'], seconds: $seconds);
+            }
             // 255 = ssh itself failed (unreachable, refused, bad key, host key changed).
             if ($process->getExitCode() === 255) {
-                return new ServerReport($server, false, SshError::explain($server, $process->getErrorOutput()) ?: 'ssh exited with 255', seconds: microtime(true) - $started);
+                return new ServerReport($server, false, SshError::explain($server, $process->getErrorOutput()) ?: 'ssh exited with 255', seconds: $seconds);
             }
 
             $outputs = RemoteScript::parse($process->getOutput())['outputs'];
         }
 
+        $local = $job['localResults'] ?? $this->evaluateLocal($server, $job['local']);
+
         $results = [];
         $categories = [];
-        foreach ($checks as $check) {
+        foreach ($job['checks'] as $check) {
             $name = $check->name();
             $categories[$name] = $check->category();
-            $isRemote = $check->command($server) !== null;
+            if (array_key_exists($name, $local)) {
+                $results[$name] = $local[$name];
 
+                continue;
+            }
             try {
-                $results[$name] = $isRemote && ! isset($outputs[$name])
-                    ? Result::skip('no output from server')
-                    : $check->evaluate($server, $outputs[$name] ?? null);
+                $results[$name] = isset($outputs[$name])
+                    ? $check->evaluate($server, $outputs[$name])
+                    : Result::skip('no output from server');
             } catch (Throwable $e) {
                 $results[$name] = Result::fail('check crashed: '.$e->getMessage());
             }
         }
 
-        return new ServerReport($server, true, null, $results, $categories, microtime(true) - $started);
+        return new ServerReport($server, true, null, $results, $categories, $seconds);
     }
 }

@@ -16,6 +16,7 @@ composer server edit test                       # change a server's address, log
 composer server ssh --server=production         # open a shell in the app folder
 composer server health                          # every check on every server, in parallel: passed, warnings, failures
 composer server health --warn                   # every server, but only its warnings and failures
+composer server health --list                   # one line per server, worst first: its worst problem (--warn: problem servers only)
 composer server health --server=web-1,web-2     # only these (names or tags)
 composer server audit --server=production       # firewall, SSH, fail2ban, automatic updates, pending patches
 composer server links                           # every link on each site works (--external: links to other sites too)
@@ -176,7 +177,9 @@ Settings are kept by type, never by alias, so renaming a server changes nothing 
 | backup | `backups` | the newest file in the backup folder is recent and not empty |
 | jobs | `jobs` | systemd jobs run by timers last succeeded, recently (e.g. a Python upload job) |
 
-`health` lists every check: passed, warnings and failures. `--warn` shows only the warnings and failures (each server still gets its summary line), for a quick look at many servers; `--details` adds each check's detail lines. `health` exits with code 1 when anything fails, so it can run from cron or CI.
+`health` lists every check: passed, warnings and failures. `--warn` shows only the warnings and failures (each server still gets its summary line); `--details` adds each check's detail lines.
+
+`--list` is for many servers: one line each, failing servers first, then those with warnings, with each one's worst problem and how many more it has. `--list --warn` leaves out the servers where everything is fine, so a morning look at hundreds of servers is a few lines. Every server runs at the same time: up to 64 SSH sessions at once, while the checks that run from your machine (`http`, `certificate`, `dns`, `exposed`, `sitemap`) run for 16 servers at a time in separate processes (on Linux and macOS; elsewhere one server after another). `health` exits with code 1 when anything fails, so it can run from cron or CI.
 
 ### Links
 

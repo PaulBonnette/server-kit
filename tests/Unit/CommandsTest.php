@@ -91,6 +91,29 @@ class CommandsTest extends TestCase
         }
     }
 
+    public function test_health_list_shows_one_line_per_server_worst_first(): void
+    {
+        Artisan::call('server:health', ['servers' => ['web', 'pi', 'gone'], '--list' => true]);
+        $lines = array_values(array_filter(explode("\n", Artisan::output()), fn ($l) => preg_match('/^\S (web|pi|gone)\s/u', $l)));
+
+        $this->assertCount(3, $lines, 'one line per server');
+        $this->assertMatchesRegularExpression('/^✗ (web|pi|gone)/u', $lines[0], 'failures come first');
+        $this->assertStringContainsString("can't connect", implode("\n", $lines));
+        $this->assertMatchesRegularExpression('/^✗ web\s+\S+ .+\(\+\d+ more failed/mu', implode("\n", $lines), 'the worst problem, and how many more');
+    }
+
+    public function test_local_checks_come_back_from_their_worker_processes(): void
+    {
+        Artisan::call('server:health', ['servers' => ['web', 'pi'], '--json' => true]);
+        $reports = json_decode(Artisan::output(), true);
+        $this->assertContains('http', array_column($reports[0]['checks'], 'check'));
+        foreach ($reports as $report) {
+            foreach ($report['checks'] as $check) {
+                $this->assertStringNotContainsString('worker process', $check['message'], "{$report['server']}: {$check['check']}");
+            }
+        }
+    }
+
     public function test_audit_only_runs_security_and_patch_checks(): void
     {
         Artisan::call('server:audit', ['servers' => ['web'], '--json' => true]);
