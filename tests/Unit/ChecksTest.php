@@ -388,4 +388,17 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Fail, $open->status);
         $this->assertStringContainsString('chmod 640', (string) $open->hint);
     }
+
+    public function test_a_check_server_kit_no_longer_has_warns_instead_of_stopping_health(): void
+    {
+        $server = $this->server([], ['checks.laravel' => [Checks\Fail2ban::class, 'PaulBonnette\\ServerKit\\Health\\Checks\\Coturn']]);
+        $checks = $this->app->make(\PaulBonnette\ServerKit\Health\HealthRunner::class)->checksFor($server);
+
+        $this->assertSame(['fail2ban', 'coturn'], array_map(fn ($c) => $c->name(), $checks));
+        $result = $checks[1]->evaluate($server, null);
+        $this->assertSame(Status::Warn, $result->status);
+        $this->assertSame('no such check in this server-kit: remove Coturn::class from config/server-kit.php', $result->message);
+        $this->assertSame('composer server config --compare', $result->hint);
+        $this->assertSame('app-environment', (new Checks\Missing('X\\AppEnvironment'))->name());
+    }
 }

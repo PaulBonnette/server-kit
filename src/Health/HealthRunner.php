@@ -65,7 +65,7 @@ final class HealthRunner
         $checks = [];
         foreach ($classes as $class) {
             /** @var Check $check */
-            $check = $this->container->make($class);
+            $check = class_exists((string) $class) ? $this->container->make($class) : new Checks\Missing((string) $class);
             if ($categories !== [] && ! in_array($check->category(), $categories, true)) {
                 continue;
             }

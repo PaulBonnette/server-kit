@@ -104,8 +104,9 @@ final class ConfigFile
     }
 
     /**
-     * One line when the project's file has an older config-version than this
-     * server-kit (with what changed since). Null when it's current or there's no file.
+     * When the project's file has an older config-version than this server-kit:
+     * which versions, and the commands to see the changes and to update. Null
+     * when it's current or there's no file.
      */
     public static function notice(?array $project): ?string
     {
@@ -116,17 +117,12 @@ final class ConfigFile
         if ($mine >= self::VERSION) {
             return null;
         }
-        $changes = [];
-        foreach (self::CHANGES as $v => $what) {
-            if ($v > $mine) {
-                $changes[] = "{$v}: {$what}";
-            }
-        }
-
         $on = self::written($project)['on'] ?? null;
 
-        return "config/server-kit.php is config version {$mine}".($on !== null ? " (written {$on})" : '').'; server-kit now has version '.self::VERSION
-            .' ('.implode('; ', $changes).'): composer server config --compare';
+        return "config/server-kit.php should be upgraded from version {$mine}".($on !== null ? " (published {$on})" : '').' to current version '.self::VERSION.".\n"
+            ."  See the changes:  composer server config --compare\n"
+            ."  Take version ".self::VERSION.":   composer server config --force           (yours is kept as config/server-kit.old.php)\n"
+            ."  Keep yours:       composer server config --update-written  (after copying what you want from --compare)";
     }
 
     /**

@@ -70,8 +70,11 @@ class ConfigMergeTest extends TestCase
         unset($config['types']['pi-sensor']);
         $config['types']['mine'] = ['app' => null];
 
-        $this->assertSame('config/server-kit.php is config version 0 (written 2026-01-01); server-kit now has version '.\PaulBonnette\ServerKit\ConfigFile::VERSION
-            .' ('.implode('; ', array_map(fn ($v, $what) => "{$v}: {$what}", array_keys(\PaulBonnette\ServerKit\ConfigFile::CHANGES), \PaulBonnette\ServerKit\ConfigFile::CHANGES)).'): composer server config --compare', \PaulBonnette\ServerKit\ConfigFile::notice($config));
+        $v = \PaulBonnette\ServerKit\ConfigFile::VERSION;
+        $this->assertSame("config/server-kit.php should be upgraded from version 0 (published 2026-01-01) to current version {$v}.\n"
+            ."  See the changes:  composer server config --compare\n"
+            ."  Take version {$v}:   composer server config --force           (yours is kept as config/server-kit.old.php)\n"
+            .'  Keep yours:       composer server config --update-written  (after copying what you want from --compare)', \PaulBonnette\ServerKit\ConfigFile::notice($config));
         $lines = \PaulBonnette\ServerKit\ConfigFile::compare($config);
         $this->assertContains('~ types.laravel-website.services: yours also has redis-server', $lines);
         $this->assertContains('~ types.laravel-website.os: the standard also has ubuntu 26.04', $lines);
@@ -80,7 +83,7 @@ class ConfigMergeTest extends TestCase
         $this->assertContains('  types.mine: yours only', $lines);
 
         // A file that doesn't say its version: version 0.
-        $this->assertStringStartsWith('config/server-kit.php is config version 0;', (string) \PaulBonnette\ServerKit\ConfigFile::notice(['types' => []]));
+        $this->assertStringStartsWith("config/server-kit.php should be upgraded from version 0 to current version ".\PaulBonnette\ServerKit\ConfigFile::VERSION.".\n", (string) \PaulBonnette\ServerKit\ConfigFile::notice(['types' => []]));
     }
 
     public function test_the_config_version_is_raised_when_the_standard_changes(): void
