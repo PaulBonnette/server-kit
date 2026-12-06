@@ -64,6 +64,33 @@ class CommandsTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_health_shows_every_check_and_warn_only_the_problems(): void
+    {
+        Artisan::call('server:health', ['servers' => ['web'], '--json' => true]);
+        $checks = json_decode(Artisan::output(), true)[0]['checks'];
+        $passed = array_values(array_filter($checks, fn ($c) => $c['status'] === 'ok'));
+        $problems = array_values(array_filter($checks, fn ($c) => in_array($c['status'], ['warn', 'fail'], true)));
+        $this->assertNotEmpty($passed, 'the fake server passes some checks');
+        $this->assertNotEmpty($problems, 'and fails or warns on others');
+
+        Artisan::call('server:health', ['servers' => ['web']]);
+        $all = Artisan::output();
+        foreach (array_merge($passed, $problems) as $check) {
+            $this->assertMatchesRegularExpression('/^    \S '.preg_quote($check['check'], '/').'\s/mu', $all, $check['check']);
+        }
+        $this->assertStringContainsString('--warn shows only warnings and failures', $all);
+
+        Artisan::call('server:health', ['servers' => ['web'], '--warn' => true]);
+        $warn = Artisan::output();
+        $this->assertStringContainsString('web', $warn);
+        foreach ($problems as $check) {
+            $this->assertMatchesRegularExpression('/^    \S '.preg_quote($check['check'], '/').'\s/mu', $warn, $check['check']);
+        }
+        foreach ($passed as $check) {
+            $this->assertDoesNotMatchRegularExpression('/^    \S '.preg_quote($check['check'], '/').'\s/mu', $warn, $check['check']);
+        }
+    }
+
     public function test_audit_only_runs_security_and_patch_checks(): void
     {
         Artisan::call('server:audit', ['servers' => ['web'], '--json' => true]);

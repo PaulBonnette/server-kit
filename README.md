@@ -14,9 +14,11 @@ composer server stats website                   # visitors and traffic from the 
 composer server config --compare                # your types and services next to today's standard ones
 composer server edit test                       # change a server's address, login, domain, ... (asks; or --host= --user= ...)
 composer server ssh --server=production         # open a shell in the app folder
-composer server health                          # every check on every server, in parallel
+composer server health                          # every check on every server, in parallel: passed, warnings, failures
+composer server health --warn                   # every server, but only its warnings and failures
 composer server health --server=web-1,web-2     # only these (names or tags)
 composer server audit --server=production       # firewall, SSH, fail2ban, automatic updates, pending patches
+composer server links                           # every link on each site works (--external: links to other sites too)
 composer server run --server=all -- df -h /     # one command everywhere
 composer server user --server=production        # non-root sudo user + key-only SSH (see below)
 composer server setup --server=production       # set a server up for its type, from a fresh install
@@ -174,7 +176,13 @@ Settings are kept by type, never by alias, so renaming a server changes nothing 
 | backup | `backups` | the newest file in the backup folder is recent and not empty |
 | jobs | `jobs` | systemd jobs run by timers last succeeded, recently (e.g. a Python upload job) |
 
-`health` exits with code 1 when anything fails, so it can run from cron or CI.
+`health` lists every check: passed, warnings and failures. `--warn` shows only the warnings and failures (each server still gets its summary line), for a quick look at many servers; `--details` adds each check's detail lines. `health` exits with code 1 when anything fails, so it can run from cron or CI.
+
+### Links
+
+`composer server links` follows every link on each site from your machine, the way a visitor would: the pages in the sitemap (and the home page), every page they link to, and the pictures, scripts and stylesheets each page loads. It lists each link that doesn't work, with the pages that link to it, and exits with code 1 if there is one. `--external` also checks links to other sites, with one request each; an outside site that answers 403, 429 or something odd may only be refusing automated visits, so those are warnings to check by hand, and only 404, 410 or a domain that no longer exists counts as broken. It reads up to 500 pages per site (`--max=N`), a few requests at a time, and `--json` prints the results.
+
+It isn't part of `health`: reading every page is too many requests for a check that runs often. Run it after a deploy, or once a week. Between runs, the `not-found` check warns about broken links that real visitors hit.
 
 ### Root access
 
@@ -390,6 +398,7 @@ When two services open the same port, the first one in the type's list has it.
 
 - [x] `list`, `ssh`, `run`
 - [x] `health` and `audit`
+- [x] `links`: every link on each site
 - [x] `user`: non-root sudo user and key-only SSH
 - [x] `setup`: provision a fresh server for its type
 - [x] `deploy`: first server, app folder, setup, repository access, clone

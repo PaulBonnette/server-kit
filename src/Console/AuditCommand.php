@@ -10,7 +10,8 @@ class AuditCommand extends HealthCommand
         {--tag=* : Only servers with this tag}
         {--category=* : (ignored: audit always runs the security and patch checks)}
         {--check=* : Only these checks, by name}
-        {--details : Show every check, with details}
+        {--warn : Only warnings and failures (every server still gets its summary line)}
+        {--details : Detail lines for every check, not only for failures}
         {--json : Print the results as JSON}';
 
     protected $description = 'Check servers against the security standard: firewall rules, SSH, fail2ban, automatic updates, pending patches';

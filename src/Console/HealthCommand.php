@@ -20,7 +20,8 @@ class HealthCommand extends Command
         {--tag=* : Only servers with this tag}
         {--category=* : Only checks in this category (system, patches, security, software, web, laravel, backup, jobs)}
         {--check=* : Only these checks, by name}
-        {--details : Show every check, with details}
+        {--warn : Only warnings and failures (every server still gets its summary line)}
+        {--details : Detail lines for every check, not only for failures}
         {--json : Print the results as JSON}';
 
     protected $description = 'Check the health of servers: updates, security, services, app, backups';
@@ -101,8 +102,7 @@ class HealthCommand extends Command
             $this->line("<fg={$worst->color()}>{$worst->symbol()}</> <options=bold>{$name}</>{$host}  ".implode(' · ', $counts));
 
             foreach ($report->results as $check => $result) {
-                $show = $this->option('details') || in_array($result->status, [Status::Fail, Status::Warn, Status::Skip], true);
-                if (! $show) {
+                if ($this->option('warn') && ! in_array($result->status, [Status::Fail, Status::Warn], true)) {
                     continue;
                 }
                 $this->line(sprintf(
@@ -122,8 +122,9 @@ class HealthCommand extends Command
 
         $failed = count(array_filter($reports, fn ($r) => $r->worst() === Status::Fail));
         $this->newLine();
+        $tip = $this->option('warn') ? '' : ' <fg=gray>(--warn shows only warnings and failures)</>';
         $failed === 0
-            ? $this->line('<fg=green>No failures.</>'.($this->option('details') ? '' : ' <fg=gray>(--details shows every check)</>'))
-            : $this->line("<fg=red>{$failed} server".($failed === 1 ? '' : 's').' with failures.</>'.($this->option('details') ? '' : ' <fg=gray>(--details shows every check)</>'));
+            ? $this->line('<fg=green>No failures.</>'.$tip)
+            : $this->line("<fg=red>{$failed} server".($failed === 1 ? '' : 's').' with failures.</>'.$tip);
     }
 }
