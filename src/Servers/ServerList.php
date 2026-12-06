@@ -8,7 +8,7 @@ namespace PaulBonnette\ServerKit\Servers;
  */
 final class ServerList
 {
-    private const KEYS = ['ALIAS', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD'];
+    private const KEYS = ['ALIAS', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD', 'DATABASE'];
 
     /**
      * @param  array<string, mixed>|null  $env  defaults to $_ENV + $_SERVER + getenv()

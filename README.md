@@ -94,6 +94,7 @@ SERVER_KIT_1_PATH=/var/www/example.com        # app folder (a 'current' symlink 
 SERVER_KIT_1_URL=https://example.com          # for the HTTP and certificate checks
 SERVER_KIT_1_TAGS=web,production
 SERVER_KIT_1_BRANCH=main                      # the branch deploy puts on it (default main)
+SERVER_KIT_1_DATABASE=postgresql              # optional: its database (postgresql, mysql, mariadb or sqlite), instead of its type's
 SERVER_KIT_1_DB_PASSWORD=...                  # optional: the app's database password (default: random, made on the server)
 
 SERVER_KIT_2_ALIAS=gardenpi
@@ -358,7 +359,7 @@ The first time, deploy:
 6. makes the app's `.env`, **only if there isn't one**. It's a copy of `.env.example` with:
    - `APP_ENV=production` (`app.expect_env`), `APP_DEBUG=false` and `APP_URL` from the domain, `SESSION_SECURE_COOKIE=true` for an https domain, and the values in `app.env` (by default `LOG_LEVEL=warning`): the production settings the `app-env` health check looks for
    - a new `APP_KEY`
-   - the database: its type's services say which. `postgresql`, `mysql` or `mariadb` there, and setup installed it (no port opened: only the server itself reaches it) with PHP's driver, and deploy sets `DB_CONNECTION` to match. None of them: what the app's `.env.example` says (Laravel's default is SQLite). One database per server: a type that lists two is refused. For SQLite (Laravel's default), `DB_DATABASE` is the full path to `database/database.sqlite`, which is created writable by PHP. For MySQL, MariaDB or PostgreSQL, `DB_DATABASE` is the server's alias, `DB_USERNAME` is `{alias}_user` and `DB_PASSWORD` is `SERVER_KIT_n_DB_PASSWORD`, or random when that isn't set. If that database server runs on the same machine, the database and user are created with that password; otherwise deploy says to create them
+   - the database: `SERVER_KIT_n_DATABASE` in `.env` says which (`postgresql`, `mysql`, `mariadb` or `sqlite`), or else its type's services. `postgresql`, `mysql` or `mariadb` there, and setup installed it (no port opened: only the server itself reaches it) with PHP's driver, and deploy sets `DB_CONNECTION` to match. None of them: what the app's `.env.example` says (Laravel's default is SQLite). One database per server: a type that lists two is refused. For SQLite (Laravel's default), `DB_DATABASE` is the full path to `database/database.sqlite`, which is created writable by PHP. For MySQL, MariaDB or PostgreSQL, `DB_DATABASE` is the server's alias, `DB_USERNAME` is `{alias}_user` and `DB_PASSWORD` is `SERVER_KIT_n_DB_PASSWORD`, or random when that isn't set. If that database server runs on the same machine, the database and user are created with that password; otherwise deploy says to create them
 
    The key and a random password are made on the server and never printed or sent to your machine; a `SERVER_KIT_n_DB_PASSWORD` reaches the server inside the script, on SSH's input, never on a command line. `.env` belongs to the app user and is readable by `www-data` (PHP-FPM) and no one else; the `app-env` health check fails if everyone can read it. An existing `.env` is never changed: edit it on the server (`sudo -u deploy nano .env`)
 

@@ -157,6 +157,7 @@ class SelftestCommand extends Command
                 'SERVER_KIT_1_PATH='.($server->path ?? '/var/www/app'),
                 'SERVER_KIT_1_URL=',   // no domain: never the one in your .env, which may be a live site's
                 "SERVER_KIT_1_BRANCH={$server->branch}",
+                ...(($db = \PaulBonnette\ServerKit\Setup\Database::of($server)) !== null ? ["SERVER_KIT_1_DATABASE={$db}"] : []),
                 ...($server->port !== 22 ? ["SERVER_KIT_1_PORT={$server->port}"] : []),
                 '',
             ]));

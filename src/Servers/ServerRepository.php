@@ -132,7 +132,7 @@ final class ServerRepository
             identity: isset($entry['identity']) ? (string) $entry['identity'] : null,
             config: $this->resolveConfig($type, $entry['ssh_from'] ?? null, [
                 'database_password' => $entry['db_password'] ?? null,
-            ]),
+            ], $entry['database'] ?? null, $name),
             branch: trim((string) ($entry['branch'] ?? '')) ?: 'main',
             type: $type,
             supported: (bool) ($def['supported'] ?? true),
@@ -169,7 +169,7 @@ final class ServerRepository
      *
      * @param  array<string, mixed>  $app  app.* values from the server's own settings
      */
-    public function resolveConfig(string $type, mixed $sshFrom = null, array $app = []): array
+    public function resolveConfig(string $type, mixed $sshFrom = null, array $app = [], ?string $database = null, string $server = ''): array
     {
         $config = $this->config;
         unset($config['servers'], $config['types']);
@@ -177,6 +177,16 @@ final class ServerRepository
         $def = $this->type($type);
         if (isset($def['services'])) {
             $config['standards']['services'] = array_values((array) $def['services']);
+        }
+        // SERVER_KIT_n_DATABASE: this server's database instead of its type's (sqlite: none).
+        $database = strtolower(trim((string) $database));
+        if ($database !== '') {
+            $known = [...array_keys(\PaulBonnette\ServerKit\Setup\Database::SERVICES), 'sqlite'];
+            if (! in_array($database, $known, true)) {
+                throw new InvalidArgumentException("Server '{$server}' has database '{$database}' (SERVER_KIT_n_DATABASE in .env): use ".implode(', ', $known).'.');
+            }
+            $services = array_values(array_diff((array) ($config['standards']['services'] ?? []), array_keys(\PaulBonnette\ServerKit\Setup\Database::SERVICES)));
+            $config['standards']['services'] = $database === 'sqlite' ? $services : [...$services, $database];
         }
         if (($problem = \PaulBonnette\ServerKit\Setup\Database::problem((array) ($config['standards']['services'] ?? []))) !== null) {
             throw new InvalidArgumentException("Type '{$type}' {$problem}");

@@ -31,6 +31,7 @@ class EditCommand extends Command
         {--tags= : Comma-separated tags ("-" to clear)}
         {--branch= : The branch deploy puts on it}
         {--identity= : SSH key file to log in with ("-" to clear)}
+        {--database= : Its database: postgresql, mysql, mariadb or sqlite ("-" for its type\'s)}
         {--db-password= : The app\'s database password ("-" to clear; with no options, asked without echo)}
         {--forget-key : Forget the saved SSH host key (after rebuilding the server)}';
 
@@ -48,6 +49,7 @@ class EditCommand extends Command
         'tags' => ['TAGS', 'Tags, comma separated ("-" for none)'],
         'branch' => ['BRANCH', 'Branch deploy puts on it'],
         'identity' => ['IDENTITY', 'SSH key file ("-" for your usual keys)'],
+        'database' => ['DATABASE', 'Database: postgresql, mysql, mariadb or sqlite ("-" for its type\'s)'],
         'db-password' => ['DB_PASSWORD', 'Database password'],
     ];
 
@@ -199,12 +201,12 @@ class EditCommand extends Command
 
     private static function normalize(string $field, string $value): string
     {
-        if ($value === '-' && in_array($field, ['url', 'tags', 'identity', 'db-password'], true)) {
+        if ($value === '-' && in_array($field, ['url', 'tags', 'identity', 'db-password', 'database'], true)) {
             return '';
         }
 
         return match ($field) {
-            'alias', 'type', 'host' => strtolower($value),
+            'alias', 'type', 'host', 'database' => strtolower($value),
             'url' => $value === '' ? '' : strtolower((string) preg_replace('#^https?://#i', '', rtrim($value, '/'))),
             'path' => rtrim($value, '/'),
             'tags' => implode(',', array_filter(array_map('trim', explode(',', strtolower($value))))),
@@ -228,6 +230,8 @@ class EditCommand extends Command
             'tags' => preg_match('/^([a-z0-9-]+(,[a-z0-9-]+)*)?$/', $value) ? null : 'Tags: letters, digits and -, separated by commas.',
             'branch' => preg_match('#^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+(?<![./])$#', $value) ? null : "{$value} isn't a valid branch name.",
             'db-password' => $value === '' ? null : self::passwordProblem($value),
+            'database' => $value === '' || in_array($value, [...array_keys(\PaulBonnette\ServerKit\Setup\Database::SERVICES), 'sqlite'], true)
+                ? null : "{$value} isn't a database: postgresql, mysql, mariadb or sqlite.",
             'identity' => $value === '' || ! preg_match('/[\x00-\x1f]/', $value) ? null : 'That isn\'t a file path.',
             default => null,
         };
