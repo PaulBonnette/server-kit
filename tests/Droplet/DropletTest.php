@@ -48,19 +48,34 @@ class DropletTest extends TestCase
             $this->markTestSkipped('Set SERVER_KIT_DROPLET to the address of a brand-new server to run the release test.');
         }
 
-        $this->dir = sys_get_temp_dir().'/server-kit-droplet-'.getmypid();
-        @mkdir("{$this->dir}/config", 0755, true);
-        file_put_contents("{$this->dir}/known_hosts", '');
-        file_put_contents("{$this->dir}/.env", "SERVER_KIT_SSH_FROM=\n\nSERVER_KIT_1_ALIAS=droplet\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST={$this->host}\nSERVER_KIT_1_USER=root\nSERVER_KIT_1_PATH=/var/www/app\n");
+        // Kept when the test fails, so SERVER_KIT_DROPLET_RESUME=1 can carry on from after setup.
+        $this->dir = self::stateDir($this->host);
+        $this->resume = (bool) getenv('SERVER_KIT_DROPLET_RESUME');
+        if ($this->resume && ! is_file("{$this->dir}/.env")) {
+            $this->fail('Nothing to resume: no earlier run on this server left its state behind. Run without SERVER_KIT_DROPLET_RESUME.');
+        }
+        if (! $this->resume) {
+            (new Process(['rm', '-rf', $this->dir]))->run();
+            @mkdir("{$this->dir}/config", 0755, true);
+            file_put_contents("{$this->dir}/known_hosts", '');
+            file_put_contents("{$this->dir}/.env", "SERVER_KIT_SSH_FROM=\n\nSERVER_KIT_1_ALIAS=droplet\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST={$this->host}\nSERVER_KIT_1_USER=root\nSERVER_KIT_1_PATH=/var/www/app\n");
+        }
 
         parent::setUp();
         $this->app->setBasePath($this->dir);
         $this->reloadEnv();
     }
 
+    private bool $resume = false;
+
+    private static function stateDir(string $host): string
+    {
+        return sys_get_temp_dir().'/server-kit-droplet-'.substr(sha1($host), 0, 10);
+    }
+
     protected function tearDown(): void
     {
-        if (isset($this->dir)) {
+        if (isset($this->dir) && $this->status()->isSuccess()) {
             (new Process(['rm', '-rf', $this->dir]))->run();
         }
         parent::tearDown();
@@ -69,7 +84,7 @@ class DropletTest extends TestCase
     protected function defineEnvironment($app): void
     {
         // A known_hosts of its own: never touch yours, and a reused address is no problem.
-        $app['config']->set('server-kit.ssh.options.UserKnownHostsFile', sys_get_temp_dir().'/server-kit-droplet-'.getmypid().'/known_hosts');
+        $app['config']->set('server-kit.ssh.options.UserKnownHostsFile', self::stateDir(trim((string) getenv('SERVER_KIT_DROPLET'))).'/known_hosts');
     }
 
     /** What the commands wrote to .env (the login user, who may SSH in, the ntfy topic), as config. */
@@ -141,6 +156,14 @@ class DropletTest extends TestCase
 
     public function test_a_fresh_server_from_start_to_finish(): void
     {
+        if ($this->resume) {
+            $this->step('Resuming after setup: only on the server this test set up (hostname droplet)');
+            $this->assertSame("droplet\n", $this->ssh('admin', 'hostname')->getOutput(), 'Not the server an earlier run of this test set up.');
+            $this->afterSetup();
+
+            return;
+        }
+
         $this->step('The server is fresh: root logs in, no admin user yet');
         $probe = $this->ssh('root', 'id -u admin 2>/dev/null || echo no-admin');
         $this->assertTrue($probe->isSuccessful(), "root can't log in to {$this->host} with your key. The release test needs a brand-new server "
@@ -161,9 +184,16 @@ class DropletTest extends TestCase
         $this->assertSame("root\n", $this->ssh('admin', 'sudo -n whoami')->getOutput(), 'admin has passwordless sudo');
 
         $this->step('server setup: everything the type needs');
-        $this->command('server:setup', ['server-name' => 'droplet', '--yes' => true], exit: 1);   // app-env fails until a deploy
+        $setup = $this->command('server:setup', ['server-name' => 'droplet', '--yes' => true]);
+        $this->assertStringContainsString('Some only pass after the app is deployed', $setup, 'setup says app-env and http wait for a deploy');
         $this->assertNotEmpty(config('server-kit.firewall.sources.admin'), 'setup let this computer in (SERVER_KIT_SSH_FROM)');
 
+        $this->afterSetup();
+    }
+
+    /** From a set-up server on: what a fresh run checks after setup, and what a resumed run starts with. */
+    private function afterSetup(): void
+    {
         $this->step('health after setup');
         $after = $this->health();
         $this->assertHealthy($after, self::EXPECTED_AFTER_SETUP + ['reboot' => $after['reboot']['status'] === 'warn' ? 'warn' : 'ok'], 'after setup');
@@ -174,7 +204,7 @@ class DropletTest extends TestCase
         $this->assertStringContainsString('composer server health --server=droplet', $list);
 
         $this->step('server setup again: nothing to change, nothing breaks');
-        $this->command('server:setup', ['server-name' => 'droplet', '--yes' => true], exit: 1);
+        $this->command('server:setup', ['server-name' => 'droplet', '--yes' => true]);
         $this->assertHealthy($this->health(), self::EXPECTED_AFTER_SETUP + ['reboot' => $after['reboot']['status'] === 'warn' ? 'warn' : 'ok'], 'after setup again');
 
         $this->step('reboot: everything comes back by itself');

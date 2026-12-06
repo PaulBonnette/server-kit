@@ -454,7 +454,7 @@ SERVER_KIT_DROPLET=203.0.113.9 composer test:droplet
 
 It runs what a developer would and checks every result: `health` on the fresh server (it must find what a new server lacks), `user`, `setup`, `health` and `health --list`, `setup` again (nothing may break), a reboot, `health` once more, and `audit`. After setup every check must pass, apart from the few that can't without a deploy and a domain (`app-env`, `http`) and the warnings a single address and a single key give.
 
-It refuses a server that isn't fresh (root can't log in, or there's already an admin user), uses its own `known_hosts` (cloud providers reuse addresses), and keeps its `.env` in a temporary folder, so nothing of yours is read or changed. The address only ever comes from the environment, never from a file in the repository. The server is changed for good: rebuild or delete it afterwards. `composer test` doesn't run it.
+If a step fails, fix it and carry on from after setup with `SERVER_KIT_DROPLET_RESUME=1` added, instead of rebuilding the server: a failed run keeps its state for that. It refuses a server that isn't fresh (root can't log in, or there's already an admin user), uses its own `known_hosts` (cloud providers reuse addresses), and keeps its `.env` in a temporary folder, so nothing of yours is read or changed. The address only ever comes from the environment, never from a file in the repository. The server is changed for good: rebuild or delete it afterwards. `composer test` doesn't run it.
 ## License
 
 [MIT](LICENSE) © 2026 Paul Bonnette
