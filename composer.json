@@ -42,7 +42,11 @@
         }
     },
     "scripts": {
-        "test": "phpunit"
+        "test": "phpunit",
+        "test:droplet": [
+            "Composer\\Config::disableProcessTimeout",
+            "phpunit --testsuite Droplet"
+        ]
     },
     "config": {
         "sort-packages": true
