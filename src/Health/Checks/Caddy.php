@@ -42,6 +42,7 @@ class Caddy extends Check
         echo "restart=\$(bus systemctl show -p Restart --value caddy 2>/dev/null)"
         echo "now=\$(date +%s)"
         [ -n "{$names}" ] || exit 0
+        echo "access_log=\$(grep -c 'output file /var/log/caddy/access.log' /etc/caddy/Caddyfile 2>/dev/null || true)"
         log=\$(asroot journalctl -u caddy --since '-24h' --no-pager -o cat 2>&1 || true)
         printf '%s\\n' "\$log" | grep -m1 '^sudo:' || true
         errs=\$(printf '%s\\n' "\$log" | grep '"level":"error"' | grep -E '"logger":"tls\\.(obtain|renew|issuance)' || true)
@@ -88,6 +89,11 @@ class Caddy extends Check
             $results[] = Result::skip("can't read the certificates without sudo");
 
             return Result::worst($results, 'running');
+        }
+
+        if (Provision::accessLogDays($server) !== null && ($p['access_log'] ?? '1') === '0' && ($p['site_'.$names[0]] ?? 'no') === 'yes') {
+            $results[] = Result::warn('no access log, so composer server stats has nothing to show')
+                ->withHint("Run: composer server deploy --server={$server->name}");
         }
 
         $now = (int) ($p['now'] ?? time());

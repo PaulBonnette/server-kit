@@ -10,6 +10,7 @@ Manage the remote servers that **Laravel and Python projects** run on (Ubuntu se
 composer server list --ping                     # servers in .env, and whether SSH reaches them
 composer server add                             # add a server to .env (asks for address, alias, type, login)
 composer server info                            # each server: site, repository and commit (behind?), services, firewall
+composer server stats website                   # visitors and traffic from the access log (GoAccess); --html for a report
 composer server config --compare                # your types and services next to today's standard ones
 composer server edit test                       # change a server's address, login, domain, ... (asks; or --host= --user= ...)
 composer server ssh --server=production         # open a shell in the app folder
@@ -160,7 +161,7 @@ Settings are kept by type, never by alias, so renaming a server changes nothing 
 | software | `services` | each service in the server's type is running |
 | | `php` `composer` `node` | installed, minimum version, required PHP extensions |
 | web | `dns` | the domain (and its `www.` name, if it has a record) points to the server in public DNS, not elsewhere or through Cloudflare's proxy (run from your machine) |
-| | `coturn` | running, listening on its port over UDP and TCP, a shared secret, no relaying into private networks (when `coturn` is in the type's services) |
+| | `coturn` | running, listening on its port over UDP and TCP, a shared secret, no relaying into private networks or to the server itself (when `coturn` is in the type's services) |
 | | `caddy` | running, restarted by systemd if it stops, a certificate for the domain (and its `www.` name) with enough days left, and no failed attempts to get or renew it in the last 24 hours (read on the server, so it works even when the site isn't reachable from your machine) |
 | | `python` | python3 and the project's venv are recent enough; `pip check` finds no broken dependencies |
 | laravel | `app-env` | the app's `.env` has production settings: `APP_ENV` (`app.expect_env`), `APP_DEBUG` off, no forced `DEBUGBAR_ENABLED`, an `APP_KEY`, the values in `app.env` (e.g. `LOG_LEVEL=warning`), and only the app user and `www-data` can read it. Warns when `APP_URL` isn't the site's address, `SESSION_SECURE_COOKIE` isn't on for an https site, a MySQL/PostgreSQL `DB_PASSWORD` is empty, or `.env` changed after `config:cache` (the app still runs on the old values). Only those lines are read; for the key and password only whether they're set |
@@ -261,6 +262,12 @@ It asks before each change (`--yes` skips the questions). Running it again is sa
 
 To see what each server has, problems or not: `composer server info` (one server: `composer server info website`). It shows the site and app folder, the repository (this project's `origin`), the commit the server is at and how far behind the branch on origin it is, when that was deployed and the front end built, its services and whether they run, and the firewall its services open. It only reads.
 
+### Stats
+
+`composer server stats website` shows visitors and traffic, live in the terminal (q quits), from the site's access log, with [GoAccess](https://goaccess.io) on the server: visitors, page views, top pages, referrers, 404s, browsers and systems, bandwidth, by hour. Add `--html` for an HTML report saved in `storage/app/server-kit/` and opened in your browser, and `--days=7` for the last week only. Nothing goes to an outside service, and nothing is added to the site's pages. GoAccess is installed the first time you ask (Ubuntu's package).
+
+Caddy writes the log (JSON, `/var/log/caddy/access.log`) starting with the first deploy or setup after you update server-kit. It holds visitors' full addresses, for looking into abuse, so only Caddy and root can read it, and logrotate rolls it daily and deletes it after `keep_days` (14). Reports show addresses anonymized (the last part zeroed). `'access_log' => null` turns the log off. Caddy's own rolling only goes by size, so a quiet site would keep its log forever: that's why logrotate does it. The `caddy` health check warns when a site has no access log.
+
 ```bash
 composer server deploy --server=test
 ```
@@ -326,7 +333,7 @@ For WebRTC apps (calls, peer-to-peer games) that need a relay when two browsers 
 - opens those ports in the firewall, as `services.coturn` says (to everyone, by default)
 - turns off coturn's admin console and TLS (plain TURN on 3478 only)
 
-The `coturn` health check confirms it's running, listening over UDP and TCP, using a secret and refusing private networks. Whether the app's secret matches can't be seen from the server. A server behind NAT (a Pi at home) also needs `external-ip=<public address>` in the config, which server-kit doesn't set yet.
+The `coturn` health check confirms it's running, listening over UDP and TCP, using a secret, refusing private networks and TCP relays (`no-tcp-relay`: browsers only relay over UDP, and a TCP relay would make the server a proxy for anyone), and that coturn's own user can't reach the server's own addresses except the relay ports (nftables rules in `/etc/server-kit/coturn-local.nft`, loaded each time coturn starts). Otherwise anyone with relay credentials could reach SSH past ufw, which lets the server's own traffic through. coturn's `denied-peer-ip` can't do this: denying the server's address would stop one relay sending to another. Whether the app's secret matches can't be seen from the server. A server behind NAT (a Pi at home) also needs `external-ip=<public address>` in the config, which server-kit doesn't set yet.
 
 ## Firewall rules
 

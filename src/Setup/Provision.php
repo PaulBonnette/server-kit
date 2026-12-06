@@ -357,6 +357,16 @@ final class Provision
                 $host = '';
             }
         }
+        $keep = self::accessLogDays($server);
+        $log = $keep === null ? '' : <<<CADDY
+
+            \tlog {
+            \t\toutput file /var/log/caddy/access.log {
+            \t\t\troll_disabled
+            \t\t}
+            \t\tformat json
+            \t}
+            CADDY;
         if ($host !== '' && $path !== '') {
             $site = <<<CADDY
 
@@ -365,7 +375,7 @@ final class Provision
             \tencode zstd gzip
             \tphp_fastcgi unix/__SOCK__
             \tfile_server
-            \timport tls-443
+            \timport tls-443{$log}
             }
 
             CADDY;
@@ -410,6 +420,7 @@ final class Provision
         $wwwStep = $wwwStep !== '' ? 'echo '.escapeshellarg($wwwStep) : '';
         $dnsStep = $dnsStep !== '' ? 'echo '.escapeshellarg($dnsStep) : '';
         $idle = escapeshellarg($idle);
+        $logSetup = $keep === null ? '' : self::accessLogSetup($keep);
 
         return self::PRELUDE.<<<SH
         command -v caddy >/dev/null || apt_get install --no-install-recommends caddy >/dev/null
@@ -436,6 +447,7 @@ final class Provision
         sock=\$(ls /run/php/php*-fpm.sock 2>/dev/null | grep -v '/php-fpm.sock\$' | sort -V | tail -1)
         if [ -z "\$sock" ] && [ -n {$hostArg} ]; then echo "error=no PHP-FPM socket in /run/php"; exit 1; fi
 
+        {$logSetup}
         new=\$(mktemp)
         printf '%s' {$caddyfile} | sed -e "s|__ROOT__|\$root|" -e "s|__SOCK__|\$sock|" > "\$new"
         chmod 644 "\$new"
@@ -485,6 +497,26 @@ final class Provision
         '::1', 'fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', 'fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
     ];
 
+    /**
+     * nftables rules: coturn's user can't connect to this server's own addresses
+     * except the relay ports (and DNS). Its denied-peer-ip can't do this: denying
+     * the public address would also stop one relay sending to another.
+     */
+    public static function coturnLocalRules(int $min, int $max): string
+    {
+        return <<<NFT
+        # Written by server-kit (setup): changes here are replaced.
+        table inet server_kit_coturn
+        delete table inet server_kit_coturn
+        table inet server_kit_coturn {
+          chain output {
+            type filter hook output priority 0; policy accept;
+            meta skuid "turnserver" fib daddr type local meta l4proto { tcp, udp } th dport != { 53, {$min}-{$max} } reject
+          }
+        }
+        NFT;
+    }
+
     public static function hasCoturn(Server $server): bool
     {
         return in_array('coturn', (array) $server->setting('standards.services', []), true);
@@ -506,6 +538,7 @@ final class Provision
             return self::PRELUDE."echo 'error=the coturn settings are not usable: port 1-65535, relay_ports like 49160:49260 (above 1023), realm letters, digits, dots and dashes'; exit 1\n";
         }
         $denied = implode("\n", array_map(fn ($range) => "denied-peer-ip={$range}", self::TURN_DENIED_PEERS));
+        $nft = escapeshellarg(self::coturnLocalRules($min, $max));
         $quota = (int) ($c['total_quota'] ?? 2000);
         $lifetime = (int) ($c['max_allocate_lifetime'] ?? 120);
         $nonce = (int) ($c['stale_nonce'] ?? 600);
@@ -522,6 +555,8 @@ final class Provision
         max-allocate-lifetime={$lifetime}
         stale-nonce={$nonce}
         no-multicast-peers
+        # Browsers only relay over UDP; a TCP relay would let anyone use the server as a proxy.
+        no-tcp-relay
         no-cli
         no-tls
         no-dtls
@@ -534,14 +569,26 @@ final class Provision
 
         return self::PRELUDE.<<<SH
         command -v turnserver >/dev/null || apt_get install --no-install-recommends coturn >/dev/null
+        command -v nft >/dev/null || apt_get install --no-install-recommends nftables >/dev/null
         restart=no
         # Older packages only start it with this switched on.
         if [ -f /etc/default/coturn ] && ! grep -qx 'TURNSERVER_ENABLED=1' /etc/default/coturn; then
           echo 'TURNSERVER_ENABLED=1' | asroot tee -a /etc/default/coturn >/dev/null; restart=yes
         fi
 
+        # coturn's own user may not reach this server's addresses, except the relay ports (one
+        # relay to another): otherwise a relay user could reach SSH and the rest past ufw, which
+        # lets the server's own traffic through. Loaded each time coturn starts.
+        rules={$nft}
+        if [ "\$(asroot cat /etc/server-kit/coturn-local.nft 2>/dev/null)" != "\$rules" ]; then
+          asroot install -d /etc/server-kit
+          printf '%s\\n' "\$rules" | asroot tee /etc/server-kit/coturn-local.nft >/dev/null
+          restart=yes
+        fi
+        asroot nft -f /etc/server-kit/coturn-local.nft
+
         dropin=/etc/systemd/system/coturn.service.d/server-kit.conf
-        want=\$(printf '[Service]\\nRestart=on-failure\\nRestartSec=5s')
+        want=\$(printf '[Service]\\nRestart=on-failure\\nRestartSec=5s\\nExecStartPre=+/usr/sbin/nft -f /etc/server-kit/coturn-local.nft')
         if [ "\$(asroot cat \$dropin 2>/dev/null)" != "\$want" ]; then
           asroot install -d /etc/systemd/system/coturn.service.d
           printf '%s\\n' "\$want" | asroot tee \$dropin >/dev/null
@@ -571,9 +618,57 @@ final class Provision
         if [ "\$restart" = yes ] || ! systemctl is-active -q coturn; then asroot systemctl restart coturn; fi
         sleep 1
         if ! systemctl is-active -q coturn; then echo "error=coturn did not start: \$(asroot journalctl -u coturn -n 1 --no-pager -o cat 2>/dev/null)"; exit 1; fi
-        echo "step=coturn relays on port {$port} (UDP and TCP), media on {$min}-{$max}, never into private networks"
+        echo "step=coturn relays on port {$port} (UDP and TCP), media on {$min}-{$max}, never into private networks or to the server itself"
         echo "step=the app's TURN_SECRET must match the secret in /etc/turnserver.conf (static-auth-secret=), readable with sudo"
 
+        SH;
+    }
+
+    /** GoAccess, which makes the reports of composer server stats from the access log. */
+    public static function goaccess(): string
+    {
+        return self::PRELUDE."apt_get install --no-install-recommends goaccess >/dev/null\necho 'step=goaccess installed'\n";
+    }
+
+    /** Days the site's access log is kept, or null when there is none (app.access_log). */
+    public static function accessLogDays(Server $server): ?int
+    {
+        $log = $server->setting('app.access_log', ['keep_days' => 14]);
+
+        return is_array($log) ? max(1, (int) ($log['keep_days'] ?? 14)) : null;
+    }
+
+    /**
+     * The access log's folder (only Caddy and root can read it: it holds visitors'
+     * addresses) and its daily rotation by logrotate, which deletes it after $days.
+     * Caddy's own rolling goes by size only, so a quiet site would keep it forever.
+     */
+    public static function accessLogSetup(int $days): string
+    {
+        $rotate = escapeshellarg(<<<CONF
+        # Written by server-kit (setup and deploy): changes here are replaced.
+        /var/log/caddy/access.log {
+        \tsu caddy caddy
+        \tdaily
+        \trotate {$days}
+        \tmaxage {$days}
+        \tcompress
+        \tdelaycompress
+        \tcopytruncate
+        \tmissingok
+        \tnotifempty
+        }
+        CONF);
+
+        return <<<SH
+        # The access log: only Caddy and root can read it, rolled daily, gone after {$days} days.
+        asroot install -d -o caddy -g caddy -m 750 /var/log/caddy
+        asroot chmod 640 /var/log/caddy/access.log 2>/dev/null || true
+        rotate={$rotate}
+        if [ "\$(asroot cat /etc/logrotate.d/server-kit-caddy 2>/dev/null)" != "\$rotate" ]; then
+          printf '%s\\n' "\$rotate" | asroot tee /etc/logrotate.d/server-kit-caddy >/dev/null
+          echo "step=access log /var/log/caddy/access.log, rolled daily and kept {$days} days (composer server stats)"
+        fi
         SH;
     }
 

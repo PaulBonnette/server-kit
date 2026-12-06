@@ -49,6 +49,7 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\EditCommand::class,
             Console\ConfigCommand::class,
             Console\InfoCommand::class,
+            Console\StatsCommand::class,
         ]);
     }
 }

@@ -306,6 +306,11 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Warn, $www->status);
         $this->assertStringContainsString('no certificate for www.example.com yet. 2 failed attempts', $www->message);
 
+        $noLog = $check->evaluate($site, $out("access_log=0\nsite_example.com=yes\nexpires_example.com={$days(80)}\nerrors_example.com=0"));
+        $this->assertSame(Status::Warn, $noLog->status);
+        $this->assertSame('no access log, so composer server stats has nothing to show', $noLog->message);
+        $this->assertSame(Status::Ok, $check->evaluate($site, $out("access_log=1\nsite_example.com=yes\nexpires_example.com={$days(80)}\nerrors_example.com=0"))->status);
+
         $renewing = $check->evaluate($site, $out("site_example.com=yes\nexpires_example.com={$days(50)}\nerrors_example.com=3\nlast_error_example.com=timeout"));
         $this->assertSame(Status::Warn, $renewing->status, 'renewals failing shows long before the days run low');
         $this->assertStringContainsString('timeout', $renewing->message);
@@ -328,15 +333,17 @@ class ChecksTest extends TestCase
         $this->assertTrue($check->applies($server));
         $this->assertFalse($check->applies($this->server()));
 
-        $ok = $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=1\nauth=1\ndenied=12"));
+        $ok = $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=1\nauth=1\ndenied=12\ntcprelay=1\nlocal=1"));
         $this->assertSame(Status::Ok, $ok->status);
-        $this->assertSame('running on 3478 (UDP and TCP), shared secret, no private networks', $ok->message);
+        $this->assertSame('running on 3478 (UDP and TCP), shared secret, no private networks or the server itself', $ok->message);
 
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output('installed=no'))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("state=failed"))->status);
-        $this->assertSame('not listening on port 3478 over UDP', $check->evaluate($server, new Output("state=active\nudp=0\ntcp=1\nsecret=1\nauth=1\ndenied=12"))->message);
-        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=0\nauth=0\ndenied=12"))->status, 'open relay');
-        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=1\nauth=1\ndenied=0"))->status, 'relays into private networks');
+        $this->assertSame('not listening on port 3478 over UDP', $check->evaluate($server, new Output("state=active\nudp=0\ntcp=1\nsecret=1\nauth=1\ndenied=12\ntcprelay=1\nlocal=1"))->message);
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=0\nauth=0\ndenied=12\ntcprelay=1\nlocal=1"))->status, 'open relay');
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=1\nauth=1\ndenied=0\ntcprelay=1\nlocal=1"))->status, 'relays into private networks');
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=1\nauth=1\ndenied=12\ntcprelay=0\nlocal=1"))->status, 'TCP relay');
+        $this->assertSame("it may relay to this server's own SSH and other services, past the firewall", $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsecret=1\nauth=1\ndenied=12\ntcprelay=1\nlocal=0"))->message);
         $this->assertSame(Status::Skip, $check->evaluate($server, new Output("state=active\nudp=1\ntcp=1\nsudo: a password is required"))->status);
     }
 

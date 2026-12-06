@@ -39,6 +39,8 @@ class Coturn extends Check
         echo "secret=\$(printf '%s\\n' "\$conf" | grep -cE '^static-auth-secret=.{32,}')"
         echo "auth=\$(printf '%s\\n' "\$conf" | grep -cx 'use-auth-secret')"
         echo "denied=\$(printf '%s\\n' "\$conf" | grep -c '^denied-peer-ip=')"
+        echo "tcprelay=\$(printf '%s\\n' "\$conf" | grep -cx 'no-tcp-relay')"
+        echo "local=\$(asroot nft list table inet server_kit_coturn 2>/dev/null | grep -c 'fib daddr type local')"
         SH;
     }
 
@@ -70,8 +72,14 @@ class Coturn extends Check
             if ((int) ($p['denied'] ?? 0) === 0) {
                 $results[] = Result::fail('it may relay into private networks (no denied-peer-ip)')->withHint($setup);
             }
+            if ((int) ($p['tcprelay'] ?? 0) === 0) {
+                $results[] = Result::fail('it relays TCP to anywhere, so anyone can use the server as a proxy (no no-tcp-relay)')->withHint($setup);
+            }
+            if ((int) ($p['local'] ?? 0) === 0) {
+                $results[] = Result::fail("it may relay to this server's own SSH and other services, past the firewall")->withHint($setup);
+            }
         }
 
-        return Result::worst($results, "running on {$port} (UDP and TCP), shared secret, no private networks");
+        return Result::worst($results, "running on {$port} (UDP and TCP), shared secret, no private networks or the server itself");
     }
 }

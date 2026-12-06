@@ -239,6 +239,9 @@ return [
             'folder' => 'public/build',
             'keep_days' => 7,
         ],
+        // Caddy's access log, for `composer server stats` (GoAccess): visitors' full addresses,
+        // readable only with sudo, rolled daily and deleted after keep_days. null = no log.
+        'access_log' => ['keep_days' => 14],
         'certificate_min_days' => 14,   // TLS certificate on SERVER_KIT_n_URL (null = skip); also used by the caddy check
     ],
 

@@ -141,6 +141,26 @@ class ProvisionTest extends TestCase
         }
     }
 
+    public function test_caddy_keeps_an_access_log_for_two_weeks(): void
+    {
+        $here = fn () => ['203.0.113.9'];
+        $script = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), $here);
+
+        $this->assertStringContainsString("output file /var/log/caddy/access.log {\nroll_disabled", str_replace("\t", '', $script));
+        $this->assertStringContainsString('format json', $script);
+        $this->assertStringContainsString('install -d -o caddy -g caddy -m 750 /var/log/caddy', $script, 'only Caddy and root read it');
+        $this->assertStringContainsString("rotate 14\n", str_replace("\t", '', $script));
+        $this->assertStringContainsString("maxage 14\n", str_replace("\t", '', $script));
+        $this->assertStringContainsString('/etc/logrotate.d/server-kit-caddy', $script);
+
+        $week = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['app.access_log' => ['keep_days' => 7]]), $here);
+        $this->assertStringContainsString("rotate 7\n", str_replace("\t", '', $week));
+
+        $off = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['app.access_log' => null]), $here);
+        $this->assertStringNotContainsString('access.log', $off);
+        $this->assertNull(Provision::accessLogDays($this->server(config: ['app.access_log' => null])));
+    }
+
     public function test_caddy_serves_the_domain_over_443_only(): void
     {
         $here = fn () => ['203.0.113.9'];
@@ -253,9 +273,11 @@ class ProvisionTest extends TestCase
         $script = Provision::coturn($server);
 
         foreach (["listening-port=3478\n", "min-port=49160\n", "max-port=49260\n", "use-auth-secret\n", "realm=example.com\n",
-            "no-cli\n", "denied-peer-ip=169.254.0.0-169.254.255.255\n", "denied-peer-ip=10.0.0.0-10.255.255.255\n", 'Restart=on-failure'] as $line) {
+            "no-cli\n", "no-tcp-relay\n", "denied-peer-ip=169.254.0.0-169.254.255.255\n", "denied-peer-ip=10.0.0.0-10.255.255.255\n", 'Restart=on-failure'] as $line) {
             $this->assertStringContainsString($line, $script);
         }
+        $this->assertStringContainsString('meta skuid "turnserver" fib daddr type local meta l4proto { tcp, udp } th dport != { 53, 49160-49260 } reject', $script, "coturn can't reach the server's own services");
+        $this->assertStringContainsString('ExecStartPre=+/usr/sbin/nft -f /etc/server-kit/coturn-local.nft', $script, 'loaded each time coturn starts');
         $this->assertStringContainsString('head -c 32 /dev/urandom', $script, 'the secret is made on the server');
         $this->assertStringContainsString("s/^static-auth-secret=", $script, 'and kept on later runs');
 

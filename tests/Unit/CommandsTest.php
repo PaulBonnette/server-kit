@@ -211,4 +211,22 @@ class CommandsTest extends TestCase
         $this->assertStringContainsString('firewall', $out);
         $this->assertStringContainsString("can't connect", $out);   // gone
     }
+
+    public function test_stats_reads_the_log_and_its_rolled_copies_with_addresses_anonymized(): void
+    {
+        $live = \PaulBonnette\ServerKit\Console\StatsCommand::report(null, false);
+        $this->assertStringContainsString("sudo -n sh -c 'zcat -f /var/log/caddy/access.log*' | goaccess -", $live);
+        $this->assertStringContainsString('--anonymize-ip', $live);
+        $this->assertStringContainsString('"remote_ip":"%h"', $live, 'Caddy 2.6 writes remote_ip, not client_ip');
+        $this->assertStringNotContainsString('--keep-last', $live);
+
+        $html = \PaulBonnette\ServerKit\Console\StatsCommand::report(7, true);
+        $this->assertStringContainsString('--keep-last=7', $html);
+        $this->assertStringContainsString('-o "$out"', $html);
+        $this->assertStringContainsString('rm -f "$out"', $html, 'no report is left on the server');
+
+        $probe = \PaulBonnette\ServerKit\Console\StatsCommand::probe();
+        $this->assertStringContainsString('echo "log=yes"', $probe);
+        $this->assertStringContainsString('command -v goaccess', $probe);
+    }
 }
