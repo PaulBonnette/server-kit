@@ -114,18 +114,22 @@ class WebChecksTest extends TestCase
         }
         $now = time();
         $browser = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/140.0';
-        $entry = fn (int $status, string $uri, ?string $ref = null, int $age = 60, string $ua = '') => json_encode([
+        $entry = fn (int $status, string $uri, ?string $ref = null, int $age = 60, string $ua = '', string $ip = '198.51.100.7') => json_encode([
             'ts' => $now - $age, 'status' => $status,
-            'request' => ['host' => 'example.com', 'uri' => $uri, 'headers' => ($ref ? ['Referer' => [$ref]] : []) + ['User-Agent' => [$ua ?: $browser]]],
+            'request' => ['client_ip' => $ip, 'host' => 'example.com', 'uri' => $uri, 'headers' => ($ref ? ['Referer' => [$ref]] : []) + ['User-Agent' => [$ua ?: $browser]]],
         ]);
         $log = tempnam(sys_get_temp_dir(), 'caddy');
         file_put_contents($log, implode("\n", [
             $entry(200, '/'),
+            $entry(200, '/blog', null, 61),   // the visitor loads /blog, then clicks its broken link
             $entry(404, '/.git/config'),
             $entry(404, '/.git/config?x=1'),
             $entry(404, '/blog/old', 'https://example.com/blog'),
             $entry(404, '/elsewhere', 'https://other.site/page'),
             $entry(404, '/yesterday', null, 90000),
+            // a scanner: says it came from /blog, but never loaded it
+            $entry(404, '/xmlrpc.php', 'https://example.com/blog', 60, '', '203.0.113.66'),
+            $entry(404, '/.git/config', 'https://example.com/.git/config', 60, '', '203.0.113.66'),
             // Google re-reading an old copy of a page: not a broken link
             $entry(404, '/_next/static/old.js', 'https://example.com/blog', 60, 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) Chrome/141 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'),
             'not json',
@@ -137,10 +141,10 @@ class WebChecksTest extends TestCase
         unlink($log);
 
         $out = new Output($process->getOutput());
-        $this->assertSame(['total' => '6', 'missing' => '5', 'paths' => '4'], array_intersect_key($out->pairs(), array_flip(['total', 'missing', 'paths'])));
-        $this->assertContains('top 2 /.git/config', $out->lines());
+        $this->assertSame(['total' => '9', 'missing' => '7', 'paths' => '5'], array_intersect_key($out->pairs(), array_flip(['total', 'missing', 'paths'])));
+        $this->assertContains('top 3 /.git/config', $out->lines());
         $this->assertContains('broken 1 /blog/old /blog', $out->lines());
-        $this->assertSame(['broken 1 /blog/old /blog'], array_values(preg_grep('/^broken /', $out->lines())), "a crawler's 404 isn't a broken link");
+        $this->assertSame(['broken 1 /blog/old /blog'], array_values(preg_grep('/^broken /', $out->lines())), "a crawler's or a scanner's 404 isn't a broken link");
         // Only Caddy and root can open /var/log/caddy: looking for the log without root says it isn't there.
         $this->assertStringContainsString("asroot test -e '/var/log/caddy/access.log'", (new Checks\NotFound)->command($this->site()));
     }

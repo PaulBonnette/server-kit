@@ -13,8 +13,8 @@ use PaulBonnette\ServerKit\Setup\Provision;
  * addresses asked for most. Most are bots trying their luck (/.git/config,
  * /wp-login.php) and are only reported. It warns about broken links: a 404 that
  * came from one of the site's own pages (its referrer is the site), which a
- * visitor really clicked. Not a crawler's: search engines re-read old copies of
- * pages and ask for files the site no longer has (the same rule as daily stats).
+ * visitor really clicked: the same visitor loaded that page first. Crawlers
+ * (the same rule as daily stats) and scanners that make up a referrer don't count.
  */
 class NotFound extends Check
 {
@@ -40,6 +40,7 @@ class NotFound extends Check
         from urllib.parse import urlsplit
         BOT = re.compile(r'bot|crawl|spider|slurp|curl|wget|python|httpx|go-http|java/|okhttp|libwww|scan|headless|monitor|uptime|preview|facebookexternalhit', re.I)
         since, total, missing, broken = time.time() - 86400, 0, Counter(), Counter()
+        loaded = set()   # (address, path) of pages loaded, so a click from them is real
         with open(sys.argv[1], errors='replace') as f:
             for line in f:
                 try:
@@ -49,16 +50,20 @@ class NotFound extends Check
                 if e.get('ts', 0) < since:
                     continue
                 total += 1
-                if e.get('status') != 404:
-                    continue
                 r = e.get('request', {})
+                who = r.get('client_ip') or r.get('remote_ip') or ''
+                if e.get('status') != 404:
+                    if e.get('status', 0) < 400:
+                        loaded.add((who, urlsplit(r.get('uri', '')).path or '/'))
+                    continue
                 path = urlsplit(r.get('uri', '')).path or '/'
                 missing[path] += 1
                 h = r.get('headers') if isinstance(r.get('headers'), dict) else {}
                 ref = (h.get('Referer') or [''])[0]
                 host = r.get('host', '').lower()
                 ua = (h.get('User-Agent') or [''])[0]
-                if ref and host and ua and not BOT.search(ua) and urlsplit(ref).netloc.lower() in (host, 'www.' + host, host.removeprefix('www.')):
+                if ref and host and ua and not BOT.search(ua) and urlsplit(ref).netloc.lower() in (host, 'www.' + host, host.removeprefix('www.')) \
+                        and (who, urlsplit(ref).path or '/') in loaded:
                     broken[(path, urlsplit(ref).path or '/')] += 1
         print(f"total={total}")
         print(f"missing={sum(missing.values())}")
