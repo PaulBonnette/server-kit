@@ -380,7 +380,7 @@ class SelftestCommand extends Command
 
         $this->step('health --security: the security standard');
         $audit = $this->command('server:health', ['servers' => [$this->alias], '--security' => true]);
-        $this->expect(str_contains($audit, 'No failures.'), 'health --security should find no failures');
+        $this->expect(str_contains($audit, 'No failures'), 'health --security should find no failures');
     }
 
     private function server(): Server

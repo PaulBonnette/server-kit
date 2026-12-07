@@ -26,7 +26,7 @@ class DeployedTest extends TestCase
         (new Process(['rm', '-rf', $base]))->run();
         $this->origin = "{$base}/acme/shop.git";
         $this->project = "{$base}/project";
-        $git = fn (array $args, string $in) => tap(new Process(['git', ...$args], $in, ['GIT_AUTHOR_NAME' => 't', 'GIT_AUTHOR_EMAIL' => 't@example.com', 'GIT_COMMITTER_NAME' => 't', 'GIT_COMMITTER_EMAIL' => 't@example.com']))->mustRun();
+        $git = fn (array $args, string $in) => $this->git($args, $in);
         @mkdir($this->origin, 0755, true);
         @mkdir($this->project, 0755, true);
         $git(['init', '-q', '--bare', '-b', 'main'], $this->origin);
@@ -39,6 +39,43 @@ class DeployedTest extends TestCase
         $git(['push', '-q', 'origin', 'main'], $this->project);
         $this->app->setBasePath($this->project);
         (new \ReflectionProperty(Deployed::class, 'origin'))->setValue(null, []);
+    }
+
+    private function git(array $args, ?string $in = null): Process
+    {
+        return tap(new Process(['git', ...$args], $in ?? $this->project, ['GIT_AUTHOR_NAME' => 't', 'GIT_AUTHOR_EMAIL' => 't@example.com', 'GIT_COMMITTER_NAME' => 't', 'GIT_COMMITTER_EMAIL' => 't@example.com']))->mustRun();
+    }
+
+    /** Commit a composer.lock with these packages and dev packages, push it; its commit. */
+    private function lock(array $packages, array $dev): string
+    {
+        $lock = ['packages' => array_map(fn ($p) => ['name' => $p, 'version' => '1.0'], $packages), 'packages-dev' => array_map(fn ($p) => ['name' => $p, 'version' => '1.0'], $dev)];
+        file_put_contents("{$this->project}/composer.lock", json_encode($lock, JSON_PRETTY_PRINT));
+        $this->git(['add', 'composer.lock']);
+        $this->git(['commit', '-q', '-m', 'lock']);
+        $this->git(['push', '-q', 'origin', 'main']);
+        (new \ReflectionProperty(Deployed::class, 'origin'))->setValue(null, []);
+
+        return trim($this->git(['rev-parse', 'HEAD'])->getOutput());
+    }
+
+    public function test_commits_that_only_change_development_packages_dont_count(): void
+    {
+        $deployed = $this->lock(['laravel/framework'], ['phpunit/phpunit']);
+        $this->lock(['laravel/framework'], ['phpunit/phpunit', 'paulbonnette/server-kit']);
+
+        $result = $this->check($deployed);
+        $this->assertSame(Status::Ok, $result->status, $result->message);
+        $this->assertStringContainsString('only changed development packages since', $result->message);
+
+        $this->lock(['laravel/framework', 'guzzlehttp/guzzle'], ['phpunit/phpunit', 'paulbonnette/server-kit']);
+        $this->assertSame(Status::Warn, $this->check($deployed)->status, 'a production package changed');
+
+        file_put_contents("{$this->project}/routes.php", '<?php');
+        $this->git(['add', 'routes.php']);
+        $this->git(['commit', '-q', '-m', 'code']);
+        $this->git(['push', '-q', 'origin', 'main']);
+        $this->assertFalse(Deployed::onlyDevPackages($deployed, trim($this->git(['rev-parse', 'HEAD'])->getOutput())), 'code changed');
     }
 
     protected function tearDown(): void

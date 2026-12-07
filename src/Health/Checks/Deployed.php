@@ -12,7 +12,9 @@ use Symfony\Component\Process\Process;
  * The server has the latest of its branch: the commit its clone is at (read on
  * the server) against the branch on this project's origin (asked from this
  * computer, once per branch). Warns when it's behind, so a forgotten deploy
- * shows in health --list. Skipped for a server that runs another project's
+ * shows in health --list. Commits that only change development packages
+ * (composer.lock's packages-dev, which composer install --no-dev never puts on
+ * the server) don't count: the site would be the same after a deploy. Skipped for a server that runs another project's
  * code than this one's, and before the first deploy.
  */
 class Deployed extends Check
@@ -66,6 +68,10 @@ class Deployed extends Check
             return Result::ok("up to date: ".substr($here, 0, 7).", the same as {$server->branch} on origin");
         }
 
+        if (self::onlyDevPackages($here, $origin)) {
+            return Result::ok('up to date: '.substr($here, 0, 7).", {$server->branch} on origin only changed development packages since (".substr($origin, 0, 7).')');
+        }
+
         $count = new Process(['git', 'rev-list', '--count', "{$here}..{$origin}"], base_path());
         $count->run();
         $n = trim($count->getOutput());
@@ -75,6 +81,30 @@ class Deployed extends Check
 
         return Result::warn('out of date: '.substr($here, 0, 7)." is {$behind} {$server->branch} on origin (".substr($origin, 0, 7).')')
             ->withHint("Deploy it: composer server deploy {$server->name}");
+    }
+
+    /**
+     * Whether everything between the two commits is development packages:
+     * only composer.lock changed, and not its production packages. False when
+     * this computer doesn't have both commits.
+     */
+    public static function onlyDevPackages(string $here, string $origin): bool
+    {
+        $files = new Process(['git', 'diff', '--name-only', $here, $origin], base_path());
+        $files->run();
+        if (! $files->isSuccessful() || preg_split('/\R/', trim($files->getOutput())) !== ['composer.lock']) {
+            return false;
+        }
+        $packages = function (string $commit): ?array {
+            $show = new Process(['git', 'show', "{$commit}:composer.lock"], base_path());
+            $show->run();
+            $lock = json_decode($show->getOutput(), true);
+
+            return $show->isSuccessful() && is_array($lock) ? ($lock['packages'] ?? []) : null;
+        };
+        $before = $packages($here);
+
+        return $before !== null && $before === $packages($origin);
     }
 
     /** This project's origin, or null. */

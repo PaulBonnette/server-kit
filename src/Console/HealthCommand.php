@@ -139,9 +139,14 @@ class HealthCommand extends Command
         $failed = count(array_filter($reports, fn ($r) => $r->worst() === Status::Fail));
         $this->newLine();
         $tip = $this->option('warn') ? '' : ' <fg=gray>(--warn shows only warnings and failures)</>';
+        // Warnings too, so the last line never reads as all clear when it isn't.
+        $warnings = array_sum(array_map(fn ($r) => $r->count(Status::Warn), $reports));
+        $warned = count(array_filter($reports, fn ($r) => $r->count(Status::Warn) > 0));
+        $plural = fn (int $n, string $what) => "{$n} {$what}".($n === 1 ? '' : 's');
+        $alsoWarn = $warnings === 0 ? '' : ' <fg=yellow>'.$plural($warnings, 'warning').' on '.$plural($warned, 'server').'.</>';
         $failed === 0
-            ? $this->line('<fg=green>No failures.</>'.$tip)
-            : $this->line("<fg=red>{$failed} server".($failed === 1 ? '' : 's').' with failures.</>'.$tip);
+            ? $this->line(($warnings === 0 ? '<fg=green>No failures, no warnings.</>' : '<fg=green>No failures.</>').$alsoWarn.$tip)
+            : $this->line('<fg=red>'.$plural($failed, 'server').' with failures.</>'.$alsoWarn.$tip);
     }
 
     /**
