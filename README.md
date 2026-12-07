@@ -72,7 +72,7 @@ From the site's own access log, read on the server with GoAccess: nothing goes t
 | | |
 |---|---|
 | `list`, `add`, `edit` | the servers in `.env`; `edit NAME --forget-key` after rebuilding one |
-| `ssh`, `run -- CMD` | a shell in the app folder; one command on many servers |
+| `ssh`, `run` | a shell in the app folder; one command on the servers you name, at once (`run --server=all -- uptime`) |
 | `user`, `setup` | the admin user and key-only SSH; everything the server's type needs |
 | `deploy`, `branch`, `path` | put the project on a server; which branch and folder it gets |
 | `health`, `links` | is anything wrong (`--list`, `--warn`, `--security`); does every link work (too slow for health) |
