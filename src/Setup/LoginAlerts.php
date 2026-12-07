@@ -131,6 +131,15 @@ final class LoginAlerts
         CONF;
     }
 
+    /**
+     * The topic, for output people may paste somewhere: its start only, e.g.
+     * "server-kit-0a1b… (SERVER_KIT_NTFY_TOPIC in .env)". Anyone with the whole topic reads the alerts.
+     */
+    public static function masked(string $topic): string
+    {
+        return substr($topic, 0, min(15, intdiv(strlen($topic), 2))).'… (SERVER_KIT_NTFY_TOPIC in .env)';
+    }
+
     /** The ntfy topic (SERVER_KIT_NTFY_TOPIC), or null when there is none yet. */
     public static function topic(Server $server): ?string
     {

@@ -141,7 +141,7 @@ class SetupCommand extends Command
             $this->line('  • firewall (ufw): exactly the rules in config, shown before switching on');
         }
         if ($topic !== null) {
-            $this->line("  • login alerts to ntfy topic {$topic}: a message when ".LoginAlerts::describe($server));
+            $this->line("  • login alerts to ntfy topic ".LoginAlerts::masked($topic).": a message when ".LoginAlerts::describe($server));
         }
         $this->newLine();
         if (! $this->ask_('Go ahead?', true)) {

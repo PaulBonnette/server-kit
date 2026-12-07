@@ -376,4 +376,13 @@ class LoginAlertsTest extends TestCase
             ->expectsOutputToContain('--yes')
             ->assertFailed();
     }
+
+    public function test_output_shows_only_the_start_of_the_topic(): void
+    {
+        $masked = LoginAlerts::masked('server-kit-0a1b2c3d4e5f6a7b8c9d0e1f');
+
+        $this->assertSame('server-kit-0a1b… (SERVER_KIT_NTFY_TOPIC in .env)', $masked);
+        $this->assertStringNotContainsString('2c3d', $masked);
+        $this->assertSame('abc… (SERVER_KIT_NTFY_TOPIC in .env)', LoginAlerts::masked('abcdefg'), 'a short topic: half of it at most');
+    }
 }
