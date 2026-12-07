@@ -13,7 +13,8 @@ use PaulBonnette\ServerKit\Setup\Provision;
  * addresses asked for most. Most are bots trying their luck (/.git/config,
  * /wp-login.php) and are only reported. It warns about broken links: a 404 that
  * came from one of the site's own pages (its referrer is the site), which a
- * visitor really clicked.
+ * visitor really clicked. Not a crawler's: search engines re-read old copies of
+ * pages and ask for files the site no longer has (the same rule as daily stats).
  */
 class NotFound extends Check
 {
@@ -34,9 +35,10 @@ class NotFound extends Check
         # As root: only Caddy and root can open /var/log/caddy (the log holds visitors' addresses).
         asroot test -e {$log} || { echo "log=none"; exit 0; }
         asroot python3 - {$log} 2>&1 <<'PY'
-        import json, sys, time
+        import json, re, sys, time
         from collections import Counter
         from urllib.parse import urlsplit
+        BOT = re.compile(r'bot|crawl|spider|slurp|curl|wget|python|httpx|go-http|java/|okhttp|libwww|scan|headless|monitor|uptime|preview|facebookexternalhit', re.I)
         since, total, missing, broken = time.time() - 86400, 0, Counter(), Counter()
         with open(sys.argv[1], errors='replace') as f:
             for line in f:
@@ -55,7 +57,8 @@ class NotFound extends Check
                 h = r.get('headers') if isinstance(r.get('headers'), dict) else {}
                 ref = (h.get('Referer') or [''])[0]
                 host = r.get('host', '').lower()
-                if ref and host and urlsplit(ref).netloc.lower() in (host, 'www.' + host, host.removeprefix('www.')):
+                ua = (h.get('User-Agent') or [''])[0]
+                if ref and host and ua and not BOT.search(ua) and urlsplit(ref).netloc.lower() in (host, 'www.' + host, host.removeprefix('www.')):
                     broken[(path, urlsplit(ref).path or '/')] += 1
         print(f"total={total}")
         print(f"missing={sum(missing.values())}")
