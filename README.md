@@ -57,6 +57,16 @@ The details, and how to fix each problem: composer server health --server=test
 
 All servers are checked at the same time. `health` exits with 1 when anything fails, so it can run from cron or CI.
 
+### Visitors
+
+```bash
+composer server stats website              # visitors, pages, referrers, 404s, live in the terminal (q quits)
+composer server stats website --html       # the same as a report in your browser (--days=7: the last week)
+composer server stats website --trend      # visitors week by week, kept for good (--by=month)
+```
+
+From the site's own access log, read on the server with GoAccess: nothing goes to an outside service, and nothing is added to your pages. Addresses are hidden in reports, and the log itself is deleted after 14 days.
+
 ## All commands
 
 | | |
