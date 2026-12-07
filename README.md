@@ -114,13 +114,16 @@ The standards live in the package, so `composer update` brings new checks and fi
 
 ## What health checks
 
-- **system:** operating system, pending and security updates, reboot needed, disk, memory, load, clock
-- **security:** the firewall matches the config and SSH isn't open to everyone, the admin and app users, a backup key, SSH keys only and no root login, fail2ban, login alerts reach your phone, automatic updates
-- **software:** the type's services run, PHP and its extensions, Composer
-- **app:** the production `.env` (`APP_DEBUG` off, a key, who can read it), **the server has the latest of its branch** (warns when a deploy was forgotten), the scheduler, queue workers, backups, scheduled jobs
-- **web:** DNS points here, Caddy and its certificate, the site answers, **no private file is served** (`.env` and its backups, `.git`, the SQLite database, dumps and archives, tokens, Laravel's debug tools) and **nothing private is in `public/`**, the sitemap, and 404s, with broken links
+Checks are shown in groups, from the machine up to the website. Within a group the most basic comes first, so the first ✗ is usually the cause of the ones after it.
 
-A failed check says how to fix it.
+- **system:** operating system, disk, memory, load, clock
+- **updates:** pending and security updates, reboot needed, automatic updates on
+- **access:** the firewall matches the config and SSH isn't open to everyone, SSH keys only and no root login, the admin and app users, a backup key, fail2ban, login alerts reach your phone
+- **software:** the type's services run (named, e.g. `postgresql`), PHP and its extensions, Composer
+- **app:** the production `.env` (`APP_DEBUG` off, a key, who can read it), **the server has the latest of its branch** (warns when a deploy was forgotten), the scheduler, queue workers, backups, scheduled jobs
+- **website:** DNS points here, Caddy and its certificate, the site answers, **no private file is served** (`.env` and its backups, `.git`, the SQLite database, dumps and archives, tokens, Laravel's debug tools) and **nothing private is in `public/`**, the sitemap, and 404s, with broken links
+
+`--security` shows only **updates** and **access**, plus the private-file checks. A failed check says how to fix it.
 
 ## Safety
 

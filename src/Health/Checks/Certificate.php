@@ -14,6 +14,8 @@ class Certificate extends Check
 
     public function category(): string { return 'laravel'; }
 
+    public function group(): string { return 'website'; }
+
     public function applies(Server $server): bool
     {
         return $server->url !== null
