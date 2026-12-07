@@ -203,14 +203,14 @@ class CommandsTest extends TestCase
         $this->assertSame("can't connect: ssh: connect to host 203.0.113.9 port 22: Connection timed out",
             \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "Warning: Permanently added 'x' (ED25519) to the list of known hosts.\nssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
 
-        // SSH only from SERVER_KIT_SSH_FROM: a timeout is most likely a new address the firewall doesn't know.
+        // SSH only from SERVER_KIT_SSH_FROM: a timeout shows your public address, a reminder you may have moved.
+        \Illuminate\Support\Facades\Http::fake(['api.ipify.org' => \Illuminate\Support\Facades\Http::response("192.0.2.77\n")]);
         $locked = new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', 'admin', config: ['firewall' => ['sources' => ['admin' => ['198.51.100.25']]]]);
-        $timedOut = \PaulBonnette\ServerKit\Ssh\SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n");
-        $this->assertStringStartsWith("can't connect: ssh: connect to host 203.0.113.9 port 22: Connection timed out. SSH is open only to the SERVER_KIT_SSH_FROM", $timedOut);
-        $this->assertStringContainsString('sudo ufw allow from <your IP> to any port 22 proto tcp, then composer server setup --server=web --no-upgrade', $timedOut);
-        $this->assertStringNotContainsString('SERVER_KIT_SSH_FROM', \PaulBonnette\ServerKit\Ssh\SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection refused\n"));
+        $this->assertSame("can't connect: ssh: connect to host 203.0.113.9 port 22: Connection timed out (you're at 192.0.2.77)",
+            \PaulBonnette\ServerKit\Ssh\SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
+        $this->assertStringNotContainsString("you're at", \PaulBonnette\ServerKit\Ssh\SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection refused\n"));
         $open = new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', 'admin', config: ['firewall' => ['ssh_from_anywhere' => true, 'sources' => ['admin' => ['198.51.100.25']]]]);
-        $this->assertStringNotContainsString('SERVER_KIT_SSH_FROM', \PaulBonnette\ServerKit\Ssh\SshError::explain($open, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
+        $this->assertStringNotContainsString("you're at", \PaulBonnette\ServerKit\Ssh\SshError::explain($open, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
     }
 
     public function test_the_only_server_is_used_without_naming_it(): void

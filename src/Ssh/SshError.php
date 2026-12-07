@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Ssh;
 
+use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /** What an SSH failure means, in one line, with what to do when there's something to do. */
@@ -17,14 +18,14 @@ final class SshError
         }
 
         $why = "can't connect: ".(self::firstLine($stderr) ?: 'ssh failed');
+        $ip = self::firewallMayBlock($server, $stderr) ? self::publicIp() : null;
 
-        return self::firewallMayBlock($server, $stderr) ? $why.'. '.self::newAddressHint($server) : $why;
+        return $ip ? "{$why} (you're at {$ip})" : $why;
     }
 
     /**
      * A timeout while SSH is open only to SERVER_KIT_SSH_FROM: most often you're
-     * on an address the server's firewall hasn't been told about. A .env change
-     * only reaches the server with setup, and setup needs SSH.
+     * on an address the server's firewall hasn't been told about yet.
      */
     private static function firewallMayBlock(Server $server, string $stderr): bool
     {
@@ -33,11 +34,23 @@ final class SshError
             && (array) $server->setting('firewall.sources.admin', []) !== [];
     }
 
-    private static function newAddressHint(Server $server): string
+    private static ?string $publicIp = null;
+
+    /** This computer's public address, looked up once, or null when the lookup fails. */
+    private static function publicIp(): ?string
     {
-        return 'SSH is open only to the SERVER_KIT_SSH_FROM addresses of the last setup: on a new address, .env alone does not change the server. '
-            ."From your provider's console: sudo ufw allow from <your IP> to any port {$server->port} proto tcp, "
-            ."then composer server setup --server={$server->name} --no-upgrade";
+        if (self::$publicIp === null) {
+            try {
+                self::$publicIp = trim(Http::timeout(5)->get('https://api.ipify.org')->body());
+            } catch (\Throwable) {
+                self::$publicIp = '';
+            }
+            if (filter_var(self::$publicIp, FILTER_VALIDATE_IP) === false) {
+                self::$publicIp = '';
+            }
+        }
+
+        return self::$publicIp ?: null;
     }
 
     /** The first line that says something: not ssh's "Permanently added" note or a row of @ signs. */
