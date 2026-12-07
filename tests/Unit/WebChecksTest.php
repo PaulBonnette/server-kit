@@ -36,6 +36,35 @@ class WebChecksTest extends TestCase
         $this->assertSame('anyone can download /.env, /.git/config', $result->message);
     }
 
+    public function test_exposed_finds_the_database_backups_tokens_and_laravels_tools(): void
+    {
+        Http::fake(fn ($request) => match (parse_url($request->url(), PHP_URL_PATH)) {
+            '/database/database.sqlite' => Http::response("SQLite format 3\x00\x10\x00", 206),   // just the start: Range
+            '/site.zip' => Http::response("PK\x03\x04\x14\x00", 206),
+            '/dump.sql' => Http::response("-- MySQL dump 10.13\nCREATE TABLE `users` (\n"),
+            '/auth.json' => Http::response('{"github-oauth": {"github.com": "ghp_x"}}'),
+            '/_ignition/health-check' => Http::response('{"can_execute_commands":true}'),
+            '/.env~' => Http::response("APP_KEY=base64:abc\n"),
+            default => Http::response('', 404),
+        });
+
+        $result = (new Checks\Exposed)->evaluate($this->site(), null);
+
+        $this->assertSame(Status::Fail, $result->status);
+        $this->assertEqualsCanonicalizing(['/database/database.sqlite', '/site.zip', '/dump.sql', '/auth.json', '/_ignition/health-check', '/.env~'], $result->details);
+        Http::assertSent(fn ($request) => $request->header('Range') === ['bytes=0-65535']);
+    }
+
+    public function test_exposed_warns_when_the_site_does_not_answer(): void
+    {
+        Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException('cURL error 7: Failed to connect'));
+
+        $result = (new Checks\Exposed)->evaluate($this->site(), null);
+
+        $this->assertSame(Status::Warn, $result->status);
+        $this->assertStringContainsString('did not answer: cURL error 7', $result->message);
+    }
+
     public function test_sitemap(): void
     {
         Http::fake([

@@ -51,6 +51,7 @@ class SelftestCommand extends Command
         'firewall' => ['ok', 'warn'],   // warn: SSH from one address only, a lockout risk
         'access' => ['ok', 'warn'],     // warn: one key only
         'app-env' => ['fail'],          // no app deployed yet
+        'public-files' => ['skip'],     // no public/ before a deploy
         'http' => ['warn'],             // no domain
         'exposed' => ['skip'],
         'sitemap' => ['skip'],

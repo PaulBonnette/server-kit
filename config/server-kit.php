@@ -364,6 +364,7 @@ return [
             Checks\HttpOk::class,
             Checks\Certificate::class,
             Checks\Exposed::class,
+            Checks\PublicFiles::class,
             Checks\Sitemap::class,
             Checks\NotFound::class,
         ],
