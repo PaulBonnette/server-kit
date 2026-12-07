@@ -18,9 +18,35 @@ final class SshError
         }
 
         $why = "can't connect: ".(self::firstLine($stderr) ?: 'ssh failed');
-        $ip = self::firewallMayBlock($server, $stderr) ? self::publicIp() : null;
+        $where = self::firewallMayBlock($server, $stderr) ? self::whereYouAre(self::localIp(), self::publicIp()) : null;
 
-        return $ip ? "{$why} (you're at {$ip})" : $why;
+        return $where ? "{$why} ({$where})" : $why;
+    }
+
+    /**
+     * Both addresses, since either can be the one the firewall sees: the local
+     * one for a server on your network (a Pi), the public one for a cloud server.
+     */
+    public static function whereYouAre(?string $local, ?string $public): ?string
+    {
+        $parts = array_filter(['local' => $local, 'public' => $public]);
+
+        return $parts === [] ? null
+            : "you're at ".implode(', ', array_map(fn ($ip, $kind) => "{$ip} {$kind}", $parts, array_keys($parts)));
+    }
+
+    /** The address this computer sends from on its network: a UDP "connect" sends nothing. */
+    private static function localIp(): ?string
+    {
+        $socket = @stream_socket_client('udp://8.8.8.8:53', $errno, $error, 1);
+        if ($socket === false) {
+            return null;
+        }
+        $name = (string) stream_socket_get_name($socket, false);
+        fclose($socket);
+        $ip = substr($name, 0, (int) strrpos($name, ':'));
+
+        return filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : null;
     }
 
     /**

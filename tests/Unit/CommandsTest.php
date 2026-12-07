@@ -203,11 +203,14 @@ class CommandsTest extends TestCase
         $this->assertSame("can't connect: ssh: connect to host 203.0.113.9 port 22: Connection timed out",
             \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "Warning: Permanently added 'x' (ED25519) to the list of known hosts.\nssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
 
-        // SSH only from SERVER_KIT_SSH_FROM: a timeout shows your public address, a reminder you may have moved.
+        // SSH only from SERVER_KIT_SSH_FROM: a timeout shows your local and public addresses, a reminder you may have moved.
         \Illuminate\Support\Facades\Http::fake(['api.ipify.org' => \Illuminate\Support\Facades\Http::response("192.0.2.77\n")]);
         $locked = new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', 'admin', config: ['firewall' => ['sources' => ['admin' => ['198.51.100.25']]]]);
-        $this->assertSame("can't connect: ssh: connect to host 203.0.113.9 port 22: Connection timed out (you're at 192.0.2.77)",
+        $this->assertMatchesRegularExpression("/^can't connect: ssh: connect to host 203\\.0\\.113\\.9 port 22: Connection timed out \\(you're at (\\S+ local, )?192\\.0\\.2\\.77 public\\)$/",
             \PaulBonnette\ServerKit\Ssh\SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
+        $this->assertSame("you're at 192.168.1.20 local, 192.0.2.77 public", \PaulBonnette\ServerKit\Ssh\SshError::whereYouAre('192.168.1.20', '192.0.2.77'));
+        $this->assertSame("you're at 192.168.1.20 local", \PaulBonnette\ServerKit\Ssh\SshError::whereYouAre('192.168.1.20', null));
+        $this->assertNull(\PaulBonnette\ServerKit\Ssh\SshError::whereYouAre(null, null));
         $this->assertStringNotContainsString("you're at", \PaulBonnette\ServerKit\Ssh\SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection refused\n"));
         $open = new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', 'admin', config: ['firewall' => ['ssh_from_anywhere' => true, 'sources' => ['admin' => ['198.51.100.25']]]]);
         $this->assertStringNotContainsString("you're at", \PaulBonnette\ServerKit\Ssh\SshError::explain($open, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
