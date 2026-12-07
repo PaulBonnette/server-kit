@@ -31,7 +31,8 @@ class NotFound extends Check
         $log = self::arg('/var/log/caddy/access.log');
 
         return <<<SH
-        [ -e {$log} ] || { echo "log=none"; exit 0; }
+        # As root: only Caddy and root can open /var/log/caddy (the log holds visitors' addresses).
+        asroot test -e {$log} || { echo "log=none"; exit 0; }
         asroot python3 - {$log} 2>&1 <<'PY'
         import json, sys, time
         from collections import Counter

@@ -137,5 +137,7 @@ class WebChecksTest extends TestCase
         $this->assertSame(['total' => '5', 'missing' => '4', 'paths' => '3'], array_intersect_key($out->pairs(), array_flip(['total', 'missing', 'paths'])));
         $this->assertContains('top 2 /.git/config', $out->lines());
         $this->assertContains('broken 1 /blog/old /blog', $out->lines());
+        // Only Caddy and root can open /var/log/caddy: looking for the log without root says it isn't there.
+        $this->assertStringContainsString("asroot test -e '/var/log/caddy/access.log'", (new Checks\NotFound)->command($this->site()));
     }
 }
