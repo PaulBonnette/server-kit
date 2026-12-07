@@ -23,6 +23,9 @@ class Missing extends Check
 
     public function category(): string { return 'system'; }
 
+    /** Last, under its own heading: a check this server-kit doesn't have. */
+    public function group(): string { return 'other'; }
+
     public function command(Server $server): ?string
     {
         return null;

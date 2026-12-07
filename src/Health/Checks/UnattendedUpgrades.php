@@ -14,6 +14,8 @@ class UnattendedUpgrades extends Check
 
     public function category(): string { return 'security'; }
 
+    public function group(): string { return 'updates'; }
+
     public function applies(Server $server): bool
     {
         return (bool) $server->setting('security.unattended_upgrades', true);

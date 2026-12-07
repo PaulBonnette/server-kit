@@ -95,6 +95,19 @@ class TypesTest extends TestCase
         $this->assertSame($expected, array_column((array) $server->setting('firewall.rules'), 'comment'));
     }
 
+    #[DataProvider('types')]
+    public function test_health_shows_the_checks_by_group_from_the_machine_up_to_the_website(string $type): void
+    {
+        $server = $this->app->make(ServerRepository::class)->find($this->serverOf($type));
+        $groups = array_map(fn ($c) => $c->group(), $this->app->make(HealthRunner::class)->checksFor($server));
+        $at = array_map(fn ($g) => array_search($g, Check::GROUPS, true), $groups);
+
+        $this->assertNotContains(false, $at, 'every check is in one of the groups');
+        $sorted = $at;
+        sort($sorted);
+        $this->assertSame($sorted, $at, 'each group together, in order: '.implode(', ', array_unique($groups)));
+    }
+
     #[DataProvider('unsupportedTypes')]
     public function test_setup_and_deploy_refuse_a_type_that_isnt_supported_yet(string $type): void
     {

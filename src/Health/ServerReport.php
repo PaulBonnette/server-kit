@@ -17,6 +17,7 @@ final class ServerReport
         public readonly array $results = [],
         public readonly array $categories = [],
         public readonly float $seconds = 0.0,
+        public readonly array $groups = [],   // check name => group (Check::GROUPS)
     ) {}
 
     public function count(Status $status): int
@@ -57,7 +58,7 @@ final class ServerReport
             'status' => $this->worst()->value,
             'seconds' => round($this->seconds, 2),
             'checks' => array_map(
-                fn (Result $r, string $name) => ['check' => $name, 'category' => $this->categories[$name] ?? null] + $r->toArray(),
+                fn (Result $r, string $name) => ['check' => $name, 'group' => $this->groups[$name] ?? null, 'category' => $this->categories[$name] ?? null] + $r->toArray(),
                 $this->results,
                 array_keys($this->results),
             ),

@@ -76,7 +76,7 @@ class CommandsTest extends TestCase
         Artisan::call('server:health', ['servers' => ['web']]);
         $all = Artisan::output();
         foreach (array_merge($passed, $problems) as $check) {
-            $this->assertMatchesRegularExpression('/^    \S '.preg_quote($check['check'], '/').'\s/mu', $all, $check['check']);
+            $this->assertMatchesRegularExpression('/^  .{9} \S '.preg_quote($check['check'], '/').'\s/mu', $all, $check['check']);
         }
         $this->assertStringContainsString('--warn shows only warnings and failures', $all);
 
@@ -84,10 +84,10 @@ class CommandsTest extends TestCase
         $warn = Artisan::output();
         $this->assertStringContainsString('web', $warn);
         foreach ($problems as $check) {
-            $this->assertMatchesRegularExpression('/^    \S '.preg_quote($check['check'], '/').'\s/mu', $warn, $check['check']);
+            $this->assertMatchesRegularExpression('/^  .{9} \S '.preg_quote($check['check'], '/').'\s/mu', $warn, $check['check']);
         }
         foreach ($passed as $check) {
-            $this->assertDoesNotMatchRegularExpression('/^    \S '.preg_quote($check['check'], '/').'\s/mu', $warn, $check['check']);
+            $this->assertDoesNotMatchRegularExpression('/^  .{9} \S '.preg_quote($check['check'], '/').'\s/mu', $warn, $check['check']);
         }
     }
 

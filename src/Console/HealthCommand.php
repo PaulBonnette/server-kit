@@ -113,21 +113,25 @@ class HealthCommand extends Command
             ]);
             $this->line("<fg={$worst->color()}>{$worst->symbol()}</> <options=bold>{$name}</>{$host}  ".implode(' · ', $counts));
 
+            $shown = null;   // the group whose heading is out
+            $indent = str_repeat(' ', 28);
             foreach ($report->results as $check => $result) {
                 if ($this->option('warn') && ! in_array($result->status, [Status::Fail, Status::Warn], true)) {
                     continue;
                 }
+                $group = $report->groups[$check] ?? '';
                 $this->line(sprintf(
-                    '    <fg=%s>%s</> %-13s %s',
-                    $result->status->color(), $result->status->symbol(), $check, $result->message,
+                    '  <fg=gray>%-9s</> <fg=%s>%s</> %-13s %s',
+                    $group === $shown ? '' : $group, $result->status->color(), $result->status->symbol(), $check, $result->message,
                 ));
+                $shown = $group;
                 if ($this->option('details') || $result->status === Status::Fail) {
                     foreach (array_slice($result->details, 0, 15) as $detail) {
-                        $this->line("                    <fg=gray>{$detail}</>");
+                        $this->line("{$indent}<fg=gray>{$detail}</>");
                     }
                 }
                 if ($result->hint !== null && $result->status !== Status::Ok) {
-                    $this->line("                    <fg=cyan>→ {$result->hint}</>");
+                    $this->line("{$indent}<fg=cyan>→ {$result->hint}</>");
                 }
             }
         }

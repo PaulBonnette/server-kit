@@ -201,7 +201,11 @@ final class HealthRunner
             $checks[] = $check;
         }
 
-        return $checks;
+        // By group (Check::GROUPS), keeping the list's order within each.
+        $order = array_flip(Check::GROUPS);
+        uksort($checks, fn ($a, $b) => [$order[$checks[$a]->group()] ?? 99, $a] <=> [$order[$checks[$b]->group()] ?? 99, $b]);
+
+        return array_values($checks);
     }
 
     private function finish(array $job): ServerReport
@@ -229,9 +233,11 @@ final class HealthRunner
 
         $results = [];
         $categories = [];
+        $groups = [];
         foreach ($job['checks'] as $check) {
             $name = $check->name();
             $categories[$name] = $check->category();
+            $groups[$name] = $check->group();
             if (array_key_exists($name, $local)) {
                 $results[$name] = $local[$name];
 
@@ -246,6 +252,6 @@ final class HealthRunner
             }
         }
 
-        return new ServerReport($server, true, null, $results, $categories, $seconds);
+        return new ServerReport($server, true, null, $results, $categories, $seconds, $groups);
     }
 }

@@ -20,6 +20,22 @@ abstract class Check
     /** system | patches | security | software | web | laravel | backup | jobs */
     abstract public function category(): string;
 
+    /** The groups health shows checks under, in this order: from the machine up to the website. */
+    public const GROUPS = ['system', 'updates', 'access', 'software', 'app', 'website'];
+
+    /** Which of GROUPS health shows this check under (from its category, unless it says otherwise). */
+    public function group(): string
+    {
+        return match ($this->category()) {
+            'system' => 'system',
+            'patches' => 'updates',
+            'security' => 'access',
+            'software' => 'software',
+            'web' => 'website',
+            default => 'app',   // laravel, python, backup, jobs
+        };
+    }
+
     /** Shell command to run on the server, or null for a local check. */
     abstract public function command(Server $server): ?string;
 

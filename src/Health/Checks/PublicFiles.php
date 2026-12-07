@@ -33,6 +33,8 @@ class PublicFiles extends Check
 
     public function category(): string { return 'security'; }
 
+    public function group(): string { return 'website'; }
+
     public function applies(Server $server): bool
     {
         return $server->app === 'laravel' && $server->path !== null;
