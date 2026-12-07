@@ -57,7 +57,7 @@ class DeployedTest extends TestCase
         $result = $this->check($this->commits[2]);
 
         $this->assertSame(Status::Ok, $result->status, $result->message);
-        $this->assertSame(substr($this->commits[2], 0, 7).', the latest of main', $result->message);
+        $this->assertSame('up to date: '.substr($this->commits[2], 0, 7).', the same as main on origin', $result->message);
     }
 
     public function test_behind_warns_with_how_many_and_how_to_fix_it(): void
@@ -65,6 +65,7 @@ class DeployedTest extends TestCase
         $result = $this->check($this->commits[0]);
 
         $this->assertSame(Status::Warn, $result->status);
+        $this->assertStringStartsWith('out of date: ', $result->message);
         $this->assertStringContainsString('is 2 commits behind main on origin', $result->message);
         $this->assertSame('Deploy it: composer server deploy web', $result->hint);
     }

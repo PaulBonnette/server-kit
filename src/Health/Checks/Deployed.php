@@ -63,7 +63,7 @@ class Deployed extends Check
             return Result::skip("couldn't ask origin for {$server->branch}");
         }
         if ($here === $origin) {
-            return Result::ok(substr($here, 0, 7).", the latest of {$server->branch}");
+            return Result::ok("up to date: ".substr($here, 0, 7).", the same as {$server->branch} on origin");
         }
 
         $count = new Process(['git', 'rev-list', '--count', "{$here}..{$origin}"], base_path());
@@ -73,7 +73,7 @@ class Deployed extends Check
             ? ($n === '1' ? '1 commit' : "{$n} commits").' behind'
             : 'not the latest';
 
-        return Result::warn(substr($here, 0, 7)." is {$behind} {$server->branch} on origin (".substr($origin, 0, 7).')')
+        return Result::warn('out of date: '.substr($here, 0, 7)." is {$behind} {$server->branch} on origin (".substr($origin, 0, 7).')')
             ->withHint("Deploy it: composer server deploy {$server->name}");
     }
 
