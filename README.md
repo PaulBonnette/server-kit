@@ -42,12 +42,13 @@ composer server health
 composer server health --list           # one line per server: passed ✓, warnings !, failures ✗
 composer server health --server=web     # one server in full, with how to fix each problem
 composer server health --warn           # only warnings and failures
+composer server health --security       # only security and patches: firewall, SSH, users and keys, updates, private files
 composer server links                   # every link on each site works (--external: other sites too)
 composer server info                    # what's on each server: site, commit (behind?), services, firewall
 ```
 
 ```
-website  example.com  203.0.113.10  30 ✓
+website  example.com  203.0.113.10  31 ✓
 test     no domain    203.0.113.11  21 ✓  1 !  5 ✗
 
 1 healthy · 1 failing
@@ -64,7 +65,8 @@ All servers are checked at the same time. `health` exits with 1 when anything fa
 | `ssh`, `run -- CMD` | a shell in the app folder; one command on many servers |
 | `user`, `setup` | the admin user and key-only SSH; everything the server's type needs |
 | `deploy`, `branch`, `path` | put the project on a server; which branch and folder it gets |
-| `health`, `audit`, `links`, `info`, `stats` | check servers, security only, links, what's there, visitors (GoAccess) |
+| `health`, `links` | is anything wrong (`--list`, `--warn`, `--security`); does every link work (too slow for health) |
+| `info`, `stats` | what's on a server: site, commit, services, firewall; visitors (GoAccess) |
 | `key`, `access`, `alerts` | add a backup key; test every key logs in; login alerts on your phone |
 | `config` | your `config/server-kit.php`; `--all` shows every setting, `--compare` what you changed |
 | `selftest` | test server-kit on a brand-new server (see below) |
@@ -115,7 +117,7 @@ The standards live in the package, so `composer update` brings new checks and fi
 - **system:** operating system, pending and security updates, reboot needed, disk, memory, load, clock
 - **security:** the firewall matches the config and SSH isn't open to everyone, the admin and app users, a backup key, SSH keys only and no root login, fail2ban, login alerts reach your phone, automatic updates
 - **software:** the type's services run, PHP and its extensions, Composer
-- **app:** the production `.env` (`APP_DEBUG` off, a key, who can read it), the scheduler, queue workers, backups, scheduled jobs
+- **app:** the production `.env` (`APP_DEBUG` off, a key, who can read it), **the server has the latest of its branch** (warns when a deploy was forgotten), the scheduler, queue workers, backups, scheduled jobs
 - **web:** DNS points here, Caddy and its certificate, the site answers, **no private file is served** (`.env` and its backups, `.git`, the SQLite database, dumps and archives, tokens, Laravel's debug tools) and **nothing private is in `public/`**, the sitemap, and 404s, with broken links
 
 A failed check says how to fix it.
@@ -134,7 +136,7 @@ Before a release, test server-kit on a brand-new server from any project:
 composer server selftest
 ```
 
-It never runs on a server marked production, and stops before changing anything unless the server is brand-new. Then you type its name. It runs user, setup, health, setup again, deploy (twice), a reboot, health and audit, and checks every result. The server gets no domain and no scheduler, so the app's jobs don't run there. At the end, your `.env` and `known_hosts` are updated and the deploy key is removed. If a step fails, fix it and carry on with `--resume`.
+It never runs on a server marked production, and stops before changing anything unless the server is brand-new. Then you type its name. It runs user, setup, health, setup again, deploy (twice), a reboot, health and health --security, and checks every result. The server gets no domain and no scheduler, so the app's jobs don't run there. At the end, your `.env` and `known_hosts` are updated and the deploy key is removed. If a step fails, fix it and carry on with `--resume`.
 
 ## Development
 

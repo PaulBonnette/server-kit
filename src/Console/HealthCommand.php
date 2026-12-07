@@ -20,6 +20,7 @@ class HealthCommand extends Command
         {--tag=* : Only servers with this tag}
         {--category=* : Only checks in this category (system, patches, security, software, web, laravel, backup, jobs)}
         {--check=* : Only these checks, by name}
+        {--security : Only the security and patch checks: firewall, SSH, users and keys, fail2ban, updates, private files}
         {--list : One line per server: how many checks passed, warned and failed (with --warn: only servers with problems)}
         {--warn : Only warnings and failures (every server still gets its summary line)}
         {--details : Detail lines for every check, not only for failures}
@@ -27,7 +28,7 @@ class HealthCommand extends Command
 
     protected $description = 'Check the health of servers: updates, security, services, app, backups';
 
-    /** Categories forced by a subclass (audit). */
+    /** Categories forced by --security (or a subclass). */
     protected array $categories = [];
 
     protected string $title = 'Health';
@@ -45,6 +46,10 @@ class HealthCommand extends Command
             $this->components->warn('No servers matched. Add SERVER_KIT_1_ALIAS, SERVER_KIT_1_HOST and SERVER_KIT_1_USER to .env.');
 
             return self::FAILURE;
+        }
+
+        if ($this->option('security')) {
+            [$this->categories, $this->title] = [['security', 'patches'], 'Security'];
         }
 
         $started = microtime(true);

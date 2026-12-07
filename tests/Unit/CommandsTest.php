@@ -119,13 +119,18 @@ class CommandsTest extends TestCase
         }
     }
 
-    public function test_audit_only_runs_security_and_patch_checks(): void
+    public function test_security_only_runs_security_and_patch_checks(): void
     {
-        Artisan::call('server:audit', ['servers' => ['web'], '--json' => true]);
-        $categories = array_unique(array_column(json_decode(Artisan::output(), true)[0]['checks'], 'category'));
-        sort($categories);
+        foreach (['server:health' => ['--security' => true], 'server:audit' => []] as $command => $options) {
+            Artisan::call($command, ['servers' => ['web'], '--json' => true, ...$options]);
+            $categories = array_unique(array_column(json_decode(Artisan::output(), true)[0]['checks'], 'category'));
+            sort($categories);
 
-        $this->assertSame(['patches', 'security'], $categories);
+            $this->assertSame(['patches', 'security'], $categories, $command);
+        }
+        $this->artisan('server:audit', ['servers' => ['web'], '--list' => true])
+            ->expectsOutputToContain('audit is now: composer server health --security');
+        $this->assertTrue($this->app->make(\Illuminate\Contracts\Console\Kernel::class)->all()['server:audit']->isHidden());
     }
 
     public function test_run_by_tag(): void

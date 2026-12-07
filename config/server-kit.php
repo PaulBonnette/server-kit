@@ -355,6 +355,7 @@ return [
             Checks\Composer::class,
             Checks\Node::class,
             Checks\AppEnvironment::class,
+            Checks\Deployed::class,
             Checks\Scheduler::class,
             Checks\QueueWorkers::class,
             Checks\Jobs::class,

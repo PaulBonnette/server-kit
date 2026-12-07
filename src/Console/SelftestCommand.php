@@ -17,7 +17,7 @@ use Symfony\Component\Process\Process;
  * would run, start to finish, with each result checked. Health on the new
  * server, user, setup, health and health --list, setup again (nothing may
  * change), deploy (this project, twice), a reboot, health once more and the
- * audit. Run it from any project: its types, database and front end are tested.
+ * health --security. Run it from any project: its types, database and front end are tested.
  *
  *   composer server selftest            asks which server
  *   composer server selftest --resume   carries on after setup, after a failure
@@ -52,6 +52,7 @@ class SelftestCommand extends Command
         'access' => ['ok', 'warn'],     // warn: one key only
         'app-env' => ['fail'],          // no app deployed yet
         'public-files' => ['skip'],     // no public/ before a deploy
+        'deployed' => ['skip'],         // nothing deployed yet
         'http' => ['warn'],             // no domain
         'exposed' => ['skip'],
         'sitemap' => ['skip'],
@@ -377,9 +378,9 @@ class SelftestCommand extends Command
         sleep(20);   // let services finish starting
         $this->expectHealthy($this->health(), 'after the reboot', deployed: true);
 
-        $this->step('audit: the security standard');
-        $audit = $this->command('server:audit', ['servers' => [$this->alias]]);
-        $this->expect(str_contains($audit, 'No failures.'), 'the audit should find no failures');
+        $this->step('health --security: the security standard');
+        $audit = $this->command('server:health', ['servers' => [$this->alias], '--security' => true]);
+        $this->expect(str_contains($audit, 'No failures.'), 'health --security should find no failures');
     }
 
     private function server(): Server
