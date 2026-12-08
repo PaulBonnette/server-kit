@@ -625,6 +625,20 @@ final class Provision
         SH;
     }
 
+    /** Install ufw when it's missing (setup without the base), leaving it switched off. */
+    public static function ufw(): string
+    {
+        return self::PRELUDE.<<<'SH'
+        if command -v ufw >/dev/null 2>&1; then
+          echo "step=ufw already installed"
+        else
+          apt_get update >/dev/null
+          apt_get install --no-install-recommends ufw >/dev/null
+          echo "step=ufw installed"
+        fi
+        SH;
+    }
+
     /** Print `ufw status numbered` (ufw must be installed). */
     public static function firewallStatus(): string
     {

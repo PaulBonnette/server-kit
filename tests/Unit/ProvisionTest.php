@@ -126,7 +126,7 @@ class ProvisionTest extends TestCase
         foreach ([
             Provision::inspect(), Provision::base(), Provision::base(false), Provision::laravel($laravel), Provision::hostname($laravel),
             Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['type' => 'python-pi'])),
-            Provision::firewallStatus(), Provision::firewallOff(), Provision::commands(['asroot true'], 'done'),
+            Provision::firewallStatus(), Provision::firewallOff(), Provision::ufw(), Provision::commands(['asroot true'], 'done'),
             (new Services)->command($laravel),
             $this->caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), fn () => ['203.0.113.9']), Provision::caddy($laravel),
             Provision::nginx(), Provision::laravel($this->server(['path' => '/var/www/app'], ['standards.services' => ['cron']])),

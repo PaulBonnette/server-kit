@@ -32,7 +32,7 @@ composer server deploy production
 composer server health
 ```
 
-- **setup** makes an `admin` user with sudo and your key, turns off root and password login, installs updates, automatic security updates, fail2ban, the firewall (SSH only from your address), Caddy, PHP, Composer, the database and the app user, and offers login alerts on your phone. It asks before each step and is safe to run again.
+- **setup** makes an `admin` user with sudo and your key, turns off root and password login, installs updates, automatic security updates, fail2ban, the firewall (SSH only from your address), Caddy, PHP, Composer, the database and the app user, and offers login alerts on your phone. It asks before each section (base, app, firewall), so you can update just the firewall, and is safe to run again.
 - **deploy** puts the project on the server from its git `origin` (a private repository gets a read-only deploy key), writes the app's `.env` the first time, runs Composer and migrations, and builds the front end **on your computer**, so Node never runs on the server. Caddy gets the HTTPS certificate by itself once the domain points at the server.
 - **health** checks everything below. Run `health --list` every day.
 

@@ -29,7 +29,8 @@ use Symfony\Component\Process\Process;
  *      login fails afterwards
  *   5. health check
  *
- * Safe to run again: only what is missing or different changes.
+ * Base, app and firewall are each asked on their own, so the firewall can be
+ * updated without the rest. Safe to run again: only what is missing or different changes.
  */
 class SetupCommand extends Command
 {
@@ -128,23 +129,35 @@ class SetupCommand extends Command
             $server = $server->withUser($name);
         }
 
+        // Each section is asked on its own: say no to base and app and still update the firewall.
         $this->newLine();
-        $this->line("Setting up <options=bold>{$server->name}</> as <options=bold>{$server->destination()}</> as a <options=bold>{$server->type}</>:");
-        $this->line('  • '.($this->option('no-upgrade') ? 'no updates' : 'install pending updates').', automatic security updates, fail2ban, time sync, cron');
+        $this->line("Setting up <options=bold>{$server->name}</> as <options=bold>{$server->destination()}</> as a <options=bold>{$server->type}</>.");
+
+        $this->newLine();
+        $this->line('<options=bold>Base</>');
+        $this->line('  • '.($this->option('no-upgrade') ? 'no updates' : 'install pending updates').', automatic security updates, fail2ban, time sync, cron, ufw');
         if (($hostname = Provision::hostnameFor($server)) !== null) {
             $this->line("  • hostname {$hostname} (shown in the prompt; kept after reboots)");
         }
+        $base = $this->ask_('Set up the base?', true);
+
+        $this->newLine();
+        $this->line('<options=bold>App</> ('.$server->app.')');
         foreach (Provision::summary($server) as $item) {
             $this->line("  • {$item}");
         }
-        if (! $this->option('no-firewall')) {
-            $this->line('  • firewall (ufw): exactly the rules in config, shown before switching on');
+        $app = $this->ask_('Set up the app?', true);
+
+        $firewall = ! $this->option('no-firewall');
+        if ($firewall) {
+            $this->newLine();
+            $this->line('<options=bold>Firewall</> (ufw): exactly the rules in config, shown before switching on');
+            $firewall = $this->ask_('Update the firewall?', true);
         }
-        if ($topic !== null) {
-            $this->line("  • login alerts to ntfy topic ".LoginAlerts::masked($topic).": a message when ".LoginAlerts::describe($server));
-        }
-        $this->newLine();
-        if (! $this->ask_('Go ahead?', true)) {
+
+        if (! $base && ! $app && ! $firewall && $topic === null) {
+            $this->components->warn('Nothing to do: every section was skipped.');
+
             return self::FAILURE;
         }
 
@@ -153,17 +166,19 @@ class SetupCommand extends Command
         $fresh = $ssh->withOptions(['ControlMaster' => 'no', 'ControlPath' => 'none']);
 
         try {
-            if ($this->remote($master, $server, Provision::base(! $this->option('no-upgrade'), ServerList::addresses($server->setting('firewall.sources.admin', [])))."\n".Provision::hostname($server), timeout: 3600) === null) {
+            if ($base && $this->remote($master, $server, Provision::base(! $this->option('no-upgrade'), ServerList::addresses($server->setting('firewall.sources.admin', [])))."\n".Provision::hostname($server), timeout: 3600) === null) {
                 return self::FAILURE;
             }
 
-            $role = $server->app === 'laravel' ? Provision::laravel($server) : Provision::python($server);
-            if ($this->remote($master, $server, $role, timeout: 1800) === null) {
-                return self::FAILURE;
-            }
+            if ($app) {
+                $role = $server->app === 'laravel' ? Provision::laravel($server) : Provision::python($server);
+                if ($this->remote($master, $server, $role, timeout: 1800) === null) {
+                    return self::FAILURE;
+                }
 
-            if (Provision::hasStats($server) && $this->remote($master, $server, Provision::stats(), timeout: 600) === null) {
-                return self::FAILURE;
+                if (Provision::hasStats($server) && $this->remote($master, $server, Provision::stats(), timeout: 600) === null) {
+                    return self::FAILURE;
+                }
             }
 
             // Login alerts: a failed test message is said, but doesn't stop setup.
@@ -171,7 +186,11 @@ class SetupCommand extends Command
                 $this->remote($master, $server, LoginAlerts::install($server, $topic, alwaysTest: false), timeout: 300);
             }
 
-            if (! $this->option('no-firewall') && ! $this->firewall($server, $master, $fresh)) {
+            // Without the base, ufw may not be installed yet.
+            if ($firewall && ! $base && $this->remote($master, $server, Provision::ufw(), timeout: 600) === null) {
+                return self::FAILURE;
+            }
+            if ($firewall && ! $this->firewall($server, $master, $fresh)) {
                 return self::FAILURE;
             }
         } finally {
