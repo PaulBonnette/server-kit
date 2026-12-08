@@ -176,9 +176,10 @@ final class Provision
             if [ "\$(stat -c %U "\$app")" != "\$a" ]; then asroot chown -R "\$a":www-data "\$app"; fi
             echo "step=app folder \$app (owner \$a, group www-data)"
             SH;
+            $app .= "\n".self::permissionsScript($server);
             if ($server->setting('app.scheduler', true)) {
                 $app .= "\n".<<<SH
-                line="* * * * * cd {$path}/current 2>/dev/null || cd {$path}; [ -f artisan ] && php artisan schedule:run >> /dev/null 2>&1"
+                line="* * * * * umask 007; cd {$path}/current 2>/dev/null || cd {$path}; [ -f artisan ] && php artisan schedule:run >> /dev/null 2>&1"
                 { asroot crontab -u "\$a" -l 2>/dev/null | grep -v 'artisan schedule:run' || true; echo "\$line"; } | asroot crontab -u "\$a" -
                 # Not as the login user any more: it has sudo.
                 if crontab -l 2>/dev/null | grep -q 'artisan schedule:run'; then
@@ -198,6 +199,19 @@ final class Provision
         for unit in \$(asroot systemctl list-unit-files --no-legend 'php*-fpm.service' | awk '{print \$1}'); do asroot systemctl enable --now "\$unit" >/dev/null 2>&1; done
         if ! asroot systemctl list-units --no-legend --plain --state=active 'php*-fpm.service' | grep -q .; then echo "error=PHP-FPM did not start"; exit 1; fi
         echo "step=PHP \$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')-FPM installed (with: \$(echo {$packageList} | tr -d "'"))"
+
+        # Files PHP creates (logs, cache, sessions, compiled views) are group-writable, so the
+        # app user (scheduler, deploy) can write them too; setgid folders keep the group www-data.
+        for unit in \$(asroot systemctl list-unit-files --no-legend 'php*-fpm.service' | awk '{print \$1}'); do
+          f="/etc/systemd/system/\$unit.d/server-kit-umask.conf"
+          if [ "\$(cat "\$f" 2>/dev/null)" != "\$(printf '[Service]\\nUMask=0007')" ]; then
+            asroot install -d -m 755 "\$(dirname "\$f")"
+            printf '[Service]\\nUMask=0007\\n' | asroot tee "\$f" >/dev/null
+            asroot systemctl daemon-reload
+            asroot systemctl restart "\$unit"
+            echo "step=\${unit%.service} creates group-writable files (UMask 0007)"
+          fi
+        done
 
         if command -v composer >/dev/null; then
           echo "step=Composer already installed"
@@ -622,6 +636,47 @@ final class Provision
         apt_get install --no-install-recommends python3 python3-venv python3-pip git >/dev/null
         echo "step=\$(python3 --version) with venv and pip installed"
         {$dir}
+        SH;
+    }
+
+    /**
+     * Owners and modes for Laravel's writable folders (run with sudo, after each deploy
+     * and by setup). The app user and PHP-FPM (www-data) must both write everything:
+     *  - storage: owned by www-data. Blade sets a compiled view's time with touch(),
+     *    which only the file's owner may do, so views compiled by `artisan optimize`
+     *    (as the app user) are handed to www-data.
+     *  - bootstrap/cache: owned by the app user, who writes it during a deploy.
+     *  - group www-data everywhere, folders 2770 (setgid: new files keep the group),
+     *    files 0660. Nothing for anyone else: logs can hold secrets.
+     * Only what is different changes. No sticky bit: each side deletes the other's files.
+     */
+    public static function storagePermissions(Server $server): string
+    {
+        return self::PRELUDE.self::permissionsScript($server);
+    }
+
+    private static function permissionsScript(Server $server): string
+    {
+        $path = escapeshellarg((string) $server->path);
+        $user = escapeshellarg(self::appUser($server));
+
+        return <<<SH
+        (
+          set -o pipefail   # a chown or chmod that fails stops setup or the deploy
+          d={$path}; a={$user}
+          [ -d "\$d/current" ] && d="\$d/current"
+          if ! asroot test -d "\$d/storage" || ! asroot test -d "\$d/bootstrap"; then echo "step=storage permissions: no app there yet"; exit 0; fi
+          cd "\$d"
+          asroot install -d -o www-data -g www-data -m 2770 storage/framework/cache storage/framework/sessions storage/framework/views storage/logs
+          asroot install -d -o "\$a" -g www-data -m 2770 bootstrap/cache
+          n=\$( {
+            asroot find storage \\( ! -user www-data -o ! -group www-data \\) -print -exec chown -h www-data:www-data {} +
+            asroot find bootstrap/cache \\( ! -user "\$a" -o ! -group www-data \\) -print -exec chown -h "\$a":www-data {} +
+            asroot find storage bootstrap/cache -type d ! -perm 2770 -print -exec chmod 2770 {} +
+            asroot find storage bootstrap/cache -type f ! -perm 0660 -print -exec chmod 0660 {} +
+          } | wc -l )
+          echo "step=storage permissions: storage www-data, bootstrap/cache \$a, group www-data, 2770/0660 (\$( [ "\$n" = 0 ] && echo 'already right' || echo "\$n fixed"))"
+        )
         SH;
     }
 

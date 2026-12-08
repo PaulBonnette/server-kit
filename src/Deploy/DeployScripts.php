@@ -320,7 +320,7 @@ final class DeployScripts
 
     /**
      * Install the app in its folder, as the app user: Composer packages (no dev),
-     * storage writable by PHP, the storage link, migrations, Laravel's caches, and
+     * group-writable storage, the storage link, migrations, Laravel's caches, and
      * a signal to queue workers to restart with the new code.
      */
     public static function install(string $path): string
@@ -334,10 +334,10 @@ final class DeployScripts
           run 'composer install' composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress
           echo "step=composer install (no dev packages)"
         fi
+        # From here on, files are written for the group www-data (PHP-FPM) too. Owners and modes
+        # are put right with sudo afterwards (Provision::storagePermissions).
+        umask 007
         mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
-        # Only the app user's own files: PHP-FPM's (compiled views, cache) are www-data's, and
-        # only a file's owner may chmod it. www-data can write those already.
-        find storage bootstrap/cache -user "\$(id -un)" -exec chmod ug+rwX {} +
         [ -e public/storage ] || run 'storage:link' php artisan storage:link --no-interaction
         out=\$(php artisan migrate --force --no-interaction 2>&1) || { echo "error=migrations failed: \$(printf '%s' "\$out" | grep -v '^\s*\$' | tail -3 | tr '\\n' ' ' | cut -c1-400)"; exit 1; }
         n=\$(printf '%s\\n' "\$out" | grep -c 'DONE' || true)

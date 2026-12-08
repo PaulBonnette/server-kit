@@ -33,7 +33,7 @@ composer server health
 ```
 
 - **setup** makes an `admin` user with sudo and your key, turns off root and password login, installs updates, automatic security updates, fail2ban, the firewall (SSH only from your address), Caddy, PHP, Composer, the database and the app user, and offers login alerts on your phone. It asks before each section (base, app, firewall), so you can update just the firewall, and is safe to run again.
-- **deploy** puts the project on the server from its git `origin` (a private repository gets a read-only deploy key), writes the app's `.env` the first time, runs Composer and migrations, and builds the front end **on your computer**, so Node never runs on the server. Caddy gets the HTTPS certificate by itself once the domain points at the server.
+- **deploy** puts the project on the server from its git `origin` (a private repository gets a read-only deploy key), writes the app's `.env` the first time, runs Composer and migrations, makes `storage` and `bootstrap/cache` writable by both the app user and PHP, and builds the front end **on your computer**, so Node never runs on the server. Caddy gets the HTTPS certificate by itself once the domain points at the server.
 - **health** checks everything below. Run `health --list` every day.
 
 ## Every day
@@ -130,7 +130,7 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 - **updates:** pending and security updates, reboot needed, automatic updates on
 - **access:** the firewall matches the config and SSH isn't open to everyone, SSH keys only and no root login, the admin and app users, a backup key, fail2ban, login alerts reach your phone
 - **software:** the type's services run (named, e.g. `postgresql`), PHP and its extensions, Composer
-- **app:** the production `.env` (`APP_DEBUG` off, a key, who can read it), **the server has the latest of its branch** (warns when a deploy was forgotten), the scheduler, queue workers, backups, scheduled jobs
+- **app:** the production `.env` (`APP_DEBUG` off, a key, who can read it), **the server has the latest of its branch** (warns when a deploy was forgotten), **storage the app user and PHP can both write** (www-data owns storage, the app user bootstrap/cache, setgid 2770 folders, 0660 files), the scheduler, queue workers, backups, scheduled jobs
 - **website:** DNS points here, Caddy and its certificate, the site answers, **no private file is served** (`.env` and its backups, `.git`, the SQLite database, dumps and archives, tokens, Laravel's debug tools) and **nothing private is in `public/`**, the sitemap, and 404s, with broken links
 
 `--security` shows only **updates** and **access**, plus the private-file checks. A failed check says how to fix it.

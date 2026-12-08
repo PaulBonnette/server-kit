@@ -53,6 +53,7 @@ class SelftestCommand extends Command
         'app-env' => ['fail'],          // no app deployed yet
         'public-files' => ['skip'],     // no public/ before a deploy
         'deployed' => ['skip'],         // nothing deployed yet
+        'storage' => ['skip'],          // nothing deployed yet
         'http' => ['warn'],             // no domain
         'exposed' => ['skip'],
         'sitemap' => ['skip'],

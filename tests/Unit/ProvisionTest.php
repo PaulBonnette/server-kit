@@ -126,7 +126,7 @@ class ProvisionTest extends TestCase
         foreach ([
             Provision::inspect(), Provision::base(), Provision::base(false), Provision::laravel($laravel), Provision::hostname($laravel),
             Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['type' => 'python-pi'])),
-            Provision::firewallStatus(), Provision::firewallOff(), Provision::ufw(), Provision::commands(['asroot true'], 'done'),
+            Provision::firewallStatus(), Provision::firewallOff(), Provision::ufw(), Provision::storagePermissions($this->server(['path' => '/var/www/app'])), Provision::commands(['asroot true'], 'done'),
             (new Services)->command($laravel),
             $this->caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), fn () => ['203.0.113.9']), Provision::caddy($laravel),
             Provision::nginx(), Provision::laravel($this->server(['path' => '/var/www/app'], ['standards.services' => ['cron']])),
@@ -138,6 +138,24 @@ class ProvisionTest extends TestCase
             unlink($file);
             $this->assertSame(0, $code, implode("\n", $out)."\n".$script);
         }
+    }
+
+    public function test_storage_is_writable_by_the_app_user_and_php(): void
+    {
+        $server = $this->server(['path' => '/var/www/app']);
+        $fix = Provision::storagePermissions($server);
+        $this->assertStringContainsString('find storage \\( ! -user www-data -o ! -group www-data \\) -print -exec chown -h www-data:www-data', $fix, "Blade touch()es compiled views: only the owner may");
+        $this->assertStringContainsString('-exec chown -h "$a":www-data', $fix, 'bootstrap/cache is the app user\'s');
+        $this->assertStringContainsString("a='deploy'", $fix);
+        $this->assertStringContainsString('-type d ! -perm 2770 -print -exec chmod 2770', $fix);
+        $this->assertStringContainsString('-type f ! -perm 0660 -print -exec chmod 0660', $fix);
+        $this->assertStringNotContainsString('+t', $fix, 'no sticky bit: each side deletes the other\'s files');
+
+        $setup = Provision::laravel($server);
+        $this->assertStringContainsString('UMask=0007', $setup, 'files PHP-FPM creates are group-writable');
+        $this->assertStringContainsString('* * * * * umask 007; cd', $setup, 'and so are the scheduler\'s');
+        $this->assertStringContainsString('storage permissions:', $setup, 'setup puts an existing app right');
+        $this->assertLessThan(strpos($setup, 'storage permissions:'), strpos($setup, 'app folder $app'));
     }
 
     public function test_caddy_keeps_an_access_log_for_two_weeks(): void

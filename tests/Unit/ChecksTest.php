@@ -203,6 +203,38 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Skip, $check->evaluate($server, new Output("exists=yes\ngroups=\nsudo: a password is required"))->status);
     }
 
+    public function test_storage(): void
+    {
+        $check = new Checks\Storage;
+        $server = $this->server(['path' => '/var/www/app']);
+        $clean = "umask.php8.5-fpm=0007\ngroup=0\ndirs=0\nfiles=0\nowner=0\ncache=0\nviews=0";
+
+        $this->assertFalse($check->applies($this->server()), 'no app folder');
+        $this->assertFalse($check->applies($this->server(['type' => 'python-pi', 'path' => '/home/pi/app'])));
+        $this->assertStringContainsString('! -perm -2770', $check->command($server));
+
+        $ok = $check->evaluate($server, new Output($clean));
+        $this->assertSame(Status::Ok, $ok->status);
+        $this->assertSame('storage www-data, bootstrap/cache deploy, all group-writable for both', $ok->message);
+        $this->assertSame(Status::Skip, $check->evaluate($server, new Output("umask.php8.5-fpm=0022\nnone=yes"))->status);
+        $this->assertSame(Status::Skip, $check->evaluate($server, new Output('sudo: a password is required'))->status);
+
+        $log = $check->evaluate($server, new Output(str_replace('files=0', "files=4\nfiles.at=storage/logs/laravel.log\nfiles.at=storage/a\nfiles.at=storage/b", $clean)));
+        $this->assertSame(Status::Fail, $log->status, 'PHP-FPM or the scheduler would fail writing it');
+        $this->assertSame("4 files the group can't write: storage/logs/laravel.log, storage/a, storage/b, …", $log->message);
+        $this->assertStringContainsString('composer server deploy --server=web', (string) $log->hint);
+
+        $views = $check->evaluate($server, new Output(str_replace('views=0', "views=1\nviews.at=storage/framework/views/x.php", $clean)));
+        $this->assertSame(Status::Fail, $views->status);
+        $this->assertStringContainsString('touch()', $views->message);
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output(str_replace('owner=0', "owner=1\nowner.at=storage/logs/x.log", $clean)))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output(str_replace('dirs=0', "dirs=1\ndirs.at=storage/logs", $clean)))->status);
+
+        $umask = $check->evaluate($server, new Output(str_replace('=0007', '=0022', $clean)));
+        $this->assertSame(Status::Warn, $umask->status, 'PHP-FPM makes files the app user cannot write');
+        $this->assertStringContainsString('composer server setup', (string) $umask->hint);
+    }
+
     public function test_services(): void
     {
         $check = new Checks\Services;

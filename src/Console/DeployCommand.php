@@ -142,11 +142,15 @@ class DeployCommand extends Command
             return self::FAILURE;
         }
 
-        // 7. Install: Composer, migrations, caches (as the app user), then PHP-FPM picks up the new code.
+        // 7. Install: Composer, migrations, caches (as the app user), storage owners and modes, then PHP-FPM picks up the new code.
         if ($server->app === 'laravel') {
             $this->newLine();
             $this->line('Installing it:');
             if ($this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::install((string) $server->path)), timeout: 1200) === null) {
+                return self::FAILURE;
+            }
+            // Compiled views and caches made just now are the app user's: hand storage to PHP-FPM.
+            if ($this->remote($ssh, $server, Provision::storagePermissions($server), timeout: 600) === null) {
                 return self::FAILURE;
             }
         }
