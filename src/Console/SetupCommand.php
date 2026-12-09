@@ -237,9 +237,9 @@ class SetupCommand extends Command
         $add = FirewallPlan::additions($policy, $status);
 
         $this->newLine();
-        $this->line('Firewall (default incoming: '.$policy->defaultIncoming.'). Your connection from '.$client.' stays allowed.');
-        foreach ($add->summary ?: ['(rules already in place)'] as $line) {
-            $this->line("  + {$line}");
+        $this->line('Firewall (default incoming: '.$policy->defaultIncoming.')'.($add->summary === [] ? ': every rule is already there' : ':'));
+        foreach (FirewallPlan::overview($policy, $status, $client, $port) as $line) {
+            $this->line('  '.(str_starts_with($line, '✓') ? '<fg=green>✓</>'.substr($line, strlen('✓')) : $line));
         }
         if (! $this->go('Switch the firewall on with these rules?')) {
             return false;

@@ -51,6 +51,47 @@ final class FirewallPlan
         return new self($commands, $summary);
     }
 
+    /**
+     * Every configured rule, for people: '+' for one additions() adds, '✓' for one the
+     * server has already. The SSH rule that lets this connection in says so.
+     *
+     * @param  string  $numbered  output of `ufw status numbered`
+     * @return list<string>
+     */
+    public static function overview(FirewallPolicy $policy, string $numbered, string $client = '', int $sshPort = 22): array
+    {
+        $have = [];
+        foreach (UfwStatus::numbered($numbered) as $rules) {
+            foreach ($rules as $rule) {
+                $have[$rule->key()] = true;
+            }
+        }
+
+        $lines = [];
+        foreach ($policy->rules as $rule) {
+            $notes = [];
+            if ($client !== '' && self::letsIn($rule, $client, $sshPort)) {
+                $notes[] = $rule->source === $client ? 'your connection' : "includes your connection, {$client}";
+            }
+            $there = isset($have[$rule->key()]);
+            if ($there) {
+                $notes[] = 'already there';
+            }
+            $lines[] = ($there ? '✓' : '+')." allow {$rule->portKey()} from ".($rule->source === 'any' ? 'anywhere' : $rule->source)
+                .($notes !== [] ? ' ('.implode(', ', $notes).')' : '');
+        }
+
+        return $lines;
+    }
+
+    private static function letsIn(UfwRule $rule, string $client, int $port): bool
+    {
+        [$from, $to] = array_pad(explode(':', $rule->port, 2), 2, null);
+
+        return $rule->proto === 'tcp' && $port >= (int) $from && $port <= (int) ($to ?? $from)
+            && ($rule->source === 'any' || FirewallPolicy::inRange($client, $rule->source));
+    }
+
     /** @param  string  $numbered  output of `ufw status numbered`, taken after additions() ran */
     public static function removals(FirewallPolicy $policy, string $numbered): self
     {

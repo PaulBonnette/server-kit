@@ -62,6 +62,24 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString("ufw default 'deny' incoming", $plan->commands[0]);
     }
 
+    public function test_overview_lists_every_rule_and_marks_this_connection(): void
+    {
+        $policy = $this->policy([
+            ['port' => 22, 'proto' => 'tcp', 'from' => ['198.51.100.10', '203.0.113.5', '10.0.0.0/8']],
+            ['port' => 443, 'proto' => 'tcp', 'from' => ['any']],
+        ]);
+        $numbered = "Status: active\n\n     To                         Action      From\n     --                         ------      ----\n[ 1] 22/tcp                     ALLOW IN    198.51.100.10\n";
+
+        $this->assertSame([
+            '✓ allow 22/tcp from 198.51.100.10 (your connection, already there)',
+            '+ allow 22/tcp from 203.0.113.5',
+            '+ allow 22/tcp from 10.0.0.0/8',
+            '+ allow 443/tcp from anywhere',
+        ], FirewallPlan::overview($policy, $numbered, '198.51.100.10', 22), 'your own address is listed, not only what gets added');
+        $this->assertSame('+ allow 22/tcp from 10.0.0.0/8 (includes your connection, 10.1.2.3)', FirewallPlan::overview($policy, '', '10.1.2.3', 22)[2]);
+        $this->assertSame('+ allow 443/tcp from anywhere', FirewallPlan::overview($policy, '', '10.1.2.3', 22)[3], 'only SSH rules say it');
+    }
+
     public function test_removals_delete_unexpected_lines_highest_number_first(): void
     {
         $policy = $this->policy([['port' => 22, 'proto' => 'tcp', 'from' => ['any']]]);
