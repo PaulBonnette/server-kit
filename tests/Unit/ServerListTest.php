@@ -128,6 +128,32 @@ class ServerListTest extends TestCase
         $this->assertSame(['203.0.113.7'], $repo->find('pi')->setting('firewall.sources.admin'));
     }
 
+    public function test_queue_workers_and_queues_per_server_from_env(): void
+    {
+        $servers = ServerList::fromEnv([
+            'SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_1_QUEUE_WORKERS' => '2', 'SERVER_KIT_1_QUEUES' => ' high, default ,emails',
+            'SERVER_KIT_2_ALIAS' => 'test', 'SERVER_KIT_2_HOST' => 'b',
+        ]);
+        $repo = $this->repo(['servers' => $servers, 'app' => ['queue_workers' => 0, 'queues' => null]]);
+        $web = $repo->find('web');
+        $this->assertSame(2, (int) $web->setting('app.queue_workers'));
+        $this->assertSame('high,default,emails', $web->setting('app.queues'));
+        $this->assertSame(0, (int) $repo->find('test')->setting('app.queue_workers'), 'only for that server');
+        $this->assertNull($repo->find('test')->setting('app.queues'));
+
+        $zero = $this->repo(['servers' => ['w' => ['host' => 'a', 'queue_workers' => '0']], 'app' => ['queue_workers' => 3]]);
+        $this->assertSame(0, (int) $zero->find('w')->setting('app.queue_workers'), '0 turns them off for that server');
+
+        foreach ([['queue_workers' => 'two'], ['queue_workers' => '-1'], ['queues' => 'high;rm -rf /']] as $bad) {
+            try {
+                $this->repo(['servers' => ['w' => ['host' => 'a'] + $bad]])->find('w');
+                $this->fail('accepted '.json_encode($bad));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("Server 'w'", $e->getMessage());
+            }
+        }
+    }
+
     public function test_the_type_says_the_app_and_defaults_to_laravel_website(): void
     {
         $repo = $this->repo(['servers' => ['sensor' => ['host' => 'a', 'type' => 'python-pi'], 'web' => ['host' => 'b']]]);

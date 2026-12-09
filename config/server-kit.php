@@ -36,6 +36,7 @@ return [
     |   (a type from 'types' below; without one, laravel-caddy)
     |   SERVER_KIT_1_IDENTITY=~/.ssh/id_ed25519   (optional key file)
     |   SERVER_KIT_1_DB_PASSWORD=...       (optional; otherwise random, made on the server)
+    |   SERVER_KIT_1_QUEUE_WORKERS=2       SERVER_KIT_1_QUEUES=high,default   (optional)
     | The alias is lowercase letters and digits, starting with a letter: the app's
     | database is named after it, and its user is {alias}_user.
     | You can also list servers here directly, keyed by name, with the same
@@ -270,6 +271,10 @@ return [
         // worker for Horizon. Your own workers (supervisor...) need UMask 0007 too.
         'queue_workers' => 0,
         'queue_command' => 'queue:work --sleep=3 --tries=3 --max-time=3600',
+        // The queues the workers take jobs from, highest priority first: 'high,default,emails'
+        // or a list. Every worker serves all of them. null = the connection's default queue.
+        // Per server: SERVER_KIT_n_QUEUE_WORKERS=2 and SERVER_KIT_n_QUEUES=high,default in .env.
+        'queues' => null,
         'http_path' => '/up',           // must answer 200 (null = skip)
         // Serve the domain only once its DNS points at SERVER_KIT_n_HOST. false = serve it
         // anyway: for a domain on a Reserved IP or load balancer in front of the server.

@@ -97,6 +97,8 @@ SERVER_KIT_1_URL=https://example.com
 SERVER_KIT_1_TAGS=web,production          # production: selftest never touches it
 SERVER_KIT_1_BRANCH=main                  # what deploy puts on it
 SERVER_KIT_1_DATABASE=postgresql          # optional: postgresql, mysql, mariadb or sqlite (default: its type's)
+SERVER_KIT_1_QUEUE_WORKERS=2              # optional: queue workers setup runs (default 0)
+SERVER_KIT_1_QUEUES=high,default,emails   # optional: every worker serves these, first one first (default: the default queue)
 ```
 
 `.env` also gets `SERVER_KIT_NTFY_TOPIC` for login alerts. Keep both out of git.

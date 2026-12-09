@@ -182,6 +182,10 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString('n=0', $none, 'none: any setup started are stopped');
         $this->assertStringNotContainsString('queue worker', implode("\n", Provision::summary($this->server(['path' => '/var/www/app']))));
 
+        $this->assertStringContainsString('exec php artisan queue:work --queue=high,default,emails --sleep=3', Provision::laravel($this->server(['path' => '/var/www/app'], ['app.queue_workers' => 2, 'app.queues' => 'high,default,emails'])), 'every worker serves all the queues, first one first');
+        $this->assertSame('queue:work --queue=high,default --sleep=3 --tries=3 --max-time=3600', Provision::queueCommand($this->server(config: ['app.queues' => ['high', 'default']])));
+        $this->assertSame('queue:work --queue=emails', Provision::queueCommand($this->server(config: ['app.queue_command' => 'queue:work --queue=emails', 'app.queues' => 'high'])), 'the command names its own');
+        $this->assertSame('horizon', Provision::queueCommand($this->server(config: ['app.queue_command' => 'horizon', 'app.queues' => 'high'])), 'Horizon has its own queue config');
         $this->assertStringContainsString('exec php artisan horizon"', Provision::laravel($this->server(['path' => '/var/www/app'], ['app.queue_workers' => 1, 'app.queue_command' => 'horizon'])));
         $this->assertStringContainsString('error=queue workers need', Provision::laravel($this->server(['path' => "/var/www/my app"], ['app.queue_workers' => 1])));
         $this->expectException(\InvalidArgumentException::class);

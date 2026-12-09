@@ -132,11 +132,37 @@ final class ServerRepository
             identity: isset($entry['identity']) ? (string) $entry['identity'] : null,
             config: $this->resolveConfig($type, $entry['ssh_from'] ?? null, [
                 'database_password' => $entry['db_password'] ?? null,
+                'queue_workers' => self::queueWorkers($name, $entry['queue_workers'] ?? null),
+                'queues' => self::queues($name, $entry['queues'] ?? null),
             ], $entry['database'] ?? null, $name),
             branch: trim((string) ($entry['branch'] ?? '')) ?: 'main',
             type: $type,
             supported: (bool) ($def['supported'] ?? true),
         );
+    }
+
+    /** SERVER_KIT_n_QUEUE_WORKERS: a whole number, or null when not set. */
+    private static function queueWorkers(string $name, mixed $value): ?string
+    {
+        $value = trim((string) $value);
+        if ($value !== '' && ! ctype_digit($value)) {
+            throw new InvalidArgumentException("Server '{$name}' has queue workers '{$value}' (SERVER_KIT_n_QUEUE_WORKERS in .env): use a whole number, 0 for none.");
+        }
+
+        return $value === '' ? null : (string) (int) $value;
+    }
+
+    /** SERVER_KIT_n_QUEUES: queue names by commas, highest priority first, or null when not set. */
+    private static function queues(string $name, mixed $value): ?string
+    {
+        if (trim((string) $value) === '') {
+            return null;
+        }
+        try {
+            return implode(',', \PaulBonnette\ServerKit\Setup\Provision::queueNames((string) $value));
+        } catch (InvalidArgumentException $e) {
+            throw new InvalidArgumentException("Server '{$name}': {$e->getMessage()} (SERVER_KIT_n_QUEUES in .env)");
+        }
     }
 
     /**
@@ -164,7 +190,8 @@ final class ServerRepository
      * The settings for one server: everything in the config, with its type's
      * services, systems, checks, user and jobs. A server's own ssh_from
      * (SERVER_KIT_n_SSH_FROM) replaces the 'admin' firewall source, and its
-     * database password (SERVER_KIT_n_DB_PASSWORD) sets app.database_password.
+     * database password (SERVER_KIT_n_DB_PASSWORD) sets app.database_password, and
+     * SERVER_KIT_n_QUEUE_WORKERS and SERVER_KIT_n_QUEUES set app.queue_workers and app.queues.
      * The firewall rules are its services' ports.
      *
      * @param  array<string, mixed>  $app  app.* values from the server's own settings

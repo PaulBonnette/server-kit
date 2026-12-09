@@ -649,14 +649,40 @@ final class Provision
         return max(0, (int) $server->setting('app.queue_workers', 0));
     }
 
+    /**
+     * The worker's artisan command: app.queue_command, with --queue=<app.queues> added
+     * when queues are named (and the command names none itself). No queues: the
+     * connection's own default queue (usually 'default', or DB_QUEUE / REDIS_QUEUE).
+     */
     public static function queueCommand(Server $server): string
     {
         $command = trim((string) $server->setting('app.queue_command', 'queue:work --sleep=3 --tries=3 --max-time=3600'));
         if (! preg_match('~^[A-Za-z0-9:=,._ -]+$~', $command)) {
             throw new \InvalidArgumentException("app.queue_command '{$command}' can only be an artisan command with options (letters, digits, : = , . _ -).");
         }
+        $queues = self::queueNames($server->setting('app.queues'));
+        if ($queues !== [] && str_starts_with($command, 'queue:work') && ! str_contains($command, '--queue')) {
+            $command = preg_replace('/^queue:work/', 'queue:work --queue='.implode(',', $queues), $command);
+        }
 
         return $command;
+    }
+
+    /**
+     * Queue names from 'high,default' or ['high', 'default'], highest priority first.
+     *
+     * @return list<string>
+     */
+    public static function queueNames(mixed $queues): array
+    {
+        $names = array_values(array_unique(array_filter(array_map('trim', is_array($queues) ? $queues : explode(',', (string) $queues)), fn ($q) => $q !== '')));
+        foreach ($names as $name) {
+            if (! preg_match('~^[A-Za-z0-9_.-]+$~', (string) $name)) {
+                throw new \InvalidArgumentException("queue name '{$name}' can only have letters, digits and . _ -");
+            }
+        }
+
+        return $names;
     }
 
     /**

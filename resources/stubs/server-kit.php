@@ -65,6 +65,7 @@ return [
     // 'app' => [
     //     'queue_workers' => 0,                    // queue workers setup runs as the app user
     //     'queue_command' => 'queue:work --sleep=3 --tries=3 --max-time=3600',   // or 'horizon'
+    //     'queues' => null,                        // 'high,default': highest priority first
     //     'env' => ['LOG_LEVEL' => 'warning'],     // values the production .env must have
     //     'http_path' => '/up',                    // must answer 200
     // ],
