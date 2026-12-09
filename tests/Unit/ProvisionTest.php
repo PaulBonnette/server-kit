@@ -71,7 +71,7 @@ class ProvisionTest extends TestCase
         $numbered = "Status: active\n\n     To                         Action      From\n     --                         ------      ----\n[ 1] 22/tcp                     ALLOW IN    198.51.100.10\n";
 
         $this->assertSame([
-            '✓ allow 22/tcp from 198.51.100.10 (your connection, already added)',
+            '✓ allow 22/tcp from 198.51.100.10 (your connection)',
             '+ allow 22/tcp from 203.0.113.5',
             '+ allow 22/tcp from 10.0.0.0/8',
             '+ allow 443/tcp from anywhere',

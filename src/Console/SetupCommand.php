@@ -237,7 +237,7 @@ class SetupCommand extends Command
         $add = FirewallPlan::additions($policy, $status);
 
         $this->newLine();
-        $this->line('Firewall (default incoming: '.$policy->defaultIncoming.')'.($add->summary === [] ? ': every rule is already added' : ':'));
+        $this->line('Firewall (default incoming: '.$policy->defaultIncoming.')'.($add->summary === [] ? ': every rule is in place' : ':'));
         foreach (FirewallPlan::overview($policy, $status, $client, $port) as $line) {
             $this->line('  '.(str_starts_with($line, '✓') ? '<fg=green>✓</>'.substr($line, strlen('✓')) : $line));
         }
