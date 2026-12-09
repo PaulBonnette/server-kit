@@ -42,13 +42,91 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Ok, $check->evaluate($this->server(), new Output("total=0\nsecurity=0\nlists={$now}\nnow={$now}"))->status);
 
         $result = $check->evaluate($this->server(), new Output("total=5\nsecurity=2\nlists={$now}\nnow={$now}\npkg=openssl\npkg=libssl3t64"));
-        $this->assertSame(Status::Fail, $result->status);
+        $this->assertSame(Status::Warn, $result->status, 'no automatic run yet (no log)');
         $this->assertSame(['openssl', 'libssl3t64'], $result->details);
 
         $this->assertSame(Status::Warn, $check->evaluate($this->server(), new Output('NO-APT'))->status);
 
         $stale = $now - 10 * 86400;
         $this->assertSame(Status::Warn, $check->evaluate($this->server(), new Output("total=0\nsecurity=0\nlists={$stale}\nnow={$now}"))->status);
+    }
+
+    /** The log as on a real server: a run cut short, then two that found nothing. */
+    private const UU_LOG = <<<'LOG'
+    uutz=+0000
+    uu|2026-12-07 06:30:02,000 INFO Starting unattended upgrades script
+    uu|2026-12-07 06:30:24,250 INFO Packages that are kept back: 
+    uu|2026-12-07 06:30:24,604 INFO No packages found that can be upgraded unattended and no pending auto-removals
+    uu|2026-12-07 08:06:59,313 INFO Starting unattended upgrades script
+    uu|2026-12-08 06:15:41,935 INFO Starting unattended upgrades script
+    uu|2026-12-08 06:15:43,225 INFO No packages found that can be upgraded unattended and no pending auto-removals
+    uu|2026-12-08 16:33:01,670 INFO Starting unattended upgrades script
+    LOG;
+
+    public function test_unattended_log_runs(): void
+    {
+        $log = \PaulBonnette\ServerKit\Health\UnattendedLog::fromOutput(new Output(self::UU_LOG));
+        $this->assertCount(4, $log->runs);
+        $this->assertSame([null, null], [$log->runs[1]['result'], $log->runs[3]['result']], 'cut short, and still running');
+        $this->assertSame(strtotime('2026-12-08 06:15:41 UTC'), $log->lastFinished()['start']);
+        $this->assertSame('nothing to install', \PaulBonnette\ServerKit\Health\UnattendedLog::describe($log->lastFinished()));
+
+        $later = \PaulBonnette\ServerKit\Health\UnattendedLog::fromOutput(new Output("uutz=-0500\nuu|2026-12-08 06:00:00,1 INFO Starting unattended upgrades script\nuu|2026-12-08 06:00:09,1 INFO Packages that will be upgraded: libzstd1 zstd\nuu|2026-12-08 06:01:00,1 INFO All upgrades installed"));
+        $this->assertSame(strtotime('2026-12-08 11:00:00 UTC'), $later->runs[0]['start'], 'the log is in the server\'s time zone');
+        $this->assertSame('installed 2 updates', \PaulBonnette\ServerKit\Health\UnattendedLog::describe($later->runs[0]));
+    }
+
+    public function test_pending_security_updates_are_judged_by_the_automatic_runs(): void
+    {
+        $check = new Checks\PendingUpdates;
+        $ran = strtotime('2026-12-08 06:15:41 UTC');
+        $now = $ran + 10 * 3600;
+        $pending = "total=12\nsecurity=12\nnow={$now}\npkg=libexpat1\n";
+        $result = fn (string $more) => $check->evaluate($this->server(), new Output($pending.$more));
+
+        $new = $result('lists='.($ran + 3600)."\n".self::UU_LOG);
+        $this->assertSame(Status::Warn, $new->status, 'published after this morning\'s run, which ended well');
+        $this->assertSame('12 security updates pending (12 total), new since the automatic run 10h ago: the next run installs them', $new->message);
+
+        $seen = $result('lists='.($ran - 3600)."\n".self::UU_LOG);
+        $this->assertSame(Status::Fail, $seen->status, 'the run had the same lists and left them');
+        $this->assertStringContainsString("had them and didn't install them", $seen->message);
+        $this->assertStringContainsString('sudo tail -40 /var/log/unattended-upgrades/unattended-upgrades.log', (string) $seen->hint);
+        $this->assertStringContainsString('sudo apt-get -y dist-upgrade', (string) $seen->hint);
+
+        $kept = $result('lists='.($ran + 3600)."\n".self::UU_LOG."\nuu|2026-12-08 16:34:00,1 INFO Packages that are kept back: login.defs passwd\nuu|2026-12-08 16:34:01,1 INFO No packages found that can be upgraded unattended");
+        $this->assertSame(Status::Fail, $kept->status, 'a package it keeps skipping fails at once, not days later');
+        $this->assertStringContainsString('kept back login.defs, passwd', $kept->message);
+
+        $error = $result('lists='.($ran + 3600)."\n".self::UU_LOG."\nuu|2026-12-08 16:34:00,1 ERROR Installing the upgrades failed!");
+        $this->assertSame(Status::Fail, $error->status);
+        $this->assertContains('Installing the upgrades failed!', $error->details);
+
+        $old = $check->evaluate($this->server(), new Output("total=12\nsecurity=12\nnow=".($ran + 40 * 3600)."\nlists=".($ran + 39 * 3600)."\n".self::UU_LOG));
+        $this->assertSame(Status::Fail, $old->status, 'runs keep getting cut short');
+        $this->assertStringContainsString('no automatic run has finished since', $old->message);
+
+        $this->assertSame(Status::Fail, $result("lists={$now}\nuutz=+0000\nuu|2026-12-08 06:15:41,1 INFO Starting unattended upgrades script")->status, 'none ever finished');
+        $this->assertSame(Status::Warn, $result("lists={$now}\nuutz=+0000")->status, 'a new server: no run yet');
+        $this->assertSame(Status::Fail, $result("lists={$now}\nsudo: a password is required")->status, "can't tell without the log");
+    }
+
+    public function test_auto_updates_says_what_the_last_run_did(): void
+    {
+        $check = new Checks\UnattendedUpgrades;
+        $on = "installed=1\nperiodic=1\ntimer=active\n";
+        $ran = strtotime('2026-12-08 06:15:41 UTC');
+
+        $ok = $check->evaluate($this->server(), new Output($on.'now='.($ran + 10 * 3600)."\n".self::UU_LOG));
+        $this->assertSame(Status::Ok, $ok->status);
+        $this->assertSame('on, last ran 10h ago: nothing to install', $ok->message);
+
+        $this->assertSame('on, no run yet', $check->evaluate($this->server(), new Output($on."now={$ran}\nuutz=+0000"))->message);
+        $this->assertSame(Status::Warn, $check->evaluate($this->server(), new Output($on.'now='.($ran + 5 * 86400)."\n".self::UU_LOG))->status, 'nothing finished in days');
+        $kept = $check->evaluate($this->server(), new Output($on.'now='.($ran + 3600)."\n".self::UU_LOG."\nuu|2026-12-08 16:34:00,1 INFO Packages that are kept back: passwd"));
+        $this->assertSame(Status::Warn, $kept->status);
+        $this->assertStringContainsString('kept back passwd', $kept->message);
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("installed=1\nperiodic=0\ntimer=active"))->status);
     }
 
     public function test_reboot_required(): void

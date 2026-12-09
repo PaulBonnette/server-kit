@@ -5,12 +5,20 @@ namespace PaulBonnette\ServerKit\Health\Checks;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Health\UnattendedLog;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /**
  * Simulates `apt-get upgrade` (no root needed) and counts what would be installed.
  * Uses the package lists as last refreshed on the server (unattended-upgrades
  * refreshes them daily); the age of that refresh is reported too.
+ *
+ * Pending security updates are judged by what the automatic runs did (their log):
+ *  - the last finished run kept packages back or failed: fail
+ *  - no run has finished in 30 hours: fail
+ *  - the last finished run had the same package lists and didn't install them: fail
+ *  - they came with lists refreshed after the last run, which ended well: warn,
+ *    the next run installs them
  */
 class PendingUpdates extends Check
 {
@@ -29,7 +37,7 @@ class PendingUpdates extends Check
         echo "lists=${stamp:-0}"
         echo "now=$(date +%s)"
         printf '%s\n' "$sim" | grep -i 'security' | awk '{print "pkg=" $2}' | head -20
-        SH;
+        SH."\n".UnattendedLog::command();
     }
 
     public function evaluate(Server $server, ?Output $output): Result
@@ -53,7 +61,7 @@ class PendingUpdates extends Check
         $maxTotal = (int) $server->setting('standards.updates.max_pending', 20);
 
         if ($security > $maxSecurity) {
-            return Result::fail("{$security} security updates pending ({$total} total){$stale}", $details);
+            return $this->security($server, $output, "{$security} security updates pending ({$total} total){$stale}", $details);
         }
         if ($total > $maxTotal) {
             return Result::warn("{$total} updates pending{$stale}");
@@ -63,5 +71,40 @@ class PendingUpdates extends Check
         }
 
         return Result::ok($total === 0 ? 'up to date' : "{$total} pending, none security");
+    }
+
+    /** Pending security updates: a failure, unless they're new since an automatic run that ended well. */
+    private function security(Server $server, Output $output, string $pending, array $details): Result
+    {
+        $install = "Install them now: composer server run {$server->name} -- 'sudo apt-get update && sudo apt-get -y dist-upgrade'";
+        if (! $server->setting('security.unattended_upgrades', true) || $output->needsSudo()) {
+            return Result::fail($pending, $details)->withHint($install);
+        }
+
+        $p = $output->pairs();
+        $now = (int) ($p['now'] ?? time());
+        $lists = (int) ($p['lists'] ?? 0);
+        $log = UnattendedLog::fromOutput($output);
+        $run = $log->lastFinished();
+        $see = UnattendedUpgrades::seeLog($server);
+
+        if ($run === null) {
+            return $log->runs === []
+                ? Result::warn("{$pending}: no automatic run yet", $details)->withHint($install)
+                : Result::fail("{$pending}: no automatic run has finished", $details)->withHint("{$see}\n{$install}");
+        }
+        $ago = self::ago($now - $run['start']);
+        if (in_array($run['result'], ['kept', 'error'], true)) {
+            return Result::fail("{$pending}: the automatic run {$ago} ".UnattendedLog::describe($run), [...$details, ...$run['errors']])
+                ->withHint("{$see}\n{$install}");
+        }
+        if ($now - $run['start'] > 30 * 3600) {
+            return Result::fail("{$pending}: no automatic run has finished since {$ago}", $details)->withHint("{$see}\n{$install}");
+        }
+        if ($lists <= $run['start']) {
+            return Result::fail("{$pending}: the automatic run {$ago} had them and didn't install them", $details)->withHint("{$see}\n{$install}");
+        }
+
+        return Result::warn("{$pending}, new since the automatic run {$ago}: the next run installs them", $details)->withHint($install);
     }
 }

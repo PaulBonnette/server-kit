@@ -131,7 +131,9 @@ class HealthCommand extends Command
                     }
                 }
                 if ($result->hint !== null && $result->status !== Status::Ok) {
-                    $this->line("{$indent}<fg=cyan>→ {$result->hint}</>");
+                    foreach (explode("\n", $result->hint) as $hint) {
+                        $this->line("{$indent}<fg=cyan>→ {$hint}</>");
+                    }
                 }
             }
         }

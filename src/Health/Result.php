@@ -62,7 +62,7 @@ final class Result
             return self::ok($okMessage, $details);
         }
 
-        return new self($worst, implode('; ', $messages), $details, $hints ? implode(' ', array_unique($hints)) : null);
+        return new self($worst, implode('; ', $messages), $details, $hints ? implode("\n", array_unique($hints)) : null);
     }
 
     public function toArray(): array
