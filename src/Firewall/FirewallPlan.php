@@ -73,11 +73,7 @@ final class FirewallPlan
             if ($client !== '' && self::letsIn($rule, $client, $sshPort)) {
                 $notes[] = $rule->source === $client ? 'your connection' : "includes your connection, {$client}";
             }
-            $there = isset($have[$rule->key()]);
-            if ($there) {
-                $notes[] = 'already there';
-            }
-            $lines[] = ($there ? '✓' : '+')." allow {$rule->portKey()} from ".($rule->source === 'any' ? 'anywhere' : $rule->source)
+            $lines[] = (isset($have[$rule->key()]) ? '✓' : '+')." allow {$rule->portKey()} from ".($rule->source === 'any' ? 'anywhere' : $rule->source)
                 .($notes !== [] ? ' ('.implode(', ', $notes).')' : '');
         }
 
