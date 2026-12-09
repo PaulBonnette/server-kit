@@ -158,6 +158,36 @@ class ProvisionTest extends TestCase
         $this->assertLessThan(strpos($setup, 'storage permissions:'), strpos($setup, 'app folder $app'));
     }
 
+    public function test_setup_runs_queue_workers_as_the_app_user(): void
+    {
+        $server = $this->server(['path' => '/var/www/app'], ['app.queue_workers' => 2]);
+        $setup = Provision::laravel($server);
+
+        $this->assertStringContainsString('User=deploy', $setup);
+        $this->assertStringContainsString('Group=www-data', $setup);
+        $this->assertStringContainsString('UMask=0007', substr($setup, strpos($setup, 'server-kit-queue@')), 'logs and caches it writes stay writable for PHP-FPM');
+        $this->assertStringContainsString('Restart=always', $setup, 'queue:restart at a deploy stops them: they come back with the new code');
+        $this->assertStringContainsString('exec php artisan queue:work --sleep=3 --tries=3 --max-time=3600', $setup);
+        $this->assertStringContainsString('cd /var/www/app/current 2>/dev/null || cd /var/www/app;', $setup);
+        $this->assertStringContainsString('n=2', $setup);
+        $this->assertContains('2 queue workers as deploy: php artisan queue:work --sleep=3 --tries=3 --max-time=3600 (systemd server-kit-queue@N, restarted at each deploy)', Provision::summary($server));
+
+        $file = tempnam(sys_get_temp_dir(), 'sk');
+        file_put_contents($file, $setup);
+        exec('bash -n '.escapeshellarg($file).' 2>&1', $out, $code);
+        unlink($file);
+        $this->assertSame(0, $code, implode("\n", $out));
+
+        $none = Provision::laravel($this->server(['path' => '/var/www/app']));
+        $this->assertStringContainsString('n=0', $none, 'none: any setup started are stopped');
+        $this->assertStringNotContainsString('queue worker', implode("\n", Provision::summary($this->server(['path' => '/var/www/app']))));
+
+        $this->assertStringContainsString('exec php artisan horizon"', Provision::laravel($this->server(['path' => '/var/www/app'], ['app.queue_workers' => 1, 'app.queue_command' => 'horizon'])));
+        $this->assertStringContainsString('error=queue workers need', Provision::laravel($this->server(['path' => "/var/www/my app"], ['app.queue_workers' => 1])));
+        $this->expectException(\InvalidArgumentException::class);
+        Provision::queueCommand($this->server(config: ['app.queue_command' => 'queue:work; rm -rf /']));
+    }
+
     public function test_caddy_keeps_an_access_log_for_two_weeks(): void
     {
         $here = fn () => ['203.0.113.9'];

@@ -30,6 +30,7 @@ class QueueWorkers extends Check
 
         return $running < $want
             ? Result::fail("{$running} queue workers running (expected {$want})")
+                ->withHint("Run: composer server setup --server={$server->name}  (runs them as ".((string) $server->setting('app.user', 'deploy'))."; check: composer server run --server={$server->name} -- systemctl status 'server-kit-queue@*')")
             : Result::ok("{$running} queue workers running");
     }
 }

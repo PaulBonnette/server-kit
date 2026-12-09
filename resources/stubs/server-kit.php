@@ -63,7 +63,8 @@ return [
 
     // The Laravel app on the server.
     // 'app' => [
-    //     'queue_workers' => 0,                    // minimum running queue workers
+    //     'queue_workers' => 0,                    // queue workers setup runs as the app user
+    //     'queue_command' => 'queue:work --sleep=3 --tries=3 --max-time=3600',   // or 'horizon'
     //     'env' => ['LOG_LEVEL' => 'warning'],     // values the production .env must have
     //     'http_path' => '/up',                    // must answer 200
     // ],

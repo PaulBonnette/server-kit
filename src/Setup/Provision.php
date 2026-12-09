@@ -189,6 +189,7 @@ final class Provision
                 echo "step=Laravel scheduler runs every minute as \$a"
                 SH;
             }
+            $app .= "\n".self::queueWorkersScript($server);
         }
 
         $database = Database::install($server);
@@ -275,6 +276,9 @@ final class Provision
             $server->path !== null
                 ? "app folder {$server->path}, owned by ".self::appUser($server).($server->setting('app.scheduler', true) ? ', with the Laravel scheduler in its crontab' : '')
                 : 'no app folder yet (SERVER_KIT_n_PATH)',
+            self::queueWorkers($server) > 0 && $server->path !== null
+                ? self::queueWorkers($server).' queue worker'.(self::queueWorkers($server) === 1 ? '' : 's').' as '.self::appUser($server).': php artisan '.self::queueCommand($server).' (systemd server-kit-queue@N, restarted at each deploy)'
+                : null,
             self::hasStats($server) ? 'access log for composer server stats (GoAccess), kept '.self::accessLogDays($server).' days, and daily visitor numbers kept for trends (no addresses)' : null,
             $yours,
         ]));
@@ -636,6 +640,85 @@ final class Provision
         apt_get install --no-install-recommends python3 python3-venv python3-pip git >/dev/null
         echo "step=\$(python3 --version) with venv and pip installed"
         {$dir}
+        SH;
+    }
+
+    /** How many queue workers setup runs (app.queue_workers) and what each runs (app.queue_command). */
+    public static function queueWorkers(Server $server): int
+    {
+        return max(0, (int) $server->setting('app.queue_workers', 0));
+    }
+
+    public static function queueCommand(Server $server): string
+    {
+        $command = trim((string) $server->setting('app.queue_command', 'queue:work --sleep=3 --tries=3 --max-time=3600'));
+        if (! preg_match('~^[A-Za-z0-9:=,._ -]+$~', $command)) {
+            throw new \InvalidArgumentException("app.queue_command '{$command}' can only be an artisan command with options (letters, digits, : = , . _ -).");
+        }
+
+        return $command;
+    }
+
+    /**
+     * The queue workers (app.queue_workers of them): systemd services
+     * server-kit-queue@1..n running `php artisan <app.queue_command>` as the app
+     * user with UMask 0007, so the logs and caches they write stay writable for
+     * PHP-FPM too. Restarted when they stop: `queue:restart` at each deploy makes
+     * them pick up the new code. Before the first deploy they wait for the app.
+     * Workers above the number (and all, at 0) are stopped and removed.
+     */
+    private static function queueWorkersScript(Server $server): string
+    {
+        $count = self::queueWorkers($server);
+        if ($count > 0 && ! preg_match('~^/[A-Za-z0-9._/@+-]+$~', (string) $server->path)) {
+            return "echo 'error=queue workers need an app folder path of letters, digits and . _ / @ + - only'; exit 1";
+        }
+        $path = (string) $server->path;
+        $unit = implode("\n", [
+            '# Written by server-kit (setup): changes here are replaced.',
+            '[Unit]',
+            'Description=Laravel queue worker %i (server-kit)',
+            'After=network-online.target postgresql.service mysql.service mariadb.service',
+            'Wants=network-online.target',
+            'StartLimitIntervalSec=0',
+            '',
+            '[Service]',
+            'User='.self::appUser($server),
+            'Group=www-data',
+            '# Files it writes (logs, caches) stay writable for PHP-FPM.',
+            'UMask=0007',
+            "ExecStart=/bin/sh -c \"cd {$path}/current 2>/dev/null || cd {$path}; [ -f artisan ] || { sleep 60; exit 1; }; exec php artisan ".($count > 0 ? self::queueCommand($server) : 'queue:work')."\"",
+            'Restart=always',
+            'RestartSec=5',
+            '',
+            '[Install]',
+            'WantedBy=multi-user.target',
+        ]);
+        $unitArg = escapeshellarg($unit);
+
+        return <<<SH
+        n={$count}
+        unit=/etc/systemd/system/server-kit-queue@.service
+        ours() { { systemctl list-units --all --plain --no-legend 'server-kit-queue@*.service' | awk '{print \$1}'; ls /etc/systemd/system/*.wants/ 2>/dev/null | grep '^server-kit-queue@'; } | sort -u; }
+        if [ "\$n" -gt 0 ]; then
+          changed=no
+          if [ "\$(cat "\$unit" 2>/dev/null)" != {$unitArg} ]; then
+            printf '%s\n' {$unitArg} | asroot tee "\$unit" >/dev/null
+            asroot systemctl daemon-reload
+            changed=yes
+          fi
+          for i in \$(seq 1 "\$n"); do
+            asroot systemctl enable -q "server-kit-queue@\$i.service"
+            if [ "\$changed" = yes ]; then asroot systemctl restart "server-kit-queue@\$i.service"; else asroot systemctl start "server-kit-queue@\$i.service"; fi
+          done
+          echo "step=\$n queue worker\$( [ "\$n" = 1 ] || echo s) as \$a (server-kit-queue@1..\$n, UMask 0007, restarted at each deploy)"
+        fi
+        for u in \$(ours); do
+          i=\${u#server-kit-queue@}; i=\${i%.service}
+          case "\$i" in ''|*[!0-9]*) continue ;; esac
+          if [ "\$i" -gt "\$n" ]; then asroot systemctl disable -q --now "\$u"; echo "step=queue worker \$i stopped and removed (app.queue_workers is \$n)"; fi
+        done
+        if [ "\$n" = 0 ] && [ -f "\$unit" ]; then asroot rm -f "\$unit"; asroot systemctl daemon-reload; fi
         SH;
     }
 

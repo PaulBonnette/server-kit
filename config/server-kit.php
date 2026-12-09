@@ -265,7 +265,11 @@ return [
             'LOG_LEVEL' => 'warning',   // debug logs fill the disk and can hold request data
         ],
         'scheduler' => true,            // a cron entry or systemd timer runs schedule:run
-        'queue_workers' => 0,           // minimum running queue:work / horizon processes
+        // Queue workers setup runs as the app user (systemd server-kit-queue@1..n); health
+        // checks this many run. 0 = none from setup (stops any it started). 'horizon' with 1
+        // worker for Horizon. Your own workers (supervisor...) need UMask 0007 too.
+        'queue_workers' => 0,
+        'queue_command' => 'queue:work --sleep=3 --tries=3 --max-time=3600',
         'http_path' => '/up',           // must answer 200 (null = skip)
         // Serve the domain only once its DNS points at SERVER_KIT_n_HOST. false = serve it
         // anyway: for a domain on a Reserved IP or load balancer in front of the server.
