@@ -207,15 +207,16 @@ class SelftestCommand extends Command
         $this->line('  <fg=green>✓</> '.Dns::describe($dns, $this->domain, $found, $server));
 
         // 3. The test app, in a folder of its own: your project isn't deployed or changed.
+        // Cloned the first time; brought up to date on --resume, so a fix pushed to it is tested.
         $app = "{$this->dir}/app";
-        if (! is_dir("{$app}/.git")) {
-            $clone = new Process(['git', 'clone', '--quiet', $this->appRepo, $app], null, ['GIT_TERMINAL_PROMPT' => '0'], null, 300);
-            $clone->run();
-            if (! $clone->isSuccessful()) {
-                $this->components->error("Couldn't get the test app from {$this->appRepo}: ".trim($clone->getErrorOutput()));
+        $get = is_dir("{$app}/.git")
+            ? new Process(['git', 'pull', '--quiet', '--ff-only'], $app, ['GIT_TERMINAL_PROMPT' => '0'], null, 300)
+            : new Process(['git', 'clone', '--quiet', $this->appRepo, $app], null, ['GIT_TERMINAL_PROMPT' => '0'], null, 300);
+        $get->run();
+        if (! $get->isSuccessful()) {
+            $this->components->error("Couldn't get the test app from {$this->appRepo}: ".trim($get->getErrorOutput()));
 
-                return self::FAILURE;
-            }
+            return self::FAILURE;
         }
         $this->line("  <fg=green>✓</> the test app, from {$this->appRepo}");
 
