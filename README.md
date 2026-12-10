@@ -153,6 +153,8 @@ composer server selftest
 
 It never runs on a server marked production, and stops before changing anything unless the server is brand-new. Then you type its name. It runs user, setup, health, setup again, deploy (twice), a reboot, health and health --security, and checks every result. The server gets no domain and no scheduler, so the app's jobs don't run there. At the end, your `.env` and `known_hosts` are updated and the deploy key is removed. If a step fails, fix it and carry on with `--resume`.
 
+To test everything by hand, with a domain, a login and file uploads, follow [TESTING.md](TESTING.md).
+
 ## Development
 
 ```bash
