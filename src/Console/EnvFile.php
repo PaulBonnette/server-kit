@@ -28,7 +28,15 @@ final class EnvFile
     /** Whatever server-kit changes in .env: the notice and SSH_FROM first, and every server with its type. */
     public static function tidy(string $content): string
     {
-        return self::withTypes(self::withHeader($content));
+        return self::withTypes(self::withHeader(self::withAliases($content)));
+    }
+
+    /** The old SERVER_KIT_n_NAME, renamed SERVER_KIT_n_ALIAS where the server has no ALIAS line. */
+    public static function withAliases(string $content): string
+    {
+        return (string) preg_replace_callback('/^SERVER_KIT_(\d+)_NAME=/m', function ($m) use ($content) {
+            return preg_match("/^SERVER_KIT_{$m[1]}_ALIAS=/m", $content) ? $m[0] : "SERVER_KIT_{$m[1]}_ALIAS=";
+        }, $content);
     }
 
     /**
@@ -194,12 +202,13 @@ final class EnvFile
         return (string) preg_replace_callback('/^SERVER_KIT_SSH_FROM=.*$/m', fn ($m) => $m[0]."\n{$comment}\n{$full}={$value}", $content, 1);
     }
 
-    /** The server's n in SERVER_KIT_n_*, from its SERVER_KIT_n_ALIAS line, or null. */
+    /** The server's n in SERVER_KIT_n_*, from its SERVER_KIT_n_ALIAS line (or the old NAME), or null. */
     public static function serverIndex(string $content, string $server): ?int
     {
         $name = preg_quote($server, '/');
 
-        return preg_match('/^SERVER_KIT_(\d+)_ALIAS=["\']?'.$name.'["\']?\s*$/m', $content, $m) ? (int) $m[1] : null;
+        return preg_match('/^SERVER_KIT_(\d+)_ALIAS=["\']?'.$name.'["\']?\s*$/m', $content, $m)
+            || preg_match('/^SERVER_KIT_(\d+)_NAME=["\']?'.$name.'["\']?\s*$/m', $content, $m) ? (int) $m[1] : null;
     }
 
     private static function set(string $content, int $n, string $key, string $value): string

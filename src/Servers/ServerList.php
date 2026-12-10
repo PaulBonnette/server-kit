@@ -8,7 +8,8 @@ namespace PaulBonnette\ServerKit\Servers;
  */
 final class ServerList
 {
-    private const KEYS = ['ALIAS', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD', 'DATABASE', 'QUEUE_WORKERS', 'QUEUES'];
+    /** NAME: the old spelling of ALIAS, still read so a server keeps its name (and production stays production). */
+    private const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD', 'DATABASE', 'QUEUE_WORKERS', 'QUEUES'];
 
     /**
      * @param  array<string, mixed>|null  $env  defaults to $_ENV + $_SERVER + getenv()
@@ -36,8 +37,8 @@ final class ServerList
             if (empty($entry['host'])) {
                 continue;
             }
-            $name = $entry['alias'] ?? "server{$n}";
-            unset($entry['alias']);
+            $name = $entry['alias'] ?? $entry['name'] ?? "server{$n}";
+            unset($entry['alias'], $entry['name']);
             $servers[$name] = $entry;
         }
 
@@ -52,12 +53,28 @@ final class ServerList
         foreach ($env as $key => $value) {
             if (is_string($key) && preg_match('/^SERVER_KIT_(\d+)_HOST$/', $key, $m) && trim((string) $value) !== ''
                 && ! isset($env["SERVER_KIT_{$m[1]}_TYPE"])) {
-                $untyped[(int) $m[1]] = (string) ($env["SERVER_KIT_{$m[1]}_ALIAS"] ?? "server{$m[1]}");
+                $untyped[(int) $m[1]] = (string) ($env["SERVER_KIT_{$m[1]}_ALIAS"] ?? $env["SERVER_KIT_{$m[1]}_NAME"] ?? "server{$m[1]}");
             }
         }
         ksort($untyped);
 
         return $untyped;
+    }
+
+    /** @return array<int, string> n => name, for each server named with the old SERVER_KIT_n_NAME and no ALIAS */
+    public static function oldNames(?array $env = null): array
+    {
+        $env ??= $_ENV + $_SERVER + (getenv() ?: []);
+        $old = [];
+        foreach ($env as $key => $value) {
+            if (is_string($key) && preg_match('/^SERVER_KIT_(\d+)_NAME$/', $key, $m) && is_scalar($value) && trim((string) $value) !== ''
+                && ! isset($env["SERVER_KIT_{$m[1]}_ALIAS"])) {
+                $old[(int) $m[1]] = trim((string) $value, " \t\"'");
+            }
+        }
+        ksort($old);
+
+        return $old;
     }
 
     /**

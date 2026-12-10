@@ -14,6 +14,9 @@ final class Warning
             return;
         }
         $command->line('<fg=yellow>server-kit is a work in progress. Do not rely on it for servers you care about yet.</>');
+        foreach (ServerList::oldNames() as $n => $name) {
+            $command->line("<fg=yellow>.env: SERVER_KIT_{$n}_NAME={$name} is the old spelling: rename it SERVER_KIT_{$n}_ALIAS={$name} (server-kit does the next time it changes .env).</>");
+        }
         foreach (ServerList::untyped() as $n => $alias) {
             $command->line("<fg=yellow>.env: {$alias} has no SERVER_KIT_{$n}_TYPE, so it's a laravel-caddy. Add SERVER_KIT_{$n}_TYPE=laravel-caddy (or another type: composer server config --all); server-kit adds it the next time it changes .env.</>");
         }

@@ -30,6 +30,27 @@ class ServerListTest extends TestCase
         $this->assertArrayNotHasKey('unknown', $servers['production']);
     }
 
+    public function test_the_old_name_key_still_names_the_server(): void
+    {
+        $env = [
+            'SERVER_KIT_1_NAME' => 'production', 'SERVER_KIT_1_HOST' => '203.0.113.9',
+            'SERVER_KIT_2_NAME' => 'old', 'SERVER_KIT_2_ALIAS' => 'test', 'SERVER_KIT_2_HOST' => '203.0.113.10', 'SERVER_KIT_2_TYPE' => 'laravel-caddy',
+        ];
+        $servers = ServerList::fromEnv($env);
+
+        $this->assertSame(['production', 'test'], array_keys($servers), 'NAME names it; ALIAS wins when both are there');
+        $this->assertArrayNotHasKey('name', $servers['production']);
+        $this->assertSame([1 => 'production'], ServerList::oldNames($env));
+        $this->assertSame([1 => 'production'], ServerList::untyped($env));
+        $this->assertTrue(\PaulBonnette\ServerKit\Console\SelftestCommand::isProduction(new Server('production', '203.0.113.9')), 'so the selftest still refuses it');
+
+        $file = "SERVER_KIT_1_NAME=production\nSERVER_KIT_1_HOST=203.0.113.9\n\nSERVER_KIT_2_NAME=old\nSERVER_KIT_2_ALIAS=test\nSERVER_KIT_2_HOST=203.0.113.10\n";
+        $this->assertSame(1, \PaulBonnette\ServerKit\Console\EnvFile::serverIndex($file, 'production'));
+        $written = (string) \PaulBonnette\ServerKit\Console\EnvFile::setServerUser($file, 'production', 'admin');
+        $this->assertStringContainsString("SERVER_KIT_1_ALIAS=production\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=admin", $written, 'renamed ALIAS when .env is next written');
+        $this->assertStringContainsString('SERVER_KIT_2_NAME=old', $written, 'left alone where an ALIAS is there already');
+    }
+
     public function test_alias_rules_and_database_names(): void
     {
         foreach (['production', 'test', 'web2', str_repeat('a', 27)] as $good) {
