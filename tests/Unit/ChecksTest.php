@@ -308,6 +308,12 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output(str_replace('owner=0', "owner=1\nowner.at=storage/logs/x.log", $clean)))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output(str_replace('dirs=0', "dirs=1\ndirs.at=storage/logs", $clean)))->status);
 
+        $this->assertStringNotContainsString('filesystems.php', (string) $log->hint, 'storage/logs is not a disk');
+        $uploads = $check->evaluate($server, new Output(str_replace('dirs=0', "dirs=2\ndirs.at=storage/app/public/documents\ndirs.at=storage/app/private/livewire-tmp", $clean)));
+        $this->assertSame(Status::Fail, $uploads->status, 'the app user can\'t write what PHP saved');
+        $this->assertStringContainsString("in config/filesystems.php give the local and public disks\n  'permissions' =>", (string) $uploads->hint, 'a deploy alone only fixes them until the next upload');
+        $this->assertStringContainsString('composer server deploy', (string) $uploads->hint);
+
         $umask = $check->evaluate($server, new Output(str_replace('=0007', '=0022', $clean)));
         $this->assertSame(Status::Warn, $umask->status, 'PHP-FPM makes files the app user cannot write');
         $this->assertStringContainsString('composer server setup', (string) $umask->hint);

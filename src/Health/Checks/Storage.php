@@ -29,6 +29,10 @@ class Storage extends Check
         'views' => "compiled views not owned by www-data (Blade's touch() fails on them)",
     ];
 
+    /** Laravel's disks make 0755/0700 folders and 0644/0600 files unless told otherwise. */
+    public const DISK_HINT = "Laravel's disks save with their own modes: in config/filesystems.php give the local and public disks\n"
+        ."  'permissions' => ['file' => ['public' => 0660, 'private' => 0660], 'dir' => ['public' => 0770, 'private' => 0770]],";
+
     public function name(): string { return 'storage'; }
 
     public function category(): string { return 'laravel'; }
@@ -85,7 +89,11 @@ class Storage extends Check
                 continue;
             }
             $at = array_map(fn ($l) => substr($l, strlen("{$key}.at=")), array_filter($output->lines(), fn ($l) => str_starts_with($l, "{$key}.at=")));
-            $results[] = Result::fail("{$count} ".sprintf($what, $user).': '.implode(', ', $at).($count > count($at) ? ', …' : ''))->withHint($deploy);
+            // Under storage/app, PHP made them through a disk with Laravel's own modes: a deploy
+            // only puts them right until the next upload.
+            $disk = in_array($key, ['dirs', 'files'], true) && $at !== [] && array_filter($at, fn ($a) => str_starts_with($a, 'storage/app/')) === $at;
+            $results[] = Result::fail("{$count} ".sprintf($what, $user).': '.implode(', ', $at).($count > count($at) ? ', …' : ''))
+                ->withHint($disk ? self::DISK_HINT."\n".$deploy : $deploy);
         }
 
         foreach ($p as $key => $umask) {

@@ -36,6 +36,17 @@ composer server health
 - **deploy** puts the project on the server from its git `origin` (a private repository gets a read-only deploy key), writes the app's `.env` the first time, runs Composer and migrations, makes `storage` and `bootstrap/cache` writable by both the app user and PHP, and builds the front end **on your computer**, so Node never runs on the server. Caddy gets the HTTPS certificate by itself once the domain points at the server.
 - **health** checks everything below. Run `health --list` every day.
 
+**Uploads:** setup lets PHP take files up to 64 MB (`standards.php.upload_max_filesize`, `post_max_size`). Laravel's disks save uploads with their own modes, which the app user (scheduler, queue workers) can't write, so give the `local` and `public` disks in `config/filesystems.php`:
+
+```php
+'permissions' => [
+    'file' => ['public' => 0660, 'private' => 0660],
+    'dir' => ['public' => 0770, 'private' => 0770],
+],
+```
+
+The web server reads public files through the group `www-data`. Without this, `health` fails on the folders uploads make.
+
 ## Every day
 
 ```bash
