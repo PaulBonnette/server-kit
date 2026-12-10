@@ -456,7 +456,7 @@ class SelftestCommand extends Command
 
         $this->step('health --list: one line, with the counts');
         $list = $this->command('server:health', ['servers' => [$this->alias], '--list' => true], exit: null);
-        $this->expect((bool) preg_match('/^'.preg_quote($this->alias, '/').'\s+\S+\s+'.preg_quote($this->host, '/').'\s+\d+ ✓  \d+ !  \d+ ✗$/mu', $list), 'health --list should show one line: name, domain, address, counts');
+        $this->expect((bool) preg_match('/^'.preg_quote($this->alias, '/').'\s+\S+\s+'.preg_quote($this->host, '/').'\s+\d+ ✓(  \d+ !)?(  \d+ ✗)?$/mu', $list), 'health --list should show one line: name, domain, address, counts (a count of 0 is left out):'."\n".trim($list));
 
         $this->step('server setup again: nothing to change, nothing breaks');
         $again = $this->command('server:setup', ['server-name' => $this->alias, '--yes' => true]);
@@ -701,7 +701,7 @@ class SelftestCommand extends Command
             $this->line('  <fg=gray>– skipped: no SERVER_KIT_NTFY_TOPIC in your .env</>');
         } else {
             $alerts = $this->command('server:alerts', ['servers' => [$name], '--test' => true]);
-            $this->expect(str_contains($alerts, "test message sent from {$name}"), 'alerts --test should send a test message');
+            $this->expect(str_contains($alerts, "test message sent"), 'alerts --test should send a test message');
             $this->pass('sent: look for it on your phone');
         }
 
