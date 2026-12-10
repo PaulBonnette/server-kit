@@ -429,6 +429,12 @@ final class Provision
             {$host} {
             \troot * __ROOT__
             \tencode zstd gzip
+            \t# Only Laravel's front controller runs: a .php anywhere else (an upload in storage) never does.
+            \t@otherPhp {
+            \t\tpath *.php
+            \t\tnot path /index.php
+            \t}
+            \trespond @otherPhp 404
             \tphp_fastcgi unix/__SOCK__
             \tfile_server
             \timport tls-443{$log}

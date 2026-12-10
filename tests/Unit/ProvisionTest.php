@@ -278,6 +278,7 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString('Restart=on-failure', $script);
         $this->assertStringNotContainsString(':80', $script);
         $this->assertStringContainsString('caddy validate', $script, 'a broken Caddyfile is never installed');
+        $this->assertStringContainsString("@otherPhp {\n\t\tpath *.php\n\t\tnot path /index.php\n\t}\n\trespond @otherPhp 404\n\tphp_fastcgi", $script, 'an uploaded .php never runs: only index.php');
 
         $none = Provision::caddy($this->server(['path' => '/var/www/app']), $here);
         $this->assertStringNotContainsString('php_fastcgi', $none, 'no domain: no site');

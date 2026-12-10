@@ -92,6 +92,9 @@ class SelftestCommand extends Command
         'certificate' => ['ok', 'warn', 'fail', 'skip'],
     ];
 
+    /** A page as a browser asks for it: HTML, and redirects shown, not followed (a JSON request gets 401, not the login). */
+    private const AS_BROWSER = ['allow_redirects' => false, 'headers' => ['Accept' => 'text/html']];
+
     /** The checks that look at the deployed app, not the server. */
     public const APP_CHECKS = ['app-env', 'deployed', 'storage', 'public-files', 'http', 'exposed', 'sitemap', 'not-found', 'certificate'];
 
@@ -512,7 +515,7 @@ class SelftestCommand extends Command
         $this->pass("{$this->email}, with a new random password");
 
         $this->step('logging in');
-        $panel = $this->http()->get('/admin', ['allow_redirects' => false]);
+        $panel = $this->http()->get('/admin', self::AS_BROWSER);
         $this->expect($panel->getStatusCode() === 302 && str_contains($panel->getHeaderLine('Location'), '/admin/login'), "/admin, logged out, answered {$panel->getStatusCode()} (expected a redirect to the login)");
         $login = $this->http()->get('/admin/login');
         $this->expect($login->getStatusCode() === 200, "/admin/login answered {$login->getStatusCode()}");
@@ -544,7 +547,7 @@ class SelftestCommand extends Command
         $stranger = $this->http();
         foreach ($this->uploads as $name => $upload) {
             if ($upload['private_url'] !== null) {
-                $r = $stranger->get($upload['private_url'], ['allow_redirects' => false]);
+                $r = $stranger->get($upload['private_url'], self::AS_BROWSER);
                 $this->expect($r->getStatusCode() === 302 && str_contains($r->getHeaderLine('Location'), '/admin/login'), "{$name}: a private file, logged out, answered {$r->getStatusCode()} (expected a redirect to the login)");
             }
             if ($upload['public_url'] !== null) {
@@ -736,7 +739,7 @@ class SelftestCommand extends Command
         $open = [];
         foreach (['/.env', '/.env.example', '/.git/config', '/.git/HEAD', '/composer.json', '/composer.lock', '/package.json', '/artisan',
             '/storage/logs/laravel.log', '/storage/app/private/', '/database/database.sqlite', '/vendor/autoload.php', '/index.php/../.env', '/.user.ini', '/phpinfo.php'] as $path) {
-            $status = $this->http()->get($path, ['allow_redirects' => false])->getStatusCode();
+            $status = $this->http()->get($path, self::AS_BROWSER)->getStatusCode();
             if ($status === 200) {
                 $open[] = $path;
             }
