@@ -691,8 +691,9 @@ class SelftestCommand extends Command
         $this->step("links: every link on the test app's pages");
         $buffer = new BufferedOutput;
         Artisan::call('server:links', ['servers' => [$name], '--json' => true], $buffer);
-        $links = json_decode($buffer->fetch(), true)[0] ?? null;
-        $this->expect(is_array($links) && ($links['pages'] ?? 0) > 0, 'links read no pages');
+        $json = $buffer->fetch();
+        $links = json_decode($json, true)[$name] ?? null;   // keyed by server name
+        $this->expect(is_array($links) && ($links['pages'] ?? 0) > 0, 'links read no pages: '.substr(trim($json), 0, 300));
         $this->expect(($links['broken'] ?? []) === [], 'broken links: '.json_encode($links['broken'] ?? null));
         $this->pass("{$links['pages']} pages, {$links['checked']} links, none broken");
 
@@ -778,12 +779,16 @@ class SelftestCommand extends Command
         $since = '@'.$this->started;
 
         return $this->inApp(<<<SH
-        sudo -n grep -hE '\\.(ERROR|CRITICAL|ALERT|EMERGENCY):' storage/logs/*.log 2>/dev/null | head -5 | cut -c1-300 | sed 's/^/laravel=/'
+        # Laravel's lines start [YYYY-MM-DD HH:MM:SS] (UTC): only those since this run started.
+        since=\$(date -u -d '{$since}' '+[%Y-%m-%d %H:%M:%S]')
+        recent() { awk -v s="\$since" 'substr(\$0, 1, 21) >= s'; }
+        sudo -n cat storage/logs/*.log 2>/dev/null | recent | grep -E '\\.(ERROR|CRITICAL|ALERT|EMERGENCY):' | head -5 | cut -c1-300 | sed 's/^/laravel=/'
         sudo -n journalctl --since '{$since}' --no-pager -o cat -u caddy 2>/dev/null | grep -E '"level":"(error|fatal|panic)"' | head -5 | cut -c1-300 | sed 's/^/journal=/'
         sudo -n journalctl --since '{$since}' --no-pager -o cat -p err -u 'php*-fpm' -u nginx 2>/dev/null | grep -v '^-- ' | head -5 | cut -c1-300 | sed 's/^/journal=/'
         sudo -n sh -c 'cat /var/log/php*-fpm.log 2>/dev/null' | grep -E 'ERROR|ALERT|WARNING' | head -5 | cut -c1-300 | sed 's/^/fpm=/'
         sudo -n sh -c 'cat /var/log/nginx/error.log 2>/dev/null' | grep -E '\\[(error|crit|alert|emerg)\\]' | head -5 | cut -c1-300 | sed 's/^/nginx=/'
-        sudo -n grep -rhi 'permission denied' storage/logs /var/log/caddy /var/log/nginx 2>/dev/null | head -5 | cut -c1-300 | sed 's/^/denied=/'
+        sudo -n cat storage/logs/*.log 2>/dev/null | recent | grep -i 'permission denied' | head -5 | cut -c1-300 | sed 's/^/denied=/'
+        sudo -n grep -rhi 'permission denied' /var/log/caddy /var/log/nginx 2>/dev/null | head -5 | cut -c1-300 | sed 's/^/denied=/'
         echo logs=done
         SH);
     }
