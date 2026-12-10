@@ -92,6 +92,9 @@ class SelftestCommand extends Command
         'certificate' => ['ok', 'warn', 'fail', 'skip'],
     ];
 
+    /** The checks that look at the deployed app, not the server. */
+    public const APP_CHECKS = ['app-env', 'deployed', 'storage', 'public-files', 'http', 'exposed', 'sitemap', 'not-found', 'certificate'];
+
     /** After a deploy: the site is there, so the web checks pass too. */
     public const EXPECTED_AFTER_DEPLOY = [
         'firewall' => ['ok', 'warn'],
@@ -992,6 +995,12 @@ class SelftestCommand extends Command
     private function expectHealthy(array $results, string $when, bool $deployed = false): void
     {
         $expected = $deployed ? self::EXPECTED_AFTER_DEPLOY : self::EXPECTED_AFTER_SETUP;
+        // Resumed: the earlier run's app is still there until this run deploys again, out of
+        // date and with whatever it left: its checks may say anything but crash.
+        if (! $deployed && $this->option('resume')) {
+            $any = ['ok', 'warn', 'fail', 'skip'];
+            $expected = array_merge($expected, array_fill_keys(self::APP_CHECKS, $any));
+        }
         $yours = array_map(fn ($class) => $this->laravel->make($class)->name(), (array) config('server-kit.checks.add', []));
         $wrong = [];
         foreach ($results as $check => $result) {
