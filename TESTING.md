@@ -34,7 +34,7 @@ Run it from **any** project with server-kit installed. It doesn't deploy your pr
 composer server selftest test --domain=test.example.com
 ```
 
-It checks the server is new and the domain points at it, gets the test app, and asks you to type the server's name. From there it runs on its own (10 to 20 minutes, mostly uploads and apt), printing ✓ for each check and stopping at the first ✗ with the reason.
+It checks the server is new and the domain points at it, gets the test app, and asks you to type the server's name. From there it runs on its own (15 to 25 minutes, mostly uploads and apt), printing ✓ for each check and stopping at the first ✗ with the reason.
 
 ### What it checks
 
@@ -63,7 +63,19 @@ It checks the server is new and the domain points at it, gets the test app, and 
 - reboot: everything comes back by itself, uploads still there, a new one works, health
 - deleting a document deletes both its files from the server
 
-**4. Security**
+**4. Every other command**
+- `list --ping`: the server, its type and domain, and it answers
+- `info`: type, domain, operating system
+- `run`: a command's output, and a failing command's exit code
+- `path` and `branch`: shown as set
+- `edit`: tags saved to `.env`, then cleared
+- `key --add`: a throwaway backup key logs in with sudo; `access --key`: every key gets in; the key is removed again and yours still works
+- `links`: every link on the test app's pages works
+- `alerts --test`: a message on your phone (skipped without an ntfy topic)
+- `stats --trend`: the daily visitor summaries are in place
+- `ssh` isn't run (it opens a shell): try `composer server ssh test` yourself
+
+**5. Security**
 - a `.php` file uploaded to public storage is served as a file, **never run**
 - the site never serves `.env`, `.git`, composer files, `artisan`, logs, the database or private storage
 - the logs since the selftest started: no errors in Laravel's log, Caddy's or nginx's, or PHP-FPM's, and no "permission denied"

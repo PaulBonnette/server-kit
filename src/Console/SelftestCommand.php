@@ -31,7 +31,9 @@ use Throwable;
  *   2. deploy: HTTPS with a valid certificate, /selfcheck, health, deploy again
  *   3. the app: a login, uploads of every size to the public and private disks,
  *      what each visitor may open, deploy again, a reboot, a delete
- *   4. security: Laravel's log, the web server's and PHP's logs, who owns the
+ *   4. every other command: info, list, run, path, branch, edit, key (a
+ *      throwaway backup key, removed again), access, links, alerts, stats
+ *   5. security: Laravel's log, the web server's and PHP's logs, who owns the
  *      app's files and who can read them, what the site serves (an uploaded
  *      .php never runs), health --security
  *
@@ -259,6 +261,7 @@ class SelftestCommand extends Command
             $this->afterSetup();
             $this->deploy();
             $this->theApp();
+            $this->otherCommands();
             $this->security();
         } catch (SelftestFailed $failed) {
             $this->newLine();
@@ -619,11 +622,96 @@ class SelftestCommand extends Command
         $this->pass($when.': all '.count($this->uploads).' uploads open, unchanged');
     }
 
-    // ── Part 4: security ────────────────────────────────────────────────────
+    // ── Part 4: every other command ─────────────────────────────────────────
+
+    private function otherCommands(): void
+    {
+        $this->part('4. every other command');
+        $name = $this->alias;
+
+        $this->step('list, and list --ping');
+        $list = $this->command('server:list', ['--ping' => true]);
+        $this->expect((bool) preg_match('/\b'.preg_quote($name, '/').'\b.*\b'.preg_quote($this->server()->type, '/').'\b/u', $list), "list should show {$name} and its type");
+        $this->expect(str_contains($list, $this->domain), "list should show {$name}'s domain");
+        $this->pass("{$name}, its type and domain; it answers over SSH");
+
+        $this->step('info: what the server is and what is on it');
+        $info = $this->command('server:info', ['servers' => [$name]]);
+        foreach ([$this->server()->type, $this->domain, 'Ubuntu'] as $expected) {
+            $this->expect(str_contains($info, $expected), "info should mention {$expected}");
+        }
+        $this->pass('type, domain, operating system');
+
+        $this->step('run: one command on the server');
+        $run = $this->command('server:run', ['words' => [$name, 'uname', '-s']]);
+        $this->expect(str_contains($run, 'Linux') && str_contains($run, '(exit 0)'), "run should print Linux and exit 0:\n".trim($run));
+        $failed = $this->command('server:run', ['words' => [$name, 'false']], exit: 1);
+        $this->expect(str_contains($failed, '(exit 1)'), 'run should pass on a failing command\'s exit code');
+        $this->pass('its output, and its exit code when it fails');
+
+        $this->step('path and branch: shown as set');
+        $this->expect(str_contains($this->command('server:path', ['--server' => $name]), self::APP_PATH), 'path should show '.self::APP_PATH);
+        $this->expect(str_contains($this->command('server:branch', ['--server' => $name]), 'main'), 'branch should show main');
+        $this->pass(self::APP_PATH.', main');
+
+        $this->step('edit: a change is saved to .env');
+        $this->command('server:edit', ['server-name' => $name, '--tags' => 'selftest,edited']);
+        $this->expect($this->server()->hasTag('edited'), 'edit --tags should save the tags');
+        $this->command('server:edit', ['server-name' => $name, '--tags' => '-']);
+        $this->expect(! $this->server()->hasTag('edited'), 'edit --tags=- should clear them');
+        $this->pass('tags set, then cleared');
+
+        $this->step('key: a throwaway backup key, added, logging in, then removed');
+        $key = "{$this->dir}/backup_ed25519";
+        @unlink($key);
+        @unlink("{$key}.pub");
+        $gen = new Process(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'server-kit selftest backup', '-f', $key]);
+        $gen->run();
+        $this->expect($gen->isSuccessful(), 'ssh-keygen: '.trim($gen->getErrorOutput()));
+        $added = $this->command('server:key', ['server-name' => $name, '--add' => "{$key}.pub"]);
+        $this->expect(str_contains($added, 'the new key logs in, and sudo works'), 'key --add: the new key should log in, with sudo');
+        $this->expect(str_contains($added, 'server-kit selftest backup'), 'key should list the new key');
+
+        $this->step('access: every key logs in');
+        $access = $this->command('server:access', ['servers' => [$name], '--key' => [$key]]);
+        $this->expect(str_contains($access, 'Every key gets in.'), 'access should say every key gets in');
+        $public = trim((string) file_get_contents("{$key}.pub"));
+        $this->remote('f=~/.ssh/authorized_keys; grep -vF '.escapeshellarg(explode(' ', $public)[1]).' "$f" > "$f.selftest" && cat "$f.selftest" > "$f" && rm -f "$f.selftest"');
+        $this->expect(! str_contains($this->command('server:key', ['server-name' => $name]), 'server-kit selftest backup'), 'the throwaway key should be gone');
+        $this->expect($this->sshAs($this->admin, 'true')->isSuccessful(), 'your own key should still log in');
+        $this->pass('added, logged in with sudo, removed; your key still logs in');
+
+        $this->step("links: every link on the test app's pages");
+        $buffer = new BufferedOutput;
+        Artisan::call('server:links', ['servers' => [$name], '--json' => true], $buffer);
+        $links = json_decode($buffer->fetch(), true)[0] ?? null;
+        $this->expect(is_array($links) && ($links['pages'] ?? 0) > 0, 'links read no pages');
+        $this->expect(($links['broken'] ?? []) === [], 'broken links: '.json_encode($links['broken'] ?? null));
+        $this->pass("{$links['pages']} pages, {$links['checked']} links, none broken");
+
+        $this->step('alerts --test: a message from the server');
+        if (config('server-kit.notify.topic') === null) {
+            $this->line('  <fg=gray>– skipped: no SERVER_KIT_NTFY_TOPIC in your .env</>');
+        } else {
+            $alerts = $this->command('server:alerts', ['servers' => [$name], '--test' => true]);
+            $this->expect(str_contains($alerts, "test message sent from {$name}"), 'alerts --test should send a test message');
+            $this->pass('sent: look for it on your phone');
+        }
+
+        $this->step('stats --trend: the daily visitor summaries are in place');
+        $stats = $this->command('server:stats', ['name' => $name, '--trend' => true], exit: null);
+        $this->expect(str_contains($stats, 'No finished day') || str_contains($stats, 'Daily summaries on'), 'stats --trend should find the daily summaries setup installs: '.trim($stats));
+        $this->pass('summaries installed (the first finished day is added after midnight UTC)');
+
+        $this->step('ssh: interactive only');
+        $this->line('  <fg=gray>– not run here: it opens a shell. Try it yourself: composer server ssh '.$name.'</>');
+    }
+
+    // ── Part 5: security ────────────────────────────────────────────────────
 
     private function security(): void
     {
-        $this->part('4. security: logs, files, what the site serves');
+        $this->part('5. security: logs, files, what the site serves');
         [$client, $token] = $this->login();
 
         $this->step('an uploaded .php file is never run');

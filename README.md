@@ -151,7 +151,7 @@ Before a release, test server-kit on a brand-new server and a test domain, from 
 composer server selftest test --domain=test.example.com
 ```
 
-It deploys its own test app ([server-kit-testapp](https://github.com/PaulBonnette/server-kit-testapp): Laravel, Filament, a login, uploads), not your project, then checks setup, deploy, logins and uploads, and finally the logs and files for security problems. It never runs on a server marked production, and stops before changing anything unless the server is brand-new and the domain points at it. See [TESTING.md](TESTING.md).
+It deploys its own test app ([server-kit-testapp](https://github.com/PaulBonnette/server-kit-testapp): Laravel, Filament, a login, uploads), not your project, then checks setup, deploy, logins and uploads, every other command, and finally the logs and files for security problems. It never runs on a server marked production, and stops before changing anything unless the server is brand-new and the domain points at it. See [TESTING.md](TESTING.md).
 
 ## Development
 
