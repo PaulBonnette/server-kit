@@ -96,7 +96,8 @@ return [
         'ssh' => ['22/tcp' => 'admin'],
         // HTTPS only: Caddy gets certificates over 443, so port 80 stays closed.
         'caddy' => ['443/tcp' => 'any'],
-        'nginx' => ['80/tcp' => 'any', '443/tcp' => 'any'],
+        // HTTPS only, like Caddy: certificates come from Let's Encrypt's DNS challenge, so port 80 stays closed.
+        'nginx' => ['443/tcp' => 'any'],
         // 'my-dashboard' => ['8080/tcp' => '192.168.1.0/24'],
     ],
 
@@ -126,6 +127,10 @@ return [
                 'bcmath', 'ctype', 'curl', 'dom', 'fileinfo', 'intl', 'mbstring',
                 'openssl', 'pdo', 'tokenizer', 'xml', 'zip',
             ],
+            // The largest upload PHP accepts: one file, and one whole request (every
+            // file and field in it). nginx's client_max_body_size follows post_max_size.
+            'upload_max_filesize' => '64M',
+            'post_max_size' => '80M',
         ],
 
         // Extra apt packages for Laravel servers (database drivers etc.), e.g. 'php-mysql', 'php-pgsql'.

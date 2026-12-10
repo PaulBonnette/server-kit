@@ -141,7 +141,7 @@ class InfoCommand extends Command
 
     private function repository(): ?GitRemote
     {
-        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], $this->laravel->basePath());
+        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], \PaulBonnette\ServerKit\Project::path());
         $git->run();
 
         return $git->isSuccessful() ? GitRemote::parse($git->getOutput()) : null;
@@ -149,7 +149,7 @@ class InfoCommand extends Command
 
     private function originCommit(string $branch): ?string
     {
-        $git = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$branch}"], $this->laravel->basePath(), ['GIT_TERMINAL_PROMPT' => '0'], null, 30);
+        $git = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$branch}"], \PaulBonnette\ServerKit\Project::path(), ['GIT_TERMINAL_PROMPT' => '0'], null, 30);
         $git->run();
 
         return preg_match('/^([0-9a-f]{40})\s/', $git->getOutput(), $m) ? $m[1] : null;
@@ -158,7 +158,7 @@ class InfoCommand extends Command
     /** "3 commits behind", or just "differs" when this computer doesn't have both commits. */
     private function behind(string $here, string $origin): string
     {
-        $git = new Process(['git', 'rev-list', '--count', "{$here}..{$origin}"], $this->laravel->basePath());
+        $git = new Process(['git', 'rev-list', '--count', "{$here}..{$origin}"], \PaulBonnette\ServerKit\Project::path());
         $git->run();
         $count = trim($git->getOutput());
 

@@ -184,7 +184,7 @@ class DeployCommand extends Command
         if (! is_array($settings)) {
             return true;   // switched off
         }
-        $project = $this->laravel->basePath();
+        $project = \PaulBonnette\ServerKit\Project::path();
         if (($why = AssetBuild::nothingToBuild($project)) !== null) {
             $this->line("  <fg=gray>No front-end build: {$why}.</>");
 
@@ -311,7 +311,7 @@ class DeployCommand extends Command
         $changed = false;
 
         if ($server->path === null) {
-            $default = PathCommand::standard($this->laravel->basePath());
+            $default = PathCommand::standard(\PaulBonnette\ServerKit\Project::path());
             $path = '';
             while (! str_starts_with($path, '/')) {
                 $path = rtrim(trim((string) $this->ask("Where should the app live on {$server->name}?", $default)), '/');
@@ -372,7 +372,7 @@ class DeployCommand extends Command
     /** What goes where, before anything happens: the repository is this project's origin. */
     private function say(GitRemote $repo, Server $server, string $commit): void
     {
-        $log = new Process(['git', 'log', '-1', '--format=%s', $commit], $this->laravel->basePath());
+        $log = new Process(['git', 'log', '-1', '--format=%s', $commit], \PaulBonnette\ServerKit\Project::path());
         $log->run();
         $subject = mb_strimwidth(trim($log->getOutput()), 0, 60, '…');
 
@@ -384,7 +384,7 @@ class DeployCommand extends Command
 
     private function repository(): ?GitRemote
     {
-        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], $this->laravel->basePath());   // as written, not rewritten by insteadOf
+        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], \PaulBonnette\ServerKit\Project::path());   // as written, not rewritten by insteadOf
         $git->run();
         $repo = $git->isSuccessful() ? GitRemote::parse($git->getOutput()) : null;
 
@@ -401,7 +401,7 @@ class DeployCommand extends Command
      */
     private function branchOnOrigin(Server $server): ?string
     {
-        $base = $this->laravel->basePath();
+        $base = \PaulBonnette\ServerKit\Project::path();
         $git = new Process(['git', 'branch', '--show-current'], $base);
         $git->run();
         $current = trim($git->getOutput());
@@ -438,7 +438,7 @@ class DeployCommand extends Command
     /** The server gets the branch as it is on origin: say what isn't there yet. */
     private function localChangesOk(string $commit): bool
     {
-        $base = $this->laravel->basePath();
+        $base = \PaulBonnette\ServerKit\Project::path();
         $count = fn (int $n, string $what) => $n === 1 ? "1 {$what}" : "{$n} {$what}s";
         $notThere = [];
 

@@ -36,7 +36,7 @@ class BranchCommand extends Command
             return self::SUCCESS;
         }
 
-        $valid = new Process(['git', 'check-ref-format', '--branch', $branch], $this->laravel->basePath());
+        $valid = new Process(['git', 'check-ref-format', '--branch', $branch], \PaulBonnette\ServerKit\Project::path());
         $valid->run();
         if (! $valid->isSuccessful() || str_starts_with($branch, '-')) {
             $this->components->error("{$branch} isn't a valid branch name.");
@@ -54,7 +54,7 @@ class BranchCommand extends Command
         $n = EnvFile::serverIndex($content, $server->name);
         $this->components->task(".env: {$server->name} deploys {$branch} (SERVER_KIT_{$n}_BRANCH)", fn () => true);
 
-        $remote = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$branch}"], $this->laravel->basePath());
+        $remote = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$branch}"], \PaulBonnette\ServerKit\Project::path());
         $remote->setTimeout(30);
         $remote->run();
         if ($remote->isSuccessful() && trim($remote->getOutput()) === '') {

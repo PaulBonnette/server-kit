@@ -72,7 +72,7 @@ class Deployed extends Check
             return Result::ok('up to date: '.substr($here, 0, 7).", {$server->branch} on origin only changed development packages since (".substr($origin, 0, 7).')');
         }
 
-        $count = new Process(['git', 'rev-list', '--count', "{$here}..{$origin}"], base_path());
+        $count = new Process(['git', 'rev-list', '--count', "{$here}..{$origin}"], \PaulBonnette\ServerKit\Project::path());
         $count->run();
         $n = trim($count->getOutput());
         $behind = $count->isSuccessful() && ctype_digit($n) && $n !== '0'
@@ -90,13 +90,13 @@ class Deployed extends Check
      */
     public static function onlyDevPackages(string $here, string $origin): bool
     {
-        $files = new Process(['git', 'diff', '--name-only', $here, $origin], base_path());
+        $files = new Process(['git', 'diff', '--name-only', $here, $origin], \PaulBonnette\ServerKit\Project::path());
         $files->run();
         if (! $files->isSuccessful() || preg_split('/\R/', trim($files->getOutput())) !== ['composer.lock']) {
             return false;
         }
         $packages = function (string $commit): ?array {
-            $show = new Process(['git', 'show', "{$commit}:composer.lock"], base_path());
+            $show = new Process(['git', 'show', "{$commit}:composer.lock"], \PaulBonnette\ServerKit\Project::path());
             $show->run();
             $lock = json_decode($show->getOutput(), true);
 
@@ -110,7 +110,7 @@ class Deployed extends Check
     /** This project's origin, or null. */
     private static function project(): ?string
     {
-        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], base_path());
+        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], \PaulBonnette\ServerKit\Project::path());
         $git->run();
 
         return $git->isSuccessful() ? trim($git->getOutput()) : null;
@@ -125,7 +125,7 @@ class Deployed extends Check
     private static function originCommit(string $branch): ?string
     {
         if (! array_key_exists($branch, self::$origin)) {
-            $git = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$branch}"], base_path(), ['GIT_TERMINAL_PROMPT' => '0'], null, 30);
+            $git = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$branch}"], \PaulBonnette\ServerKit\Project::path(), ['GIT_TERMINAL_PROMPT' => '0'], null, 30);
             $git->run();
             self::$origin[$branch] = preg_match('/^([0-9a-f]{40})\s/', $git->getOutput(), $m) ? $m[1] : null;
         }

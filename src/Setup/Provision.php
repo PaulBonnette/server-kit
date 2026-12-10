@@ -193,6 +193,7 @@ final class Provision
         }
 
         $database = Database::install($server);
+        [$upload, $post] = self::uploadLimits($server);
 
         return self::PRELUDE.<<<SH
         {$database}
@@ -211,6 +212,18 @@ final class Provision
             asroot systemctl daemon-reload
             asroot systemctl restart "\$unit"
             echo "step=\${unit%.service} creates group-writable files (UMask 0007)"
+          fi
+        done
+
+        # Upload limits: PHP's own (2M a file, 8M a request) are too small for most apps.
+        ini=\$(printf 'upload_max_filesize = %s\\npost_max_size = %s' {$upload} {$post})
+        for d in /etc/php/*/fpm/conf.d; do
+          [ -d "\$d" ] || continue
+          if [ "\$(cat "\$d/99-server-kit.ini" 2>/dev/null)" != "\$ini" ]; then
+            printf '%s\\n' "\$ini" | asroot tee "\$d/99-server-kit.ini" >/dev/null
+            v=\$(basename "\$(dirname "\$(dirname "\$d")")")
+            asroot systemctl restart "php\$v-fpm" 2>/dev/null || true
+            echo "step=PHP \$v accepts uploads up to "{$upload}" a file, "{$post}" a request"
           fi
         done
 
@@ -233,6 +246,23 @@ final class Provision
             'nginx' => self::nginx(),
             default => "echo 'step=no web server: neither caddy nor nginx is in the services of its type'\n",
         };
+    }
+
+    /**
+     * PHP's upload limits (standards.php.upload_max_filesize and post_max_size),
+     * shell-quoted. Only digits and K, M or G are let through.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public static function uploadLimits(Server $server): array
+    {
+        $size = function (string $key, string $default) use ($server): string {
+            $value = strtoupper(trim((string) $server->setting("standards.php.{$key}", $default)));
+
+            return escapeshellarg(preg_match('/^\d+[KMG]?$/', $value) ? $value : $default);
+        };
+
+        return [$size('upload_max_filesize', '64M'), $size('post_max_size', '80M')];
     }
 
     /**

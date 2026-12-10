@@ -176,6 +176,31 @@ class ProvisionTest extends TestCase
         $this->assertLessThan(strpos($setup, 'storage permissions:'), strpos($setup, 'app folder $app'));
     }
 
+    public function test_setup_sets_php_upload_limits_once(): void
+    {
+        $script = Provision::laravel($this->server([], ['standards.php.upload_max_filesize' => '100m', 'standards.php.post_max_size' => '1; rm -rf /']));
+        $start = strpos($script, '# Upload limits');
+        $block = substr($script, $start, strpos($script, 'if command -v composer') - $start);
+        $this->assertStringContainsString("'100M'", $block, 'sizes are upper-cased');
+        $this->assertStringContainsString("'80M'", $block, 'anything but a size falls back to the standard');
+        $this->assertStringNotContainsString('rm -rf', $block);
+
+        // Run it, with /etc/php in a folder of its own and systemctl written down instead of run.
+        $root = sys_get_temp_dir().'/sk-php-'.getmypid();
+        mkdir("{$root}/etc/php/8.5/fpm/conf.d", 0777, true);
+        mkdir("{$root}/etc/php/8.5/cli/conf.d", 0777, true);
+        $run = "asroot() { \"\$@\"; }\nsystemctl() { echo \"systemctl \$*\" >> {$root}/calls; }\n".str_replace('/etc/php/', "{$root}/etc/php/", $block);
+        $twice = fn () => [shell_exec('bash -c '.escapeshellarg($run).' 2>&1'), shell_exec('bash -c '.escapeshellarg($run).' 2>&1')];
+        [$first, $second] = $twice();
+
+        $this->assertSame("upload_max_filesize = 100M\npost_max_size = 80M\n", file_get_contents("{$root}/etc/php/8.5/fpm/conf.d/99-server-kit.ini"));
+        $this->assertFileDoesNotExist("{$root}/etc/php/8.5/cli/conf.d/99-server-kit.ini", 'only PHP-FPM serves uploads');
+        $this->assertStringContainsString('step=PHP 8.5 accepts uploads up to 100M a file, 80M a request', $first);
+        $this->assertSame("systemctl restart php8.5-fpm\n", file_get_contents("{$root}/calls"), 'restarted once, the first time');
+        $this->assertSame('', trim((string) $second), 'nothing to change the second time');
+        exec('rm -rf '.escapeshellarg($root));
+    }
+
     public function test_setup_runs_queue_workers_as_the_app_user(): void
     {
         $server = $this->server(['path' => '/var/www/app'], ['app.queue_workers' => 2]);

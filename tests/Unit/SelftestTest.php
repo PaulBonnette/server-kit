@@ -2,6 +2,9 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use PaulBonnette\ServerKit\Console\SelftestCommand;
+use PaulBonnette\ServerKit\Servers\Dns;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
 
@@ -60,7 +63,7 @@ class SelftestTest extends TestCase
         $this->artisan('server:selftest', ['server-name' => 'used'])
             ->expectsOutputToContain("used isn't a brand-new server: nothing was changed.")
             ->expectsOutputToContain('the app folder')
-            ->expectsOutputToContain('give it a new one')
+            ->expectsOutputToContain('rebuild it (Ubuntu 26.04, with your SSH key), then run it again')
             ->assertFailed();
         $this->assertDirectoryDoesNotExist(sys_get_temp_dir().'/server-kit-selftest-'.substr(sha1('localhost'), 0, 10), 'nothing left behind');
 
@@ -69,13 +72,36 @@ class SelftestTest extends TestCase
             ->assertFailed();
     }
 
+    /** A local git repository standing in for the test app, and DNS that says the domain points at the server. */
+    private function testApp(): string
+    {
+        $repo = sys_get_temp_dir().'/server-kit-fake-testapp-'.getmypid();
+        if (! is_dir("{$repo}/.git")) {
+            @mkdir($repo, 0777, true);
+            exec('cd '.escapeshellarg($repo).' && git init -q -b main && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m init');
+        }
+        Dns::$resolver = fn (string $name) => $name === 'test.example.com' ? ['203.0.113.3'] : ['198.51.100.7'];
+
+        return $repo;
+    }
+
+    protected function tearDown(): void
+    {
+        Dns::$resolver = null;
+        parent::tearDown();
+    }
+
     public function test_a_new_server_still_needs_its_name_typed(): void
     {
         $this->newServerSsh();
+        $app = $this->testApp();
 
-        $this->artisan('server:selftest', ['server-name' => 'new'])
+        $this->artisan('server:selftest', ['server-name' => 'new', '--app' => $app])
             ->expectsOutputToContain('new is brand-new')
-            ->expectsOutputToContain('deploys this project to it')
+            ->expectsQuestion('The test domain (its DNS must point at 203.0.113.3)', 'https://Test.Example.com/')
+            ->expectsOutputToContain('test.example.com → 203.0.113.3')
+            ->expectsOutputToContain('the test app, from')
+            ->expectsOutputToContain('deploys the test app to')
             ->expectsQuestion('Type new to go on', 'yes')
             ->expectsOutputToContain('Not the name: nothing was changed.')
             ->assertFailed();
@@ -85,17 +111,65 @@ class SelftestTest extends TestCase
             ->assertFailed();
     }
 
-    public function test_it_deploys_the_project_so_the_project_needs_a_repository(): void
+    public function test_the_domain_must_point_at_the_server_before_anything_changes(): void
     {
         $this->newServerSsh();
-        $empty = sys_get_temp_dir().'/server-kit-no-repo-'.getmypid();
-        @mkdir($empty);
-        $this->app->setBasePath($empty);
+        $this->testApp();
 
-        $this->artisan('server:selftest', ['server-name' => 'new'])
-            ->expectsOutputToContain('it has no origin')
+        $this->artisan('server:selftest', ['server-name' => 'new', '--domain' => 'elsewhere.example.com'])
+            ->expectsOutputToContain('elsewhere.example.com points to 198.51.100.7, not new (203.0.113.3)')
+            ->expectsOutputToContain('nothing was changed')
             ->assertFailed();
-        @rmdir($empty);
+
+        $this->artisan('server:selftest', ['server-name' => 'new', '--domain' => 'not a domain'])
+            ->expectsOutputToContain('needs a domain that points at the server')
+            ->assertFailed();
+    }
+
+    public function test_a_test_app_it_cant_get_stops_it(): void
+    {
+        $this->newServerSsh();
+        $this->testApp();
+
+        $this->artisan('server:selftest', ['server-name' => 'new', '--domain' => 'test.example.com', '--app' => '/nonexistent/repo'])
+            ->expectsOutputToContain("Couldn't get the test app from /nonexistent/repo")
+            ->assertFailed();
+    }
+
+    public function test_domains_are_cleaned_up_or_refused(): void
+    {
+        $this->assertSame('test.example.com', SelftestCommand::host('https://Test.Example.com/admin'));
+        $this->assertSame('test.example.com', SelftestCommand::host(' test.example.com/ '));
+        $this->assertSame('', SelftestCommand::host('203.0.113.3'));
+        $this->assertSame('', SelftestCommand::host('localhost'));
+        $this->assertSame('', SelftestCommand::host('a b.com'));
+    }
+
+    public function test_every_web_type_opens_ssh_and_https_only(): void
+    {
+        foreach (['laravel-caddy', 'laravel-nginx'] as $type) {
+            $services = config("server-kit.types.{$type}.services");
+            $ports = SelftestCommand::expectedPorts(new Server(name: 'x', host: '203.0.113.3', config: ['standards' => ['services' => $services]], type: $type));
+            $this->assertSame([22, 443], $ports, "{$type}: no port 80, plain HTTP is never available");
+        }
+    }
+
+    public function test_the_log_and_file_scripts_are_valid_bash(): void
+    {
+        $command = $this->app->make(SelftestCommand::class);
+        $command->setLaravel($this->app);
+        foreach (['alias' => 'new', 'started' => 1700000000] as $property => $value) {
+            (new \ReflectionProperty($command, $property))->setValue($command, $value);
+        }
+        foreach ([$command->logsScript(), $command->filesScript()] as $script) {
+            $file = tempnam(sys_get_temp_dir(), 'sk');
+            file_put_contents($file, $script);
+            exec('bash -n '.escapeshellarg($file).' 2>&1', $out, $code);
+            unlink($file);
+            $this->assertSame(0, $code, implode("\n", $out)."\n".$script);
+        }
+        $this->assertStringContainsString("--since '@1700000000'", $command->logsScript(), 'only errors from this run');
+        $this->assertStringContainsString("cd '/var/www/server-kit-testapp'", $command->filesScript());
     }
 
     public function test_commands_write_the_env_laravel_points_at(): void

@@ -79,7 +79,7 @@ From the site's own access log, read on the server with GoAccess: nothing goes t
 | `info`, `stats` | what's on a server: site, commit, services, firewall; visitors (GoAccess) |
 | `key`, `access`, `alerts` | add a backup key; test every key logs in; login alerts on your phone |
 | `config` | your `config/server-kit.php`; `--all` shows every setting, `--compare` what you changed |
-| `selftest` | test server-kit on a brand-new server (see below) |
+| `selftest` | test server-kit on a brand-new server and domain (see below) |
 
 `--server=` takes a name, a tag, a comma list or `all`; a plain name works too (`composer server ssh production`). For a command's options: `php artisan server:<x> --help`.
 
@@ -145,15 +145,13 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 
 ## The selftest
 
-Before a release, test server-kit on a brand-new server from any project:
+Before a release, test server-kit on a brand-new server and a test domain, from any project:
 
 ```bash
-composer server selftest
+composer server selftest test --domain=test.example.com
 ```
 
-It never runs on a server marked production, and stops before changing anything unless the server is brand-new. Then you type its name. It runs user, setup, health, setup again, deploy (twice), a reboot, health and health --security, and checks every result. The server gets no domain and no scheduler, so the app's jobs don't run there. At the end, your `.env` and `known_hosts` are updated and the deploy key is removed. If a step fails, fix it and carry on with `--resume`.
-
-To test everything by hand, with a domain, a login and file uploads, follow [TESTING.md](TESTING.md).
+It deploys its own test app ([server-kit-testapp](https://github.com/PaulBonnette/server-kit-testapp): Laravel, Filament, a login, uploads), not your project, then checks setup, deploy, logins and uploads, and finally the logs and files for security problems. It never runs on a server marked production, and stops before changing anything unless the server is brand-new and the domain points at it. See [TESTING.md](TESTING.md).
 
 ## Development
 
