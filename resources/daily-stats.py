@@ -84,15 +84,15 @@ for path in sorted(glob.glob(LOG + '*')):
                 if ref and ref != host and not ref.endswith('.' + host) and not host.endswith('.' + ref):
                     d['referrers'][ref] += 1
 
-if days:
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, 'a') as f:
-        for day in sorted(days):
-            d = days[day]
-            f.write(json.dumps({
-                'date': day, 'visitors': len(d['visitors']), 'page_views': d['page_views'],
-                'requests': d['requests'], 'bytes': d['bytes'], 'not_found': d['not_found'],
-                'bot_requests': d['bot_requests'],
-                'pages': d['pages'].most_common(TOP), 'referrers': d['referrers'].most_common(TOP),
-            }, separators=(',', ':')) + '\n')
+# Made even with no finished day yet: an empty summary says the timer is in place.
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+with open(OUT, 'a') as f:
+    for day in sorted(days):
+        d = days[day]
+        f.write(json.dumps({
+            'date': day, 'visitors': len(d['visitors']), 'page_views': d['page_views'],
+            'requests': d['requests'], 'bytes': d['bytes'], 'not_found': d['not_found'],
+            'bot_requests': d['bot_requests'],
+            'pages': d['pages'].most_common(TOP), 'referrers': d['referrers'].most_common(TOP),
+        }, separators=(',', ':')) + '\n')
 print(f'{len(days)} day(s) added')

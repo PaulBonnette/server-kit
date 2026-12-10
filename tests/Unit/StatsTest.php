@@ -81,6 +81,17 @@ class StatsTest extends TestCase
         $this->assertSame($summary, $again, 'a day already there is not added again');
     }
 
+    public function test_a_new_server_gets_an_empty_summary_so_stats_knows_it_is_set_up(): void
+    {
+        $dir = sys_get_temp_dir().'/sk-stats-new-'.getmypid();
+        @mkdir($dir);
+        (new Process(['python3', dirname(__DIR__, 2).'/resources/daily-stats.py', "{$dir}/no-log-yet.log", "{$dir}/out/stats.jsonl"]))->mustRun();
+
+        $this->assertFileExists("{$dir}/out/stats.jsonl", 'stats --trend then says no finished day yet, not that setup is missing');
+        $this->assertSame('', file_get_contents("{$dir}/out/stats.jsonl"));
+        (new Process(['rm', '-rf', $dir]))->run();
+    }
+
     public function test_setup_keeps_the_daily_summaries_with_a_timer(): void
     {
         $script = Provision::stats();
