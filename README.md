@@ -50,6 +50,8 @@ The web server reads public files through the group `www-data`. Without this, `h
 ## Every day
 
 ```bash
+composer server env website             # edit the app's .env as the app user; rebuilds the config cache if it changed
+composer server cache website           # rebuild Laravel's config cache after a .env change (a cached config ignores .env)
 composer server health --list           # one line per server: passed ✓, warnings !, failures ✗
 composer server health --server=web     # one server in full, with how to fix each problem
 composer server health --warn           # only warnings and failures

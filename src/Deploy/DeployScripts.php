@@ -357,4 +357,33 @@ final class DeployScripts
         done
         SH;
     }
+
+    /**
+     * Rebuild Laravel's config cache, as the app user. With a cache, Laravel doesn't read .env at
+     * all: a change to it counts only from the next time this runs.
+     */
+    public static function configCache(string $path): string
+    {
+        $dir = escapeshellarg($path);
+
+        return self::PRELUDE.<<<SH
+        cd {$dir}; [ -d current ] && cd current
+        if ! out=\$(php artisan config:cache --no-interaction 2>&1); then
+          echo "error=config:cache failed: \$(printf '%s' "\$out" | grep -v '^\s*\$' | tail -3 | tr '\\n' ' ' | cut -c1-300)"; exit 1
+        fi
+        echo "step=config cache rebuilt: the app uses the .env as it is now"
+        SH;
+    }
+
+    /** What is in the app's .env, as a checksum (read with sudo: it belongs to the app user): env_sum=..., or env_sum=none. */
+    public static function envChecksum(string $path): string
+    {
+        $dir = escapeshellarg($path);
+
+        return self::PRELUDE.<<<SH
+        d={$dir}
+        [ -d "\$d/current" ] && d="\$d/current"
+        if asroot test -f "\$d/.env"; then echo "env_sum=\$(asroot sha256sum "\$d/.env" | cut -d' ' -f1)"; else echo "env_sum=none"; fi
+        SH;
+    }
 }
