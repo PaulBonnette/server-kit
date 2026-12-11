@@ -156,7 +156,7 @@ class DeployTest extends TestCase
             ->expectsQuestion("Server's IP address or domain", 'not a host!')
             ->expectsQuestion("Server's IP address or domain", '203.0.113.9')
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'test')
-            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors, file servers and the like (not yet supported)', 'laravel-caddy', 'laravel-nginx', 'python-pi'])
+            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors, file servers and the like', 'laravel-caddy', 'laravel-nginx', 'python-pi'])
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('root@203.0.113.9')
             ->assertSuccessful();
@@ -435,7 +435,7 @@ class DeployTest extends TestCase
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'production')
             ->expectsOutputToContain('production is taken')
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'staging')
-            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors, file servers and the like (not yet supported)', 'laravel-caddy', 'laravel-nginx', 'python-pi'])
+            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors, file servers and the like', 'laravel-caddy', 'laravel-nginx', 'python-pi'])
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('config/server-kit.php written')
             ->expectsOutputToContain('composer server setup --server=staging')

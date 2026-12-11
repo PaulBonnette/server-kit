@@ -29,7 +29,7 @@ return [
     |
     |   laravel-caddy   supported          Laravel behind Caddy over HTTPS: medium to heavy load websites
     |   laravel-nginx   not yet supported  Laravel behind nginx: high-volume websites
-    |   python-pi       not yet supported  Python on a Raspberry Pi: sensors, file servers and the like
+    |   python-pi       supported          Python on a Raspberry Pi: sensors, file servers and the like
     |
     |   service   opens
     |   ssh       22/tcp from 'admin' (SERVER_KIT_SSH_FROM in .env)

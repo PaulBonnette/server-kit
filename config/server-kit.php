@@ -76,7 +76,7 @@ return [
         ],
         'python-pi' => [
             'about' => 'Python on a Raspberry Pi: sensors, file servers and the like',
-            'supported' => false,
+            'supported' => true,
             'app' => 'python',
             'services' => ['ssh', 'cron'],
             'check_list' => 'python',

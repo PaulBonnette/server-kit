@@ -114,6 +114,28 @@ SERVER_KIT_1_QUEUES=high,default,emails   # optional: every worker serves these,
 
 `.env` also gets `SERVER_KIT_NTFY_TOPIC` for login alerts. Keep both out of git.
 
+## Raspberry Pi (`python-pi`)
+
+*Supported, but not yet run on a real Pi: try it on one you can reflash.*
+
+Flash Raspberry Pi OS (32 or 64-bit: setup follows whichever it is) with Raspberry Pi Imager, and set a user, your SSH key and the hostname there. Then:
+
+```
+SERVER_KIT_2_ALIAS=sensors
+SERVER_KIT_2_TYPE=python-pi
+SERVER_KIT_2_HOST=pi.local
+SERVER_KIT_2_USER=pi                       # the Imager user: setup replaces it with the admin user
+SERVER_KIT_2_REPO=git@github.com:you/pi-sensors.git
+SERVER_KIT_2_PATH=/srv/apps/sensors        # optional: this is the default
+SERVER_KIT_2_SITE_PACKAGES=yes             # the virtualenv sees apt's GPIO / I2C libraries
+```
+
+`composer server setup sensors` treats the Pi's first login like root: it makes the admin user (key-only SSH), checks that it works, then locks the first user out (no password, no sudo, no SSH; the account stays). It also keeps the logs on the SD card but capped, sets up zram swap, and adds the Raspberry Pi archive to the automatic updates. Hardware comes from the `pi` settings in the config: `interfaces` (`i2c`, `spi`, `1wire`) and `packages` (`python3-smbus`, ...).
+
+`composer server deploy sensors` gives the project its own user (the alias), folder, virtualenv and `.env` (made from `.env.example` once, never overwritten), then installs its **systemd units**: the `.service` and `.timer` files in the project's `systemd/` folder, with their `User=`, `Group=` and folder put right for this server. A project without a `systemd/` folder gets one unit from `SERVER_KIT_n_COMMAND` (default `main.py`) and `SERVER_KIT_n_RUN_EVERY`: minutes between runs, or `0` for a program that keeps running.
+
+**Several projects on one Pi:** each is its own server in `.env`: the same host, its own alias, folder, user, virtualenv and units. `composer server health` checks each project's units, and the Pi itself: temperature, power (under-voltage) and SD card errors.
+
 ## Types and config
 
 A server's type says what it is. server-kit grows one type at a time:
@@ -122,7 +144,7 @@ A server's type says what it is. server-kit grows one type at a time:
 |---|---|---|
 | `laravel-caddy` | supported | Laravel behind Caddy over HTTPS: medium to heavy load websites |
 | `laravel-nginx` | planned | Laravel behind nginx: high-volume websites |
-| `python-pi` | planned | Python on a Raspberry Pi: sensors, file servers and the like |
+| `python-pi` | supported, not yet run on a real Pi | Python on a Raspberry Pi: sensors, file servers and the like |
 
 The standards live in the package, so `composer update` brings new checks and fixes. `composer server config` writes a short `config/server-kit.php` that holds **only what your project does differently**: every line starts as a comment showing the standard value. The common changes:
 

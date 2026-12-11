@@ -150,6 +150,12 @@ class SelftestCommand extends Command
         if ($server === null || $this->unsupported($server, 'selftest')) {
             return self::FAILURE;
         }
+        if ($server->app !== 'laravel') {
+            // The test app is a Laravel app on a domain: nothing in it fits a Python project yet.
+            $this->components->error("selftest doesn't test {$server->type} servers yet: its test app is a Laravel app. Set up and deploy {$server->name} by hand, and check it with: composer server health --server={$server->name}");
+
+            return self::FAILURE;
+        }
         $this->alias = $server->name;
         $this->host = $server->host;
         $this->admin = (string) $server->setting('security.user', 'admin');

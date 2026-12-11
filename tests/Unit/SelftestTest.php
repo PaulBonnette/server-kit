@@ -210,10 +210,10 @@ class SelftestTest extends TestCase
             ->assertFailed();
     }
 
-    public function test_not_on_a_type_server_kit_doesnt_set_up_yet(): void
+    public function test_selftest_only_runs_on_laravel_servers_so_far(): void
     {
         $this->artisan('server:selftest', ['server-name' => 'pi'])
-            ->expectsOutputToContain("server-kit doesn't support python-pi yet")
+            ->expectsOutputToContain("selftest doesn't test python-pi servers yet")
             ->assertFailed();
     }
 }
