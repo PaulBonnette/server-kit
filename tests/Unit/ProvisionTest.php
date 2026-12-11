@@ -126,6 +126,51 @@ class ProvisionTest extends TestCase
         );
     }
 
+    public function test_a_raspberry_pi_gets_capped_logs_zram_and_its_hardware(): void
+    {
+        $pi = $this->server(['type' => 'python-pi'], ['pi.interfaces' => ['i2c', '1wire'], 'pi.packages' => ['python3-smbus', 'python3-rpi.gpio'], 'pi.journal_max' => '50m']);
+        $script = Provision::pi($pi);
+
+        $this->assertStringContainsString("grep -qs 'Raspberry Pi' /proc/device-tree/model", $script, 'it looks at the machine, so it does nothing anywhere else');
+        $this->assertStringContainsString('Storage=persistent', $script, 'logs stay on the SD card: a crash leaves them to read');
+        $this->assertStringContainsString('SystemMaxUse=50M', $script);
+        $this->assertStringContainsString('systemd-zram-generator', $script);
+        $this->assertStringContainsString('nonint do_i2c 0', $script);
+        $this->assertStringContainsString('nonint do_onewire 0', $script);
+        $this->assertStringNotContainsString('do_spi', $script);
+        $this->assertStringContainsString('python3-smbus python3-rpi.gpio i2c-tools', $script, 'i2c brings its tools');
+        $this->assertStringContainsString('Origins-Pattern::', $script, "Raspberry Pi's own packages update too");
+        $this->assertStringContainsString('/var/run/reboot-required', $script, 'a new interface needs a reboot');
+        $this->assertStringNotContainsString('--no-install-recommends  ', $script);
+
+        $plain = Provision::pi($this->server(['type' => 'python-pi']));
+        $this->assertStringContainsString('SystemMaxUse=100M', $plain);
+        $this->assertStringNotContainsString('raspi-config', $plain, 'no interfaces unless asked');
+        $this->assertStringNotContainsString('i2c-tools', $plain);
+
+        $off = Provision::pi($this->server(['type' => 'python-pi'], ['pi.pi_updates' => false]));
+        $this->assertStringNotContainsString('Origins-Pattern', $off);
+
+        // the same on 32-bit and 64-bit: apt picks the build, nothing names an architecture
+        $this->assertStringNotContainsString('armhf', str_replace('dpkg --print-architecture', '', $script));
+        $this->assertStringNotContainsString('arm64', $script);
+
+        $this->assertStringContainsString('logs kept on the SD card', implode("\n", Provision::summary($pi)));
+    }
+
+    public function test_pi_settings_are_checked(): void
+    {
+        foreach ([['pi.interfaces' => ['uart']], ['pi.packages' => ['python3; reboot']]] as $config) {
+            try {
+                Provision::pi($this->server(['type' => 'python-pi'], $config));
+                $this->fail('a bad pi setting should be refused');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertSame('100M', Provision::piJournalMax($this->server(['type' => 'python-pi'], ['pi.journal_max' => 'lots'])));
+    }
+
     public function test_service_patterns(): void
     {
         $check = new Services;
@@ -144,6 +189,7 @@ class ProvisionTest extends TestCase
         foreach ([
             Provision::inspect(), Provision::base(), Provision::base(false), Provision::laravel($laravel), Provision::hostname($laravel),
             Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['type' => 'python-pi'])),
+            Provision::pi($this->server(['type' => 'python-pi'], ['pi.interfaces' => ['i2c', 'spi'], 'pi.packages' => ['python3-smbus', 'python3-rpi.gpio'], 'pi.pi_updates' => false])), Provision::pi($this->server(['type' => 'python-pi'])),
             Provision::firewallStatus(), Provision::firewallOff(), Provision::ufw(), Provision::storagePermissions($this->server(['path' => '/var/www/app'])), Provision::commands(['asroot true'], 'done'),
             (new Services)->command($laravel),
             $this->caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), fn () => ['203.0.113.9']), Provision::caddy($laravel),

@@ -283,6 +283,7 @@ final class Provision
             return array_values(array_filter([
                 'python3 with venv and pip, git',
                 $server->path !== null ? "project folder {$server->path}" : null,
+                ...self::piSummary($server),
                 $yours,
             ]));
         }
@@ -678,7 +679,127 @@ final class Provision
         apt_get install --no-install-recommends python3 python3-venv python3-pip git >/dev/null
         echo "step=\$(python3 --version) with venv and pip installed"
         {$dir}
+        SH.self::pi($server);
+    }
+
+    /** The interfaces `raspi-config` can switch on, and its name for each. */
+    public const PI_INTERFACES = ['i2c' => 'do_i2c', 'spi' => 'do_spi', '1wire' => 'do_onewire'];
+
+    /** What setup does on a Raspberry Pi, one item per line (empty on anything else is decided on the server). */
+    public static function piSummary(Server $server): array
+    {
+        $interfaces = self::piInterfaces($server);
+        $packages = self::piPackages($server);
+
+        return array_values(array_filter([
+            'on a Raspberry Pi: logs kept on the SD card, capped at '.self::piJournalMax($server).' (journald), zram swap',
+            $server->setting('pi.pi_updates', true) ? "on a Raspberry Pi: automatic updates include Raspberry Pi's own packages" : null,
+            $interfaces !== [] ? 'on a Raspberry Pi: interfaces switched on: '.implode(', ', $interfaces) : null,
+            $packages !== [] ? 'on a Raspberry Pi: apt packages for its hardware: '.implode(', ', $packages) : null,
+        ]));
+    }
+
+    /** @return list<string> pi.interfaces that raspi-config knows: i2c, spi, 1wire */
+    public static function piInterfaces(Server $server): array
+    {
+        $wanted = array_map('strtolower', array_map('strval', (array) $server->setting('pi.interfaces', [])));
+        $unknown = array_diff($wanted, array_keys(self::PI_INTERFACES));
+        if ($unknown !== []) {
+            throw new \InvalidArgumentException('pi.interfaces: '.implode(', ', $unknown).' is not one of '.implode(', ', array_keys(self::PI_INTERFACES)).'.');
+        }
+
+        return array_values(array_unique($wanted));
+    }
+
+    /** @return list<string> pi.packages: apt packages for the project's hardware (python3-smbus, i2c-tools...) */
+    public static function piPackages(Server $server): array
+    {
+        $packages = array_map('strval', (array) $server->setting('pi.packages', []));
+        foreach ($packages as $package) {
+            if (! preg_match('/^[a-z0-9][a-z0-9+.-]*$/', $package)) {
+                throw new \InvalidArgumentException("pi.packages: '{$package}' is not an apt package name.");
+            }
+        }
+
+        return array_values(array_unique($packages));
+    }
+
+    /** pi.journal_max: how much of the SD card the logs may use ("100M"). */
+    public static function piJournalMax(Server $server): string
+    {
+        $max = strtoupper(trim((string) $server->setting('pi.journal_max', '100M')));
+
+        return preg_match('/^\d+[KMG]$/', $max) ? $max : '100M';
+    }
+
+    /**
+     * The Raspberry Pi part of setup. It looks at the machine, not the type, so it does
+     * nothing anywhere else: the logs stay on the SD card (so a crash or power cut leaves
+     * them to read) but capped, zram swap instead of a swap file, the Raspberry Pi
+     * archive in the automatic updates, and the interfaces and packages the project's
+     * hardware needs. Works on 32-bit (armhf) and 64-bit (arm64) alike: apt picks the build.
+     */
+    public static function pi(Server $server): string
+    {
+        $max = self::piJournalMax($server);
+        $interfaces = self::piInterfaces($server);
+        $packages = self::piPackages($server);
+        if (in_array('i2c', $interfaces, true)) {
+            $packages = array_values(array_unique([...$packages, 'i2c-tools']));
+        }
+        $packageList = implode(' ', $packages);
+        $journal = escapeshellarg("# Written by server-kit (setup): changes here are replaced.\n[Journal]\nStorage=persistent\nSystemMaxUse={$max}\nRuntimeMaxUse=30M\nMaxRetentionSec=1month\nRateLimitIntervalSec=30s\nRateLimitBurst=2000\n");
+        $updates = $server->setting('pi.pi_updates', true)
+            ? escapeshellarg("// Written by server-kit (setup): Raspberry Pi's own packages (kernel, firmware) update too.\nUnattended-Upgrade::Origins-Pattern:: \"origin=Raspberry Pi Foundation,codename=\${distro_codename}\";\n")
+            : null;
+        $updateStep = $updates === null ? '' : <<<SH
+        printf '%s' {$updates} | asroot tee /etc/apt/apt.conf.d/52server-kit-raspberrypi >/dev/null
+        echo "step=automatic updates include the Raspberry Pi archive"
         SH;
+        $interfaceSteps = '';
+        foreach ($interfaces as $name) {
+            $do = self::PI_INTERFACES[$name];
+            $interfaceSteps .= <<<SH
+
+            if command -v raspi-config >/dev/null; then
+              # get_x prints 0 when it is on, 1 when it is off
+              if [ "\$(asroot raspi-config nonint get_{$name} 2>/dev/null)" != "0" ]; then
+                asroot raspi-config nonint {$do} 0 && asroot touch /var/run/reboot-required
+                echo "step={$name} switched on (a reboot makes it take effect)"
+              else
+                echo "step={$name} already on"
+              fi
+            else
+              echo "step=! raspi-config is not installed: switch {$name} on by hand"
+            fi
+            SH;
+        }
+        $install = $packageList === '' ? '' : <<<SH
+
+        apt_get install --no-install-recommends {$packageList} >/dev/null
+        echo "step=hardware packages installed ({$packageList})"
+        SH;
+
+        return "\n".<<<SH
+        if grep -qs 'Raspberry Pi' /proc/device-tree/model; then
+          echo "step=Raspberry Pi: \$(tr -d '\\0' </proc/device-tree/model), \$(dpkg --print-architecture)"
+        SH."\n".<<<SH
+          asroot install -d -m 755 /etc/systemd/journald.conf.d /var/log/journal
+          printf '%s' {$journal} | asroot tee /etc/systemd/journald.conf.d/server-kit.conf >/dev/null
+          asroot systemctl restart systemd-journald
+          echo "step=logs kept on the SD card, capped at {$max}"
+
+          if swapon --show=NAME --noheadings 2>/dev/null | grep -q zram; then
+            echo "step=zram swap already on"
+          else
+            apt_get install --no-install-recommends systemd-zram-generator >/dev/null
+            asroot install -d -m 755 /etc/systemd/zram-generator.conf.d
+            printf '[zram0]\\nzram-size = ram / 2\\n' | asroot tee /etc/systemd/zram-generator.conf.d/server-kit.conf >/dev/null
+            asroot systemctl daemon-reload
+            asroot systemctl start systemd-zram-setup@zram0.service >/dev/null 2>&1 || true
+            echo "step=zram swap set up (compressed swap in RAM, so the SD card isn't worn out)"
+          fi
+        SH."\n".$updateStep.$interfaceSteps.$install."\nfi\n";
     }
 
     /** How many queue workers setup runs (app.queue_workers) and what each runs (app.queue_command). */
