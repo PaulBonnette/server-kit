@@ -416,7 +416,10 @@ class ProvisionTest extends TestCase
 
         $this->assertStringStartsWith('no web server', Provision::summary($this->server(config: ['standards.services' => ['cron']]))[0]);
         $this->assertStringStartsWith("Caddy, serving nothing until there's a domain", Provision::summary($this->server())[0]);
-        $this->assertSame(['python3 with venv and pip, git', 'project folder /home/pi/app'], Provision::summary($this->server(['type' => 'python-pi', 'path' => '/home/pi/app'])));
+        $this->assertSame(
+            ['python3 with venv and pip, git', 'project folder /home/pi/app', ...Provision::piSummary($this->server(['type' => 'python-pi']))],
+            Provision::summary($this->server(['type' => 'python-pi', 'path' => '/home/pi/app'])),
+        );
 
         $own = Provision::summary($this->server(config: ['standards.services' => ['caddy', 'php*-fpm', 'cron', 'redis-server']]));
         $this->assertSame('not installed by setup, only checked by health: redis-server', end($own));
