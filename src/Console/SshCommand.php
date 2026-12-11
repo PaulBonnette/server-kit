@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 
@@ -42,11 +43,13 @@ class SshCommand extends Command
         $server = $servers->find($name);
         $this->components->info("Connecting to {$server->name} ({$server->destination()})");
 
+        // The project's folder: SERVER_KIT_n_PATH, or for a Python project (a Pi) the folder deploy gives it.
+        $folder = $server->path ?: ($server->app === 'python' ? PythonDeploy::path($server) : null);
         $remote = null;
-        if ($server->path && ! $this->option('here')) {
-            $path = escapeshellarg($server->path);
+        if ($folder && ! $this->option('here')) {
+            $path = escapeshellarg($folder);
             $remote = "cd {$path} 2>/dev/null && [ -d current ] && cd current; exec \"\$SHELL\" -l";
-            $this->line("<fg=gray>Starting in {$server->path}. Edit its .env: composer server env {$server->name}</>");
+            $this->line("<fg=gray>Starting in {$folder}.".($server->app === 'laravel' ? " Edit its .env: composer server env {$server->name}" : '').'</>');
         }
 
         return $ssh->interactive($server, $remote);

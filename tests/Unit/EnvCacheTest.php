@@ -103,4 +103,30 @@ class EnvCacheTest extends TestCase
 
         $this->assertStringContainsString('composer server cache --server=ok', (string) $result->hint);
     }
+
+    public function test_ssh_starts_in_the_project_folder_on_ubuntu_and_on_a_pi(): void
+    {
+        $dir = self::$dir;
+        $log = "{$dir}/ssh-calls";
+        file_put_contents("{$dir}/echo-ssh", "#!/usr/bin/env bash\nprintf '%s\\n' \"\${@: -1}\" >> ".escapeshellarg($log)."\n");
+        chmod("{$dir}/echo-ssh", 0755);
+        @unlink($log);
+        $this->app['config']->set('server-kit.servers', [
+            'web' => ['host' => 'localhost', 'user' => 'deploy', 'path' => "{$dir}/ok"],
+            'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'python-pi'],   // no PATH: deploy's default folder
+            'pi2' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'python-pi', 'path' => '/srv/apps/custom'],
+        ]);
+        $this->app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], "{$dir}/echo-ssh"));
+
+        foreach (['web', 'pi', 'pi2'] as $name) {
+            $this->artisan('server:ssh', ['name' => $name])->assertSuccessful();
+        }
+        $this->artisan('server:ssh', ['name' => 'web', '--here' => true])->assertSuccessful();
+        $seen = file($log, FILE_IGNORE_NEW_LINES);
+
+        $this->assertStringStartsWith("cd '{$dir}/ok'", $seen[0]);
+        $this->assertStringStartsWith("cd '/srv/apps/pi'", $seen[1], 'a Pi without SERVER_KIT_n_PATH: the folder deploy gives it');
+        $this->assertStringStartsWith("cd '/srv/apps/custom'", $seen[2]);
+        $this->assertStringNotContainsString('cd ', $seen[3], '--here: the home folder');
+    }
 }
