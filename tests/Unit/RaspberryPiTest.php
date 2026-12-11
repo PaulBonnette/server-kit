@@ -1,0 +1,89 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Tests\Unit;
+
+use PaulBonnette\ServerKit\Health\Checks\RaspberryPi;
+use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\Tests\TestCase;
+
+class RaspberryPiTest extends TestCase
+{
+    private function run_(string $output, array $config = []): \PaulBonnette\ServerKit\Health\Result
+    {
+        return (new RaspberryPi)->evaluate($this->server(['type' => 'python-pi'], $config), new Output($output));
+    }
+
+    public function test_the_check_is_in_the_python_list_only(): void
+    {
+        $config = require __DIR__.'/../../config/server-kit.php';
+        $this->assertContains(RaspberryPi::class, $config['check_lists']['python']);
+        $this->assertNotContains(RaspberryPi::class, $config['check_lists']['laravel']);
+    }
+
+    public function test_command_is_valid_bash_and_stops_on_anything_but_a_pi(): void
+    {
+        $command = (new RaspberryPi)->command($this->server(['type' => 'python-pi']));
+        $file = tempnam(sys_get_temp_dir(), 'sk');
+        file_put_contents($file, $command);
+        exec('bash -n '.escapeshellarg($file).' 2>&1', $out, $code);
+        unlink($file);
+        $this->assertSame(0, $code, implode("\n", $out));
+
+        // on this machine (not a Pi) it prints only the empty model
+        $out = [];
+        exec('asroot() { "$@"; }; '.$command, $out);
+        $this->assertSame(['model='], $out);
+    }
+
+    public function test_not_a_pi_is_fine(): void
+    {
+        $this->assertSame(Status::Ok, $this->run_('model=')->status);
+        $this->assertSame('not a Raspberry Pi', $this->run_('model=DigitalOcean')->message);
+    }
+
+    public function test_a_cool_pi_with_good_power_is_ok_on_32_or_64_bit(): void
+    {
+        $r = $this->run_("model=Raspberry Pi 3 Model B Rev 1.2\narch=armhf\ntemp=48312\nthrottled=0x0\nsderrors=0");
+        $this->assertSame(Status::Ok, $r->status);
+        $this->assertSame('Pi 3 Model B Rev 1.2 armhf, 48.3°C, power ok', $r->message);
+
+        $this->assertStringContainsString('arm64', $this->run_("model=Raspberry Pi 5 Model B\narch=arm64\ntemp=40000\nthrottled=0x0\nsderrors=0")->message);
+    }
+
+    public function test_temperature(): void
+    {
+        $base = "model=Raspberry Pi 4 Model B\narch=arm64\nthrottled=0x0\nsderrors=0\n";
+        $this->assertSame(Status::Warn, $this->run_($base."temp=72000")->status);
+        $this->assertSame(Status::Fail, $this->run_($base."temp=81000")->status);
+        $this->assertSame(Status::Ok, $this->run_($base."temp=72000", ['pi.max_temp' => 75])->status, 'pi.max_temp moves the warning');
+    }
+
+    public function test_under_voltage_now_fails_and_since_boot_warns(): void
+    {
+        $base = "model=Raspberry Pi 3 Model B\narch=armhf\ntemp=50000\nsderrors=0\n";
+
+        $now = $this->run_($base."throttled=0x50005");
+        $this->assertSame(Status::Fail, $now->status);
+        $this->assertStringContainsString('under-voltage', $now->message);
+        $this->assertStringContainsString('power supply', $now->message);
+
+        $before = $this->run_($base."throttled=0x50000");
+        $this->assertSame(Status::Warn, $before->status);
+        $this->assertStringContainsString('since boot: under-voltage, throttled', $before->message);
+    }
+
+    public function test_sd_card_errors_warn(): void
+    {
+        $r = $this->run_("model=Raspberry Pi 3 Model B\narch=armhf\ntemp=50000\nthrottled=0x0\nsderrors=3");
+        $this->assertSame(Status::Warn, $r->status);
+        $this->assertStringContainsString('3 SD card errors', $r->message);
+    }
+
+    public function test_an_unreadable_throttle_flag_is_not_an_error(): void
+    {
+        $r = $this->run_("model=Raspberry Pi 3 Model B\narch=armhf\ntemp=50000\nthrottled=\nsderrors=0");
+        $this->assertSame(Status::Ok, $r->status);
+        $this->assertStringContainsString('power not readable', $r->message);
+    }
+}

@@ -65,7 +65,7 @@ final class UserSetup
         echo "pretty=$PRETTY_NAME"
         echo "user=$(id -un)"
         echo "uid=$(id -u)"
-        echo "model=$(tr -d '\0' </proc/device-tree/model 2>/dev/null)"
+        echo "model=$(tr -d '\0' 2>/dev/null </proc/device-tree/model)"
         if [ "$(id -u)" = 0 ]; then echo "sudo=root"; elif sudo -n true 2>/dev/null; then echo "sudo=nopasswd"; else echo "sudo=none"; fi
         SH;
     }

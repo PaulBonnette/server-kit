@@ -314,6 +314,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Raspberry Pi (what setup and health do when the server is one)
+    |--------------------------------------------------------------------------
+    | Setup looks at the machine, not the type, and only does these on a Pi.
+    | Works the same on 32-bit (armhf) and 64-bit (arm64) Raspberry Pi OS.
+    | Logs stay on the SD card (so a crash or power cut leaves them to read), but capped.
+    */
+    'pi' => [
+        'journal_max' => '100M',        // most of the SD card the logs may use
+        'pi_updates' => true,           // automatic updates include Raspberry Pi's own archive (kernel, firmware)
+        'interfaces' => [],             // switched on with raspi-config: 'i2c', 'spi', '1wire'
+        'packages' => [],               // apt packages the hardware needs: ['python3-smbus', 'python3-rpi.gpio']
+        'max_temp' => 70,               // health warns from this many °C (it slows down itself at 80)
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Backups
     |--------------------------------------------------------------------------
     | Newest file under 'path' must be younger than 'max_age'. false = no check.
@@ -400,6 +416,7 @@ return [
             Checks\LoginAlerts::class,
             Checks\UnattendedUpgrades::class,
             Checks\Services::class,
+            Checks\RaspberryPi::class,
             Checks\Python::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
