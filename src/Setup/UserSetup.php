@@ -65,8 +65,15 @@ final class UserSetup
         echo "pretty=$PRETTY_NAME"
         echo "user=$(id -un)"
         echo "uid=$(id -u)"
+        echo "model=$(tr -d '\0' </proc/device-tree/model 2>/dev/null)"
         if [ "$(id -u)" = 0 ]; then echo "sudo=root"; elif sudo -n true 2>/dev/null; then echo "sudo=nopasswd"; else echo "sudo=none"; fi
         SH;
+    }
+
+    /** True for a Raspberry Pi: its device-tree model starts with "Raspberry Pi". */
+    public static function isPi(string $model): bool
+    {
+        return str_starts_with(trim($model), 'Raspberry Pi');
     }
 
     /**
@@ -123,11 +130,16 @@ final class UserSetup
         return 'echo "user=$(id -un)"; if sudo -n true 2>/dev/null; then echo "sudo=ok"; else echo "sudo=no"; fi';
     }
 
-    /** Key-only SSH with no root login, via a drop-in file that is checked with `sshd -t` before reloading. */
-    public static function lockdown(): string
+    /**
+     * Key-only SSH with no root login, via a drop-in file that is checked with `sshd -t` before reloading.
+     *
+     * @param  list<string>  $deny  users who may no longer log in over SSH at all (a Pi's first user)
+     */
+    public static function lockdown(array $deny = []): string
     {
         $file = self::SSHD_FILE;
-        $settings = escapeshellarg(self::SSHD_SETTINGS."\n");
+        $denyLine = $deny === [] ? '' : 'DenyUsers '.implode(' ', array_map(self::validateName(...), $deny))."\n";
+        $settings = escapeshellarg(self::SSHD_SETTINGS."\n".$denyLine);
 
         return self::PRELUDE.<<<SH
         f={$file}
@@ -143,6 +155,29 @@ final class UserSetup
         fi
         reload_ssh
         echo "step=SSH is now key-only, with no root login (\$f)"
+        SH;
+    }
+
+    /**
+     * Retire a Raspberry Pi's first login ("pi", or whatever Raspberry Pi Imager made): no password,
+     * no sudo. The account stays, so a program can still run as it, but nobody logs in as it.
+     * Run it last, as a user that is not $old: it takes $old's sudo away.
+     */
+    public static function retire(string $old): string
+    {
+        $u = escapeshellarg(self::validateName($old));
+
+        return self::PRELUDE.<<<SH
+        u={$u}
+        asroot passwd -l "\$u" >/dev/null 2>&1 || true
+        for g in sudo adm; do if id -nG "\$u" | tr ' ' '\n' | grep -qx "\$g"; then asroot gpasswd -d "\$u" "\$g" >/dev/null 2>&1 || true; fi; done
+        # Raspberry Pi OS gives its first user passwordless sudo in a file of its own.
+        for f in /etc/sudoers.d/*; do
+          [ -f "\$f" ] || continue
+          case "\$f" in /etc/sudoers.d/90-server-kit-*) continue;; esac
+          if asroot grep -qE "^[[:space:]]*\$u[[:space:]]" "\$f" 2>/dev/null; then asroot rm -f "\$f"; echo "step=removed \$u's sudo rule (\$f)"; fi
+        done
+        echo "step=\$u: password locked, no sudo, no SSH login (the account itself stays)"
         SH;
     }
 

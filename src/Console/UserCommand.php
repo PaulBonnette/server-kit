@@ -87,7 +87,7 @@ class UserCommand extends Command
         }
     }
 
-    private function plan(string $user, string $name, ?string $key): void
+    private function plan(string $user, string $name, ?string $key, bool $retire = false): void
     {
         $this->newLine();
         $this->line("Logged in as <options=bold>{$user}</>. This will:");
@@ -97,7 +97,11 @@ class UserCommand extends Command
         $this->line("  4. test a brand-new login as {$name}, including sudo");
         if (! $this->option('no-lockdown')) {
             $this->line('  5. only if that works: SSH becomes key-only and root can no longer log in');
-            $this->line('     ('.UserSetup::SSHD_FILE.', checked with sshd -t; undone automatically if the next login fails)');
+            $this->line('     ('.UserSetup::SSHD_FILE.", checked with sshd -t; undone automatically if the next login fails)");
+            if ($retire) {
+                $this->line("  6. {$user} is the Raspberry Pi's first login: its password is locked, its sudo is taken away and SSH refuses it");
+                $this->line("     (the account stays, so a program can still run as {$user})");
+            }
         }
         $this->newLine();
     }
@@ -127,8 +131,13 @@ class UserCommand extends Command
             return self::FAILURE;
         }
 
+        // A Raspberry Pi's first login (made in Raspberry Pi Imager) is retired the way root is: it
+        // must not keep a way in once the admin user works.
+        $old = UserSetup::isPi((string) ($pairs['model'] ?? '')) && ! in_array($pairs['user'] ?? '', ['root', $name], true)
+            ? (string) $pairs['user'] : null;
+
         if (! $this->option('agreed')) {
-            $this->plan($pairs['user'], $name, $key);
+            $this->plan($pairs['user'], $name, $key, $old !== null);
             if (! $this->option('yes') && ! $this->confirm('Go ahead?', false)) {
                 return self::FAILURE;
             }
@@ -160,7 +169,7 @@ class UserCommand extends Command
                 return self::SUCCESS;
             }
 
-            if ($this->remote($this->master, $server, UserSetup::lockdown()) === null) {
+            if ($this->remote($this->master, $server, UserSetup::lockdown($old === null ? [] : [$old])) === null) {
                 return self::FAILURE;
             }
 
@@ -183,6 +192,10 @@ class UserCommand extends Command
                 $this->line("  Find out why your login didn't work, then run this again.");
 
                 return self::FAILURE;
+            }
+
+            if ($old !== null && $this->remote($this->master, $server, UserSetup::retire($old)) === null) {
+                $this->components->warn("{$old} couldn't be retired. The admin user works, so nothing is lost: run this again to finish.");
             }
         }
 

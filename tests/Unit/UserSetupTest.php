@@ -38,7 +38,7 @@ class UserSetupTest extends TestCase
         $key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyExampleKeyExampleKey you@laptop';
         foreach ([
             UserSetup::inspect(), UserSetup::create('deploy'), UserSetup::create('deploy', $key),
-            UserSetup::verify(), UserSetup::lockdown(), UserSetup::revert(), UserSetup::effective(),
+            UserSetup::verify(), UserSetup::lockdown(), UserSetup::lockdown(['pi']), UserSetup::retire('pi'), UserSetup::revert(), UserSetup::effective(),
         ] as $script) {
             $file = tempnam(sys_get_temp_dir(), 'sk');
             file_put_contents($file, $script);
@@ -46,6 +46,37 @@ class UserSetupTest extends TestCase
             unlink($file);
             $this->assertSame(0, $code, implode("\n", $out)."\n".$script);
         }
+    }
+
+    public function test_a_raspberry_pi_is_told_by_its_model(): void
+    {
+        $this->assertTrue(UserSetup::isPi('Raspberry Pi 3 Model B Rev 1.2'));
+        $this->assertTrue(UserSetup::isPi("Raspberry Pi 5 Model B Rev 1.0\n"));
+        $this->assertFalse(UserSetup::isPi(''));
+        $this->assertFalse(UserSetup::isPi('DigitalOcean Droplet'));
+        $this->assertStringContainsString('/proc/device-tree/model', UserSetup::inspect());
+    }
+
+    public function test_lockdown_can_refuse_the_first_login_of_a_pi(): void
+    {
+        $this->assertStringNotContainsString('DenyUsers', UserSetup::lockdown());
+        $this->assertStringContainsString('DenyUsers pi', UserSetup::lockdown(['pi']));
+
+        $this->expectException(InvalidArgumentException::class);
+        UserSetup::lockdown(['pi; reboot']);
+    }
+
+    public function test_retiring_the_first_login_locks_it_and_takes_its_sudo(): void
+    {
+        $script = UserSetup::retire('pi');
+        $this->assertStringContainsString('passwd -l', $script);
+        $this->assertStringContainsString('gpasswd -d', $script);
+        $this->assertStringContainsString('/etc/sudoers.d/', $script);
+        // never the admin's own rule
+        $this->assertStringContainsString('90-server-kit-', $script);
+
+        $this->expectException(InvalidArgumentException::class);
+        UserSetup::retire('root');
     }
 
     public function test_lockdown_turns_off_every_password_login_and_root(): void

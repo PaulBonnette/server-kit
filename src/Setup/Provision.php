@@ -48,6 +48,8 @@ final class Provision
         echo "version=$VERSION_ID"
         echo "pretty=$PRETTY_NAME"
         echo "user=$(id -un)"
+        echo "model=$(tr -d '\0' </proc/device-tree/model 2>/dev/null)"
+        echo "arch=$(dpkg --print-architecture 2>/dev/null || uname -m)"
         if [ "$(id -u)" = 0 ]; then echo "sudo=root"; elif sudo -n true 2>/dev/null; then echo "sudo=nopasswd"; else echo "sudo=none"; fi
         echo "client=${SSH_CONNECTION%% *}"
         echo "sshport=$(echo "$SSH_CONNECTION" | awk '{print $4}')"

@@ -15,6 +15,7 @@ use PaulBonnette\ServerKit\Setup\Access;
 use PaulBonnette\ServerKit\Setup\LoginAlerts;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Setup\SupportedOs;
+use PaulBonnette\ServerKit\Setup\UserSetup;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Process\Process;
 
@@ -107,13 +108,20 @@ class SetupCommand extends Command
         // Asked first, before anything changes.
         $topic = $this->option('no-alerts') ? null : $this->alertsUpFront($server);
 
-        // 1. Never set up as root: make the sudo user first and continue as it.
-        if (($info['sudo'] ?? '') === 'root') {
-            $name = (string) ($this->option('name') ?: $server->setting('security.user', 'admin'));
+        // 1. Never set up as root, or as a Raspberry Pi's first login: make the admin user first and continue as it.
+        $name = (string) ($this->option('name') ?: $server->setting('security.user', 'admin'));
+        $piLogin = UserSetup::isPi((string) ($info['model'] ?? '')) && ! in_array($info['user'] ?? '', ['root', $name], true);
+        if (($info['sudo'] ?? '') === 'root' || $piLogin) {
             $this->newLine();
-            $this->line('Best practice is to disable root login.');
-            $this->line("Creating '{$name}' account with sudo rights and SSH only to replace.");
-            $this->line("Only disabling root login and passwords after we confirm {$name} can log in.");
+            if ($piLogin) {
+                $this->line("Logged in as {$info['user']}, the Raspberry Pi's first user: best practice is one admin user that only SSH keys open.");
+                $this->line("Creating '{$name}' account with sudo rights and SSH only to replace it.");
+                $this->line("Only locking {$info['user']} out after we confirm {$name} can log in.");
+            } else {
+                $this->line('Best practice is to disable root login.');
+                $this->line("Creating '{$name}' account with sudo rights and SSH only to replace.");
+                $this->line("Only disabling root login and passwords after we confirm {$name} can log in.");
+            }
             if (! $this->ask_('Ready to test to confirm?', true)) {
                 return self::FAILURE;
             }
