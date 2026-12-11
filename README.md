@@ -125,7 +125,7 @@ SERVER_KIT_2_ALIAS=sensors
 SERVER_KIT_2_TYPE=python-pi
 SERVER_KIT_2_HOST=pi.local
 SERVER_KIT_2_USER=pi                       # the Imager user: setup replaces it with the admin user
-SERVER_KIT_2_REPO=git@github.com:you/pi-sensors.git
+SERVER_KIT_2_REPO=git@github.com:you/pi-sensor.git
 SERVER_KIT_2_PATH=/srv/apps/sensors        # optional: this is the default
 SERVER_KIT_2_SITE_PACKAGES=yes             # the virtualenv sees apt's GPIO / I2C libraries
 ```
