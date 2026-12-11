@@ -86,4 +86,11 @@ class RaspberryPiTest extends TestCase
         $this->assertSame(Status::Ok, $r->status);
         $this->assertStringContainsString('power not readable', $r->message);
     }
+
+    public function test_info_shows_the_model_and_architecture(): void
+    {
+        $script = \PaulBonnette\ServerKit\Console\InfoCommand::script($this->server(['type' => 'python-pi']));
+        $this->assertStringContainsString('/proc/device-tree/model', $script);
+        $this->assertStringContainsString('dpkg --print-architecture', $script);
+    }
 }

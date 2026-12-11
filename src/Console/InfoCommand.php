@@ -53,7 +53,8 @@ class InfoCommand extends Command
         $info = self::read($process->getOutput());
 
         $this->newLine();
-        $this->line("<options=bold>{$server->name}</>  {$server->destination()} · {$server->type}".(isset($info['os']) ? " · {$info['os'][0]}" : ''));
+        $this->line("<options=bold>{$server->name}</>  {$server->destination()} · {$server->type}".(isset($info['os']) ? " · {$info['os'][0]}" : '')
+            .(isset($info['model']) ? " · {$info['model'][0]}" : '').(isset($info['arch']) ? " ({$info['arch'][0]})" : ''));
         if (! $process->isSuccessful() && ! isset($info['os'])) {
             $this->row('connect', '<fg=red>'.SshError::explain($server, $process->getErrorOutput()).'</>');
             $this->rows($this->local($server, $repo, null));
@@ -209,6 +210,8 @@ class InfoCommand extends Command
         return <<<SH
         asroot() { if [ "\$(id -u)" = 0 ]; then "\$@"; else sudo -n "\$@" 2>/dev/null; fi; }
         . /etc/os-release 2>/dev/null && echo "os=\$PRETTY_NAME"
+        m=\$(tr -d '\\0' 2>/dev/null </proc/device-tree/model); [ -n "\$m" ] && echo "model=\$m"
+        echo "arch=\$(dpkg --print-architecture 2>/dev/null || uname -m)"
         d={$path}
         if [ -n "\$d" ] && [ -d "\$d" ]; then
           echo "folder=yes"
