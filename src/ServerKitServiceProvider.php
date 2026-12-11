@@ -36,6 +36,8 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\ListCommand::class,
             Console\AddCommand::class,
             Console\SshCommand::class,
+            Console\EnvCommand::class,
+            Console\CacheCommand::class,
             Console\RunCommand::class,
             Console\HealthCommand::class,
             Console\AuditCommand::class,

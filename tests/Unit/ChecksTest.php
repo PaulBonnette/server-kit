@@ -507,7 +507,7 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Ok, $with("DB_CONNECTION=mysql\nDB_PASSWORD_SET=1")->status);
         $stale = $with('STALE_CACHE=yes');
         $this->assertSame(Status::Warn, $stale->status);
-        $this->assertStringContainsString('config:cache', (string) $stale->hint);
+        $this->assertStringContainsString('composer server cache --server=web', (string) $stale->hint);
     }
 
     public function test_app_env_file_is_not_readable_by_everyone(): void

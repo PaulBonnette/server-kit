@@ -70,7 +70,7 @@ class AppEnvironment extends Check
 
         $value = fn (string $key) => isset($p[$key]) ? trim($p[$key], " \"'\r") : null;
         $on = fn (?string $v) => in_array(strtolower((string) $v), ['true', '1', 'on', 'yes', '(true)'], true);
-        $edit = "Edit it: composer server run --server={$server->name} -- sudo -u ".self::owner($server)." nano {$server->path}/.env";
+        $edit = "Edit it: composer server env --server={$server->name}  (it rebuilds the config cache after a change)";
         $env = (string) $value('APP_ENV');
         $debug = $on($value('APP_DEBUG')) ? 'true' : 'false';
         $problems = [];
@@ -123,7 +123,7 @@ class AppEnvironment extends Check
         // With a config cache, Laravel doesn't read .env: changes since it was made don't count yet.
         if (isset($p['STALE_CACHE'])) {
             $problems[] = Result::warn('.env changed after the config was cached: the app still uses the old values')
-                ->withHint("composer server run --server={$server->name} -- 'cd {$server->path} && sudo -u ".self::owner($server)." php artisan config:cache'");
+                ->withHint("composer server cache --server={$server->name}");
         }
 
         return Result::worst($problems, "APP_ENV={$env}, APP_DEBUG={$debug}, production settings");

@@ -46,6 +46,7 @@ class SshCommand extends Command
         if ($server->path && ! $this->option('here')) {
             $path = escapeshellarg($server->path);
             $remote = "cd {$path} 2>/dev/null && [ -d current ] && cd current; exec \"\$SHELL\" -l";
+            $this->line("<fg=gray>Starting in {$server->path}. Edit its .env: composer server env {$server->name}</>");
         }
 
         return $ssh->interactive($server, $remote);

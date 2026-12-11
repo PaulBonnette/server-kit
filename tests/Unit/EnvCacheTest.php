@@ -1,0 +1,106 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Tests\Unit;
+
+use PaulBonnette\ServerKit\Console\EnvCommand;
+use PaulBonnette\ServerKit\Deploy\DeployScripts;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Ssh\Ssh;
+use PaulBonnette\ServerKit\Tests\TestCase;
+
+/** composer server env (edit .env as the app user) and composer server cache (config:cache after a change). */
+class EnvCacheTest extends TestCase
+{
+    private static string $dir = '';
+
+    public static function setUpBeforeClass(): void
+    {
+        self::$dir = sys_get_temp_dir().'/sk-envcache-'.getmypid();
+        @mkdir(self::$dir.'/ok', 0777, true);
+        @mkdir(self::$dir.'/broken', 0777, true);
+        file_put_contents(self::$dir.'/ok/artisan', "<?php echo 'Configuration cached successfully.', PHP_EOL;\n");
+        file_put_contents(self::$dir.'/broken/artisan', "<?php fwrite(STDERR, \"Syntax error in config/app.php\\n\"); exit(1);\n");
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        exec('rm -rf '.escapeshellarg(self::$dir));
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        $me = (string) (posix_getpwuid(posix_geteuid())['name'] ?? get_current_user());
+        $dir = sys_get_temp_dir().'/sk-envcache-'.getmypid();
+        $app['config']->set('server-kit.app.user', $me);   // the app user is whoever runs the tests: no sudo needed
+        $app['config']->set('server-kit.servers', [
+            'ok' => ['host' => 'localhost', 'user' => 'deploy', 'path' => "{$dir}/ok"],
+            'broken' => ['host' => 'localhost', 'user' => 'deploy', 'path' => "{$dir}/broken"],
+            'nopath' => ['host' => 'localhost', 'user' => 'deploy'],
+            'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'python-pi', 'path' => '/srv/apps/pi'],
+        ]);
+        $app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
+    }
+
+    public function test_the_scripts_are_valid_bash(): void
+    {
+        foreach ([DeployScripts::configCache('/var/www/app'), DeployScripts::envChecksum('/var/www/app'), EnvCommand::editCommand($this->app->make(ServerRepository::class)->find('ok'))] as $script) {
+            $file = tempnam(sys_get_temp_dir(), 'sk');
+            file_put_contents($file, $script);
+            exec('bash -n '.escapeshellarg($file).' 2>&1', $out, $code);
+            unlink($file);
+            $this->assertSame(0, $code, implode("\n", $out)."\n".$script);
+        }
+    }
+
+    public function test_the_editor_runs_as_the_app_user_in_the_app_folder(): void
+    {
+        $server = $this->app->make(ServerRepository::class)->find('ok');
+        $command = EnvCommand::editCommand($server);
+
+        $this->assertStringStartsWith("cd '".self::$dir."/ok'", $command);
+        $this->assertStringContainsString('[ -d current ] && cd current', $command, 'a release folder: .env is in current/');
+        $this->assertStringContainsString("sudo -n -u '".$server->setting('app.user')."'", $command, '.env belongs to the app user');
+        $this->assertStringContainsString('"${EDITOR:-nano}" .env', $command);
+    }
+
+    public function test_cache_rebuilds_the_config_as_the_app_user(): void
+    {
+        $this->artisan('server:cache', ['--server' => 'ok'])
+            ->expectsOutputToContain('config cache rebuilt')
+            ->expectsOutputToContain('the app uses its .env as it is now')
+            ->assertSuccessful();
+    }
+
+    public function test_cache_says_why_it_failed(): void
+    {
+        $this->artisan('server:cache', ['--server' => 'broken'])
+            ->expectsOutputToContain('config:cache failed')
+            ->expectsOutputToContain('Syntax error in config/app.php')
+            ->assertFailed();
+    }
+
+    public function test_cache_and_env_are_for_laravel_servers_with_an_app_folder(): void
+    {
+        foreach (['server:cache', 'server:env'] as $command) {
+            $this->artisan($command, ['--server' => 'nopath'])->expectsOutputToContain('without an app folder')->assertFailed();
+            $this->artisan($command, ['--server' => 'pi'])->expectsOutputToContain('python-pi server')->assertFailed();
+        }
+    }
+
+    public function test_env_stops_when_there_is_no_env_file_yet(): void
+    {
+        $this->artisan('server:env', ['--server' => 'ok'])
+            ->expectsOutputToContain('has no .env yet')
+            ->assertFailed();
+    }
+
+    public function test_the_health_hints_point_at_the_new_commands(): void
+    {
+        $check = new \PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
+        $server = $this->app->make(ServerRepository::class)->find('ok');
+        $good = "APP_ENV=production\nAPP_DEBUG=false\nSTALE_CACHE=yes\n";
+        $result = $check->evaluate($server, new \PaulBonnette\ServerKit\Health\Output($good));
+
+        $this->assertStringContainsString('composer server cache --server=ok', (string) $result->hint);
+    }
+}
