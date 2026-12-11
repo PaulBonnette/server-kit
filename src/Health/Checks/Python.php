@@ -13,6 +13,18 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class Python extends Check
 {
+    /** `pip check`, reporting only packages installed in the virtualenv itself (run by the venv's python). */
+    public const OWN_PACKAGES = <<<'PY'
+    import re, subprocess, sys
+    norm = lambda n: re.sub(r"[-_.]+", "-", n).lower()
+    run = lambda *a: subprocess.run([sys.executable, "-m", "pip", *a], capture_output=True, text=True)
+    local = {norm(l.split("==")[0]) for l in run("list", "--local", "--format=freeze").stdout.splitlines() if "==" in l}
+    r = run("check")
+    bad = [l for l in (r.stdout + r.stderr).splitlines() if l.split() and norm(l.split()[0]) in local]
+    print("\n".join(bad))
+    sys.exit(1 if bad else 0)
+    PY;
+
     public function name(): string { return 'python'; }
 
     public function category(): string { return 'software'; }
@@ -24,6 +36,7 @@ class Python extends Check
         echo "system=$(python3 -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])')"
         SH;
 
+        $filter = escapeshellarg(self::OWN_PACKAGES);
         $venv = $server->setting('python.venv');
         if ($server->path !== null && $venv) {
             $v = self::arg($server->path.'/'.trim((string) $venv, '/'));
@@ -32,7 +45,14 @@ class Python extends Check
             if [ ! -x "\$v/bin/python" ]; then echo "NO-VENV=\$v"; exit 0; fi
             echo "venv=\$("\$v/bin/python" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])')"
             if "\$v/bin/python" -m pip --version >/dev/null 2>&1; then
-              if out=\$("\$v/bin/python" -m pip check 2>&1); then echo "pip=ok"; else echo "pip=broken"; printf '%s\\n' "\$out" | head -8 | sed 's/^/problem=/'; fi
+              # A virtualenv that sees the system's packages (apt's GPIO and I2C libraries) is checked only for
+              # its own: the system's are apt's to keep right, and pip can't see their requirements.
+              if grep -qiE '^include-system-site-packages[[:space:]]*=[[:space:]]*true' "\$v/pyvenv.cfg" 2>/dev/null; then
+                check() { "\$v/bin/python" -c {$filter} 2>&1; }
+              else
+                check() { "\$v/bin/python" -m pip check 2>&1; }
+              fi
+              if out=\$(check); then echo "pip=ok"; else echo "pip=broken"; printf '%s\\n' "\$out" | head -8 | sed 's/^/problem=/'; fi
             else echo "pip=missing"; fi
             SH;
         }

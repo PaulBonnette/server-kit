@@ -93,4 +93,41 @@ class RaspberryPiTest extends TestCase
         $this->assertStringContainsString('/proc/device-tree/model', $script);
         $this->assertStringContainsString('dpkg --print-architecture', $script);
     }
+
+    public function test_pip_check_of_a_venv_that_sees_system_packages_reports_only_its_own(): void
+    {
+        // pip lists the system's packages too (apt-listchanges...) and can't see their requirements:
+        // those aren't the project's to fix. Fake pip's answers and run the real filter.
+        $harness = <<<'PY'
+        import subprocess, sys
+        class R:
+            def __init__(self, out): self.stdout, self.stderr = out, ""
+        def fake(cmd, **kw):
+            if "list" in cmd:
+                return R("flask==3.0.0\ntypes-seaborn==0.13.2\nTypes_Flask_Migrate==4.0\n")
+            return R("apt-listchanges 4.8 requires debconf, which is not installed.\n"
+                     "types-seaborn 0.13.2 requires matplotlib, which is not installed.\n"
+                     "types-flask-migrate 4.0 requires flask-sqlalchemy, which is not installed.\n")
+        subprocess.run = fake
+        exec(sys.stdin.read())
+        PY;
+        $file = tempnam(sys_get_temp_dir(), 'sk');
+        file_put_contents($file, $harness);
+        $process = new \Symfony\Component\Process\Process(['python3', '-I', $file], null, null, \PaulBonnette\ServerKit\Health\Checks\Python::OWN_PACKAGES);
+        $process->run();
+        unlink($file);
+
+        $this->assertSame(1, $process->getExitCode(), $process->getErrorOutput());
+        $this->assertStringContainsString('types-seaborn 0.13.2 requires matplotlib', $process->getOutput());
+        $this->assertStringContainsString('types-flask-migrate 4.0 requires flask-sqlalchemy', $process->getOutput(), 'names compare the way pip does: - and _ are the same');
+        $this->assertStringNotContainsString('apt-listchanges', $process->getOutput());
+
+        $command = (new \PaulBonnette\ServerKit\Health\Checks\Python)->command($this->server(['type' => 'python-pi', 'path' => '/srv/apps/sensors']));
+        $this->assertStringContainsString('include-system-site-packages', $command);
+        $file = tempnam(sys_get_temp_dir(), 'sk');
+        file_put_contents($file, $command);
+        exec('bash -n '.escapeshellarg($file).' 2>&1', $out, $code);
+        unlink($file);
+        $this->assertSame(0, $code, implode("\n", $out));
+    }
 }
