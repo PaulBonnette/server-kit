@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Deploy\AssetBuild;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
+use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
 use PaulBonnette\ServerKit\Servers\Server;
@@ -58,25 +59,29 @@ class DeployCommand extends Command
         }
 
         // 2. The code comes from the repository, not from this computer.
-        $repo = $this->repository();
+        $external = self::externalRepo($server);   // a Python project deployed from its own repository, not from this folder
+        $repo = $external ? GitRemote::parse((string) $server->setting('python.repo')) : $this->repository();
         if ($repo === null) {
             return self::FAILURE;
         }
-        $commit = $this->branchOnOrigin($server);   // what the server gets
+        $commit = $external ? $this->commitOn((string) $server->setting('python.repo'), $server) : $this->branchOnOrigin($server);   // what the server gets
         if ($commit === null) {
             return self::FAILURE;
         }
-        $this->say($repo, $server, $commit);
+        $this->say($repo, $server, $commit, $external);
         if (($problem = self::configProblem($this->laravel->configPath('server-kit.php'))) !== null) {
             $this->components->error($problem);
 
             return self::FAILURE;
         }
-        if (! $this->localChangesOk($commit)) {
+        if (! $external && ! $this->localChangesOk($commit)) {
             return self::FAILURE;
         }
 
-        // 3. Is the server set up?
+        // 3. Is the server set up? A Python project gets its own user and folder first.
+        if ($server->app === 'python' && $this->remote($ssh, $server, PythonDeploy::prepare($server)) === null) {
+            return self::FAILURE;
+        }
         $probe = $this->probe($ssh, $server);
         if ($probe === null) {
             return self::FAILURE;
@@ -122,6 +127,10 @@ class DeployCommand extends Command
                 || $this->remote($ssh, $server, DeployScripts::asUser($app, DeployScripts::cloneInto($url, (string) $server->path, $server->branch)), timeout: 600) === null) {
                 return self::FAILURE;
             }
+        }
+
+        if ($server->app === 'python') {
+            return $this->installPython($ssh, $server, $commit);
         }
 
         // 5. The app's .env, the first time only: production settings and a new APP_KEY.
@@ -311,7 +320,7 @@ class DeployCommand extends Command
         $changed = false;
 
         if ($server->path === null) {
-            $default = PathCommand::standard(\PaulBonnette\ServerKit\Project::path());
+            $default = $server->app === 'python' ? PythonDeploy::path($server) : PathCommand::standard(\PaulBonnette\ServerKit\Project::path());
             $path = '';
             while (! str_starts_with($path, '/')) {
                 $path = rtrim(trim((string) $this->ask("Where should the app live on {$server->name}?", $default)), '/');
@@ -320,7 +329,7 @@ class DeployCommand extends Command
             $changed = true;
         }
 
-        if ($server->url === null && ! EnvFile::hasServerValue($content, $server->name, 'URL')) {
+        if ($server->app === 'laravel' && $server->url === null && ! EnvFile::hasServerValue($content, $server->name, 'URL')) {
             $url = trim((string) $this->ask("Site's domain, e.g. example.com (blank if none yet)", ''));
             if ($url !== '' && ! preg_match('#^https?://#', $url)) {
                 $url = "https://{$url}";
@@ -370,16 +379,21 @@ class DeployCommand extends Command
     }
 
     /** What goes where, before anything happens: the repository is this project's origin. */
-    private function say(GitRemote $repo, Server $server, string $commit): void
+    private function say(GitRemote $repo, Server $server, string $commit, bool $external = false): void
     {
-        $log = new Process(['git', 'log', '-1', '--format=%s', $commit], \PaulBonnette\ServerKit\Project::path());
-        $log->run();
-        $subject = mb_strimwidth(trim($log->getOutput()), 0, 60, '…');
+        $subject = '';
+        if (! $external) {
+            $log = new Process(['git', 'log', '-1', '--format=%s', $commit], \PaulBonnette\ServerKit\Project::path());
+            $log->run();
+            $subject = mb_strimwidth(trim($log->getOutput()), 0, 60, '…');
+        }
 
         $this->newLine();
         $this->line("Deploying <options=bold>{$repo->host}/{$repo->path}</> to <options=bold>{$server->name}</>".($server->path !== null ? " ({$server->path})" : '').':');
         $this->line("  branch {$server->branch} as it is there: ".substr($commit, 0, 7).($subject !== '' ? " {$subject}" : ''));
-        $this->line("  <fg=gray>The repository is this project's git remote 'origin'; the server clones it from there, not from this computer.</>");
+        $this->line($external
+            ? "  <fg=gray>The repository is SERVER_KIT_n_REPO; the server clones it from there, not from this computer.</>"
+            : "  <fg=gray>The repository is this project's git remote 'origin'; the server clones it from there, not from this computer.</>");
     }
 
     private function repository(): ?GitRemote
@@ -551,10 +565,73 @@ class DeployCommand extends Command
         ], fn ($v) => $v !== '');
     }
 
-    /** Laravel apps are cloned, owned and run by the app user (no sudo); others by the login user. */
+    /** Laravel apps and Python projects are cloned, owned and run by their own user (no sudo); others by the login user. */
     private static function appUser(Server $server): ?string
     {
-        return $server->app === 'laravel' ? Provision::appUser($server) : null;
+        return match ($server->app) {
+            'laravel' => Provision::appUser($server),
+            'python' => PythonDeploy::user($server),
+            default => null,
+        };
+    }
+
+    /** A Python project with its own repository address (SERVER_KIT_n_REPO). */
+    private static function externalRepo(Server $server): bool
+    {
+        return $server->app === 'python' && $server->setting('python.repo') !== null;
+    }
+
+    /** The tip of the server's branch in a repository, read from here (no local clone of it needed). */
+    private function commitOn(string $url, Server $server): ?string
+    {
+        $remote = new Process(['git', 'ls-remote', '--heads', $url, "refs/heads/{$server->branch}"]);
+        $remote->setTimeout(60);
+        $remote->run();
+        if (! $remote->isSuccessful()) {
+            $this->components->error("Couldn't read {$url} from this computer: ".trim($remote->getErrorOutput()));
+            $this->line('  Deploy asks the repository which commit the branch is at. Log in to git here (an SSH key or the GitHub CLI), or use an https address.');
+
+            return null;
+        }
+        $commit = strtok(trim($remote->getOutput()), "\t");
+        if ($commit === false || $commit === '') {
+            $this->components->error("{$server->branch} isn't in that repository.");
+
+            return null;
+        }
+
+        return $commit;
+    }
+
+    /**
+     * A Python project, with its code on the server: virtualenv and requirements, .env, then its systemd
+     * units (its own systemd folder, or ones made from SERVER_KIT_n_COMMAND and SERVER_KIT_n_RUN_EVERY).
+     */
+    private function installPython(Ssh $ssh, Server $server, string $commit): int
+    {
+        $this->newLine();
+        $this->line('Installing it:');
+        $out = $this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), PythonDeploy::install($server)), timeout: 1800);
+        if ($out === null) {
+            return self::FAILURE;
+        }
+        $env = self::pairs($out)['env'] ?? 'none';
+
+        $this->newLine();
+        $this->line('Starting it (systemd):');
+        if ($this->remote($ssh, $server, PythonDeploy::units($server), timeout: 300) === null) {
+            return self::FAILURE;
+        }
+
+        $this->newLine();
+        $this->components->info('Deployed '.substr($commit, 0, 7)." to {$server->name} in ".PythonDeploy::path($server).'.');
+        if ($env === 'made') {
+            $this->line('  <options=bold>.env</> was made from .env.example. Fill in its secrets, then deploy again (or restart it):');
+            $this->line("    composer server ssh {$server->name}, then sudo -u ".PythonDeploy::user($server).' nano '.PythonDeploy::path($server).'/.env');
+        }
+        $this->line("  Check it: composer server health --server={$server->name}");
+
+        return self::SUCCESS;
     }
 
     /** With the GitHub CLI logged in, add the key for them. */

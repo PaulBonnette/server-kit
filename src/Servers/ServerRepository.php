@@ -134,11 +134,49 @@ final class ServerRepository
                 'database_password' => $entry['db_password'] ?? null,
                 'queue_workers' => self::queueWorkers($name, $entry['queue_workers'] ?? null),
                 'queues' => self::queues($name, $entry['queues'] ?? null),
-            ], $entry['database'] ?? null, $name),
+            ], $entry['database'] ?? null, $name, self::pythonSettings($name, $entry)),
             branch: trim((string) ($entry['branch'] ?? '')) ?: 'main',
             type: $type,
             supported: (bool) ($def['supported'] ?? true),
         );
+    }
+
+    /**
+     * SERVER_KIT_n_REPO, _RUN_EVERY, _COMMAND and _SITE_PACKAGES: what a Python project says about itself.
+     *
+     * @param  array<string, mixed>  $entry
+     * @return array<string, string|int|bool> python.* settings, only those given
+     */
+    private static function pythonSettings(string $name, array $entry): array
+    {
+        $python = [];
+        if (isset($entry['repo'])) {
+            if (\PaulBonnette\ServerKit\Deploy\GitRemote::parse((string) $entry['repo']) === null) {
+                throw new InvalidArgumentException("Server '{$name}' has repo '{$entry['repo']}' (SERVER_KIT_n_REPO in .env): use a git address like git@github.com:owner/project.git.");
+            }
+            $python['repo'] = (string) $entry['repo'];
+        }
+        if (isset($entry['run_every'])) {
+            if (! ctype_digit((string) $entry['run_every'])) {
+                throw new InvalidArgumentException("Server '{$name}' has run every '{$entry['run_every']}' (SERVER_KIT_n_RUN_EVERY in .env): use minutes as a whole number, 0 for a program that keeps running.");
+            }
+            $python['run_every'] = (int) $entry['run_every'];
+        }
+        if (isset($entry['command'])) {
+            if (! preg_match('~^[A-Za-z0-9_][A-Za-z0-9_./ =:,-]*$~', (string) $entry['command']) || str_contains((string) $entry['command'], '..')) {
+                throw new InvalidArgumentException("Server '{$name}' has command '{$entry['command']}' (SERVER_KIT_n_COMMAND in .env): use a file in the project and its options, like main.py or logger.py --fast.");
+            }
+            $python['command'] = (string) $entry['command'];
+        }
+        if (isset($entry['site_packages'])) {
+            $value = strtolower((string) $entry['site_packages']);
+            if (! in_array($value, ['yes', 'no', 'true', 'false', '1', '0'], true)) {
+                throw new InvalidArgumentException("Server '{$name}' has site packages '{$entry['site_packages']}' (SERVER_KIT_n_SITE_PACKAGES in .env): use yes or no.");
+            }
+            $python['system_site_packages'] = in_array($value, ['yes', 'true', '1'], true);
+        }
+
+        return $python;
     }
 
     /** SERVER_KIT_n_QUEUE_WORKERS: a whole number, or null when not set. */
@@ -196,7 +234,7 @@ final class ServerRepository
      *
      * @param  array<string, mixed>  $app  app.* values from the server's own settings
      */
-    public function resolveConfig(string $type, mixed $sshFrom = null, array $app = [], ?string $database = null, string $server = ''): array
+    public function resolveConfig(string $type, mixed $sshFrom = null, array $app = [], ?string $database = null, string $server = '', array $python = []): array
     {
         $config = $this->config;
         unset($config['servers'], $config['types']);
@@ -238,6 +276,9 @@ final class ServerRepository
             if (is_scalar($value) && trim((string) $value) !== '') {
                 $config['app'][$key] = trim((string) $value);
             }
+        }
+        foreach ($python as $key => $value) {
+            $config['python'][$key] = $value;
         }
 
         return self::serviceRules($config);

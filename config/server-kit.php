@@ -310,6 +310,13 @@ return [
         'version' => '3.11',            // minimum for the system python3 and the venv
         'venv' => '.venv',              // null = the project has no virtualenv
         'pip_check' => true,            // `pip check`: installed packages have compatible dependencies
+        // Per project, in .env (SERVER_KIT_n_*): REPO (a git address, when you deploy from somewhere
+        // other than the project's own folder), RUN_EVERY (minutes between runs, 0 = keeps running),
+        // COMMAND (the file to run when the project ships no systemd folder), SITE_PACKAGES (yes: the
+        // virtualenv sees the apt-installed Python packages, for GPIO and I2C libraries).
+        // 'user' => null,              // the user it runs as (default: the server's alias)
+        // 'memory_max' => '200M',      // most memory its programs may use together (systemd kills and restarts past it)
+        // 'max_age' => '15 minutes',   // a timer's last run must be younger than this (default: twice RUN_EVERY)
     ],
 
     /*
@@ -418,6 +425,7 @@ return [
             Checks\Services::class,
             Checks\RaspberryPi::class,
             Checks\Python::class,
+            Checks\PythonUnits::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
         ],

@@ -9,7 +9,7 @@ namespace PaulBonnette\ServerKit\Servers;
 final class ServerList
 {
     /** NAME: the old spelling of ALIAS, still read so a server keeps its name (and production stays production). */
-    private const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD', 'DATABASE', 'QUEUE_WORKERS', 'QUEUES'];
+    private const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD', 'DATABASE', 'QUEUE_WORKERS', 'QUEUES', 'REPO', 'RUN_EVERY', 'COMMAND', 'SITE_PACKAGES'];
 
     /**
      * @param  array<string, mixed>|null  $env  defaults to $_ENV + $_SERVER + getenv()
