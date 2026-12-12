@@ -128,10 +128,10 @@ SERVER_KIT_2_TYPE=pi-python
 SERVER_KIT_2_HOST=pi.local
 SERVER_KIT_2_USER=pi                       # the Imager user: setup replaces it with the admin user
 SERVER_KIT_2_SOURCE=git@github.com:you/pi-sensor.git   # or a folder on this computer: ~/pi-sensor
-SERVER_KIT_2_SITE_PACKAGES=yes             # the virtualenv sees apt's GPIO / I2C libraries
+SERVER_KIT_2_APT_INSTALL=python3-smbus,python3-rpi.gpio   # apt packages for its hardware; the project's virtualenv sees them
 ```
 
-`composer server setup sensors` treats the Pi's first login like root: it makes the admin user (key-only SSH), checks that it works, then locks the first user out (no password, no sudo, no SSH; the account stays). It also keeps the logs on the SD card but capped, sets up zram swap, and adds the Raspberry Pi archive to the automatic updates. Hardware comes from the `pi` settings in the config: `interfaces` (`i2c`, `spi`, `1wire`) and `packages` (`python3-smbus`, ...).
+`composer server setup sensors` treats the Pi's first login like root: it makes the admin user (key-only SSH), checks that it works, then locks the first user out (no password, no sudo, no SSH; the account stays). It also keeps the logs on the SD card but capped, sets up zram swap, and adds the Raspberry Pi archive to the automatic updates. Hardware: `SERVER_KIT_n_APT_INSTALL` lists the apt packages this project needs (setup installs them, and its virtualenv can use them), and the `pi` setting `interfaces` (`i2c`, `spi`, `1wire`) switches the buses on. `packages` in the same `pi` setting is a list for every Pi of the project.
 
 `composer server deploy sensors` gives the project its own user (the alias), its folder (`/srv/apps/` plus the repository's name, so `git@github.com:you/pi-sensor.git` lives in `/srv/apps/pi-sensor`), virtualenv and `.env` (made from `.env.example` once, never overwritten), then installs its **systemd units**: the `.service` and `.timer` files in the project's `systemd/` folder, with their `User=`, `Group=` and folder put right for this server. A project without a `systemd/` folder gets one unit from `SERVER_KIT_n_COMMAND` (default `main.py`) and `SERVER_KIT_n_RUN_EVERY`: minutes between runs, or `0` for a program that keeps running.
 

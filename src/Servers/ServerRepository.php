@@ -260,6 +260,16 @@ final class ServerRepository
             }
             $python['command'] = (string) $entry['command'];
         }
+        if (isset($entry['apt_install'])) {
+            $packages = array_values(array_filter(array_map('trim', preg_split('/[\s,]+/', (string) $entry['apt_install']) ?: [])));
+            foreach ($packages as $package) {
+                if (! preg_match('/^[a-z0-9][a-z0-9+.-]*$/', $package)) {
+                    throw new InvalidArgumentException("Server '{$name}' has '{$package}' in SERVER_KIT_n_APT_INSTALL (.env): that isn't an apt package name. Use names like python3-smbus, separated by commas.");
+                }
+            }
+            $python['apt_install'] = array_values(array_unique($packages));
+            $python['system_site_packages'] = true;   // the project is meant to use what was installed
+        }
         if (isset($entry['site_packages'])) {
             $value = strtolower((string) $entry['site_packages']);
             if (! in_array($value, ['yes', 'no', 'true', 'false', '1', '0'], true)) {

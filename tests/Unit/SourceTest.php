@@ -307,4 +307,20 @@ class SourceTest extends TestCase
 
         $load(['a' => ['user' => 'admin', 'source' => '~/a'], 'b' => ['user' => 'root', 'source' => '~/b', 'port' => 2222]]);   // another SSH port: another machine
     }
+
+    public function test_apt_install_lists_the_projects_packages_and_lets_it_use_them(): void
+    {
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'apt_install' => 'python3-smbus, python3-rpi.gpio i2c-tools']]]);
+        $pi = (new ServerRepository((array) config('server-kit')))->find('pi');
+
+        $this->assertSame(['python3-smbus', 'python3-rpi.gpio', 'i2c-tools'], $pi->setting('python.apt_install'));
+        $this->assertTrue($pi->setting('python.system_site_packages'));
+        $this->assertSame(['python3-smbus', 'python3-rpi.gpio', 'i2c-tools'], \PaulBonnette\ServerKit\Setup\Provision::piPackages($pi));
+        $this->assertStringContainsString('--system-site-packages', PythonDeploy::install($pi));
+
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'apt_install' => 'python3-smbus; rm -rf /']]]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("isn't an apt package name");
+        (new ServerRepository((array) config('server-kit')))->find('pi');
+    }
 }

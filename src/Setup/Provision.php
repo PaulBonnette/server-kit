@@ -733,7 +733,7 @@ final class Provision
     /** @return list<string> pi.packages: apt packages for the project's hardware (python3-smbus, i2c-tools...) */
     public static function piPackages(Server $server): array
     {
-        $packages = array_map('strval', (array) $server->setting('pi.packages', []));
+        $packages = array_map('strval', [...(array) $server->setting('pi.packages', []), ...(array) $server->setting('python.apt_install', [])]);   // pi.packages: every Pi of the project; APT_INSTALL: this server's
         foreach ($packages as $package) {
             if (! preg_match('/^[a-z0-9][a-z0-9+.-]*$/', $package)) {
                 throw new \InvalidArgumentException("pi.packages: '{$package}' is not an apt package name.");
