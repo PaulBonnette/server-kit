@@ -51,7 +51,7 @@ class AdminUser extends Check
                 ->withHint("{$fix}  (creates '{$want}' with sudo and your key, then turns off root and password login)"),
             'nopasswd' => Result::ok("{$user}, passwordless sudo, {$p['keys']} key".(($p['keys'] ?? '0') === '1' ? '' : 's')),
             // The checks that need sudo say how to fix it (setup), so this line stays short.
-            'password', 'none' => Result::fail('not set up yet (the ssh line says how to fix it)'),
+            'password', 'none' => Result::fail('not set up yet (see ssh)'),
             default => Result::warn('could not tell which user is logged in'),
         };
     }
