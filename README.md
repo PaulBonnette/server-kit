@@ -150,6 +150,26 @@ SERVER_KIT_2_SOURCE=~/pi-sensor                      # a folder on this computer
 
 Leave it out and the code comes from this project's own git remote `origin`. A **git** source deploys the latest commit of the server's branch, so push first. A **folder** source copies the files as they are now, with no git: what the folder's `.gitignore` lists is left out, and the server keeps its own `.env`, virtualenv, `vendor` and `storage`. Files you delete in the folder are deleted on the server. (`SERVER_KIT_n_REPO` is the old name and still works.) The app's folder on the server follows the source's name and can't be set: `/srv/apps/<name>` for a Python project, `/var/www/<name>` for a Laravel app (`SERVER_KIT_n_PATH` is gone; a leftover line is refused with that explanation).
 
+## Several Laravel apps on one server
+
+Each app is its own entry in `.env`, with the same `HOST`. Its `SOURCE` can end in `:PORT` (443 if left out; **80 is plain http, every other port is https**), and `URL` is the domain only. Different domains can all use 443; the same domain needs a port each:
+
+```
+SERVER_KIT_1_ALIAS=shop
+SERVER_KIT_1_TYPE=laravel-caddy
+SERVER_KIT_1_HOST=203.0.113.9
+SERVER_KIT_1_URL=example.com
+SERVER_KIT_1_SOURCE=git@github.com:you/shop.git            # https://example.com
+
+SERVER_KIT_2_ALIAS=blog
+SERVER_KIT_2_TYPE=laravel-caddy
+SERVER_KIT_2_HOST=203.0.113.9
+SERVER_KIT_2_URL=example.com
+SERVER_KIT_2_SOURCE=git@github.com:you/blog.git:4430       # https://example.com:4430
+```
+
+Setup gives each app its own Caddy file (`/etc/caddy/sites/<alias>.caddy`), its own queue workers (`server-kit-queue-<alias>@N`) and its own scheduler line, and opens the firewall for every app's port. It refuses a layout that can't work, and says what to change: two apps with the same domain and port, two apps in the same folder, or no app on 443 (Let's Encrypt checks the domain there). All apps on a host still share one app user (`deploy`) and one PHP-FPM pool.
+
 ## Types and config
 
 A server's type says what it is. server-kit grows one type at a time:

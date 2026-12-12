@@ -182,7 +182,8 @@ final class Provision
             if ($server->setting('app.scheduler', true)) {
                 $app .= "\n".<<<SH
                 line="* * * * * umask 007; cd {$path}/current 2>/dev/null || cd {$path}; [ -f artisan ] && php artisan schedule:run >> /dev/null 2>&1"
-                { asroot crontab -u "\$a" -l 2>/dev/null | grep -v 'artisan schedule:run' || true; echo "\$line"; } | asroot crontab -u "\$a" -
+                # Only this app's line is replaced: other apps on this server keep theirs.
+                { asroot crontab -u "\$a" -l 2>/dev/null | grep -vF "cd {$path}/current 2>/dev/null || cd {$path};" || true; echo "\$line"; } | asroot crontab -u "\$a" -
                 # Not as the login user any more: it has sudo.
                 if crontab -l 2>/dev/null | grep -q 'artisan schedule:run'; then
                   { crontab -l 2>/dev/null | grep -v 'artisan schedule:run' || true; } | crontab -
@@ -290,8 +291,8 @@ final class Provision
         $host = self::siteHost($server);
         $web = match (self::webServer($server)) {
             'caddy' => $host !== '' && $server->path !== null
-                ? "Caddy serving https://{$host} once its DNS points here".(self::alias($host) !== null ? ' (and '.self::alias($host).' too, if it does)' : '')
-                    .": certificate over port 443, renews itself"
+                ? 'Caddy serving '.self::siteUrl($server).' once its DNS points here'.(self::alias($host) !== null && self::sitePort($server) === 443 ? ' (and '.self::alias($host).' too, if it does)' : '')
+                    .(self::sitePort($server) === 80 ? ': plain http, no certificate' : ': certificate over port 443, renews itself')
                 : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder",
             'nginx' => 'nginx with its default site (no HTTPS: that comes with caddy in the services of its type)',
             default => 'no web server (neither caddy nor nginx is in the services of its type)',
@@ -378,6 +379,9 @@ final class Provision
 
     /**
      * Caddy serves the app over HTTPS and gets and renews its certificate by itself.
+     * Each app is its own file in /etc/caddy/sites (the Caddyfile imports them all), so several
+     * apps, on one domain with different ports or on different domains, don't replace each other:
+     * the port is the :PORT at the end of SERVER_KIT_n_SOURCE (443 if left out, 80 is plain http).
      * Nothing listens on port 80: Let's Encrypt checks the domain over port 443
      * (TLS-ALPN-01), so the firewall can keep 80 closed. systemd restarts Caddy if
      * it stops. Safe to run again: a new Caddyfile is reloaded gracefully, nothing else is touched.
@@ -393,6 +397,9 @@ final class Provision
     {
         $host = self::siteHost($server);
         $path = (string) $server->path;
+        $port = \PaulBonnette\ServerKit\Deploy\Source::of($server)->port();
+        $address = $port === 443 ? '' : ":{$port}";   // appended to the domain
+        $plain = $port === 80;
 
         $site = '';
         $wwwStep = '';
@@ -425,10 +432,13 @@ final class Provision
             \t\tformat json
             \t}
             CADDY;
+        $scheme = $plain ? 'http://' : '';
+        $portPart = $port === 443 || $plain ? '' : $address;
+        $tlsLine = $plain ? '' : "\n\timport tls-443";
         if ($host !== '' && $path !== '') {
             $site = <<<CADDY
 
-            {$host} {
+            {$scheme}{$host}{$portPart} {
             \troot * __ROOT__
             \tencode zstd gzip
             \t# Only Laravel's front controller runs: a .php anywhere else (an upload in storage) never does.
@@ -438,13 +448,12 @@ final class Provision
             \t}
             \trespond @otherPhp 404
             \tphp_fastcgi unix/__SOCK__
-            \tfile_server
-            \timport tls-443{$log}
+            \tfile_server{$tlsLine}{$log}
             }
 
             CADDY;
 
-            $alias = self::alias($host);
+            $alias = $port === 443 ? self::alias($host) : null;   // the www. name only where the domain has its default port
             if ($alias !== null) {
                 $addresses = Dns::resolve($host) ?? [];
                 if ($addresses !== [] && array_intersect($addresses, Dns::resolve($alias) ?? []) !== []) {
@@ -465,7 +474,8 @@ final class Provision
 
         $caddyfile = escapeshellarg(<<<CADDY
         # Written by server-kit (setup and deploy): changes here are replaced.
-        # No port 80: certificates come from Let's Encrypt over port 443 (TLS-ALPN).
+        # One file a site in /etc/caddy/sites, one for each app server-kit sets up on this server.
+        # No port 80 unless an app asks for it: certificates come from Let's Encrypt over port 443 (TLS-ALPN).
         {
         \tauto_https disable_redirects
         }
@@ -477,13 +487,20 @@ final class Provision
         \t\t}
         \t}
         }
-        {$site}
+
+        import /etc/caddy/sites/*.caddy
+
         CADDY);
+        $siteFile = escapeshellarg("# Written by server-kit for {$server->name} (setup and deploy): changes here are replaced.\n".($site === '' ? "# Nothing to serve yet.\n" : $site));
+        $siteName = escapeshellarg("/etc/caddy/sites/{$server->name}.caddy");
         $app = escapeshellarg($path);
         $hostArg = escapeshellarg($site !== '' ? $host : '');   // empty: no site to serve
         $wwwStep = $wwwStep !== '' ? 'echo '.escapeshellarg($wwwStep) : '';
         $dnsStep = $dnsStep !== '' ? 'echo '.escapeshellarg($dnsStep) : '';
         $idle = escapeshellarg($idle);
+        $shownScheme = $plain ? 'http' : 'https';
+        $shownPort = $port === 443 ? '' : ":{$port}";
+        $shownCert = $plain ? 'plain http, no certificate' : "certificate from Let's Encrypt over port 443, renews itself";
         $logSetup = $keep === null ? '' : self::accessLogSetup($keep);
 
         return self::PRELUDE.<<<SH
@@ -512,19 +529,29 @@ final class Provision
         if [ -z "\$sock" ] && [ -n {$hostArg} ]; then echo "error=no PHP-FPM socket in /run/php"; exit 1; fi
 
         {$logSetup}
-        new=\$(mktemp)
-        printf '%s' {$caddyfile} | sed -e "s|__ROOT__|\$root|" -e "s|__SOCK__|\$sock|" > "\$new"
-        chmod 644 "\$new"
-        if ! asroot cmp -s "\$new" /etc/caddy/Caddyfile; then
-          if ! out=\$(asroot runuser -u caddy -- caddy validate --adapter caddyfile --config "\$new" 2>&1); then
-            rm -f "\$new"
-            echo "error=the new Caddyfile is not valid, the old one was kept: \$(printf '%s' "\$out" | tail -1)"
+        # The main Caddyfile (the same for every app on this server) and this app's site file.
+        site={$siteName}
+        asroot install -d -m 755 /etc/caddy/sites
+        newmain=\$(mktemp); newsite=\$(mktemp); oldmain=\$(mktemp); oldsite=\$(mktemp)
+        printf '%s' {$caddyfile} > "\$newmain"
+        printf '%s' {$siteFile} | sed -e "s|__ROOT__|\$root|" -e "s|__SOCK__|\$sock|" > "\$newsite"
+        chmod 644 "\$newmain" "\$newsite"
+        changed=no
+        asroot cp /etc/caddy/Caddyfile "\$oldmain" 2>/dev/null || true
+        had=no; if [ -f "\$site" ]; then asroot cp "\$site" "\$oldsite"; had=yes; fi
+        if ! asroot cmp -s "\$newmain" /etc/caddy/Caddyfile; then asroot install -m 644 "\$newmain" /etc/caddy/Caddyfile; changed=yes; fi
+        if ! asroot cmp -s "\$newsite" "\$site" 2>/dev/null; then asroot install -m 644 "\$newsite" "\$site"; changed=yes; fi
+        if [ "\$changed" = yes ]; then
+          if ! out=\$(asroot runuser -u caddy -- caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile 2>&1); then
+            asroot install -m 644 "\$oldmain" /etc/caddy/Caddyfile
+            if [ "\$had" = yes ]; then asroot install -m 644 "\$oldsite" "\$site"; else asroot rm -f "\$site"; fi
+            rm -f "\$newmain" "\$newsite" "\$oldmain" "\$oldsite"
+            echo "error=the new Caddy config is not valid, the old one was kept: \$(printf '%s' "\$out" | tail -1)"
             exit 1
           fi
-          asroot install -m 644 "\$new" /etc/caddy/Caddyfile
           reload=yes
         fi
-        rm -f "\$new"
+        rm -f "\$newmain" "\$newsite" "\$oldmain" "\$oldsite"
 
         # No certificate for the domain yet: a restart makes Caddy try again now, not
         # after its back-off (up to hours after failed tries). The site isn't working
@@ -543,7 +570,7 @@ final class Provision
         sleep 1
         if ! systemctl is-active -q caddy; then echo "error=Caddy did not start: \$(asroot journalctl -u caddy -n 1 --no-pager -o cat 2>/dev/null)"; exit 1; fi
         if [ -n {$hostArg} ]; then
-          echo "step=Caddy serves https://"{$hostArg}" from \$root (certificate from Let's Encrypt over port 443, renews itself)"
+          echo "step=Caddy serves {$shownScheme}://"{$hostArg}"{$shownPort} from \$root ({$shownCert})"
         else
           echo {$idle}
         fi
@@ -852,7 +879,7 @@ final class Provision
         $unit = implode("\n", [
             '# Written by server-kit (setup): changes here are replaced.',
             '[Unit]',
-            'Description=Laravel queue worker %i (server-kit)',
+            "Description=Laravel queue worker %i of {$server->name} (server-kit)",
             'After=network-online.target postgresql.service mysql.service mariadb.service',
             'Wants=network-online.target',
             'StartLimitIntervalSec=0',
@@ -870,11 +897,15 @@ final class Provision
             'WantedBy=multi-user.target',
         ]);
         $unitArg = escapeshellarg($unit);
+        $q = "server-kit-queue-{$server->name}";   // each app has its own workers
 
         return <<<SH
         n={$count}
-        unit=/etc/systemd/system/server-kit-queue@.service
-        ours() { { systemctl list-units --all --plain --no-legend 'server-kit-queue@*.service' | awk '{print \$1}'; ls /etc/systemd/system/*.wants/ 2>/dev/null | grep '^server-kit-queue@'; } | sort -u; }
+        unit=/etc/systemd/system/{$q}@.service
+        ours() { { systemctl list-units --all --plain --no-legend '{$q}@*.service' | awk '{print \$1}'; ls /etc/systemd/system/*.wants/ 2>/dev/null | grep '^{$q}@'; } | sort -u; }
+        # From before apps had their own workers: one set named server-kit-queue@N. This app's now start below.
+        for u in \$(systemctl list-units --all --plain --no-legend 'server-kit-queue@*.service' | awk '{print \$1}'); do asroot systemctl disable -q --now "\$u"; echo "step=old queue worker \$u replaced by {$q}@N"; done
+        if [ -f /etc/systemd/system/server-kit-queue@.service ]; then asroot rm -f /etc/systemd/system/server-kit-queue@.service; asroot systemctl daemon-reload; fi
         if [ "\$n" -gt 0 ]; then
           changed=no
           if [ "\$(cat "\$unit" 2>/dev/null)" != {$unitArg} ]; then
@@ -883,13 +914,13 @@ final class Provision
             changed=yes
           fi
           for i in \$(seq 1 "\$n"); do
-            asroot systemctl enable -q "server-kit-queue@\$i.service"
-            if [ "\$changed" = yes ]; then asroot systemctl restart "server-kit-queue@\$i.service"; else asroot systemctl start "server-kit-queue@\$i.service"; fi
+            asroot systemctl enable -q "{$q}@\$i.service"
+            if [ "\$changed" = yes ]; then asroot systemctl restart "{$q}@\$i.service"; else asroot systemctl start "{$q}@\$i.service"; fi
           done
-          echo "step=\$n queue worker\$( [ "\$n" = 1 ] || echo s) as \$a (server-kit-queue@1..\$n, UMask 0007, restarted at each deploy)"
+          echo "step=\$n queue worker\$( [ "\$n" = 1 ] || echo s) as \$a ({$q}@1..\$n, UMask 0007, restarted at each deploy)"
         fi
         for u in \$(ours); do
-          i=\${u#server-kit-queue@}; i=\${i%.service}
+          i=\${u#{$q}@}; i=\${i%.service}
           case "\$i" in ''|*[!0-9]*) continue ;; esac
           if [ "\$i" -gt "\$n" ]; then asroot systemctl disable -q --now "\$u"; echo "step=queue worker \$i stopped and removed (app.queue_workers is \$n)"; fi
         done
@@ -970,10 +1001,62 @@ final class Provision
         return self::PRELUDE."asroot ufw --force disable >/dev/null\necho 'step=firewall switched off again'";
     }
 
+    /** The port this app is served on: the :PORT at the end of its source, 443 if none. */
+    public static function sitePort(Server $server): int
+    {
+        return \PaulBonnette\ServerKit\Deploy\Source::of($server)->port();
+    }
+
+    /** https://example.com, https://example.com:4430 or http://example.com. */
+    public static function siteUrl(Server $server): string
+    {
+        $port = self::sitePort($server);
+
+        return ($port === 80 ? 'http' : 'https').'://'.self::siteHost($server).($port === 443 || $port === 80 ? '' : ":{$port}");
+    }
+
+    /**
+     * Why $server can't share its host with the other apps there, or null. Apps on one host need their
+     * own folder, their own domain and port, and certificates come over 443: some app must serve it.
+     *
+     * @param  array<string, Server>  $all
+     */
+    public static function hostProblem(Server $server, array $all): ?string
+    {
+        if ($server->app !== 'laravel') {
+            return null;
+        }
+        $port = self::sitePort($server);
+        $mine = ['host' => self::siteHost($server)];
+        $same = array_filter($all, fn (Server $o) => $o->name !== $server->name && $o->host === $server->host && $o->app === 'laravel');
+        foreach ($same as $other) {
+            if ($other->path !== null && $other->path === $server->path) {
+                return "{$server->name} and {$other->name} would both put their app in {$server->path}: their sources have the same name. Rename one project, or use a different folder name for the copy.";
+            }
+            if (self::sitePort($other) === $port && self::siteHost($other) === $mine['host'] && $mine['host'] !== '') {
+                return "{$server->name} and {$other->name} are both {$mine['host']} on port {$port}. Give one a different :PORT at the end of its SERVER_KIT_n_SOURCE (443 if none).";
+            }
+        }
+        if (self::webServer($server) === 'nginx' && $port !== 443) {
+            return "{$server->name} is a nginx server: it serves port 443 only for now. Remove :{$port} from its SERVER_KIT_n_SOURCE.";
+        }
+        if ($port !== 443 && $port !== 80 && self::siteHost($server) !== '') {
+            foreach ([$server, ...$same] as $o) {
+                if (self::sitePort($o) === 443) {
+                    return null;
+                }
+            }
+
+            return "No app on {$server->host} uses port 443, and that's where Let's Encrypt checks the domain. Remove :{$port} from one SERVER_KIT_n_SOURCE (443 is the default).";
+        }
+
+        return null;
+    }
+
     /** The domain Caddy serves, from SERVER_KIT_n_URL ('' when none). */
     public static function siteHost(Server $server): string
     {
-        return $server->url !== null ? strtolower((string) parse_url($server->url, PHP_URL_HOST)) : '';
+        return $server->url !== null ? strtolower((string) parse_url(str_contains($server->url, '://') ? $server->url : "https://{$server->url}", PHP_URL_HOST)) : '';   // example.com or https://example.com
     }
 
     /**

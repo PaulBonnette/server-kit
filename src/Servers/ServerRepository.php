@@ -23,6 +23,39 @@ final class ServerRepository
             $servers[$name] = $this->make((string) $name, (array) $entry);
         }
 
+        return self::withSharedPorts($servers);
+    }
+
+    /**
+     * Several web apps on one host (each its own entry, its own :PORT in SOURCE): the firewall of each
+     * opens the ports of all of them, so setup of any one leaves the same rules.
+     *
+     * @param  array<string, Server>  $servers
+     * @return array<string, Server>
+     */
+    private static function withSharedPorts(array $servers): array
+    {
+        $ports = [];
+        foreach ($servers as $server) {
+            if ($server->app === 'laravel' && in_array('caddy', (array) $server->setting('standards.services', []), true)) {
+                $ports[$server->host][\PaulBonnette\ServerKit\Deploy\Source::of($server)->port()] = true;
+            }
+        }
+        foreach ($servers as $name => $server) {
+            $extra = array_keys($ports[$server->host] ?? []);
+            if ($server->app !== 'laravel' || ! in_array('caddy', (array) $server->setting('standards.services', []), true) || count($extra) < 2 && ($extra[0] ?? 443) === 443) {
+                continue;
+            }
+            $config = $server->config;
+            $have = array_map(fn ($r) => (string) $r['port'], (array) ($config['firewall']['rules'] ?? []));
+            foreach ($extra as $port) {
+                if (! in_array((string) $port, $have, true)) {
+                    $config['firewall']['rules'][] = ['port' => (string) $port, 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'caddy'];
+                }
+            }
+            $servers[$name] = $server->withConfig($config);
+        }
+
         return $servers;
     }
 
@@ -128,7 +161,7 @@ final class ServerRepository
             'queue_workers' => self::queueWorkers($name, $entry['queue_workers'] ?? null),
             'queues' => self::queues($name, $entry['queues'] ?? null),
         ], $entry['database'] ?? null, $name, self::pythonSettings($name, $entry));
-        if (($source = self::source($name, $entry)) !== null) {
+        if (($source = self::source($name, $entry, $app)) !== null) {
             $config['source'] = $source;
         }
 
@@ -206,16 +239,23 @@ final class ServerRepository
      *
      * @param  array<string, mixed>  $entry
      */
-    private static function source(string $name, array $entry): ?string
+    private static function source(string $name, array $entry, string $app = 'laravel'): ?string
     {
         $value = trim((string) ($entry['source'] ?? $entry['repo'] ?? ''));
         if ($value === '') {
             return null;
         }
         try {
-            \PaulBonnette\ServerKit\Deploy\Source::parse($value);
+            $parsed = \PaulBonnette\ServerKit\Deploy\Source::parse($value);
         } catch (InvalidArgumentException $e) {
             throw new InvalidArgumentException("Server '{$name}': {$e->getMessage()} (SERVER_KIT_n_SOURCE in .env)");
+        }
+
+        if ($parsed->hasPort() && $app !== 'laravel') {
+            throw new InvalidArgumentException("Server '{$name}': a :PORT at the end of SERVER_KIT_n_SOURCE is for web apps (Laravel). Remove :{$parsed->port()}.");
+        }
+        if ($parsed->hasPort() && preg_match('/:\d+$/', rtrim((string) ($entry['url'] ?? ''), '/'))) {
+            throw new InvalidArgumentException("Server '{$name}' has a port in SERVER_KIT_n_URL and in SERVER_KIT_n_SOURCE. The port belongs at the end of the source: remove it from the URL.");
         }
 
         return $value;

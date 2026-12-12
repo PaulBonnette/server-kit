@@ -42,13 +42,13 @@ class Caddy extends Check
         echo "restart=\$(bus systemctl show -p Restart --value caddy 2>/dev/null)"
         echo "now=\$(date +%s)"
         [ -n "{$names}" ] || exit 0
-        echo "access_log=\$(grep -c 'output file /var/log/caddy/access.log' /etc/caddy/Caddyfile 2>/dev/null || true)"
+        echo "access_log=\$(cat /etc/caddy/Caddyfile /etc/caddy/sites/*.caddy 2>/dev/null | grep -c 'output file /var/log/caddy/access.log' || true)"
         log=\$(asroot journalctl -u caddy --since '-24h' --no-pager -o cat 2>&1 || true)
         printf '%s\\n' "\$log" | grep -m1 '^sudo:' || true
         # Failed tries to get or renew a certificate, and the successes: only failures after a name's last success count.
         tls=\$(printf '%s\\n' "\$log" | grep -E '("level":"error".*"logger":"tls\\.(obtain|renew|issuance)|certificate obtained successfully)' || true)
         for n in {$names}; do
-          grep -qxF "\$n {" /etc/caddy/Caddyfile 2>/dev/null && echo "site_\$n=yes" || echo "site_\$n=no"
+          cat /etc/caddy/Caddyfile /etc/caddy/sites/*.caddy 2>/dev/null | grep -qE "^(http://)?\$n(:[0-9]+)? \{" && echo "site_\$n=yes" || echo "site_\$n=no"
           best=0
           for f in \$(asroot find {$home} -path '*/certificates/*' -name "\$n.crt" 2>/dev/null); do
             end=\$(asroot openssl x509 -enddate -noout -in "\$f" 2>/dev/null | cut -d= -f2)

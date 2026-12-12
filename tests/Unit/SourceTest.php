@@ -119,4 +119,92 @@ class SourceTest extends TestCase
 
         return (new ServerRepository((array) config('server-kit')))->find($name)->path;
     }
+
+    public function test_a_port_at_the_end_of_the_source(): void
+    {
+        $git = Source::parse('git@github.com:you/shop.git:4430');
+        $this->assertSame(4430, $git->port());
+        $this->assertSame('shop', $git->project());
+        $this->assertTrue($git->hasPort());
+
+        $this->assertSame(443, Source::parse('git@github.com:you/shop.git')->port());
+        $this->assertFalse(Source::parse('git@github.com:you/shop.git')->hasPort());
+        $this->assertTrue(Source::parse('~/docs:80')->isHttp());
+        $this->assertSame('docs', Source::parse('~/docs:80')->project());
+        $this->assertSame(8443, Source::parse('https://github.com/you/blog:8443')->port());
+        $this->assertSame(9000, Source::parse('.:9000')->port());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('a port is 1 to 65535');
+        Source::parse('~/docs:70000');
+    }
+
+    public function test_ports_are_for_web_apps_and_not_in_the_url_twice(): void
+    {
+        foreach ([
+            [['type' => 'pi-python', 'source' => '~/pi:8080'], 'is for web apps'],
+            [['source' => 'git@github.com:you/shop.git:4430', 'url' => 'example.com:4430'], 'remove it from the URL'],
+        ] as [$entry, $message]) {
+            config(['server-kit.servers' => ['x' => ['host' => '192.0.2.1'] + $entry]]);
+            try {
+                (new ServerRepository((array) config('server-kit')))->find('x');
+                $this->fail('refused');
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
+    public function test_apps_on_one_host_each_get_a_site_file_and_the_firewall_opens_every_port(): void
+    {
+        config(['server-kit.servers' => [
+            'shop' => ['host' => '192.0.2.1', 'url' => 'example.com', 'source' => 'git@github.com:you/shop.git'],
+            'blog' => ['host' => '192.0.2.1', 'url' => 'example.com', 'source' => 'git@github.com:you/blog.git:4430'],
+            'docs' => ['host' => '192.0.2.1', 'url' => 'example.com', 'source' => '~/docs:80'],
+        ]]);
+        $all = (new ServerRepository((array) config('server-kit')))->all();
+
+        foreach ($all as $server) {
+            $ports = array_map(fn ($r) => (string) $r['port'], $server->setting('firewall.rules'));
+            sort($ports);
+            $this->assertSame(['22', '80', '443', '4430'], $ports, $server->name);
+            $this->assertNull(\PaulBonnette\ServerKit\Setup\Provision::hostProblem($server, $all));
+        }
+        $this->assertSame('https://example.com', \PaulBonnette\ServerKit\Setup\Provision::siteUrl($all['shop']));
+        $this->assertSame('https://example.com:4430', \PaulBonnette\ServerKit\Setup\Provision::siteUrl($all['blog']));
+        $this->assertSame('http://example.com', \PaulBonnette\ServerKit\Setup\Provision::siteUrl($all['docs']));
+
+        \PaulBonnette\ServerKit\Servers\Dns::$resolver = fn () => ['192.0.2.1'];   // the domain points here
+        $shop = \PaulBonnette\ServerKit\Setup\Provision::caddy($all['shop']);
+        $this->assertStringContainsString('/etc/caddy/sites/shop.caddy', $shop);
+        $this->assertStringContainsString("example.com {\n\troot", $shop);
+        $this->assertStringContainsString("example.com:4430 {\n\troot", \PaulBonnette\ServerKit\Setup\Provision::caddy($all['blog']));
+        $docs = \PaulBonnette\ServerKit\Setup\Provision::caddy($all['docs']);
+        $this->assertStringContainsString("http://example.com {\n\troot", $docs);
+        $this->assertStringNotContainsString('import tls-443'."\n}", $docs);
+        $this->assertStringContainsString('import /etc/caddy/sites/*.caddy', $shop);
+        $this->assertStringContainsString('server-kit-queue-shop@', \PaulBonnette\ServerKit\Setup\Provision::laravel($all['shop']));
+    }
+
+    public function test_apps_on_one_host_that_would_clash_are_refused_with_what_to_change(): void
+    {
+        $problem = function (array $servers, string $name): ?string {
+            config(['server-kit.servers' => array_map(fn ($e) => ['host' => '192.0.2.1'] + $e, $servers)]);
+            $all = (new ServerRepository((array) config('server-kit')))->all();
+
+            return \PaulBonnette\ServerKit\Setup\Provision::hostProblem($all[$name], $all);
+        };
+
+        $this->assertStringContainsString('both example.com on port 443', (string) $problem([
+            'a' => ['url' => 'example.com', 'source' => 'git@github.com:you/a.git'],
+            'b' => ['url' => 'example.com', 'source' => 'git@github.com:you/b.git'],
+        ], 'a'));
+        $this->assertStringContainsString('would both put their app in /var/www/shop', (string) $problem([
+            'a' => ['url' => 'a.example.com', 'source' => 'git@github.com:you/shop.git'],
+            'b' => ['url' => 'b.example.com', 'source' => '~/shop'],
+        ], 'a'));
+        $this->assertStringContainsString("No app on 192.0.2.1 uses port 443", (string) $problem([
+            'a' => ['url' => 'example.com', 'source' => 'git@github.com:you/a.git:4430'],
+        ], 'a'));
+    }
 }

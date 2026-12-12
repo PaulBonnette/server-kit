@@ -191,6 +191,12 @@ class SetupCommand extends Command
                 return self::FAILURE;
             }
 
+            if ($app && ($problem = Provision::hostProblem($server, $servers->all())) !== null) {
+                $this->components->error($problem);
+
+                return self::FAILURE;
+            }
+
             if ($app) {
                 $role = $server->app === 'laravel' ? Provision::laravel($server) : Provision::python($server);
                 if ($this->remote($master, $server, $role, timeout: 1800) === null) {
