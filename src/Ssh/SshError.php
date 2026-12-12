@@ -14,7 +14,7 @@ final class SshError
             return "the server's SSH host key changed! If you rebuilt it on purpose: composer server edit {$server->name} --forget-key";
         }
         if (preg_match('/Permission denied \(([^)]*)\)/', $stderr, $m)) {
-            return ($server->user ?? "the login user")." doesn't accept your SSH key. A new server logs in as root: composer server edit {$server->name} --user=root";
+            return ($server->user ?? "the login user")." doesn't accept your SSH key. A new server logs in as root: composer server edit {$server->name} --user=root. Key missing on the server (a Raspberry Pi set up from another computer)? composer server key {$server->name} --fix";
         }
 
         $why = "can't connect: ".(self::firstLine($stderr) ?: 'ssh failed');

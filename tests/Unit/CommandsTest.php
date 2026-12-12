@@ -262,6 +262,22 @@ class CommandsTest extends TestCase
             ->assertSuccessful();
     }
 
+    public function test_key_fix_does_nothing_when_the_login_already_works(): void
+    {
+        $this->artisan('server:key', ['--server' => 'web', '--fix' => true])
+            ->expectsOutputToContain('Nothing to fix')
+            ->assertSuccessful();
+    }
+
+    public function test_key_fix_helpers(): void
+    {
+        $this->assertSame(['publickey', 'password'], \PaulBonnette\ServerKit\Setup\Access::methodsLeft("pi@h: Permission denied (publickey,password).\n"));
+        $this->assertSame([], \PaulBonnette\ServerKit\Setup\Access::methodsLeft("ssh: connect to host h port 22: Connection refused\n"));
+        $this->assertTrue(\PaulBonnette\ServerKit\Setup\Access::onWsl('Linux version 6.18.58.1-microsoft-standard-WSL2'));
+        $this->assertFalse(\PaulBonnette\ServerKit\Setup\Access::onWsl('Linux version 6.8.0-generic (buildd@ubuntu)'));
+        $this->assertNull(\PaulBonnette\ServerKit\Setup\Access::defaultPublicKeyFile('/tmp/no-such-key'));
+    }
+
     public function test_check_and_tag_options_take_comma_lists(): void
     {
         Artisan::call('server:health', ['servers' => ['web'], '--check' => ['os,disk'], '--json' => true]);

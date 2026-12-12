@@ -25,6 +25,39 @@ final class Access
         return UserSetup::validateKey((string) file_get_contents($file));
     }
 
+    /**
+     * The public key a login would use: the server's own identity (.pub next to it), else the first
+     * default key this computer has. Null when there is none.
+     */
+    public static function defaultPublicKeyFile(?string $identity = null): ?string
+    {
+        $candidates = $identity !== null && $identity !== ''
+            ? [self::expandHome($identity).'.pub']
+            : array_map(fn ($name) => self::expandHome("~/.ssh/{$name}.pub"), ['id_ed25519', 'id_ecdsa', 'id_rsa']);
+
+        foreach ($candidates as $file) {
+            if (is_readable($file)) {
+                return $file;
+            }
+        }
+
+        return null;
+    }
+
+    /** True when this is WSL: Windows' own ssh.exe is then a second way in, with the Windows keys. */
+    public static function onWsl(?string $version = null): bool
+    {
+        $version ??= is_readable('/proc/version') ? (string) file_get_contents('/proc/version') : '';
+
+        return stripos($version, 'microsoft') !== false;
+    }
+
+    /** Which methods a "Permission denied (...)" error says can still work, e.g. ['publickey', 'password']. */
+    public static function methodsLeft(string $stderr): array
+    {
+        return preg_match('/Permission denied \(([^)]*)\)/', $stderr, $m) ? array_map('trim', explode(',', $m[1])) : [];
+    }
+
     /** The login user's keys: one `key=<bits> <fingerprint> <comment> (<type>)` line each. */
     public static function listKeys(): string
     {

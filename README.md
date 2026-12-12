@@ -90,7 +90,7 @@ From the site's own access log, read on the server with GoAccess: nothing goes t
 | `deploy`, `branch`, `path` | put the project on a server; which branch and folder it gets |
 | `health`, `links` | is anything wrong (`--list`, `--warn`, `--security`); does every link work (too slow for health) |
 | `info`, `stats` | what's on a server: site, commit, services, firewall; visitors (GoAccess) |
-| `key`, `access`, `alerts` | add a backup key; test every key logs in; login alerts on your phone |
+| `key`, `access`, `alerts` | add a backup key (`key NAME --fix` installs this computer's key when the login is refused); test every key logs in; login alerts on your phone |
 | `config` | your `config/server-kit.php`; `--all` shows every setting, `--compare` what you changed |
 | `selftest` | test server-kit on a brand-new server and domain (see below) |
 
@@ -120,7 +120,7 @@ SERVER_KIT_1_QUEUES=high,default,emails   # optional: every worker serves these,
 
 *Supported, but not yet run on a real Pi: try it on one you can reflash.*
 
-Flash Raspberry Pi OS (32 or 64-bit: setup follows whichever it is) with Raspberry Pi Imager, and set a user, your SSH key and the hostname there. Then:
+Flash Raspberry Pi OS (32 or 64-bit: setup follows whichever it is) with Raspberry Pi Imager, and set a user, your SSH key and the hostname there. On WSL, Imager run on Windows installs the *Windows* key, not the WSL one, so the Pi refuses WSL with `Permission denied (publickey)`: run `composer server key sensors --fix` once (it installs the WSL key through Windows `ssh.exe`, or through the password if the Pi takes one). Then:
 
 ```
 SERVER_KIT_2_ALIAS=sensors
