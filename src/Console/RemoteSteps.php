@@ -78,16 +78,9 @@ trait RemoteSteps
             return false;
         }
 
-        $this->components->warn("{$user} needs a password for sudo; server-kit can't type one.");
-        if (! $this->components->confirm("Add a temporary no-password sudo rule for {$user}? (you type {$user}'s password once)", true)) {
-            return false;
-        }
-
-        $code = $ssh->interactive($server, 'sudo bash -c '.escapeshellarg(UserSetup::bootstrapSudo($user)));
+        $code = $ssh->interactive($server, 'sudo -p '.escapeshellarg("{$user}'s password: ").' bash -c '.escapeshellarg(UserSetup::bootstrapSudo($user)));
         $works = $code === 0 && $this->remote($ssh, $server, 'sudo -n true', quiet: true) !== null;
-        $works
-            ? $this->line("  <fg=green>✓</> {$user} can use sudo without a password now")
-            : $this->components->error("That did not work (wrong password, or {$user} is not allowed to use sudo at all).");
+        $works || $this->components->error("Wrong password, or {$user} can't use sudo. Run setup again to retry.");
 
         return $works;
     }
