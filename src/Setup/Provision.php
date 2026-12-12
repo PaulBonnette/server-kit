@@ -282,7 +282,6 @@ final class Provision
         if ($server->app !== 'laravel') {
             return array_values(array_filter([
                 'python3 with venv and pip, git',
-                $server->path !== null ? "project folder {$server->path}" : null,
                 ...self::piSummary($server),
                 $yours,
             ]));
@@ -664,21 +663,12 @@ final class Provision
         SH;
     }
 
-    /** python3 with venv and pip, git, and the project folder. */
+    /** python3 with venv and pip, and git. The project's own folder, user and virtualenv are made by deploy. */
     public static function python(Server $server): string
     {
-        $dir = '';
-        if ($server->path !== null) {
-            $path = escapeshellarg($server->path);
-            $dir = <<<SH
-            if [ ! -d {$path} ]; then asroot install -d -m 755 -o "\$(id -un)" -g "\$(id -gn)" {$path}; echo "step=project folder {$server->path}"; fi
-            SH;
-        }
-
-        return self::PRELUDE.<<<SH
+        return self::PRELUDE.<<<'SH'
         apt_get install --no-install-recommends python3 python3-venv python3-pip git >/dev/null
-        echo "step=\$(python3 --version) with venv and pip installed"
-        {$dir}
+        echo "step=$(python3 --version) with venv and pip installed"
         SH.self::pi($server);
     }
 

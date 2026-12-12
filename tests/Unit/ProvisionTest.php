@@ -417,7 +417,7 @@ class ProvisionTest extends TestCase
         $this->assertStringStartsWith('no web server', Provision::summary($this->server(config: ['standards.services' => ['cron']]))[0]);
         $this->assertStringStartsWith("Caddy, serving nothing until there's a domain", Provision::summary($this->server())[0]);
         $this->assertSame(
-            ['python3 with venv and pip, git', 'project folder /home/pi/app', ...Provision::piSummary($this->server(['type' => 'pi-python']))],
+            ['python3 with venv and pip, git', ...Provision::piSummary($this->server(['type' => 'pi-python']))],
             Provision::summary($this->server(['type' => 'pi-python', 'path' => '/home/pi/app'])),
         );
 
