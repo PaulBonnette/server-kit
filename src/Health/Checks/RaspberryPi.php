@@ -55,7 +55,7 @@ class RaspberryPi extends Check
             $problems[] = Result::warn("{$temp}°C is hot (warns from {$warnAt}°C)");
         }
 
-        $power = 'power ok';
+        $power = ', power ok';
         $throttled = $p['throttled'] ?? '';
         if (preg_match('/^0x([0-9a-f]+)$/i', $throttled, $m)) {
             $bits = hexdec($m[1]);
@@ -71,13 +71,13 @@ class RaspberryPi extends Check
             }
             if ($now !== []) {
                 $problems[] = Result::fail('right now: '.implode(', ', $now).($bits & 1 ? ' (use a better power supply and cable)' : ''));
-                $power = 'power: '.implode(', ', $now);
+                $power = ', power: '.implode(', ', $now);
             } elseif ($since !== []) {
                 $problems[] = Result::warn('since boot: '.implode(', ', $since).($bits & (1 << 16) ? ' (a weak power supply or cable)' : ''));
-                $power = 'power: '.implode(', ', $since).' since boot';
+                $power = ', power: '.implode(', ', $since).' since boot';
             }
         } else {
-            $power = 'power not readable';
+            $power = '';   // can't read it: leave it out
         }
 
         $errors = (int) ($p['sderrors'] ?? 0);
@@ -85,7 +85,7 @@ class RaspberryPi extends Check
             $problems[] = Result::warn("{$errors} SD card error".($errors === 1 ? '' : 's').' in the kernel log since boot (a worn or poor card)');
         }
 
-        $summary = $label.($temp !== null ? ", {$temp}°C" : '').", {$power}";
+        $summary = $label.($temp !== null ? ", {$temp}°C" : '').$power;
         $result = Result::worst($problems, $summary);
 
         return new Result($result->status, $problems === [] ? $summary : $summary.': '.$result->message, $result->details);

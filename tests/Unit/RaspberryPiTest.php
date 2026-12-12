@@ -84,7 +84,7 @@ class RaspberryPiTest extends TestCase
     {
         $r = $this->run_("model=Raspberry Pi 3 Model B\narch=armhf\ntemp=50000\nthrottled=\nsderrors=0");
         $this->assertSame(Status::Ok, $r->status);
-        $this->assertStringContainsString('power not readable', $r->message);
+        $this->assertStringNotContainsString('power', $r->message);
     }
 
     public function test_info_shows_the_model_and_architecture(): void
