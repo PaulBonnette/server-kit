@@ -121,7 +121,7 @@ final class Access
     public static function recovery(Server $server): array
     {
         $console = $server->app === 'python'
-            ? 'Raspberry Pi: plug in a keyboard and screen, or put the SD card in another computer and edit it there.'
+            ? 'Raspberry Pi: put the SD card in another computer and add your key to the admin user\'s ~/.ssh/authorized_keys. A keyboard and screen can\'t log in: setup locks the first user\'s password and the admin user has none.'
             : "Cloud server: use your provider's web console. On DigitalOcean that's the Recovery Console: it doesn't go through SSH or the firewall (the Droplet Console does, so the firewall can block it). It needs a password: set root's first with the droplet's Reset root password.";
 
         return [
