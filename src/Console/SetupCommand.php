@@ -99,8 +99,12 @@ class SetupCommand extends Command
             return self::FAILURE;
         }
 
-        if (($info['sudo'] ?? '') === 'none' && $this->offerPasswordlessSudo($ssh, $server, (string) $info['user'])) {
-            $info['sudo'] = 'nopasswd';
+        if (($info['sudo'] ?? '') === 'none') {
+            $asked = $this->offerPasswordlessSudo($ssh, $server, (string) $info['user']);
+            if ($asked === false) {
+                return self::FAILURE;
+            }
+            $asked && $info['sudo'] = 'nopasswd';
         }
         if (($info['sudo'] ?? '') === 'none') {
             $this->components->error("{$info['user']} can't use sudo without a password. Run: composer server user --server={$server->name} (as a user that can).");

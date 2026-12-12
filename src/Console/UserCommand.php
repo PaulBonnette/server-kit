@@ -124,8 +124,12 @@ class UserCommand extends Command
             return self::FAILURE;
         }
 
-        if (($pairs['sudo'] ?? '') === 'none' && $this->offerPasswordlessSudo($this->master, $server, (string) $pairs['user'])) {
-            $pairs['sudo'] = 'nopasswd';
+        if (($pairs['sudo'] ?? '') === 'none') {
+            $asked = $this->offerPasswordlessSudo($this->master, $server, (string) $pairs['user']);
+            if ($asked === false) {
+                return self::FAILURE;
+            }
+            $asked && $pairs['sudo'] = 'nopasswd';
         }
         if (($pairs['sudo'] ?? '') === 'none') {
             $this->components->error("{$pairs['user']} is not root and can't use sudo without a password, so it can't set anything up.");

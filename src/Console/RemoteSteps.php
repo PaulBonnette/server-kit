@@ -70,17 +70,17 @@ trait RemoteSteps
 
     /**
      * The login can't use sudo without a password, which server-kit needs (it runs `sudo -n`). Explain, and
-     * with the user's yes let them type the password once so a rule is added. True when sudo works afterwards.
+     * ask for the password once and add a rule. Null: nothing to ask (no terminal, or root); true: sudo works now; false: asked, and it failed.
      */
-    protected function offerPasswordlessSudo(Ssh $ssh, Server $server, string $user): bool
+    protected function offerPasswordlessSudo(Ssh $ssh, Server $server, string $user): ?bool
     {
         if (! $this->input->isInteractive() || $user === 'root') {
-            return false;
+            return null;
         }
 
         $code = $ssh->interactive($server, 'sudo -p '.escapeshellarg("{$user}'s password: ").' bash -c '.escapeshellarg(UserSetup::bootstrapSudo($user)));
         $works = $code === 0 && $this->remote($ssh, $server, 'sudo -n true', quiet: true) !== null;
-        $works || $this->components->error("Wrong password, or {$user} can't use sudo. Run setup again to retry.");
+        $works || $this->components->error("That password didn't work. Use the one you set for {$user} in Raspberry Pi Imager, then run the same command again.");
 
         return $works;
     }
