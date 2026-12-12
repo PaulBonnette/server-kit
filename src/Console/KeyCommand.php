@@ -105,7 +105,10 @@ class KeyCommand extends Command
 
             return self::FAILURE;
         }
-        $this->line("{$server->destination()} refuses your key (it still allows: ".implode(', ', $methods).').');
+        $takesPassword = array_intersect($methods, ['password', 'keyboard-interactive']) !== [];
+        $this->line("{$server->destination()} does not know this computer's SSH key, so it refuses the login.");
+        $this->line('  A server only trusts the keys it was given. A Raspberry Pi set up with Raspberry Pi Imager on Windows was given the Windows key, not the key of WSL.');
+        $this->line('  It '.($takesPassword ? 'also takes a password.' : 'accepts keys only (no password login).'));
 
         $file = $this->option('add') ? (string) $this->option('add') : Access::defaultPublicKeyFile($server->identity);
         if ($file === null) {
@@ -114,20 +117,20 @@ class KeyCommand extends Command
             return self::FAILURE;
         }
         $key = Access::readPublicKey($file);
-        $this->line('Key to install: '.Access::expandHome($file));
+        $this->line('This computer\'s key, which will be added: '.Access::expandHome($file));
 
         $script = Access::addKey($key);
         $done = false;
 
         // 1. WSL: Windows has its own ssh and its own keys, and Raspberry Pi Imager on Windows put that key on the Pi.
         if (Access::onWsl() && $this->windowsSshExists()) {
-            $this->line('This is WSL: trying Windows ssh.exe, which has your Windows keys...');
+            $this->line('This is WSL, and Windows has a key the server already trusts. Logging in with Windows\' ssh.exe to add the WSL key (the Windows key stays; nothing is removed)...');
             $windows = new Ssh(['BatchMode' => 'yes', 'ConnectTimeout' => '15', 'StrictHostKeyChecking' => 'accept-new'], 'ssh.exe');
             $done = $this->remote($windows, $server->withIdentity(null), $script) !== null;
         }
 
         // 2. The server still takes a password: ssh asks for it here.
-        if (! $done && array_intersect($methods, ['password', 'keyboard-interactive']) !== []) {
+        if (! $done && $takesPassword) {
             $this->line('The server takes a password: ssh asks for it now.');
             $done = $ssh->withOptions(['PubkeyAuthentication' => 'no'])
                 ->interactive($server, 'bash -c '.escapeshellarg($script)) === 0;
@@ -147,7 +150,7 @@ class KeyCommand extends Command
 
             return self::FAILURE;
         }
-        $this->components->info('Fixed: this computer logs in to '.$server->destination().' now.');
+        $this->components->info('Fixed: this computer\'s key is on '.$server->destination().' now, and the login works. Any key that was there before still works too.');
 
         return self::SUCCESS;
     }
