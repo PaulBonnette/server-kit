@@ -306,7 +306,11 @@ class SetupCommand extends Command
             $now === [] => 'SSH is open to nobody.',
             default => 'SSH is open to '.implode(', ', $now).'.',
         }." Your current IP is <options=bold>{$client}</>.");
-        if (! $this->go($admin === [] ? "Allow SSH only from {$client}?" : "Also allow SSH from {$client}?")) {
+        // On a home or office network, the whole network is what you usually mean.
+        $network = $this->option('yes') ? null : FirewallPolicy::localNetwork($client);
+        if ($network !== null && $this->confirm("Allow SSH from your whole network ({$network})?", true)) {
+            $client = $network;
+        } elseif (! $this->go($admin === [] ? "Allow SSH only from {$client}?" : "Also allow SSH from {$client}?")) {
             return null;
         }
 
