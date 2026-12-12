@@ -43,6 +43,9 @@ class UserCommand extends Command
 
     private Ssh $master;
 
+    /** A kept-open connection as the admin user, opened before the old login is locked out: it keeps working after the SSH change. */
+    private Ssh $adminMaster;
+
     private string $controlPath;
 
     public function handle(ServerRepository $servers, Ssh $ssh): int
@@ -69,6 +72,11 @@ class UserCommand extends Command
             'ControlPath' => $this->controlPath,
             'ControlPersist' => '900',
         ]);
+        $this->adminMaster = $ssh->withOptions([
+            'ControlMaster' => 'auto',
+            'ControlPath' => sys_get_temp_dir().'/server-kit-admin-'.substr(sha1($server->destination().getmypid()), 0, 12),
+            'ControlPersist' => '900',
+        ]);
         $fresh = $ssh->withOptions(['ControlMaster' => 'no', 'ControlPath' => 'none']);
 
         if (! $this->input->isInteractive() && ! $this->option('yes')) {
@@ -84,6 +92,9 @@ class UserCommand extends Command
             $close = $this->master->command($server);
             array_splice($close, -1, 0, ['-O', 'exit']);
             (new Process($close))->run();
+            $closeAdmin = $this->adminMaster->command($server->withUser($name));
+            array_splice($closeAdmin, -1, 0, ['-O', 'exit']);
+            (new Process($closeAdmin))->run();
         }
     }
 
@@ -166,6 +177,8 @@ class UserCommand extends Command
             return self::FAILURE;
         }
         $this->components->task("New login as {$name} works, with sudo", fn () => true);
+        // The SSH changes below are made as the admin user: the old login may not have sudo (a new Pi), and this connection stays open.
+        $this->remote($this->adminMaster, $asUser, UserSetup::verify(), quiet: true);
 
         // 4. Lock SSH down, then prove a new login still works; undo if it doesn't.
         if (! $this->option('no-lockdown')) {
@@ -176,14 +189,14 @@ class UserCommand extends Command
                 return self::SUCCESS;
             }
 
-            if ($this->remote($this->master, $server, UserSetup::lockdown($old === null ? [] : [$old])) === null) {
+            if ($this->remote($this->adminMaster, $asUser, UserSetup::lockdown($old === null ? [] : [$old])) === null) {
                 return self::FAILURE;
             }
 
             $again = self::pairs((string) $this->remote($fresh, $asUser, UserSetup::verify(), quiet: true));
             if (($again['sudo'] ?? '') !== 'ok') {
                 $this->components->error("After the change a new login as {$name} failed. Putting the old SSH settings back.");
-                $this->remote($this->master, $server, UserSetup::revert());
+                $this->remote($this->adminMaster, $asUser, UserSetup::revert());
 
                 return self::FAILURE;
             }
@@ -195,13 +208,13 @@ class UserCommand extends Command
 
             if (! $this->option('yes') && ! $this->youLoggedIn($asUser)) {
                 $this->components->error('Putting the old SSH settings back, so you keep your way in.');
-                $this->remote($this->master, $server, UserSetup::revert());
+                $this->remote($this->adminMaster, $asUser, UserSetup::revert());
                 $this->line("  Find out why your login didn't work, then run this again.");
 
                 return self::FAILURE;
             }
 
-            if ($old !== null && $this->remote($this->master, $server, UserSetup::retire($old)) === null) {
+            if ($old !== null && $this->remote($this->adminMaster, $asUser, UserSetup::retire($old)) === null) {
                 $this->components->warn("{$old} couldn't be retired. The admin user works, so nothing is lost: run this again to finish.");
             }
         }
