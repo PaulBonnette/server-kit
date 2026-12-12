@@ -17,7 +17,7 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class AdminUser extends Check
 {
-    public function name(): string { return 'admin-user'; }
+    public function name(): string { return 'admin'; }
 
     public function category(): string { return 'security'; }
 
@@ -40,6 +40,7 @@ class AdminUser extends Check
         $user = $p['user'] ?? '?';
         $want = (string) $server->setting('security.user', 'admin');
         $fix = "Run: composer server user --server={$server->name}";
+        $setup = "Set the server up: composer server setup --server={$server->name}  (makes the admin user '{$want}' with sudo and your key, then the firewall and the rest; it offers to add the sudo rule {$user} needs to start)";
 
         if ($server->app === 'laravel' && $user === (string) $server->setting('app.user', 'deploy')) {
             return Result::fail("logging in as {$user}, the app user: it runs the app, so it must not have sudo")
@@ -50,10 +51,10 @@ class AdminUser extends Check
             'root' => Result::fail('logging in as root: use a non-root user with sudo (Composer and the app must not run as root)')
                 ->withHint("{$fix}  (creates '{$want}' with sudo and your key, then turns off root and password login)"),
             'nopasswd' => Result::ok("{$user}, passwordless sudo, {$p['keys']} key".(($p['keys'] ?? '0') === '1' ? '' : 's')),
-            'password' => Result::fail("{$user} can only use sudo with a password, which a key-only login doesn't have")
-                ->withHint("{$fix}  (adds a sudoers rule for '{$user}')"),
-            'none' => Result::fail("{$user} can't use sudo, so server setup and root-only checks can't run")
-                ->withHint("{$fix}  (adds '{$user}' to sudo)"),
+            'password' => Result::fail("not set up yet: {$user} has to type a password to use sudo, and server-kit logs in with a key and has no password to type")
+                ->withHint($setup),
+            'none' => Result::fail("not set up yet: {$user} can't use sudo, so setup and the checks that need root can't run")
+                ->withHint($setup),
             default => Result::warn('could not tell which user is logged in'),
         };
     }

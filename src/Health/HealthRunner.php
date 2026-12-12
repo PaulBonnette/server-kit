@@ -247,6 +247,10 @@ final class HealthRunner
                 $results[$name] = isset($outputs[$name])
                     ? $check->evaluate($server, $outputs[$name])
                     : Result::skip('no output from server');
+                // One explanation for every check that could not run for lack of sudo: how to get it.
+                if ($results[$name]->status === Status::Skip && $results[$name]->hint === null && isset($outputs[$name]) && $outputs[$name]->needsSudo()) {
+                    $results[$name] = $results[$name]->withHint("this login has no passwordless sudo yet, so server-kit can't look. Set the server up (it makes the admin user that has it): composer server setup --server={$server->name}");
+                }
             } catch (Throwable $e) {
                 $results[$name] = Result::fail('check crashed: '.$e->getMessage());
             }

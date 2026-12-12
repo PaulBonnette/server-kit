@@ -178,7 +178,7 @@ return [
         // The non-root user server-kit logs in as, with passwordless sudo for setup.
         // It never runs the app: that's app.user, which has no sudo, so a bad
         // dependency can't become root. `composer server user <server>` creates it.
-        // Logging in as root, or as the app user, fails the admin-user check.
+        // Logging in as root, or as the app user, fails the admin check.
         'user' => 'admin',
         'ssh_password_login' => false,  // false = any password login fails (keys only)
         'ssh_root_login' => false,      // false = root must not log in (a key-only root login is a warning)

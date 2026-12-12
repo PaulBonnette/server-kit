@@ -418,7 +418,7 @@ class SelftestCommand extends Command
         $this->step('health on the new server: it finds what a new server lacks');
         $fresh = $this->health();
         $this->expect(($fresh['os']['status'] ?? '') === 'ok', 'os: '.($fresh['os']['message'] ?? 'no result'));
-        foreach (['firewall', 'admin-user', 'ssh', 'fail2ban'] as $check) {
+        foreach (['firewall', 'admin', 'ssh', 'fail2ban'] as $check) {
             $this->expect(($fresh[$check]['status'] ?? '') === 'fail', "{$check} on a new server should fail: ".($fresh[$check]['message'] ?? 'no result'));
         }
 
