@@ -99,6 +99,16 @@ class SetupCommand extends Command
             return self::FAILURE;
         }
 
+        $name = (string) ($this->option('name') ?: $server->setting('security.user', 'admin'));
+        $piLogin = UserSetup::isPi((string) ($info['model'] ?? '')) && ! in_array($info['user'] ?? '', ['root', $name], true);
+
+        // A new Pi finishes its first-boot setup on its first login: ask before anything depends on it.
+        if ($piLogin && ! $this->ask_("Raspberry Pi: have you logged in on the Pi itself once (keyboard and screen)? It finishes setting itself up then.", true)) {
+            $this->line("Do that, then run: composer server setup --server={$server->name}");
+
+            return self::FAILURE;
+        }
+
         if (($info['sudo'] ?? '') === 'none') {
             $asked = $this->offerPasswordlessSudo($ssh, $server, (string) $info['user']);
             if ($asked === false) {
@@ -116,8 +126,6 @@ class SetupCommand extends Command
         $topic = $this->option('no-alerts') ? null : $this->alertsUpFront($server);
 
         // 1. Never set up as root, or as a Raspberry Pi's first login: make the admin user first and continue as it.
-        $name = (string) ($this->option('name') ?: $server->setting('security.user', 'admin'));
-        $piLogin = UserSetup::isPi((string) ($info['model'] ?? '')) && ! in_array($info['user'] ?? '', ['root', $name], true);
         if (($info['sudo'] ?? '') === 'root' || $piLogin) {
             $this->newLine();
             if ($piLogin) {
