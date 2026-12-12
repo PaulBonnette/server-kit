@@ -53,6 +53,9 @@ class DeployCommand extends Command
 
         // 1. What the server needs to know, asked once and kept in .env.
         $server = $this->askOnce($server);
+        if ($server === null) {
+            return self::FAILURE;
+        }
         if ($server->app === 'laravel' && ($problem = Server::aliasProblem($server->name)) !== null) {
             // The alias names the app's database and its user.
             $this->components->error("{$problem} Rename the server first: composer server edit {$server->name} --alias=NEW");
@@ -67,7 +70,7 @@ class DeployCommand extends Command
         if ($source->isFolder() && $folder === null) {
             return self::FAILURE;
         }
-        $external = $source->isGit();   // another repository than this project's
+        $external = $source->isGit() && ! $this->isThisProject($source);   // another repository than this project's
         $repo = null;
         $commit = null;
         if ($folder === null) {
@@ -340,7 +343,7 @@ class DeployCommand extends Command
     }
 
     /** The app folder and domain: asked the first time, kept in .env. */
-    private function askOnce(Server $server): Server
+    private function askOnce(Server $server): ?Server
     {
         $env = EnvFile::path($this->laravel);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
@@ -353,6 +356,17 @@ class DeployCommand extends Command
                 $path = rtrim(trim((string) $this->ask("Where should the app live on {$server->name}?", $default)), '/');
             }
             $content = EnvFile::setServerValue($content, $server->name, 'PATH', $path) ?? $content;
+            $changed = true;
+        }
+
+        // Where the code comes from: said once, in .env, so nobody has to guess.
+        $inEnv = EnvFile::setServerValue($content, $server->name, 'SOURCE', '') !== null;   // a server made in config, not .env, has nowhere to keep the answer
+        if ($inEnv && Source::of($server)->isOrigin() && ! EnvFile::hasServerValue($content, $server->name, 'SOURCE') && ! EnvFile::hasServerValue($content, $server->name, 'REPO')) {
+            $source = $this->askSource($server);
+            if ($source === null) {
+                return null;
+            }
+            $content = EnvFile::setServerValue($content, $server->name, 'SOURCE', $source) ?? $content;
             $changed = true;
         }
 
@@ -376,6 +390,49 @@ class DeployCommand extends Command
         self::loadServersFrom($content);
 
         return $this->reload($server->name);
+    }
+
+    /**
+     * SERVER_KIT_n_SOURCE for a server that has none: shown both formats, asked until it is one of them.
+     * A Laravel app can keep this project's git remote 'origin' (the default). Null when there is nothing to ask.
+     */
+    private function askSource(Server $server): ?string
+    {
+        $origin = new Process(['git', 'config', '--get', 'remote.origin.url'], \PaulBonnette\ServerKit\Project::path());
+        $origin->run();
+        $default = $server->app === 'laravel' && $origin->isSuccessful() && GitRemote::parse($origin->getOutput()) !== null ? trim($origin->getOutput()) : null;
+
+        $formats = [
+            "  a git address:  git@github.com:you/{$server->name}.git",
+            "  a folder here:  ~/{$server->name}",
+        ];
+        if (! $this->input->isInteractive() || $this->option('yes')) {
+            if ($default !== null) {
+                return $default;
+            }
+            $this->components->error("{$server->name} has no source: where does its code come from? Set SERVER_KIT_n_SOURCE in .env to one of:");
+            foreach ($formats as $line) {
+                $this->line($line);
+            }
+
+            return null;
+        }
+
+        $this->newLine();
+        $this->line("Where does the code for <options=bold>{$server->name}</> come from? Either:");
+        foreach ($formats as $line) {
+            $this->line($line);
+        }
+        while (true) {
+            $value = trim((string) $this->ask('Source', $default));
+            try {
+                Source::parse($value);
+
+                return $value;
+            } catch (\InvalidArgumentException $e) {
+                $this->components->error($e->getMessage());
+            }
+        }
     }
 
     private function reload(string $name): Server
@@ -609,6 +666,16 @@ class DeployCommand extends Command
             'python' => PythonDeploy::user($server),
             default => null,
         };
+    }
+
+    /** Is the git source this project's own remote 'origin' (written out in .env)? Then it deploys like the default. */
+    private function isThisProject(Source $source): bool
+    {
+        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], \PaulBonnette\ServerKit\Project::path());
+        $git->run();
+        $origin = $git->isSuccessful() ? GitRemote::parse($git->getOutput()) : null;
+
+        return $origin !== null && $source->remote() !== null && $origin->name() === $source->remote()->name();
     }
 
     /** The source folder, when it is there and rsync is here; otherwise say what to do (null). */

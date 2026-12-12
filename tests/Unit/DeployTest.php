@@ -195,8 +195,8 @@ class DeployTest extends TestCase
         $this->gitIn = $git;
 
         $this->app->setBasePath($this->dir);
-        file_put_contents("{$this->dir}/.env", "SERVER_KIT_3_ALIAS=test\nSERVER_KIT_3_HOST=203.0.113.9\nSERVER_KIT_3_PATH=/var/www/app\nSERVER_KIT_3_URL=\n".($branch !== '' ? "SERVER_KIT_3_BRANCH={$branch}\n" : ''));
-        config(['server-kit.servers' => ['test' => ['host' => '203.0.113.9', 'path' => '/var/www/app', 'url' => '', 'branch' => $branch]]]);
+        file_put_contents("{$this->dir}/.env", "SERVER_KIT_3_ALIAS=test\nSERVER_KIT_3_HOST=203.0.113.9\nSERVER_KIT_3_PATH=/var/www/app\nSERVER_KIT_3_URL=\nSERVER_KIT_3_SOURCE=https://github.com/Owner/app.git\n".($branch !== '' ? "SERVER_KIT_3_BRANCH={$branch}\n" : ''));
+        config(['server-kit.servers' => ['test' => ['host' => '203.0.113.9', 'path' => '/var/www/app', 'url' => '', 'branch' => $branch, 'source' => 'https://github.com/Owner/app.git']]]);
     }
 
     private ?\Closure $gitIn = null;
