@@ -169,7 +169,7 @@ class UserCommand extends Command
 
         // 4. Lock SSH down, then prove a new login still works; undo if it doesn't.
         if (! $this->option('no-lockdown')) {
-            if (! $this->option('yes') && ! $this->confirm("Turn off password login and root login on {$server->name} now?", false)) {
+            if (! $this->option('yes') && ! $this->confirm("Turn off password login (ssh_keys only) and disable '".($old ?? 'root')."' login now?", true)) {
                 $this->line('SSH settings left as they were. Run again later to finish.');
                 $this->offerEnvUpdate($server, $name);
 
