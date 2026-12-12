@@ -128,13 +128,12 @@ SERVER_KIT_2_TYPE=pi-python
 SERVER_KIT_2_HOST=pi.local
 SERVER_KIT_2_USER=pi                       # the Imager user: setup replaces it with the admin user
 SERVER_KIT_2_REPO=git@github.com:you/pi-sensor.git
-SERVER_KIT_2_PATH=/srv/apps/sensors        # optional: this is the default
 SERVER_KIT_2_SITE_PACKAGES=yes             # the virtualenv sees apt's GPIO / I2C libraries
 ```
 
 `composer server setup sensors` treats the Pi's first login like root: it makes the admin user (key-only SSH), checks that it works, then locks the first user out (no password, no sudo, no SSH; the account stays). It also keeps the logs on the SD card but capped, sets up zram swap, and adds the Raspberry Pi archive to the automatic updates. Hardware comes from the `pi` settings in the config: `interfaces` (`i2c`, `spi`, `1wire`) and `packages` (`python3-smbus`, ...).
 
-`composer server deploy sensors` gives the project its own user (the alias), folder, virtualenv and `.env` (made from `.env.example` once, never overwritten), then installs its **systemd units**: the `.service` and `.timer` files in the project's `systemd/` folder, with their `User=`, `Group=` and folder put right for this server. A project without a `systemd/` folder gets one unit from `SERVER_KIT_n_COMMAND` (default `main.py`) and `SERVER_KIT_n_RUN_EVERY`: minutes between runs, or `0` for a program that keeps running.
+`composer server deploy sensors` gives the project its own user (the alias), its folder (`/srv/apps/` plus the repository's name, so `git@github.com:you/pi-sensor.git` lives in `/srv/apps/pi-sensor`), virtualenv and `.env` (made from `.env.example` once, never overwritten), then installs its **systemd units**: the `.service` and `.timer` files in the project's `systemd/` folder, with their `User=`, `Group=` and folder put right for this server. A project without a `systemd/` folder gets one unit from `SERVER_KIT_n_COMMAND` (default `main.py`) and `SERVER_KIT_n_RUN_EVERY`: minutes between runs, or `0` for a program that keeps running.
 
 **A browser page: `pi-python-http`.** `pi-python` opens no port but SSH, so a project that only pushes its readings out needs nothing more. A project with a web page (a dashboard on port 80) uses `SERVER_KIT_n_TYPE=pi-python-http` instead: the same, plus port 80 (plain HTTP) **for the local network only**, never the internet. Deploy lets the project's programs listen on port 80 without running as root. By default "the local network" is any private address (`10.x`, `172.16-31.x`, `192.168.x`): narrow it to yours with `firewall.sources.lan` in the config, for example `['192.168.1.0/24']`.
 

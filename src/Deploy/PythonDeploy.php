@@ -43,10 +43,19 @@ final class PythonDeploy
         return $user;
     }
 
-    /** Where the project lives: SERVER_KIT_n_PATH, or /srv/apps/{alias}. */
+    /**
+     * Where the project lives: /srv/apps/ plus its repository's name (git@github.com:you/pi-sensor.git → /srv/apps/pi-sensor),
+     * so the folder follows the project and not a choice made at the keyboard. SERVER_KIT_n_PATH overrides it; with no repository
+     * address it is the alias.
+     */
     public static function path(Server $server): string
     {
-        return $server->path ?? '/srv/apps/'.$server->name;
+        if ($server->path !== null) {
+            return $server->path;
+        }
+        $project = GitRemote::parse((string) $server->setting('python.repo'))?->project();
+
+        return '/srv/apps/'.($project !== null && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $project) ? $project : $server->name);
     }
 
     /** Minutes between runs (0 = always running), or null when the project doesn't say. */

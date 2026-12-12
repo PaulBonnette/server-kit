@@ -42,6 +42,8 @@ class PythonDeployTest extends TestCase
         $this->assertSame('web', PythonDeploy::user($this->project()));
         $this->assertSame('sensor1', PythonDeploy::user($this->project([], ['python.user' => 'sensor1'])));
         $this->assertSame('/srv/apps/web', PythonDeploy::path($this->server(['type' => 'pi-python'])));
+        $this->assertSame('/srv/apps/pi-sensor', PythonDeploy::path($this->server(['type' => 'pi-python', 'repo' => 'git@github.com:you/pi-sensor.git'])));
+        $this->assertSame('/srv/apps/mine', PythonDeploy::path($this->server(['type' => 'pi-python', 'repo' => 'git@github.com:you/pi-sensor.git', 'path' => '/srv/apps/mine'])));
 
         $prepare = PythonDeploy::prepare($this->project());
         $this->assertStringContainsString("u='web'", $prepare);

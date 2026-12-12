@@ -319,7 +319,7 @@ class DeployCommand extends Command
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         $changed = false;
 
-        if ($server->path === null) {
+        if ($server->path === null && $server->app !== 'python') {   // a Python project's folder is /srv/apps/ + its repository's name
             $default = $server->app === 'python' ? PythonDeploy::path($server) : PathCommand::standard(\PaulBonnette\ServerKit\Project::path());
             $path = '';
             while (! str_starts_with($path, '/')) {

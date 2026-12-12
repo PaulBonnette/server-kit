@@ -33,6 +33,12 @@ final class GitRemote
         return null;
     }
 
+    /** The project's name on the host: owner/pi-sensor → pi-sensor. */
+    public function project(): string
+    {
+        return basename($this->path);
+    }
+
     public function name(): string
     {
         return "{$this->host}/{$this->path}";
