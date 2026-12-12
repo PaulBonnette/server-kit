@@ -103,7 +103,7 @@ class SetupCommand extends Command
         $piLogin = UserSetup::isPi((string) ($info['model'] ?? '')) && ! in_array($info['user'] ?? '', ['root', $name], true);
 
         // A new Pi finishes its first-boot setup on its first login: ask before anything depends on it.
-        if ($piLogin && ! $this->ask_("Raspberry Pi: have you logged in on the Pi itself once (keyboard and screen)?", true)) {
+        if ($piLogin && ! $this->ask_("Raspberry Pi: have you logged in on the Pi itself once, via keyboard and screen (to ensure installation is complete)?", true)) {
             $this->line("Do that, then run: composer server setup --server={$server->name}");
 
             return self::FAILURE;
