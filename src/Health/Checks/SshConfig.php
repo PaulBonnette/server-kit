@@ -30,8 +30,8 @@ class SshConfig extends Check
     public function evaluate(Server $server, ?Output $output): Result
     {
         if ($output->needsSudo()) {
-            return Result::fail('there is no admin login yet, so the SSH settings can\'t be read')
-                ->withHint("Run: composer server setup --server={$server->name}  (creates the admin user and configures the server)");
+            return Result::fail('no admin login yet')
+                ->withHint("Run: composer server setup --server={$server->name}");
         }
 
         $s = [];

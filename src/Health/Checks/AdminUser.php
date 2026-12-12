@@ -50,8 +50,8 @@ class AdminUser extends Check
             'root' => Result::fail('logging in as root: use a non-root user with sudo (Composer and the app must not run as root)')
                 ->withHint("{$fix}  (creates '{$want}' with sudo and your key, then turns off root and password login)"),
             'nopasswd' => Result::ok("{$user}, passwordless sudo, {$p['keys']} key".(($p['keys'] ?? '0') === '1' ? '' : 's')),
-            'password', 'none' => Result::fail('there is no admin login yet')
-                ->withHint("Run: composer server setup --server={$server->name}  (creates the admin user and configures the server)"),
+            'password', 'none' => Result::fail('no admin login yet')
+                ->withHint("Run: composer server setup --server={$server->name}"),
             default => Result::warn('could not tell which user is logged in'),
         };
     }
