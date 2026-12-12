@@ -45,7 +45,7 @@ class Fail2ban extends Check
                 ->withHint("composer server setup --server={$server->name}");
         }
         if ($output->needsSudo()) {
-            return Result::skip("running, but can't see its jails: no passwordless sudo yet");
+            return Result::skip("running, but can't see its jails: needs the admin user (see ssh)");
         }
 
         $jails = array_values(array_filter(array_map('trim', explode(',', $p['jails'] ?? ''))));

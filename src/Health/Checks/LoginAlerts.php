@@ -33,7 +33,7 @@ class LoginAlerts extends Check
     public function evaluate(Server $server, ?Output $output): Result
     {
         if ($output->needsSudo()) {
-            return Result::skip("can't read the login alert settings: no passwordless sudo yet");
+            return Result::skip("can't read the login alert settings: needs the admin user (see ssh)");
         }
 
         $fix = "composer server alerts --server={$server->name}";

@@ -31,7 +31,7 @@ class Firewall extends Check
                 ->withHint("Set the server up (it installs and configures the firewall): composer server setup --server={$server->name}");
         }
         if ($output->needsSudo()) {
-            return Result::skip("can't read the firewall: no passwordless sudo yet");
+            return Result::skip("can't read the firewall: needs the admin user (see ssh)");
         }
 
         $status = UfwStatus::parse($output->text);
