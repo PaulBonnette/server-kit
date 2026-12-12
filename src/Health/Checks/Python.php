@@ -64,7 +64,7 @@ class Python extends Check
     {
         $p = $output->pairs();
         if (isset($p['NO-PYTHON'])) {
-            return Result::fail('python3 is not installed');
+            return Result::fail('python3 is not installed')->withHint("Run: composer server setup --server={$server->name}");
         }
         if (isset($p['NO-VENV'])) {
             return Result::fail("no virtualenv at {$p['NO-VENV']}");

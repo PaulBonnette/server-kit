@@ -26,7 +26,7 @@ class Composer extends Check
     public function evaluate(Server $server, ?Output $output): Result
     {
         if (str_contains($output->text, 'NO-COMPOSER') || trim($output->text) === '') {
-            return Result::fail('Composer is not installed');
+            return Result::fail('Composer is not installed')->withHint("Run: composer server setup --server={$server->name}");
         }
         preg_match('/Composer (?:version )?(\S+)/', $output->text, $m);
 

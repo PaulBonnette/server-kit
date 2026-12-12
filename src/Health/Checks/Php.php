@@ -22,7 +22,7 @@ class Php extends Check
     public function evaluate(Server $server, ?Output $output): Result
     {
         if (str_contains($output->text, 'NO-PHP')) {
-            return Result::fail('PHP is not installed');
+            return Result::fail('PHP is not installed')->withHint("Run: composer server setup --server={$server->name}");
         }
 
         $version = $output->pairs()['version'] ?? '';

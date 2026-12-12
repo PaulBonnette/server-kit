@@ -26,7 +26,7 @@ class Node extends Check
     public function evaluate(Server $server, ?Output $output): Result
     {
         if (str_contains($output->text, 'NO-NODE')) {
-            return Result::fail('Node is not installed');
+            return Result::fail('Node is not installed')->withHint("Run: composer server setup --server={$server->name}");
         }
         $version = ltrim(trim($output->text), 'v');
         $want = (string) $server->setting('standards.node');

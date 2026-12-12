@@ -40,13 +40,13 @@ class UnattendedUpgrades extends Check
         $p = $output->pairs();
 
         if (($p['installed'] ?? '0') !== '1') {
-            return Result::fail('unattended-upgrades is not installed');
+            return Result::fail('unattended-upgrades is not installed')->withHint("Run: composer server setup --server={$server->name}");
         }
         if (($p['periodic'] ?? '0') === '0' || ($p['periodic'] ?? '') === '') {
-            return Result::fail('unattended-upgrades is installed but switched off (APT::Periodic::Unattended-Upgrade)');
+            return Result::fail('unattended-upgrades is installed but switched off (APT::Periodic::Unattended-Upgrade)')->withHint("Run: composer server setup --server={$server->name}");
         }
         if (($p['timer'] ?? '') !== 'active') {
-            return Result::fail('apt-daily-upgrade.timer is not active');
+            return Result::fail('apt-daily-upgrade.timer is not active')->withHint("Run: composer server setup --server={$server->name}");
         }
         if ($output->needsSudo()) {
             return Result::ok("on (can't read its log without sudo)");
