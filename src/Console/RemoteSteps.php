@@ -78,10 +78,8 @@ trait RemoteSteps
             return false;
         }
 
-        $this->components->warn("{$user} has to type a password to use sudo, and server-kit can't: it runs every command without one.");
-        $this->line("  I can add a rule that lets {$user} use sudo without a password. You type {$user}'s password once, here.");
-        $this->line('  It is temporary: when setup replaces the Raspberry Pi first login it removes that sudo rule again.');
-        if (! $this->components->confirm("Add the sudo rule for {$user} now?", true)) {
+        $this->components->warn("{$user} needs a password for sudo; server-kit can't type one.");
+        if (! $this->components->confirm("Add a temporary no-password sudo rule for {$user}? (you type {$user}'s password once)", true)) {
             return false;
         }
 
