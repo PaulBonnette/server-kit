@@ -142,7 +142,7 @@ class SourceTest extends TestCase
     public function test_ports_are_for_web_apps_and_not_in_the_url_twice(): void
     {
         foreach ([
-            [['type' => 'pi-python', 'source' => '~/pi:8080'], 'is for web apps'],
+            [['type' => 'pi-python', 'source' => '~/pi:8080'], 'opens no port but SSH'],
             [['source' => 'git@github.com:you/shop.git:4430', 'url' => 'example.com:4430'], 'remove it from the URL'],
         ] as [$entry, $message]) {
             config(['server-kit.servers' => ['x' => ['host' => '192.0.2.1'] + $entry]]);
@@ -261,5 +261,24 @@ class SourceTest extends TestCase
         } finally {
             (new \Symfony\Component\Process\Process(['rm', '-rf', $etc]))->run();
         }
+    }
+
+    public function test_a_port_on_a_pi_sources_is_the_projects_port(): void
+    {
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python-http', 'source' => 'git@github.com:you/pi-sensor.git:80']]]);
+        $pi = (new ServerRepository((array) config('server-kit')))->find('pi');
+
+        $this->assertSame(80, $pi->setting('python.port'));
+        $this->assertSame('pi-sensor', Source::of($pi)->project());
+        $units = PythonDeploy::units($pi);
+        $this->assertStringContainsString('EnvironmentFile=/etc/server-kit/ports/pi.env', $units, 'after the project\'s own .env, so PORT here wins');
+        $this->assertStringContainsString('PORT=%s', $units);
+        $this->assertStringContainsString('AmbientCapabilities=CAP_NET_BIND_SERVICE', $units, 'a plain user may listen below 1024');
+
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python-http', 'source' => '~/pi-sensor:8080']]]);
+        $high = (new ServerRepository((array) config('server-kit')))->find('pi');
+        $ports = array_map(fn ($r) => $r['port'].'/'.implode(',', $r['from']), $high->setting('firewall.rules'));
+        $this->assertContains('8080/lan', $ports, 'the type\'s port 80 becomes this port, for the local network');
+        $this->assertNotContains('80/lan', $ports);
     }
 }

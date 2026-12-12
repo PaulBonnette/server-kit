@@ -213,9 +213,15 @@ final class PythonDeploy
         // A type that opens port 80 (pi-python-http): the project's programs run as a plain user, so they
         // are allowed to listen on ports below 1024. Nothing else widens.
         $http = in_array('http', (array) $server->setting('standards.services', []), true);
+        // A :PORT at the end of the source: the project's PORT. A second environment file in the drop-in comes after
+        // the unit's own EnvironmentFile (the project's .env) and so wins, without editing the project's .env.
+        $port = $server->setting('python.port');
+        $portFile = '/etc/server-kit/ports/'.$server->name.'.env';
         $dropin = ($memory === null ? '' : "MemoryMax={$limit}\\n")
+            .($port === null ? '' : "EnvironmentFile={$portFile}\\n")
             .($http ? 'AmbientCapabilities=CAP_NET_BIND_SERVICE\\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\\n' : '');
         // Only when asked for (python.memory_max, or a type with port 80): one drop-in per service.
+        $portSetup = $port === null ? '' : 'asroot install -d -m 755 /etc/server-kit/ports; printf "PORT=%s\\n" '.(int) $port.' | asroot tee '.escapeshellarg($portFile).' >/dev/null';
         $limitBlock = $dropin === '' ? '' : <<<SH
           if [ "\${n##*.}" = service ]; then
             asroot install -d -m 755 "/etc/systemd/system/\$n.d"
@@ -275,6 +281,7 @@ final class PythonDeploy
           done < "\$manifest"
         fi
 
+        {$portSetup}
         for f in "\$tmp"/*.service "\$tmp"/*.timer; do
           n=\$(basename "\$f")
           asroot install -m 644 "\$f" "/etc/systemd/system/\$n"

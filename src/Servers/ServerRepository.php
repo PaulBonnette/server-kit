@@ -161,8 +161,19 @@ final class ServerRepository
             'queue_workers' => self::queueWorkers($name, $entry['queue_workers'] ?? null),
             'queues' => self::queues($name, $entry['queues'] ?? null),
         ], $entry['database'] ?? null, $name, self::pythonSettings($name, $entry));
-        if (($source = self::source($name, $entry, $app)) !== null) {
+        $web = $app === 'laravel' || in_array('http', (array) ($def['services'] ?? []), true);
+        if (($source = self::source($name, $entry, $app, $web, $type)) !== null) {
             $config['source'] = $source;
+            $parsed = \PaulBonnette\ServerKit\Deploy\Source::parse($source);
+            if ($app === 'python' && $parsed->hasPort()) {
+                // The project's page: on this port, which the firewall opens for the local network instead of the type's 80.
+                $config['python']['port'] = $parsed->port();
+                foreach ((array) ($config['firewall']['rules'] ?? []) as $i => $rule) {
+                    if (($rule['comment'] ?? '') === 'http') {
+                        $config['firewall']['rules'][$i]['port'] = (string) $parsed->port();
+                    }
+                }
+            }
         }
 
         return new Server(
@@ -239,7 +250,7 @@ final class ServerRepository
      *
      * @param  array<string, mixed>  $entry
      */
-    private static function source(string $name, array $entry, string $app = 'laravel'): ?string
+    private static function source(string $name, array $entry, string $app = 'laravel', bool $web = true, string $type = ''): ?string
     {
         $value = trim((string) ($entry['source'] ?? $entry['repo'] ?? ''));
         if ($value === '') {
@@ -251,8 +262,8 @@ final class ServerRepository
             throw new InvalidArgumentException("Server '{$name}': {$e->getMessage()} (SERVER_KIT_n_SOURCE in .env)");
         }
 
-        if ($parsed->hasPort() && $app !== 'laravel') {
-            throw new InvalidArgumentException("Server '{$name}': a :PORT at the end of SERVER_KIT_n_SOURCE is for web apps (Laravel). Remove :{$parsed->port()}.");
+        if ($parsed->hasPort() && ! $web) {
+            throw new InvalidArgumentException("Server '{$name}': a :PORT at the end of SERVER_KIT_n_SOURCE is for apps with a web page, and a {$type} server opens no port but SSH. Remove :{$parsed->port()}, or use the pi-python-http type.");
         }
         if ($parsed->hasPort() && preg_match('/:\d+$/', rtrim((string) ($entry['url'] ?? ''), '/'))) {
             throw new InvalidArgumentException("Server '{$name}' has a port in SERVER_KIT_n_URL and in SERVER_KIT_n_SOURCE. The port belongs at the end of the source: remove it from the URL.");
