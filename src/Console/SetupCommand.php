@@ -128,7 +128,7 @@ class SetupCommand extends Command
         // 1. Never set up as root, or as a Raspberry Pi's first login: make the admin user first and continue as it.
         if (($info['sudo'] ?? '') === 'root' || $piLogin) {
             $this->newLine();
-            $this->line("Next: create the '{$name}' login (SSH key only), check that it works, then ".($piLogin ? "lock {$info['user']} out." : 'turn off root login and passwords.'));
+            $this->line("Server-kit will create an '{$name}' login, verify it works, then lock out unnecessary {$info['user']} account.");
             if (! $this->ask_('Continue?', true)) {
                 return self::FAILURE;
             }
