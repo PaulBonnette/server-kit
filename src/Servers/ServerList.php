@@ -78,19 +78,33 @@ final class ServerList
     }
 
     /**
-     * A list of addresses from "203.0.113.7, 10.0.0.0/8" (or an array of them).
+     * A list of addresses from "203.0.113.7, 10.0.0.0/8" (or an array of them). An address may
+     * carry a label to help you remember it: "home=203.0.113.7, lan=192.168.1.0/24".
      *
      * @return list<string>
      */
     public static function addresses(mixed $value): array
     {
+        return array_values(array_unique(array_map(
+            fn (string $entry) => preg_replace('/^[^=\s]+=/', '', $entry),
+            self::entries($value),
+        )));
+    }
+
+    /**
+     * The same list as written, labels included.
+     *
+     * @return list<string>
+     */
+    public static function entries(mixed $value): array
+    {
         if (is_string($value)) {
             $value = explode(',', $value);
         }
 
-        return array_values(array_unique(array_filter(
+        return array_values(array_filter(
             array_map(fn ($a) => trim((string) $a, " \t\"'"), (array) $value),
             fn (string $a) => $a !== '',
-        )));
+        ));
     }
 }

@@ -99,7 +99,7 @@ From the site's own access log, read on the server with GoAccess: nothing goes t
 ## Servers in .env
 
 ```dotenv
-SERVER_KIT_SSH_FROM=198.51.100.25         # who may SSH in: IPs or subnets (192.168.1.0/24), comma separated
+SERVER_KIT_SSH_FROM=198.51.100.25         # who may SSH in: IPs or subnets, comma separated; a label helps you remember (home=203.0.113.7,lan=192.168.1.0/24)
 
 SERVER_KIT_1_ALIAS=production             # lowercase; also names the database and its user
 SERVER_KIT_1_TYPE=laravel-caddy

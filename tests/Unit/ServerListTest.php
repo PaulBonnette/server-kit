@@ -196,4 +196,16 @@ class ServerListTest extends TestCase
 
         return new ServerRepository($config);
     }
+
+    public function test_addresses_may_carry_labels(): void
+    {
+        $this->assertSame(['203.0.113.7', '192.168.1.0/24'], ServerList::addresses('home=203.0.113.7, lan=192.168.1.0/24'));
+        $this->assertSame(['home=203.0.113.7', '10.0.0.5'], ServerList::entries('home=203.0.113.7, 10.0.0.5'));
+
+        [$updated] = \PaulBonnette\ServerKit\Console\EnvFile::addSshFrom("SERVER_KIT_SSH_FROM=home=203.0.113.7\n", 'web', '192.168.1.0/24', 'lan');
+        $this->assertStringContainsString('SERVER_KIT_SSH_FROM=home=203.0.113.7,lan=192.168.1.0/24', $updated);
+
+        [$again] = \PaulBonnette\ServerKit\Console\EnvFile::addSshFrom($updated, 'web', '203.0.113.7');
+        $this->assertStringContainsString('SERVER_KIT_SSH_FROM=home=203.0.113.7,lan=192.168.1.0/24', $again);
+    }
 }

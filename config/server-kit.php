@@ -239,7 +239,7 @@ return [
         'sources' => [
             'any' => ['0.0.0.0/0', '::/0'],
             // Who may SSH in: SERVER_KIT_SSH_FROM in .env, IPs or CIDR ranges separated
-            // by commas. SERVER_KIT_n_SSH_FROM replaces it for one server. Empty = nobody,
+            // by commas, each with an optional label (home=203.0.113.7,lan=192.168.1.0/24). SERVER_KIT_n_SSH_FROM replaces it for one server. Empty = nobody,
             // and `server:setup` offers to add the address you connect from.
             'admin' => class_exists(ServerList::class) ? ServerList::addresses(env('SERVER_KIT_SSH_FROM')) : [],
             // The local network: private address ranges only. Narrow it to yours: ['192.168.1.0/24'].

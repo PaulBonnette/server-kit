@@ -168,7 +168,7 @@ final class EnvFile
      *
      * @return array{0: string, 1: string} the new text and the key that changed
      */
-    public static function addSshFrom(string $content, string $server, string $address): array
+    public static function addSshFrom(string $content, string $server, string $address, ?string $label = null): array
     {
         $content = self::tidy($content);
         $key = 'SERVER_KIT_SSH_FROM';
@@ -179,9 +179,9 @@ final class EnvFile
 
         // The line is there: the server's own, or SERVER_KIT_SSH_FROM, which withHeader adds.
         preg_match("/^{$key}=(.*)$/m", $content, $line);
-        $list = ServerList::addresses($line[1] ?? '');
-        if (! in_array($address, $list, true)) {
-            $list[] = $address;
+        $list = ServerList::entries($line[1] ?? '');   // as written: labels stay
+        if (! in_array($address, ServerList::addresses($list), true)) {
+            $list[] = $label !== null ? "{$label}={$address}" : $address;
         }
 
         return [self::replaceLine($content, $key, implode(',', $list)), $key];
