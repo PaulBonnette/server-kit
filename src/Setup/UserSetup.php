@@ -159,6 +159,19 @@ final class UserSetup
     }
 
     /**
+     * Run with `sudo bash -c`, typing the password once: lets $user use sudo without a password, so
+     * server-kit (which runs `sudo -n`) can set the server up. The file's name is not 90-server-kit-*,
+     * so retire() removes it again when it takes the first Pi login's sudo away.
+     */
+    public static function bootstrapSudo(string $user): string
+    {
+        $u = self::validateName($user);
+        $file = '/etc/sudoers.d/010_server-kit-bootstrap-'.$u;
+
+        return "f={$file}; echo '{$u} ALL=(ALL) NOPASSWD:ALL' > \"\$f\" && chmod 440 \"\$f\" && visudo -cf \"\$f\" >/dev/null || { rm -f \"\$f\"; exit 1; }";
+    }
+
+    /**
      * Retire a Raspberry Pi's first login ("pi", or whatever Raspberry Pi Imager made): no password,
      * no sudo. The account stays, so a program can still run as it, but nobody logs in as it.
      * Run it last, as a user that is not $old: it takes $old's sudo away.

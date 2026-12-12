@@ -100,6 +100,6 @@ class AccessCommand extends Command
             return ['✗ '.$error.(str_contains($error, 'ermission denied') ? ' (key not installed for this user: composer server key NAME --fix, or its passphrase is not in ssh-agent)' : ''), '–'];
         }
 
-        return ['✓ as '.$pairs['user'], ($pairs['sudo'] ?? '') === 'ok' ? '✓' : '✗ needs a password'];
+        return ['✓ as '.$pairs['user'], ($pairs['sudo'] ?? '') === 'ok' ? '✓' : '✗ sudo asks for a password (server-kit needs it without one)'];
     }
 }

@@ -130,4 +130,17 @@ class UserSetupTest extends TestCase
         $this->assertStringContainsString("SERVER_KIT_1_SSH_FROM=10.0.0.0/8,203.0.113.50\n", $text);
         $this->assertStringContainsString("SERVER_KIT_SSH_FROM=198.51.100.7\n", $text);
     }
+
+    public function test_bootstrap_sudo_names_a_file_that_retire_removes_and_refuses_root(): void
+    {
+        $script = \PaulBonnette\ServerKit\Setup\UserSetup::bootstrapSudo('pi');
+
+        $this->assertStringContainsString("pi ALL=(ALL) NOPASSWD:ALL", $script);
+        $this->assertStringContainsString('/etc/sudoers.d/010_server-kit-bootstrap-pi', $script);
+        $this->assertStringNotContainsString('90-server-kit-', $script);   // retire() keeps those
+        $this->assertStringContainsString('visudo -cf', $script);
+
+        $this->expectException(\InvalidArgumentException::class);
+        \PaulBonnette\ServerKit\Setup\UserSetup::bootstrapSudo('root');
+    }
 }
