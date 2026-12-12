@@ -23,7 +23,53 @@ final class ServerRepository
             $servers[$name] = $this->make((string) $name, (array) $entry);
         }
 
+        self::sameMachine($servers);
+
         return self::withSharedPorts($servers);
+    }
+
+    /**
+     * Entries with the same HOST and SSH port are one machine, so what describes the machine must agree:
+     * who logs in, the type, the key file, who may SSH in. Said when .env is loaded, naming the entries,
+     * so a changed line in one doesn't quietly leave the other behind. An entry that leaves one out isn't a conflict.
+     *
+     * @param  array<string, Server>  $servers
+     */
+    private static function sameMachine(array $servers): void
+    {
+        $machines = [];
+        foreach ($servers as $server) {
+            if (in_array(strtolower($server->host), ['localhost', '127.0.0.1', '::1'], true)) {
+                continue;   // a tunnel can lead anywhere
+            }
+            $machines["{$server->host}:{$server->port}"][] = $server;
+        }
+        foreach ($machines as $machine => $group) {
+            if (count($group) < 2) {
+                continue;
+            }
+            $fields = [
+                'USER' => fn (Server $s) => $s->user,
+                'TYPE' => fn (Server $s) => $s->type,
+                'IDENTITY' => fn (Server $s) => $s->identity,
+                'SSH_FROM' => fn (Server $s) => ($from = (array) $s->setting('firewall.sources.admin', [])) === [] ? null : implode(',', $from),
+            ];
+            foreach ($fields as $key => $get) {
+                $values = [];
+                foreach ($group as $s) {
+                    if (($v = $get($s)) !== null && $v !== '') {
+                        $values[(string) $v][] = $s->name;
+                    }
+                }
+                if (count($values) > 1) {
+                    $lines = [];
+                    foreach ($values as $value => $names) {
+                        $lines[] = implode(' and ', $names)." say {$value}";
+                    }
+                    throw new InvalidArgumentException(implode(', ', array_map(fn (Server $s) => $s->name, $group))." are all {$group[0]->host}, one machine, but disagree about its {$key} (".implode('; ', $lines).'). Make SERVER_KIT_n_'.$key.' the same in each of those entries in .env.');
+                }
+            }
+        }
     }
 
     /**

@@ -154,8 +154,8 @@ class TypesTest extends TestCase
         $config = ConfigFile::standard();
         $config['checks'] = ['skip' => ['sitemap', 'disk'], 'add' => [ProjectCheck::class]];
         $config['servers'] = [];
-        foreach (array_keys(self::types()) as $type) {
-            $config['servers'][$type] = ['host' => '203.0.113.9', 'type' => $type];
+        foreach (array_keys(self::types()) as $i => $type) {
+            $config['servers'][$type] = ['host' => '203.0.113.'.(10 + $i), 'type' => $type];   // each its own machine
         }
         $repo = new ServerRepository($config);
         $runner = $this->app->make(HealthRunner::class);

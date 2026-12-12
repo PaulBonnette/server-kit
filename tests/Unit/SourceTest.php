@@ -281,4 +281,30 @@ class SourceTest extends TestCase
         $this->assertContains('8080/lan', $ports, 'the type\'s port 80 becomes this port, for the local network');
         $this->assertNotContains('80/lan', $ports);
     }
+
+    public function test_entries_for_one_machine_must_agree_about_it(): void
+    {
+        $load = function (array $servers): void {
+            config(['server-kit.servers' => array_map(fn ($e) => ['host' => '192.0.2.1'] + $e, $servers)]);
+            (new ServerRepository((array) config('server-kit')))->all();
+        };
+
+        $load(['a' => ['user' => 'admin', 'source' => '~/a'], 'b' => ['user' => 'admin', 'source' => '~/b:4430', 'url' => 'https://b.example.com']]);
+        $load(['a' => ['user' => 'admin', 'source' => '~/a'], 'b' => ['source' => '~/b:4430']]);   // one leaves it out: fine
+
+        foreach ([
+            [['user' => 'admin'], ['user' => 'root'], 'disagree about its USER (a say admin; b say root)'],
+            [['type' => 'laravel-caddy'], ['type' => 'laravel-nginx'], 'its TYPE'],
+        ] as [$one, $two, $message]) {
+            try {
+                $load(['a' => $one + ['source' => '~/a'], 'b' => $two + ['source' => '~/b:4430']]);
+                $this->fail('refused');
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+                $this->assertStringContainsString('Make SERVER_KIT_n_', $e->getMessage());
+            }
+        }
+
+        $load(['a' => ['user' => 'admin', 'source' => '~/a'], 'b' => ['user' => 'root', 'source' => '~/b', 'port' => 2222]]);   // another SSH port: another machine
+    }
 }

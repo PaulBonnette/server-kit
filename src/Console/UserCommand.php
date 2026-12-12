@@ -281,8 +281,20 @@ class UserCommand extends Command
         }
 
         if ($this->option('yes') || $this->confirm("Update .env so {$server->name} connects as {$name} from now on?", true)) {
+            // Every entry for this machine, so they keep agreeing (setup refuses entries that disagree about who logs in).
+            $names = [$server->name];
+            foreach (app(\PaulBonnette\ServerKit\Servers\ServerRepository::class)->all() as $other) {
+                if ($other->name !== $server->name && $other->host === $server->host && $other->port === $server->port && $other->user === $server->user) {
+                    $names[] = $other->name;
+                }
+            }
+            foreach ($names as $each) {
+                $updated = EnvFile::setServerUser($updated, $each, $name) ?? $updated;
+            }
             file_put_contents($env, $updated);
-            $this->components->task(".env: {$server->name} now connects as {$name}", fn () => true);
+            foreach ($names as $each) {
+                $this->components->task(".env: {$each} now connects as {$name}", fn () => true);
+            }
         }
     }
 }
