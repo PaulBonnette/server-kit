@@ -28,7 +28,7 @@ class Firewall extends Check
     {
         if (str_contains($output->text, 'NO-UFW')) {
             return Result::fail('there is no firewall: ufw is not installed')
-                ->withHint("Set the server up (it installs and configures the firewall): composer server setup --server={$server->name}");
+                ->withHint("Run: composer server setup --server={$server->name}  (creates the admin user and configures the server)");
         }
         if ($output->needsSudo()) {
             return Result::skip("can't read the firewall: needs the admin user (see ssh)");

@@ -241,7 +241,7 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Warn, $check->evaluate($this->server(), $line(root: 'prohibit-password'))->status, 'root with a key');
         $noAdmin = $check->evaluate($this->server(), new Output('sudo: a password is required'));
         $this->assertSame(Status::Fail, $noAdmin->status);
-        $this->assertSame('admin user not added yet', $noAdmin->message);
+        $this->assertStringContainsString('no admin login yet', $noAdmin->message);
         $this->assertStringContainsString('composer server setup --server=web', (string) $noAdmin->hint);
     }
 
