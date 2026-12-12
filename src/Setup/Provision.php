@@ -307,7 +307,7 @@ final class Provision
             'app user '.self::appUser($server).': runs the app, no sudo (taken away if it has any)',
             $server->path !== null
                 ? "app folder {$server->path}, owned by ".self::appUser($server).($server->setting('app.scheduler', true) ? ', with the Laravel scheduler in its crontab' : '')
-                : 'no app folder yet (SERVER_KIT_n_PATH)',
+                : 'no app folder yet',
             self::queueWorkers($server) > 0 && $server->path !== null
                 ? self::queueWorkers($server).' queue worker'.(self::queueWorkers($server) === 1 ? '' : 's').' as '.self::appUser($server).': php artisan '.self::queueCommand($server).' (systemd server-kit-queue@N, restarted at each deploy)'
                 : null,

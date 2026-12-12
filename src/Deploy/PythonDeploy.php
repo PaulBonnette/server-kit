@@ -50,12 +50,7 @@ final class PythonDeploy
      */
     public static function path(Server $server): string
     {
-        if ($server->path !== null) {
-            return $server->path;
-        }
-        $project = Source::of($server)->project();
-
-        return '/srv/apps/'.($project !== null && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $project) ? $project : $server->name);
+        return $server->path ?? '/srv/apps/'.$server->name;
     }
 
     /** Minutes between runs (0 = always running), or null when the project doesn't say. */

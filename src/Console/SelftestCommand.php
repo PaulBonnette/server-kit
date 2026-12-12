@@ -255,7 +255,6 @@ class SelftestCommand extends Command
                 "SERVER_KIT_1_TYPE={$server->type}",
                 "SERVER_KIT_1_HOST={$server->host}",
                 'SERVER_KIT_1_USER=root',
-                'SERVER_KIT_1_PATH='.self::APP_PATH,
                 "SERVER_KIT_1_URL=https://{$this->domain}",
                 'SERVER_KIT_1_BRANCH=main',
                 ...(($db = Database::of($server)) !== null ? ["SERVER_KIT_1_DATABASE={$db}"] : []),
@@ -662,10 +661,9 @@ class SelftestCommand extends Command
         $this->expect(str_contains($failed, '(exit 1)'), 'run should pass on a failing command\'s exit code');
         $this->pass('its output, and its exit code when it fails');
 
-        $this->step('path and branch: shown as set');
-        $this->expect(str_contains($this->command('server:path', ['--server' => $name]), self::APP_PATH), 'path should show '.self::APP_PATH);
+        $this->step('branch: shown as set');
         $this->expect(str_contains($this->command('server:branch', ['--server' => $name]), 'main'), 'branch should show main');
-        $this->pass(self::APP_PATH.', main');
+        $this->pass('main');
 
         $this->step('edit: a change is saved to .env');
         $this->command('server:edit', ['server-name' => $name, '--tags' => 'selftest,edited']);

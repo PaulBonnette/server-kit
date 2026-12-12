@@ -89,4 +89,34 @@ class SourceTest extends TestCase
         $this->assertSame(1234, Upload::transferred('Number of files transferred: 1,234'));
         $this->assertSame(0, Upload::transferred('nothing'));
     }
+
+    public function test_the_app_folder_follows_the_source(): void
+    {
+        $this->assertSame('/srv/apps/pi-sensor', $this->folder(['type' => 'pi-python', 'source' => 'git@github.com:you/pi-sensor.git']));
+        $this->assertSame('/srv/apps/pi-sensor', $this->folder(['type' => 'pi-python', 'source' => '~/pi-sensor']));
+        $this->assertSame('/srv/apps/sensors', $this->folder(['type' => 'pi-python'], 'sensors'));
+        $this->assertSame('/var/www/my-site', $this->folder(['type' => 'laravel-caddy', 'source' => 'git@github.com:you/My_Site.git']));
+        $this->assertSame('/var/www/'.basename(\PaulBonnette\ServerKit\Project::path()), $this->folder(['type' => 'laravel-caddy']) ?? '', 'no source: this project');
+    }
+
+    public function test_server_kit_n_path_in_env_is_refused_and_says_what_to_do(): void
+    {
+        $servers = \PaulBonnette\ServerKit\Servers\ServerList::fromEnv([
+            'SERVER_KIT_1_ALIAS' => 'pi', 'SERVER_KIT_1_HOST' => '192.0.2.1', 'SERVER_KIT_1_TYPE' => 'pi-python', 'SERVER_KIT_1_PATH' => '/home/x/app',
+        ]);
+        $this->assertSame('/home/x/app', $servers['pi']['env_path']);
+
+        config(['server-kit.servers' => $servers]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Remove the SERVER_KIT_n_PATH line');
+        (new ServerRepository((array) config('server-kit')))->find('pi');
+    }
+
+    /** @param  array<string, mixed>  $entry */
+    private function folder(array $entry, string $name = 'x'): ?string
+    {
+        config(['server-kit.servers' => [$name => ['host' => '192.0.2.1'] + $entry]]);
+
+        return (new ServerRepository((array) config('server-kit')))->find($name)->path;
+    }
 }

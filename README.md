@@ -105,7 +105,7 @@ SERVER_KIT_1_ALIAS=production             # lowercase; also names the database a
 SERVER_KIT_1_TYPE=laravel-caddy
 SERVER_KIT_1_HOST=203.0.113.9
 SERVER_KIT_1_USER=admin
-SERVER_KIT_1_PATH=/var/www/example.com    # the app folder
+SERVER_KIT_1_SOURCE=git@github.com:you/example.git   # where the code comes from; the app lives in /var/www/example
 SERVER_KIT_1_URL=https://example.com
 SERVER_KIT_1_TAGS=web,production          # production: selftest never touches it
 SERVER_KIT_1_BRANCH=main                  # what deploy puts on it
@@ -148,7 +148,7 @@ SERVER_KIT_1_SOURCE=git@github.com:you/project.git   # a git repository: the ser
 SERVER_KIT_2_SOURCE=~/pi-sensor                      # a folder on this computer: copied to the server with rsync
 ```
 
-Leave it out and the code comes from this project's own git remote `origin`. A **git** source deploys the latest commit of the server's branch, so push first. A **folder** source copies the files as they are now, with no git: what the folder's `.gitignore` lists is left out, and the server keeps its own `.env`, virtualenv, `vendor` and `storage`. Files you delete in the folder are deleted on the server. (`SERVER_KIT_n_REPO` is the old name and still works.) A Python project's folder on the server is `/srv/apps/` plus the source's name.
+Leave it out and the code comes from this project's own git remote `origin`. A **git** source deploys the latest commit of the server's branch, so push first. A **folder** source copies the files as they are now, with no git: what the folder's `.gitignore` lists is left out, and the server keeps its own `.env`, virtualenv, `vendor` and `storage`. Files you delete in the folder are deleted on the server. (`SERVER_KIT_n_REPO` is the old name and still works.) The app's folder on the server follows the source's name and can't be set: `/srv/apps/<name>` for a Python project, `/var/www/<name>` for a Laravel app (`SERVER_KIT_n_PATH` is gone; a leftover line is refused with that explanation).
 
 ## Types and config
 

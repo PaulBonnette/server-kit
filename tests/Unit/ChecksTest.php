@@ -290,7 +290,6 @@ class ChecksTest extends TestCase
         $server = $this->server(['path' => '/var/www/app']);
         $clean = "umask.php8.5-fpm=0007\ngroup=0\ndirs=0\nfiles=0\nowner=0\ncache=0\nviews=0";
 
-        $this->assertFalse($check->applies($this->server()), 'no app folder');
         $this->assertFalse($check->applies($this->server(['type' => 'pi-python', 'path' => '/home/pi/app'])));
         $this->assertStringContainsString('! -perm -2770', $check->command($server));
 
@@ -356,7 +355,7 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("APP_ENV=local\nAPP_DEBUG=false"))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output('NO-ENV=/var/www/app/.env'))->status);
         // No app folder: said, not skipped.
-        $none = $this->server();
+        $none = new \PaulBonnette\ServerKit\Servers\Server('none', '203.0.113.9', 'root');
         $this->assertNull($check->command($none));
         $this->assertSame(Status::Warn, $check->evaluate($none, null)->status);
         $this->assertSame(Status::Warn, (new \PaulBonnette\ServerKit\Health\Checks\HttpOk)->evaluate($none, null)->status);
@@ -400,7 +399,7 @@ class ChecksTest extends TestCase
         $this->assertSame(['flask 3.1.0 has requirement werkzeug>=3.1, but you have werkzeug 2.0.0.'], $broken->details);
 
         // Without a path there is no venv to look at: only the system python is checked.
-        $this->assertStringNotContainsString('.venv', $check->command($this->server(['type' => 'pi-python'])));
+        $this->assertStringNotContainsString('.venv', $check->command(new \PaulBonnette\ServerKit\Servers\Server('x', '203.0.113.9', 'root', app: 'python', type: 'pi-python')));
     }
 
     public function test_backup_age(): void

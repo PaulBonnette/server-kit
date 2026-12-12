@@ -34,7 +34,7 @@ class CacheCommand extends Command
             return self::FAILURE;
         }
         if ($server->app !== 'laravel' || $server->path === null) {
-            $this->components->error("{$server->name} is a {$server->type} server".($server->app === 'laravel' ? ' without an app folder (SERVER_KIT_n_PATH)' : ": the config cache is Laravel's").'.');
+            $this->components->error("{$server->name} is a {$server->type} server".($server->app === 'laravel' ? ' without an app' : ": the config cache is Laravel's").'.');
 
             return self::FAILURE;
         }

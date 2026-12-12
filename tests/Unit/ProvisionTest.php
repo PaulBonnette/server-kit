@@ -412,7 +412,7 @@ class ProvisionTest extends TestCase
         $nginx = Provision::summary($this->server(config: ['standards.services' => ['nginx'], 'standards.node' => '24', 'app.scheduler' => false]));
         $this->assertStringStartsWith('nginx with its default site', $nginx[0]);
         $this->assertSame('Composer, Node and npm', $nginx[2]);
-        $this->assertSame('no app folder yet (SERVER_KIT_n_PATH)', $nginx[4]);
+        $this->assertStringStartsWith('app folder /var/www/', $nginx[4]);
 
         $this->assertStringStartsWith('no web server', Provision::summary($this->server(config: ['standards.services' => ['cron']]))[0]);
         $this->assertStringStartsWith("Caddy, serving nothing until there's a domain", Provision::summary($this->server())[0]);

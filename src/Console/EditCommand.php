@@ -26,7 +26,6 @@ class EditCommand extends Command
         {--user= : Log in as}
         {--port= : SSH port}
         {--url= : The site\'s domain, e.g. example.com ("-" to clear)}
-        {--path= : The app folder, e.g. /var/www/example.com}
         {--type= : Its type (laravel-caddy, pi-python, pi-python-http; planned: laravel-nginx)}
         {--tags= : Comma-separated tags ("-" to clear)}
         {--branch= : The branch deploy puts on it}
@@ -44,7 +43,6 @@ class EditCommand extends Command
         'user' => ['USER', 'Log in as (a rebuilt cloud server: root)'],
         'port' => ['PORT', 'SSH port'],
         'url' => ['URL', 'Site\'s domain ("-" for none)'],
-        'path' => ['PATH', 'App folder'],
         'type' => ['TYPE', 'Type'],
         'tags' => ['TAGS', 'Tags, comma separated ("-" for none)'],
         'branch' => ['BRANCH', 'Branch deploy puts on it'],
@@ -54,7 +52,7 @@ class EditCommand extends Command
     ];
 
     /** Asked in a terminal when no option is given (the rest stay option-only). */
-    private const ASKED = ['host', 'user', 'port', 'url', 'path', 'db-password', 'type', 'tags', 'branch'];
+    private const ASKED = ['host', 'user', 'port', 'url', 'db-password', 'type', 'tags', 'branch'];
 
     public function handle(ServerRepository $servers): int
     {
@@ -145,9 +143,6 @@ class EditCommand extends Command
         if (isset($new['alias'])) {
             $this->renamed($server->name, $name);
         }
-        if (isset($new['path']) && $current['path'] !== '') {
-            $this->line("<fg=yellow>!</> The copy in {$current['path']} stays on the server: deploy puts the app in {$new['path']} next time.");
-        }
 
         return self::SUCCESS;
     }
@@ -170,7 +165,6 @@ class EditCommand extends Command
             'user' => (string) $server->user,
             'port' => (string) $server->port,
             'url' => $server->url !== null ? (string) preg_replace('#^https://#', '', $server->url) : '',
-            'path' => (string) $server->path,
             'type' => $server->type,
             'tags' => implode(',', $server->tags),
             'branch' => $server->branch,
@@ -187,7 +181,7 @@ class EditCommand extends Command
             return '';
         }
         while (true) {
-            $shown = $field === 'path' && $current === '' && $server->app === 'laravel' ? PathCommand::standard(\PaulBonnette\ServerKit\Project::path()) : $current;
+            $shown = $current;
             $value = $field === 'db-password'   // not echoed or shown; Enter keeps it
                 ? (trim((string) $this->secret('Database password (Enter to keep, - to clear)')) ?: $current)
                 : trim((string) $this->ask($field === 'type' ? 'Type ('.implode(', ', array_keys((array) config('server-kit.types', []))).')' : self::FIELDS[$field][1], $shown === '' ? null : $shown));
@@ -208,7 +202,6 @@ class EditCommand extends Command
         return match ($field) {
             'alias', 'type', 'host', 'database' => strtolower($value),
             'url' => $value === '' ? '' : strtolower((string) preg_replace('#^https?://#i', '', rtrim($value, '/'))),
-            'path' => rtrim($value, '/'),
             'tags' => implode(',', array_filter(array_map('trim', explode(',', strtolower($value))))),
             default => $value,
         };
@@ -225,7 +218,6 @@ class EditCommand extends Command
             'user' => preg_match('/^[a-z_][a-z0-9_-]{0,31}$/', $value) ? null : "{$value} isn't a user name.",
             'port' => ctype_digit($value) && (int) $value >= 1 && (int) $value <= 65535 ? null : "{$value} isn't a port (1-65535).",
             'url' => $value === '' || preg_match('/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/i', $value) ? null : "{$value} isn't a domain, e.g. example.com.",
-            'path' => $value === '' ? ($server->path === null ? null : 'The app folder can\'t be empty.') : PathCommand::problem($value),
             'type' => self::typeProblem($value),
             'tags' => preg_match('/^([a-z0-9-]+(,[a-z0-9-]+)*)?$/', $value) ? null : 'Tags: letters, digits and -, separated by commas.',
             'branch' => preg_match('#^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+(?<![./])$#', $value) ? null : "{$value} isn't a valid branch name.",

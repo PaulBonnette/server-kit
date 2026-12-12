@@ -35,7 +35,6 @@ class EnvCacheTest extends TestCase
         $app['config']->set('server-kit.servers', [
             'ok' => ['host' => 'localhost', 'user' => 'deploy', 'path' => "{$dir}/ok"],
             'broken' => ['host' => 'localhost', 'user' => 'deploy', 'path' => "{$dir}/broken"],
-            'nopath' => ['host' => 'localhost', 'user' => 'deploy'],
             'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'pi-python', 'path' => '/srv/apps/pi'],
         ]);
         $app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
@@ -79,10 +78,9 @@ class EnvCacheTest extends TestCase
             ->assertFailed();
     }
 
-    public function test_cache_and_env_are_for_laravel_servers_with_an_app_folder(): void
+    public function test_cache_and_env_are_for_laravel_servers(): void
     {
         foreach (['server:cache', 'server:env'] as $command) {
-            $this->artisan($command, ['--server' => 'nopath'])->expectsOutputToContain('without an app folder')->assertFailed();
             $this->artisan($command, ['--server' => 'pi'])->expectsOutputToContain('pi-python server')->assertFailed();
         }
     }

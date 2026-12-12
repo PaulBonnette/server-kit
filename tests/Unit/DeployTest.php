@@ -195,7 +195,7 @@ class DeployTest extends TestCase
         $this->gitIn = $git;
 
         $this->app->setBasePath($this->dir);
-        file_put_contents("{$this->dir}/.env", "SERVER_KIT_3_ALIAS=test\nSERVER_KIT_3_HOST=203.0.113.9\nSERVER_KIT_3_PATH=/var/www/app\nSERVER_KIT_3_URL=\nSERVER_KIT_3_SOURCE=https://github.com/Owner/app.git\n".($branch !== '' ? "SERVER_KIT_3_BRANCH={$branch}\n" : ''));
+        file_put_contents("{$this->dir}/.env", "SERVER_KIT_3_ALIAS=test\nSERVER_KIT_3_HOST=203.0.113.9\nSERVER_KIT_3_URL=\nSERVER_KIT_3_SOURCE=https://github.com/Owner/app.git\n".($branch !== '' ? "SERVER_KIT_3_BRANCH={$branch}\n" : ''));
         config(['server-kit.servers' => ['test' => ['host' => '203.0.113.9', 'path' => '/var/www/app', 'url' => '', 'branch' => $branch, 'source' => 'https://github.com/Owner/app.git']]]);
     }
 
@@ -260,26 +260,6 @@ class DeployTest extends TestCase
         $this->assertStringNotContainsString('feature', file_get_contents("{$this->dir}/.env"));
     }
 
-    public function test_path_shows_and_sets_the_app_folder(): void
-    {
-        $this->project();
-
-        $this->artisan('server:path', ['--server' => 'test'])
-            ->expectsOutputToContain("test's app folder is /var/www/app.")
-            ->assertSuccessful();
-
-        foreach (['var/www/x', '/var/www/../etc', '/var'] as $bad) {
-            $this->artisan('server:path', ['path' => $bad, '--server' => 'test'])->assertFailed();
-        }
-        $this->assertStringContainsString("SERVER_KIT_3_PATH=/var/www/app\n", file_get_contents("{$this->dir}/.env"));
-
-        $this->artisan('server:path', ['path' => '/var/www/example.com/', '--server' => 'test'])
-            ->expectsOutputToContain("test's app folder is /var/www/example.com (SERVER_KIT_3_PATH)")
-            ->expectsOutputToContain('The copy in /var/www/app on test stays there')
-            ->assertSuccessful();
-        $this->assertStringContainsString("SERVER_KIT_3_PATH=/var/www/example.com\n", file_get_contents("{$this->dir}/.env"));
-    }
-
     public function test_edit_changes_a_server_in_env(): void
     {
         $this->project();
@@ -304,7 +284,7 @@ class DeployTest extends TestCase
             // Rebuilt at the same address: only the host key goes.
             $this->artisan('server:edit', ['--server' => 'test', '--forget-key' => true])->assertSuccessful();
 
-            foreach ([['--port' => '0'], ['--type' => 'php'], ['--path' => 'var/www'], ['--host' => 'not a host'], ['--user' => 'Bad User'], ['--alias' => 'all'], ['--alias' => 'web-2'], ['--alias' => '2web']] as $bad) {
+            foreach ([['--port' => '0'], ['--type' => 'php'], ['--host' => 'not a host'], ['--user' => 'Bad User'], ['--alias' => 'all'], ['--alias' => 'web-2'], ['--alias' => '2web']] as $bad) {
                 $this->artisan('server:edit', ['--server' => 'test', ...$bad])->assertFailed();
             }
             $this->artisan('server:edit', ['--server' => 'test', '--url' => '-', '--tags' => 'web, Prod'])->assertSuccessful();
@@ -337,7 +317,6 @@ class DeployTest extends TestCase
                 ->expectsQuestion('Log in as (a rebuilt cloud server: root)', 'root')
                 ->expectsQuestion('SSH port', '22')
                 ->expectsQuestion('Site\'s domain ("-" for none)', '')
-                ->expectsQuestion('App folder', '/var/www/app')
                 ->expectsOutputToContain('Database password will be initialized on the server with a random string.')
                 ->expectsQuestion('Type (laravel-caddy, laravel-nginx, pi-python, pi-python-http)', 'laravel-caddy')
                 ->expectsQuestion('Tags, comma separated ("-" for none)', '')

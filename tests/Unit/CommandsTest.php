@@ -220,9 +220,8 @@ class CommandsTest extends TestCase
     {
         config(['server-kit.servers' => ['web' => ['host' => '203.0.113.9', 'user' => 'deploy', 'path' => '/var/www/app']]]);
 
-        $this->artisan('server:path')
+        $this->artisan('server:branch')
             ->expectsOutputToContain('Using web, the only server in .env')
-            ->expectsOutputToContain('/var/www/app')
             ->assertSuccessful();
     }
 

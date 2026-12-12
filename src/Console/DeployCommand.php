@@ -138,7 +138,7 @@ class DeployCommand extends Command
                 return self::FAILURE;
             }
         } elseif ($probe['folder'] === 'other') {
-            $this->components->error("{$server->path} on {$server->name} has files in it but isn't a git clone. Empty it, or pick another folder: composer server path /var/www/another --server={$server->name}");
+            $this->components->error("{$server->path} on {$server->name} has files in it but isn't a git clone. Empty it by hand, then deploy again.");
 
             return self::FAILURE;
         } else {
@@ -348,16 +348,6 @@ class DeployCommand extends Command
         $env = EnvFile::path($this->laravel);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         $changed = false;
-
-        if ($server->path === null && $server->app !== 'python') {   // a Python project's folder is /srv/apps/ + its repository's name
-            $default = $server->app === 'python' ? PythonDeploy::path($server) : PathCommand::standard(Source::of($server)->project(\PaulBonnette\ServerKit\Project::path()) ?? \PaulBonnette\ServerKit\Project::path());
-            $path = '';
-            while (! str_starts_with($path, '/')) {
-                $path = rtrim(trim((string) $this->ask("Where should the app live on {$server->name}?", $default)), '/');
-            }
-            $content = EnvFile::setServerValue($content, $server->name, 'PATH', $path) ?? $content;
-            $changed = true;
-        }
 
         // Where the code comes from: said once, in .env, so nobody has to guess.
         $inEnv = EnvFile::setServerValue($content, $server->name, 'SOURCE', '') !== null;   // a server made in config, not .env, has nowhere to keep the answer

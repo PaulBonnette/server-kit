@@ -27,7 +27,8 @@ final class ServerList
             if (! in_array($m[2], self::KEYS, true) || ! is_scalar($value) || trim((string) $value) === '') {
                 continue;
             }
-            $found[(int) $m[1]][strtolower($m[2])] = trim((string) $value, " \t\"'");
+            $field = strtolower($m[2]) === 'path' ? 'env_path' : strtolower($m[2]);   // refused later, with the reason
+            $found[(int) $m[1]][$field] = trim((string) $value, " \t\"'");
         }
 
         ksort($found);

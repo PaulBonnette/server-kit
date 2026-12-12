@@ -115,6 +115,9 @@ final class ServerRepository
         }
         $def = $this->type($type);
         $app = (string) ($def['app'] ?? 'none');
+        if (isset($entry['env_path'])) {
+            throw new InvalidArgumentException("Server '{$name}' has SERVER_KIT_n_PATH in .env: the app folder is no longer set. It follows SERVER_KIT_n_SOURCE (a Python project: /srv/apps/<project>, a Laravel app: /var/www/<project>). Remove the SERVER_KIT_n_PATH line.");
+        }
         $tags = $entry['tags'] ?? [];
         if (is_string($tags)) {
             $tags = array_values(array_filter(array_map('trim', explode(',', $tags))));
@@ -134,7 +137,7 @@ final class ServerRepository
             host: (string) $entry['host'],
             user: isset($entry['user']) ? (string) $entry['user'] : null,
             port: (int) ($entry['port'] ?? 22),
-            path: isset($entry['path']) ? rtrim((string) $entry['path'], '/') : null,
+            path: isset($entry['path']) ? rtrim((string) $entry['path'], '/') : self::appFolder($app, $name, $config['source'] ?? null),
             url: isset($entry['url']) ? rtrim((string) $entry['url'], '/') : null,
             app: $app,
             tags: $tags,
@@ -176,6 +179,25 @@ final class ServerRepository
         }
 
         return $python;
+    }
+
+    /**
+     * Where the app lives on the server, from its source (nobody picks it): a Python project in
+     * /srv/apps/<project>, a Laravel app in /var/www/<project>. The project is the repository's or the
+     * folder's name; with no source, this project's folder name. Null for a server with no app.
+     */
+    private static function appFolder(string $app, string $alias, ?string $source): ?string
+    {
+        if (! in_array($app, ['laravel', 'python'], true)) {
+            return null;
+        }
+        $project = $source !== null ? \PaulBonnette\ServerKit\Deploy\Source::parse($source)->project(\PaulBonnette\ServerKit\Project::path()) : null;
+
+        if ($app === 'python') {
+            return '/srv/apps/'.($project !== null && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $project) ? $project : $alias);
+        }
+
+        return '/var/www/'.(trim((string) preg_replace('/[^a-z0-9.-]+/', '-', strtolower($project ?? basename(\PaulBonnette\ServerKit\Project::path()))), '-') ?: 'app');
     }
 
     /**

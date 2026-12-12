@@ -31,7 +31,7 @@ return [
     | Read from .env:
     |   SERVER_KIT_1_ALIAS=production      SERVER_KIT_1_HOST=203.0.113.9
     |   SERVER_KIT_1_USER=deploy           SERVER_KIT_1_PORT=22
-    |   SERVER_KIT_1_PATH=/var/www/app     SERVER_KIT_1_URL=https://example.com
+    |   SERVER_KIT_1_SOURCE=~/app         SERVER_KIT_1_URL=https://example.com
     |   SERVER_KIT_1_TYPE=laravel-caddy    SERVER_KIT_1_TAGS=web,production
     |   (a type from 'types' below; without one, laravel-caddy)
     |   SERVER_KIT_1_IDENTITY=~/.ssh/id_ed25519   (optional key file)
@@ -265,7 +265,7 @@ return [
     |--------------------------------------------------------------------------
     | Laravel application (types with 'app' => 'laravel')
     |--------------------------------------------------------------------------
-    | SERVER_KIT_n_PATH is the app folder. If it contains a 'current' symlink
+    | The app folder is /var/www/ plus the name of SERVER_KIT_n_SOURCE (a repository or a folder). If it contains a 'current' symlink
     | (zero-downtime layout) that is used. Caddy serves {path}/public over HTTPS
     | for the domain in SERVER_KIT_n_URL, and gets and renews the certificate over
     | port 443, so port 80 stays closed.
@@ -317,7 +317,7 @@ return [
     |--------------------------------------------------------------------------
     | Python application (types with 'app' => 'python')
     |--------------------------------------------------------------------------
-    | SERVER_KIT_n_PATH is the project folder; its virtualenv is '{path}/{venv}'.
+    | The project folder is /srv/apps/ plus the name of SERVER_KIT_n_SOURCE; its virtualenv is '{path}/{venv}'.
     */
     'python' => [
         'version' => '3.11',            // minimum for the system python3 and the venv
