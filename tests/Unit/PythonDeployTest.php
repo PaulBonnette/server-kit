@@ -15,7 +15,7 @@ class PythonDeployTest extends TestCase
 {
     private function project(array $entry = [], array $config = [])
     {
-        return $this->server(['type' => 'python-pi', 'path' => '/srv/apps/sensors'] + $entry, $config);
+        return $this->server(['type' => 'pi-python', 'path' => '/srv/apps/sensors'] + $entry, $config);
     }
 
     private function bashOk(string $script): void
@@ -41,7 +41,7 @@ class PythonDeployTest extends TestCase
     {
         $this->assertSame('web', PythonDeploy::user($this->project()));
         $this->assertSame('sensor1', PythonDeploy::user($this->project([], ['python.user' => 'sensor1'])));
-        $this->assertSame('/srv/apps/web', PythonDeploy::path($this->server(['type' => 'python-pi'])));
+        $this->assertSame('/srv/apps/web', PythonDeploy::path($this->server(['type' => 'pi-python'])));
 
         $prepare = PythonDeploy::prepare($this->project());
         $this->assertStringContainsString("u='web'", $prepare);
@@ -108,6 +108,31 @@ class PythonDeployTest extends TestCase
         PythonDeploy::units($this->project([], ['python.memory_max' => 'lots']));
     }
 
+    public function test_only_a_type_with_port_80_lets_its_programs_listen_on_it(): void
+    {
+        $this->assertStringNotContainsString('CAP_NET_BIND_SERVICE', PythonDeploy::units($this->project()));
+
+        $http = PythonDeploy::units($this->project([], ['standards.services' => ['ssh', 'http', 'cron']]));
+        $this->assertStringContainsString('AmbientCapabilities=CAP_NET_BIND_SERVICE', $http);
+        $this->assertStringContainsString('CapabilityBoundingSet=CAP_NET_BIND_SERVICE', $http);
+        $this->assertStringNotContainsString('MemoryMax', $http);
+
+        $both = PythonDeploy::units($this->project([], ['standards.services' => ['http'], 'python.memory_max' => '200M']));
+        $this->assertStringContainsString('MemoryMax=200M', $both);
+        $this->assertStringContainsString('CAP_NET_BIND_SERVICE', $both);
+        $this->assertSame(0, $this->bashSyntax($http), 'the script is valid bash');
+    }
+
+    private function bashSyntax(string $script): int
+    {
+        $f = tempnam(sys_get_temp_dir(), 'sk');
+        file_put_contents($f, $script);
+        exec('bash -n '.escapeshellarg($f).' 2>&1', $o, $code);
+        unlink($f);
+
+        return $code;
+    }
+
     public function test_the_units_script_installs_the_real_units_of_a_project(): void
     {
         // Run it for real in a temporary root: the sensors project's own layout.
@@ -119,7 +144,7 @@ class PythonDeployTest extends TestCase
         file_put_contents("{$project}/systemd/app-push.service", "[Service]\nType=oneshot\nUser=pi\nWorkingDirectory=/home/pi/app\nExecStart=/home/pi/app/.venv/bin/python push.py\n");
         file_put_contents("{$project}/systemd/app-push.timer", "[Timer]\nOnCalendar=*:0/5\n[Install]\nWantedBy=timers.target\n");
 
-        $server = $this->server(['type' => 'python-pi', 'path' => $project], ['python.memory_max' => '150M']);
+        $server = $this->server(['type' => 'pi-python', 'path' => $project], ['python.memory_max' => '150M']);
         $script = str_replace('/etc/', "{$root}/etc/", PythonDeploy::units($server));
         $script = preg_replace('/^asroot\(\) \{ if.*$/m', '', $script);
         $stubs = 'asroot() { case "$1" in systemctl|journalctl) echo "[systemctl ${*:2}]";; *) "$@";; esac; }; systemctl() { return 0; }; sleep() { :; }'."\n";
@@ -150,7 +175,7 @@ class PythonDeployTest extends TestCase
     {
         $config = require __DIR__.'/../../config/server-kit.php';
         $config['servers'] = ServerList::fromEnv([
-            'SERVER_KIT_1_ALIAS' => 'sensors', 'SERVER_KIT_1_HOST' => 'pi.local', 'SERVER_KIT_1_TYPE' => 'python-pi',
+            'SERVER_KIT_1_ALIAS' => 'sensors', 'SERVER_KIT_1_HOST' => 'pi.local', 'SERVER_KIT_1_TYPE' => 'pi-python',
             'SERVER_KIT_1_REPO' => 'git@github.com:owner/pi-sensors.git', 'SERVER_KIT_1_RUN_EVERY' => '5',
             'SERVER_KIT_1_COMMAND' => 'poster.py', 'SERVER_KIT_1_SITE_PACKAGES' => 'yes',
         ]);
@@ -163,7 +188,7 @@ class PythonDeployTest extends TestCase
         $this->assertNull(PythonDeploy::runEvery($this->project()), 'unset: the project says');
 
         foreach ([['RUN_EVERY' => 'soon'], ['COMMAND' => 'x; reboot'], ['COMMAND' => '../x.py'], ['REPO' => 'nope'], ['SITE_PACKAGES' => 'maybe']] as $bad) {
-            $config['servers'] = ServerList::fromEnv(['SERVER_KIT_1_ALIAS' => 'sensors', 'SERVER_KIT_1_HOST' => 'pi.local', 'SERVER_KIT_1_TYPE' => 'python-pi'] + array_combine(array_map(fn ($k) => "SERVER_KIT_1_{$k}", array_keys($bad)), $bad));
+            $config['servers'] = ServerList::fromEnv(['SERVER_KIT_1_ALIAS' => 'sensors', 'SERVER_KIT_1_HOST' => 'pi.local', 'SERVER_KIT_1_TYPE' => 'pi-python'] + array_combine(array_map(fn ($k) => "SERVER_KIT_1_{$k}", array_keys($bad)), $bad));
             try {
                 (new ServerRepository($config))->find('sensors');
                 $this->fail(json_encode($bad).' should be refused');

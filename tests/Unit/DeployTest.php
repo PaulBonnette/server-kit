@@ -156,7 +156,7 @@ class DeployTest extends TestCase
             ->expectsQuestion("Server's IP address or domain", 'not a host!')
             ->expectsQuestion("Server's IP address or domain", '203.0.113.9')
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'test')
-            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors, file servers and the like', 'laravel-caddy', 'laravel-nginx', 'python-pi'])
+            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors that push data out, no port open but SSH', 'Python on a Raspberry Pi with a browser page on port 80 (local network)', 'laravel-caddy', 'laravel-nginx', 'pi-python', 'pi-python-http'])
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('root@203.0.113.9')
             ->assertSuccessful();
@@ -339,7 +339,7 @@ class DeployTest extends TestCase
                 ->expectsQuestion('Site\'s domain ("-" for none)', '')
                 ->expectsQuestion('App folder', '/var/www/app')
                 ->expectsOutputToContain('Database password will be initialized on the server with a random string.')
-                ->expectsQuestion('Type (laravel-caddy, laravel-nginx, python-pi)', 'laravel-caddy')
+                ->expectsQuestion('Type (laravel-caddy, laravel-nginx, pi-python, pi-python-http)', 'laravel-caddy')
                 ->expectsQuestion('Tags, comma separated ("-" for none)', '')
                 ->expectsQuestion('Branch deploy puts on it', 'main')
                 ->expectsConfirmation('Was test rebuilt (a fresh install at the same address)? Then forget its old SSH host key', 'yes')
@@ -435,7 +435,7 @@ class DeployTest extends TestCase
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'production')
             ->expectsOutputToContain('production is taken')
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'staging')
-            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors, file servers and the like', 'laravel-caddy', 'laravel-nginx', 'python-pi'])
+            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors that push data out, no port open but SSH', 'Python on a Raspberry Pi with a browser page on port 80 (local network)', 'laravel-caddy', 'laravel-nginx', 'pi-python', 'pi-python-http'])
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('config/server-kit.php written')
             ->expectsOutputToContain('composer server setup --server=staging')
@@ -511,10 +511,10 @@ class DeployTest extends TestCase
 
         // Every server says its type, right after its alias: none = laravel-caddy.
         $this->assertSame(
-            "SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=python-pi\nSERVER_KIT_3_ALIAS=blank\n",
-            EnvFile::withTypes("SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=python-pi\nSERVER_KIT_3_ALIAS=blank\n"),
+            "SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=pi-python\nSERVER_KIT_3_ALIAS=blank\n",
+            EnvFile::withTypes("SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=pi-python\nSERVER_KIT_3_ALIAS=blank\n"),
         );
-        $this->assertSame([1 => 'web'], \PaulBonnette\ServerKit\Servers\ServerList::untyped(['SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b', 'SERVER_KIT_2_TYPE' => 'python-pi']));
+        $this->assertSame([1 => 'web'], \PaulBonnette\ServerKit\Servers\ServerList::untyped(['SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b', 'SERVER_KIT_2_TYPE' => 'pi-python']));
 
         // Any change adds it: here, setting a value.
         $this->assertStringStartsWith("A=1\n\n{$notice}", (string) EnvFile::setServerValue("A=1\nSERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\n", 'web', 'URL', 'x.com'));

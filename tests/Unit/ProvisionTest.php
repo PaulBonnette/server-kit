@@ -128,7 +128,7 @@ class ProvisionTest extends TestCase
 
     public function test_a_raspberry_pi_gets_capped_logs_zram_and_its_hardware(): void
     {
-        $pi = $this->server(['type' => 'python-pi'], ['pi.interfaces' => ['i2c', '1wire'], 'pi.packages' => ['python3-smbus', 'python3-rpi.gpio'], 'pi.journal_max' => '50m']);
+        $pi = $this->server(['type' => 'pi-python'], ['pi.interfaces' => ['i2c', '1wire'], 'pi.packages' => ['python3-smbus', 'python3-rpi.gpio'], 'pi.journal_max' => '50m']);
         $script = Provision::pi($pi);
 
         $this->assertStringContainsString("grep -qs 'Raspberry Pi' /proc/device-tree/model", $script, 'it looks at the machine, so it does nothing anywhere else');
@@ -143,12 +143,12 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString('/var/run/reboot-required', $script, 'a new interface needs a reboot');
         $this->assertStringNotContainsString('--no-install-recommends  ', $script);
 
-        $plain = Provision::pi($this->server(['type' => 'python-pi']));
+        $plain = Provision::pi($this->server(['type' => 'pi-python']));
         $this->assertStringContainsString('SystemMaxUse=100M', $plain);
         $this->assertStringNotContainsString('raspi-config', $plain, 'no interfaces unless asked');
         $this->assertStringNotContainsString('i2c-tools', $plain);
 
-        $off = Provision::pi($this->server(['type' => 'python-pi'], ['pi.pi_updates' => false]));
+        $off = Provision::pi($this->server(['type' => 'pi-python'], ['pi.pi_updates' => false]));
         $this->assertStringNotContainsString('Origins-Pattern', $off);
 
         // the same on 32-bit and 64-bit: apt picks the build, nothing names an architecture
@@ -162,13 +162,13 @@ class ProvisionTest extends TestCase
     {
         foreach ([['pi.interfaces' => ['uart']], ['pi.packages' => ['python3; reboot']]] as $config) {
             try {
-                Provision::pi($this->server(['type' => 'python-pi'], $config));
+                Provision::pi($this->server(['type' => 'pi-python'], $config));
                 $this->fail('a bad pi setting should be refused');
             } catch (\InvalidArgumentException) {
                 $this->addToAssertionCount(1);
             }
         }
-        $this->assertSame('100M', Provision::piJournalMax($this->server(['type' => 'python-pi'], ['pi.journal_max' => 'lots'])));
+        $this->assertSame('100M', Provision::piJournalMax($this->server(['type' => 'pi-python'], ['pi.journal_max' => 'lots'])));
     }
 
     public function test_service_patterns(): void
@@ -184,12 +184,12 @@ class ProvisionTest extends TestCase
     public function test_scripts_are_valid_bash(): void
     {
         $laravel = $this->server(['path' => '/var/www/app'], ['standards.node' => '22']);
-        $python = $this->server(['type' => 'python-pi', 'path' => '/home/pi/app']);
+        $python = $this->server(['type' => 'pi-python', 'path' => '/home/pi/app']);
 
         foreach ([
             Provision::inspect(), Provision::base(), Provision::base(false), Provision::laravel($laravel), Provision::hostname($laravel),
-            Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['type' => 'python-pi'])),
-            Provision::pi($this->server(['type' => 'python-pi'], ['pi.interfaces' => ['i2c', 'spi'], 'pi.packages' => ['python3-smbus', 'python3-rpi.gpio'], 'pi.pi_updates' => false])), Provision::pi($this->server(['type' => 'python-pi'])),
+            Provision::laravel($this->server()), Provision::python($python), Provision::python($this->server(['type' => 'pi-python'])),
+            Provision::pi($this->server(['type' => 'pi-python'], ['pi.interfaces' => ['i2c', 'spi'], 'pi.packages' => ['python3-smbus', 'python3-rpi.gpio'], 'pi.pi_updates' => false])), Provision::pi($this->server(['type' => 'pi-python'])),
             Provision::firewallStatus(), Provision::firewallOff(), Provision::ufw(), Provision::storagePermissions($this->server(['path' => '/var/www/app'])), Provision::commands(['asroot true'], 'done'),
             (new Services)->command($laravel),
             $this->caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), fn () => ['203.0.113.9']), Provision::caddy($laravel),
@@ -305,7 +305,7 @@ class ProvisionTest extends TestCase
     {
         $this->assertTrue(Provision::hasStats($this->server(['path' => '/var/www/app'])));
         $this->assertFalse(Provision::hasStats($this->server(['path' => '/var/www/app'], ['app.access_log' => null])));
-        $this->assertFalse(Provision::hasStats($this->server(['type' => 'python-pi'])));
+        $this->assertFalse(Provision::hasStats($this->server(['type' => 'pi-python'])));
         $this->assertFalse(Provision::hasStats($this->server(config: ['standards.services' => ['nginx']])));
 
         $script = Provision::goaccess();
@@ -417,8 +417,8 @@ class ProvisionTest extends TestCase
         $this->assertStringStartsWith('no web server', Provision::summary($this->server(config: ['standards.services' => ['cron']]))[0]);
         $this->assertStringStartsWith("Caddy, serving nothing until there's a domain", Provision::summary($this->server())[0]);
         $this->assertSame(
-            ['python3 with venv and pip, git', 'project folder /home/pi/app', ...Provision::piSummary($this->server(['type' => 'python-pi']))],
-            Provision::summary($this->server(['type' => 'python-pi', 'path' => '/home/pi/app'])),
+            ['python3 with venv and pip, git', 'project folder /home/pi/app', ...Provision::piSummary($this->server(['type' => 'pi-python']))],
+            Provision::summary($this->server(['type' => 'pi-python', 'path' => '/home/pi/app'])),
         );
 
         $own = Provision::summary($this->server(config: ['standards.services' => ['caddy', 'php*-fpm', 'cron', 'redis-server']]));

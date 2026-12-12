@@ -14,7 +14,7 @@ class LinksTest extends TestCase
     {
         $app['config']->set('server-kit.servers', [
             'web' => ['host' => 'localhost', 'user' => 'deploy', 'url' => 'https://example.com'],
-            'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'python-pi'],
+            'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'pi-python'],
         ]);
     }
 

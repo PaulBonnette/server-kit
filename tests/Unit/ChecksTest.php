@@ -18,8 +18,8 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Ok, $check->evaluate($this->server(), $out)->status);
         $this->assertSame(Status::Ok, $check->evaluate($this->server(), new Output("id=ubuntu\nversion=26.10\npretty=Ubuntu 26.10"))->status);
         $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("id=ubuntu\nversion=24.04\npretty=Ubuntu 24.04"))->status);
-        $this->assertSame(Status::Ok, $check->evaluate($this->server(['type' => 'python-pi']), new Output("id=debian\nversion=13\npretty=Debian GNU/Linux 13 (trixie)"))->status);
-        $this->assertSame(Status::Fail, $check->evaluate($this->server(['type' => 'python-pi']), new Output("id=debian\nversion=12\npretty=Debian GNU/Linux 12 (bookworm)"))->status);
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(['type' => 'pi-python']), new Output("id=debian\nversion=13\npretty=Debian GNU/Linux 13 (trixie)"))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($this->server(['type' => 'pi-python']), new Output("id=debian\nversion=12\npretty=Debian GNU/Linux 12 (bookworm)"))->status);
         $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("id=fedora\nversion=44\npretty=Fedora 44"))->status);
     }
 
@@ -258,7 +258,7 @@ class ChecksTest extends TestCase
         $app = $check->evaluate($this->server(), new Output("user=deploy\nuid=1000\nsudo=nopasswd\nkeys=2"));
         $this->assertSame(Status::Fail, $app->status, 'logging in as the app user, which has sudo');
         $this->assertStringContainsString('the app user', $app->message);
-        $this->assertSame(Status::Ok, $check->evaluate($this->server(['type' => 'python-pi']), new Output("user=deploy\nuid=1000\nsudo=nopasswd\nkeys=2"))->status, 'python: no app user');
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(['type' => 'pi-python']), new Output("user=deploy\nuid=1000\nsudo=nopasswd\nkeys=2"))->status, 'python: no app user');
     }
 
     public function test_app_user(): void
@@ -266,7 +266,7 @@ class ChecksTest extends TestCase
         $check = new Checks\AppUser;
         $server = $this->server(['path' => '/var/www/app']);
 
-        $this->assertFalse($check->applies($this->server(['type' => 'python-pi'])));
+        $this->assertFalse($check->applies($this->server(['type' => 'pi-python'])));
         $this->assertStringContainsString("u='deploy'", $check->command($server));
 
         $ok = $check->evaluate($server, new Output("exists=yes\ngroups=\nsudo=no\nkeys=0\nowner=deploy"));
@@ -288,7 +288,7 @@ class ChecksTest extends TestCase
         $clean = "umask.php8.5-fpm=0007\ngroup=0\ndirs=0\nfiles=0\nowner=0\ncache=0\nviews=0";
 
         $this->assertFalse($check->applies($this->server()), 'no app folder');
-        $this->assertFalse($check->applies($this->server(['type' => 'python-pi', 'path' => '/home/pi/app'])));
+        $this->assertFalse($check->applies($this->server(['type' => 'pi-python', 'path' => '/home/pi/app'])));
         $this->assertStringContainsString('! -perm -2770', $check->command($server));
 
         $ok = $check->evaluate($server, new Output($clean));
@@ -379,7 +379,7 @@ class ChecksTest extends TestCase
     public function test_python(): void
     {
         $check = new Checks\Python;
-        $server = $this->server(['type' => 'python-pi', 'path' => '/home/pi/app'], ['python.version' => '3.11']);
+        $server = $this->server(['type' => 'pi-python', 'path' => '/home/pi/app'], ['python.version' => '3.11']);
 
         $this->assertStringContainsString("'/home/pi/app/.venv'", $check->command($server));
 
@@ -397,7 +397,7 @@ class ChecksTest extends TestCase
         $this->assertSame(['flask 3.1.0 has requirement werkzeug>=3.1, but you have werkzeug 2.0.0.'], $broken->details);
 
         // Without a path there is no venv to look at: only the system python is checked.
-        $this->assertStringNotContainsString('.venv', $check->command($this->server(['type' => 'python-pi'])));
+        $this->assertStringNotContainsString('.venv', $check->command($this->server(['type' => 'pi-python'])));
     }
 
     public function test_backup_age(): void
@@ -421,7 +421,7 @@ class ChecksTest extends TestCase
         $out = fn (string $lines) => new Output("state=active\nrestart=on-failure\nnow={$now}\n{$lines}");
 
         $this->assertTrue($check->applies($site));
-        $this->assertFalse($check->applies($this->server(['type' => 'python-pi'])));
+        $this->assertFalse($check->applies($this->server(['type' => 'pi-python'])));
         $this->assertStringContainsString("'www.example.com'", $check->command($site));
         $this->assertStringContainsString("/certificate obtained successfully/ { buf = \"\"; next }", $check->command($site), 'only failures after the last success count');
 

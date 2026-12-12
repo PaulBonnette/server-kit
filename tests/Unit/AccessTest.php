@@ -80,7 +80,7 @@ class AccessTest extends TestCase
         $this->assertStringContainsString('web console', implode("\n", Access::recovery($server)));
         $this->assertStringContainsString('Recovery Console', implode("\n", Access::recovery($server)));
         $this->assertStringContainsString('the Droplet Console does, so the firewall can block it', implode("\n", Access::recovery($server)));
-        $this->assertStringContainsString('SD card', implode("\n", Access::recovery($this->server(['type' => 'python-pi']))));
+        $this->assertStringContainsString('SD card', implode("\n", Access::recovery($this->server(['type' => 'pi-python']))));
         $this->assertStringContainsString('ufw allow from <new IP>', implode("\n", Access::recovery($server)));
     }
 

@@ -17,14 +17,23 @@ class Services extends Check
 
     public function category(): string { return 'software'; }
 
+    /** Names in a type's services that only open a port and have no systemd unit of their own. */
+    public const PORT_ONLY = ['http'];
+
+    /** @return list<string> the units to check */
+    public static function units(Server $server): array
+    {
+        return array_values(array_diff((array) $server->setting('standards.services', []), self::PORT_ONLY));
+    }
+
     public function applies(Server $server): bool
     {
-        return (array) $server->setting('standards.services', []) !== [];
+        return self::units($server) !== [];
     }
 
     public function command(Server $server): ?string
     {
-        $units = implode(' ', array_map([self::class, 'arg'], (array) $server->setting('standards.services', [])));
+        $units = implode(' ', array_map([self::class, 'arg'], self::units($server)));
 
         return <<<SH
         for u in {$units}; do
@@ -42,13 +51,13 @@ class Services extends Check
         $results = [];
         $details = [];
 
-        foreach ((array) $server->setting('standards.services', []) as $unit) {
+        foreach (self::units($server) as $unit) {
             $state = ($states[$unit] ?? '') ?: 'not found';
             $details[] = ($state === 'active' ? '✓ ' : '✗ ')."{$unit}: {$state}";
             $results[] = $state === 'active' ? Result::ok() : Result::fail("{$unit} is {$state}");
         }
 
-        $units = (array) $server->setting('standards.services', []);
+        $units = self::units($server);
         $result = Result::worst($results, count($results).' running: '.implode(', ', $units));
 
         return new Result($result->status, $result->message, $details);

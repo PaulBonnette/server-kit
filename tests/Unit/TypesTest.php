@@ -13,7 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Every standard type, the same tests. server-kit grows type by type
- * (laravel-caddy now; laravel-nginx and python-pi planned): a new type gets
+ * (laravel-caddy now; laravel-nginx and pi-python planned): a new type gets
  * all of these by being in the config, and supporting a planned one means
  * setting 'supported' => true and making what fails here pass.
  */
@@ -190,5 +190,24 @@ final class ProjectCheck extends Check
     public function evaluate(\PaulBonnette\ServerKit\Servers\Server $server, ?\PaulBonnette\ServerKit\Health\Output $output): \PaulBonnette\ServerKit\Health\Result
     {
         return \PaulBonnette\ServerKit\Health\Result::ok('fine');
+    }
+
+    public function test_pi_python_opens_nothing_but_ssh_and_pi_python_http_adds_port_80_for_the_local_network(): void
+    {
+        $repo = $this->app->make(ServerRepository::class);
+        $plain = $repo->find($this->serverOf('pi-python'));
+        $http = $repo->find($this->serverOf('pi-python-http'));
+
+        $this->assertSame(['ssh'], array_column((array) $plain->setting('firewall.rules'), 'comment'));
+        $this->assertSame(['ssh', 'http'], array_column((array) $http->setting('firewall.rules'), 'comment'));
+
+        $rule = collect((array) $http->setting('firewall.rules'))->firstWhere('comment', 'http');
+        $this->assertSame('80/tcp', $rule['port'].'/'.$rule['proto']);
+        $this->assertNotContains('0.0.0.0/0', (array) $rule['from'], 'plain HTTP is never open to the internet');
+        $this->assertContains('192.168.0.0/16', (array) $rule['from']);
+
+        // "http" opens a port: it is no systemd unit, so health doesn't look for one
+        $this->assertSame(['ssh', 'cron'], \PaulBonnette\ServerKit\Health\Checks\Services::units($http));
+        $this->assertSame('http', $http->setting('standards.services')[1]);
     }
 }

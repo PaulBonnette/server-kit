@@ -74,11 +74,20 @@ return [
             'services' => ['ssh', 'nginx', 'php*-fpm', 'cron'],
             'check_list' => 'laravel',
         ],
-        'python-pi' => [
-            'about' => 'Python on a Raspberry Pi: sensors, file servers and the like',
+        // Named like a Laravel type's implicit Ubuntu: the platform first. No port opens but SSH.
+        'pi-python' => [
+            'about' => 'Python on a Raspberry Pi: sensors that push data out, no port open but SSH',
             'supported' => true,
             'app' => 'python',
             'services' => ['ssh', 'cron'],
+            'check_list' => 'python',
+        ],
+        // The same, with a browser page: port 80 (plain HTTP) for the local network only.
+        'pi-python-http' => [
+            'about' => 'Python on a Raspberry Pi with a browser page on port 80 (local network)',
+            'supported' => true,
+            'app' => 'python',
+            'services' => ['ssh', 'http', 'cron'],
             'check_list' => 'python',
         ],
     ],
@@ -98,6 +107,8 @@ return [
         'caddy' => ['443/tcp' => 'any'],
         // HTTPS only, like Caddy: certificates come from Let's Encrypt's DNS challenge, so port 80 stays closed.
         'nginx' => ['443/tcp' => 'any'],
+        // A Pi's browser page: plain HTTP, so only from the local network (firewall.sources.lan), never the internet.
+        'http' => ['80/tcp' => 'lan'],
         // 'my-dashboard' => ['8080/tcp' => '192.168.1.0/24'],
     ],
 
@@ -231,6 +242,8 @@ return [
             // by commas. SERVER_KIT_n_SSH_FROM replaces it for one server. Empty = nobody,
             // and `server:setup` offers to add the address you connect from.
             'admin' => class_exists(ServerList::class) ? ServerList::addresses(env('SERVER_KIT_SSH_FROM')) : [],
+            // The local network: private address ranges only. Narrow it to yours: ['192.168.1.0/24'].
+            'lan' => ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
             // 'office' => ['203.0.113.10'],
             // 'home'   => ['198.51.100.25'],
             // 'lan'    => ['192.168.1.0/24'],

@@ -29,12 +29,14 @@ return [
     |
     |   laravel-caddy   supported          Laravel behind Caddy over HTTPS: medium to heavy load websites
     |   laravel-nginx   not yet supported  Laravel behind nginx: high-volume websites
-    |   python-pi       supported          Python on a Raspberry Pi: sensors, file servers and the like
+    |   pi-python       supported          Python on a Raspberry Pi: sensors that push data out, no port open but SSH
+    |   pi-python-http  supported          Python on a Raspberry Pi with a browser page on port 80 (local network)
     |
     |   service   opens
     |   ssh       22/tcp from 'admin' (SERVER_KIT_SSH_FROM in .env)
     |   caddy     443/tcp from anyone (certificates come over 443, so 80 stays closed)
     |   nginx     80/tcp and 443/tcp from anyone
+    |   http      80/tcp from the local network (firewall.sources.lan)
     |
     | The app's database: add one of postgresql, mysql or mariadb to a type's
     | services. Setup installs it (no port opened: it's reachable from the

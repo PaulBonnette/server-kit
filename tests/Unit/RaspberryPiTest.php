@@ -11,7 +11,7 @@ class RaspberryPiTest extends TestCase
 {
     private function run_(string $output, array $config = []): \PaulBonnette\ServerKit\Health\Result
     {
-        return (new RaspberryPi)->evaluate($this->server(['type' => 'python-pi'], $config), new Output($output));
+        return (new RaspberryPi)->evaluate($this->server(['type' => 'pi-python'], $config), new Output($output));
     }
 
     public function test_the_check_is_in_the_python_list_only(): void
@@ -23,7 +23,7 @@ class RaspberryPiTest extends TestCase
 
     public function test_command_is_valid_bash_and_stops_on_anything_but_a_pi(): void
     {
-        $command = (new RaspberryPi)->command($this->server(['type' => 'python-pi']));
+        $command = (new RaspberryPi)->command($this->server(['type' => 'pi-python']));
         $file = tempnam(sys_get_temp_dir(), 'sk');
         file_put_contents($file, $command);
         exec('bash -n '.escapeshellarg($file).' 2>&1', $out, $code);
@@ -89,7 +89,7 @@ class RaspberryPiTest extends TestCase
 
     public function test_info_shows_the_model_and_architecture(): void
     {
-        $script = \PaulBonnette\ServerKit\Console\InfoCommand::script($this->server(['type' => 'python-pi']));
+        $script = \PaulBonnette\ServerKit\Console\InfoCommand::script($this->server(['type' => 'pi-python']));
         $this->assertStringContainsString('/proc/device-tree/model', $script);
         $this->assertStringContainsString('dpkg --print-architecture', $script);
     }
@@ -122,7 +122,7 @@ class RaspberryPiTest extends TestCase
         $this->assertStringContainsString('types-flask-migrate 4.0 requires flask-sqlalchemy', $process->getOutput(), 'names compare the way pip does: - and _ are the same');
         $this->assertStringNotContainsString('apt-listchanges', $process->getOutput());
 
-        $command = (new \PaulBonnette\ServerKit\Health\Checks\Python)->command($this->server(['type' => 'python-pi', 'path' => '/srv/apps/sensors']));
+        $command = (new \PaulBonnette\ServerKit\Health\Checks\Python)->command($this->server(['type' => 'pi-python', 'path' => '/srv/apps/sensors']));
         $this->assertStringContainsString('include-system-site-packages', $command);
         $file = tempnam(sys_get_temp_dir(), 'sk');
         file_put_contents($file, $command);

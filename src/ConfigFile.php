@@ -21,7 +21,8 @@ final class ConfigFile
     public const RENAMED = [
         'written' => 'config files have no version any more: delete it',
         'types.laravel-website' => 'renamed laravel-caddy',
-        'types.pi-sensor' => 'renamed python-pi',
+        'types.pi-sensor' => 'renamed pi-python',
+        'types.python-pi' => 'renamed pi-python',
         'types.*.checks' => "a type names its check list with 'check_list'",
         'types.*.os' => 'server-kit needs Ubuntu 26.04 or later, or Debian 13 or later: nothing to configure',
         'checks.laravel' => "the check lists stay in server-kit: turn checks off with 'checks' => ['skip' => [...]], add yours with 'add'",
@@ -32,7 +33,8 @@ final class ConfigFile
     /** Old type names in .env (SERVER_KIT_n_TYPE), and their new ones. */
     public const RENAMED_TYPES = [
         'laravel-website' => 'laravel-caddy',
-        'pi-sensor' => 'python-pi',
+        'pi-sensor' => 'pi-python',
+        'python-pi' => 'pi-python',
     ];
 
     /** The standard: every setting, in the package. */

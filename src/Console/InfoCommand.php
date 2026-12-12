@@ -205,7 +205,7 @@ class InfoCommand extends Command
     {
         $path = escapeshellarg((string) $server->path);
         $folder = escapeshellarg(trim((string) ($server->setting('app.assets.folder') ?? 'public/build'), '/'));
-        $services = implode(' ', array_map('escapeshellarg', (array) $server->setting('standards.services', [])));
+        $services = implode(' ', array_map('escapeshellarg', \PaulBonnette\ServerKit\Health\Checks\Services::units($server)));
 
         return <<<SH
         asroot() { if [ "\$(id -u)" = 0 ]; then "\$@"; else sudo -n "\$@" 2>/dev/null; fi; }

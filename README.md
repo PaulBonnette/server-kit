@@ -116,7 +116,7 @@ SERVER_KIT_1_QUEUES=high,default,emails   # optional: every worker serves these,
 
 `.env` also gets `SERVER_KIT_NTFY_TOPIC` for login alerts. Keep both out of git.
 
-## Raspberry Pi (`python-pi`)
+## Raspberry Pi (`pi-python`)
 
 *Supported, but not yet run on a real Pi: try it on one you can reflash.*
 
@@ -124,7 +124,7 @@ Flash Raspberry Pi OS (32 or 64-bit: setup follows whichever it is) with Raspber
 
 ```
 SERVER_KIT_2_ALIAS=sensors
-SERVER_KIT_2_TYPE=python-pi
+SERVER_KIT_2_TYPE=pi-python
 SERVER_KIT_2_HOST=pi.local
 SERVER_KIT_2_USER=pi                       # the Imager user: setup replaces it with the admin user
 SERVER_KIT_2_REPO=git@github.com:you/pi-sensor.git
@@ -136,6 +136,8 @@ SERVER_KIT_2_SITE_PACKAGES=yes             # the virtualenv sees apt's GPIO / I2
 
 `composer server deploy sensors` gives the project its own user (the alias), folder, virtualenv and `.env` (made from `.env.example` once, never overwritten), then installs its **systemd units**: the `.service` and `.timer` files in the project's `systemd/` folder, with their `User=`, `Group=` and folder put right for this server. A project without a `systemd/` folder gets one unit from `SERVER_KIT_n_COMMAND` (default `main.py`) and `SERVER_KIT_n_RUN_EVERY`: minutes between runs, or `0` for a program that keeps running.
 
+**A browser page: `pi-python-http`.** `pi-python` opens no port but SSH, so a project that only pushes its readings out needs nothing more. A project with a web page (a dashboard on port 80) uses `SERVER_KIT_n_TYPE=pi-python-http` instead: the same, plus port 80 (plain HTTP) **for the local network only**, never the internet. Deploy lets the project's programs listen on port 80 without running as root. By default "the local network" is any private address (`10.x`, `172.16-31.x`, `192.168.x`): narrow it to yours with `firewall.sources.lan` in the config, for example `['192.168.1.0/24']`.
+
 **Several projects on one Pi:** each is its own server in `.env`: the same host, its own alias, folder, user, virtualenv and units. `composer server health` checks each project's units, and the Pi itself: temperature, power (under-voltage) and SD card errors.
 
 ## Types and config
@@ -146,7 +148,8 @@ A server's type says what it is. server-kit grows one type at a time:
 |---|---|---|
 | `laravel-caddy` | supported | Laravel behind Caddy over HTTPS: medium to heavy load websites |
 | `laravel-nginx` | planned | Laravel behind nginx: high-volume websites |
-| `python-pi` | supported, not yet run on a real Pi | Python on a Raspberry Pi: sensors, file servers and the like |
+| `pi-python` | supported, not yet run on a real Pi | Python on a Raspberry Pi: sensors that push data out, no port open but SSH |
+| `pi-python-http` | supported, not yet run on a real Pi | The same, with a browser page on port 80 for the local network |
 
 The standards live in the package, so `composer update` brings new checks and fixes. `composer server config` writes a short `config/server-kit.php` that holds **only what your project does differently**: every line starts as a comment showing the standard value. The common changes:
 
@@ -195,7 +198,7 @@ composer install
 composer test
 ```
 
-Planned: `laravel-nginx` and `python-pi`, deploy rollback, and a central project that checks every server on a schedule.
+Planned: `laravel-nginx`, deploy rollback, and a central project that checks every server on a schedule.
 
 ## License
 

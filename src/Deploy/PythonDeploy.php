@@ -206,11 +206,16 @@ final class PythonDeploy
             throw new InvalidArgumentException("python.memory_max '{$memory}' is not a size like 200M.");
         }
         $limit = strtoupper((string) $memory);
-        // Only when asked for: each program of the project may use this much memory, and no more.
-        $limitBlock = $memory === null ? '' : <<<SH
+        // A type that opens port 80 (pi-python-http): the project's programs run as a plain user, so they
+        // are allowed to listen on ports below 1024. Nothing else widens.
+        $http = in_array('http', (array) $server->setting('standards.services', []), true);
+        $dropin = ($memory === null ? '' : "MemoryMax={$limit}\\n")
+            .($http ? 'AmbientCapabilities=CAP_NET_BIND_SERVICE\\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\\n' : '');
+        // Only when asked for (python.memory_max, or a type with port 80): one drop-in per service.
+        $limitBlock = $dropin === '' ? '' : <<<SH
           if [ "\${n##*.}" = service ]; then
             asroot install -d -m 755 "/etc/systemd/system/\$n.d"
-            printf '[Service]\\nMemoryMax={$limit}\\n' | asroot tee "/etc/systemd/system/\$n.d/server-kit.conf" >/dev/null
+            printf '[Service]\\n{$dropin}' | asroot tee "/etc/systemd/system/\$n.d/server-kit.conf" >/dev/null
           fi
 
         SH;

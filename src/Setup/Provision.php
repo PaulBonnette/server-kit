@@ -276,7 +276,7 @@ final class Provision
     public static function summary(Server $server): array
     {
         // standards.services that setup doesn't install: health checks them, you install them.
-        $own = array_diff((array) $server->setting('standards.services', []), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd', ...array_keys(Database::SERVICES)]);
+        $own = array_diff(\PaulBonnette\ServerKit\Health\Checks\Services::units($server), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd', ...array_keys(Database::SERVICES)]);
         $yours = $own !== [] ? 'not installed by setup, only checked by health: '.implode(', ', $own) : null;
 
         if ($server->app !== 'laravel') {

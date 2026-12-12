@@ -36,7 +36,7 @@ class EnvCacheTest extends TestCase
             'ok' => ['host' => 'localhost', 'user' => 'deploy', 'path' => "{$dir}/ok"],
             'broken' => ['host' => 'localhost', 'user' => 'deploy', 'path' => "{$dir}/broken"],
             'nopath' => ['host' => 'localhost', 'user' => 'deploy'],
-            'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'python-pi', 'path' => '/srv/apps/pi'],
+            'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'pi-python', 'path' => '/srv/apps/pi'],
         ]);
         $app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
     }
@@ -83,7 +83,7 @@ class EnvCacheTest extends TestCase
     {
         foreach (['server:cache', 'server:env'] as $command) {
             $this->artisan($command, ['--server' => 'nopath'])->expectsOutputToContain('without an app folder')->assertFailed();
-            $this->artisan($command, ['--server' => 'pi'])->expectsOutputToContain('python-pi server')->assertFailed();
+            $this->artisan($command, ['--server' => 'pi'])->expectsOutputToContain('pi-python server')->assertFailed();
         }
     }
 
@@ -113,8 +113,8 @@ class EnvCacheTest extends TestCase
         @unlink($log);
         $this->app['config']->set('server-kit.servers', [
             'web' => ['host' => 'localhost', 'user' => 'deploy', 'path' => "{$dir}/ok"],
-            'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'python-pi'],   // no PATH: deploy's default folder
-            'pi2' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'python-pi', 'path' => '/srv/apps/custom'],
+            'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'pi-python'],   // no PATH: deploy's default folder
+            'pi2' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'pi-python', 'path' => '/srv/apps/custom'],
         ]);
         $this->app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], "{$dir}/echo-ssh"));
 

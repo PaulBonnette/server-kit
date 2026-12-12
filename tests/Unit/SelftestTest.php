@@ -25,7 +25,7 @@ class SelftestTest extends TestCase
             'used' => ['host' => 'localhost', 'path' => sys_get_temp_dir()],
             'locked' => ['host' => 'unreachable.invalid'],
             'new' => ['host' => '203.0.113.3', 'path' => '/var/www/app'],
-            'pi' => ['host' => '203.0.113.4', 'type' => 'python-pi'],
+            'pi' => ['host' => '203.0.113.4', 'type' => 'pi-python'],
         ]);
         $app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
     }
@@ -213,7 +213,7 @@ class SelftestTest extends TestCase
     public function test_selftest_only_runs_on_laravel_servers_so_far(): void
     {
         $this->artisan('server:selftest', ['server-name' => 'pi'])
-            ->expectsOutputToContain("selftest doesn't test python-pi servers yet")
+            ->expectsOutputToContain("selftest doesn't test pi-python servers yet")
             ->assertFailed();
     }
 }

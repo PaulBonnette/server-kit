@@ -14,7 +14,7 @@ class ServerListTest extends TestCase
         $servers = ServerList::fromEnv([
             'SERVER_KIT_2_ALIAS' => 'pi',
             'SERVER_KIT_2_HOST' => '192.168.1.40',
-            'SERVER_KIT_2_TYPE' => 'python-pi',
+            'SERVER_KIT_2_TYPE' => 'pi-python',
             'SERVER_KIT_1_ALIAS' => 'production',
             'SERVER_KIT_1_HOST' => '"203.0.113.9"',
             'SERVER_KIT_1_USER' => 'deploy',
@@ -26,7 +26,7 @@ class ServerListTest extends TestCase
 
         $this->assertSame(['production', 'pi'], array_keys($servers));
         $this->assertSame('203.0.113.9', $servers['production']['host']);
-        $this->assertSame('python-pi', $servers['pi']['type']);
+        $this->assertSame('pi-python', $servers['pi']['type']);
         $this->assertArrayNotHasKey('unknown', $servers['production']);
     }
 
@@ -85,7 +85,7 @@ class ServerListTest extends TestCase
             'servers' => [
                 'web-1' => ['host' => 'a', 'tags' => 'web,production'],
                 'web-2' => ['host' => 'b', 'tags' => ['web', 'staging']],
-                'pi' => ['host' => 'c', 'type' => 'python-pi'],
+                'pi' => ['host' => 'c', 'type' => 'pi-python'],
             ],
         ]);
 
@@ -104,7 +104,7 @@ class ServerListTest extends TestCase
         $repo = $this->repo([
             'servers' => [
                 'web' => ['host' => 'a'],
-                'pi' => ['host' => 'b', 'type' => 'python-pi'],
+                'pi' => ['host' => 'b', 'type' => 'pi-python'],
                 'sensor' => ['host' => 'c', 'type' => 'office'],
             ],
             'firewall' => ['sources' => ['lan' => ['192.168.1.0/24']]],
@@ -177,7 +177,7 @@ class ServerListTest extends TestCase
 
     public function test_the_type_says_the_app_and_defaults_to_laravel_website(): void
     {
-        $repo = $this->repo(['servers' => ['sensor' => ['host' => 'a', 'type' => 'python-pi'], 'web' => ['host' => 'b']]]);
+        $repo = $this->repo(['servers' => ['sensor' => ['host' => 'a', 'type' => 'pi-python'], 'web' => ['host' => 'b']]]);
 
         $this->assertSame('python', $repo->find('sensor')->app);
         $this->assertSame('laravel-caddy', $repo->find('web')->type);
