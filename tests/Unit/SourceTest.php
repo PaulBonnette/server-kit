@@ -207,4 +207,59 @@ class SourceTest extends TestCase
             'a' => ['url' => 'example.com', 'source' => 'git@github.com:you/a.git:4430'],
         ], 'a'));
     }
+
+    public function test_a_pi_runs_one_python_app(): void
+    {
+        config(['server-kit.servers' => [
+            'a' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'source' => '~/a'],
+            'b' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'source' => '~/b'],
+            'c' => ['host' => '192.0.2.6', 'type' => 'pi-python', 'source' => '~/c'],
+        ]]);
+        $all = (new ServerRepository((array) config('server-kit')))->all();
+
+        $this->assertStringContainsString('a Pi runs one Python app', (string) \PaulBonnette\ServerKit\Setup\Provision::hostProblem($all['a'], $all));
+        $this->assertNull(\PaulBonnette\ServerKit\Setup\Provision::hostProblem($all['c'], $all));
+    }
+
+    /** The script that reads the server's Caddy and nginx files, run for real against a pretend /etc. */
+    public function test_another_site_on_the_same_domain_and_port_stops_deploy(): void
+    {
+        config(['server-kit.servers' => ['blog' => ['host' => '192.0.2.1', 'url' => 'https://example.com', 'source' => 'git@github.com:you/blog.git:4430']]]);
+        $server = (new ServerRepository((array) config('server-kit')))->find('blog');
+        $script = \PaulBonnette\ServerKit\Setup\Provision::siteCheck($server);
+
+        $etc = sys_get_temp_dir().'/server-kit-etc-'.getmypid();
+        @mkdir("{$etc}/caddy/sites", 0777, true);
+        @mkdir("{$etc}/nginx/sites-enabled", 0777, true);
+        $run = function () use ($script, $etc): array {
+            $p = new \Symfony\Component\Process\Process(['bash', '-c', str_replace(['/etc/', 'sudo -n '], ["{$etc}/", ''], $script)]);
+            $p->run();
+
+            return [$p->getExitCode(), $p->getOutput()];
+        };
+        try {
+            $this->assertSame(0, $run()[0], 'nothing else there');
+
+            file_put_contents("{$etc}/caddy/sites/blog.caddy", "example.com:4430 {\n}\n");
+            $this->assertSame(0, $run()[0], "its own file doesn't count");
+
+            file_put_contents("{$etc}/caddy/sites/shop.caddy", "example.com:4431 {\n}\n");
+            $this->assertSame(0, $run()[0], 'another port');
+
+            file_put_contents("{$etc}/caddy/sites/old.caddy", "# server-kit\nexample.com:4430 {\n}\n");
+            [$code, $out] = $run();
+            $this->assertSame(1, $code);
+            $this->assertStringContainsString("error=example.com:4430 is already served by 'old'", $out);
+            $this->assertStringContainsString('change it back to old', $out);
+            $this->assertStringContainsString('composer server run --server=blog -- sudo rm', $out);
+            unlink("{$etc}/caddy/sites/old.caddy");
+
+            file_put_contents("{$etc}/nginx/sites-enabled/legacy", "server {\n  listen 4430 ssl;\n  server_name example.com;\n}\n");
+            [$code, $out] = $run();
+            $this->assertSame(1, $code);
+            $this->assertStringContainsString("legacy, which server-kit didn't write", $out);
+        } finally {
+            (new \Symfony\Component\Process\Process(['rm', '-rf', $etc]))->run();
+        }
+    }
 }

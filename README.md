@@ -168,7 +168,7 @@ SERVER_KIT_2_URL=example.com
 SERVER_KIT_2_SOURCE=git@github.com:you/blog.git:4430       # https://example.com:4430
 ```
 
-Setup gives each app its own Caddy file (`/etc/caddy/sites/<alias>.caddy`), its own queue workers (`server-kit-queue-<alias>@N`) and its own scheduler line, and opens the firewall for every app's port. It refuses a layout that can't work, and says what to change: two apps with the same domain and port, two apps in the same folder, or no app on 443 (Let's Encrypt checks the domain there). All apps on a host still share one app user (`deploy`) and one PHP-FPM pool.
+Setup gives each app its own Caddy file (`/etc/caddy/sites/<alias>.caddy`), its own queue workers (`server-kit-queue-<alias>@N`) and its own scheduler line, and opens the firewall for every app's port. It refuses a layout that can't work, and says what to change: two apps with the same domain and port, two apps in the same folder, or no app on 443 (Let's Encrypt checks the domain there). Before it changes anything, deploy and setup also read the server's own Caddy and nginx files and stop if another site already serves that domain and port. If you change an alias in `.env`, the old alias's site file is still there, and you're told so instead of running the app twice. A Pi runs one Python app. All apps on a host still share one app user (`deploy`) and one PHP-FPM pool.
 
 ## Types and config
 

@@ -498,6 +498,7 @@ final class Provision
         $wwwStep = $wwwStep !== '' ? 'echo '.escapeshellarg($wwwStep) : '';
         $dnsStep = $dnsStep !== '' ? 'echo '.escapeshellarg($dnsStep) : '';
         $idle = escapeshellarg($idle);
+        $conflict = $site !== '' ? self::siteConflictScript($server) : '';
         $shownScheme = $plain ? 'http' : 'https';
         $shownPort = $port === 443 ? '' : ":{$port}";
         $shownCert = $plain ? 'plain http, no certificate' : "certificate from Let's Encrypt over port 443, renews itself";
@@ -529,6 +530,7 @@ final class Provision
         if [ -z "\$sock" ] && [ -n {$hostArg} ]; then echo "error=no PHP-FPM socket in /run/php"; exit 1; fi
 
         {$logSetup}
+        {$conflict}
         # The main Caddyfile (the same for every app on this server) and this app's site file.
         site={$siteName}
         asroot install -d -m 755 /etc/caddy/sites
@@ -1001,6 +1003,72 @@ final class Provision
         return self::PRELUDE."asroot ufw --force disable >/dev/null\necho 'step=firewall switched off again'";
     }
 
+    /**
+     * Is another site already serving this app's domain and port on the server? Read straight from
+     * the server's Caddy files (the other server-kit sites, and any Caddyfile that isn't ours) and nginx's
+     * (sites-enabled, conf.d). The usual cause: an alias changed in .env, so the old alias's site file is
+     * still there and the app would run twice. Stops with what to do. Safe to run any time; changes nothing.
+     */
+    public static function siteCheck(Server $server): string
+    {
+        return self::PRELUDE.self::siteConflictScript($server);
+    }
+
+    private static function siteConflictScript(Server $server): string
+    {
+        $host = self::siteHost($server);
+        if ($server->app !== 'laravel' || $host === '' || ! preg_match('/^[a-z0-9.-]+$/', $host)) {
+            return '';
+        }
+        $script = <<<'SH'
+        host=__HOST__; port=__PORT__; own=__OWN__; me=__ME__
+        other=
+        covers() {
+          awk -v host="$host" -v port="$port" '
+            /^[^ \t#}(][^{]*\{[ \t]*$/ {
+              line = $0; sub(/[ \t]*\{[ \t]*$/, "", line); n = split(line, a, /[ ,\t]+/)
+              for (i = 1; i <= n; i++) {
+                x = tolower(a[i]); if (x == "") continue; p = 443
+                if (index(x, "http://") == 1) { p = 80; x = substr(x, 8) } else if (index(x, "https://") == 1) { x = substr(x, 9) }
+                if (match(x, /:[0-9]+$/)) { p = substr(x, RSTART + 1) + 0; x = substr(x, 1, RSTART - 1) }
+                if (x == host && p == port) found = 1
+              }
+            }
+            END { exit found ? 0 : 1 }' "$1"
+        }
+        for f in /etc/caddy/sites/*.caddy; do
+          [ -f "$f" ] && [ "$f" != "$own" ] && covers "$f" && { other="$f"; break; }
+        done
+        # A Caddyfile that isn't ours (ours only imports the site files).
+        main=/etc/caddy/Caddyfile
+        if [ -z "$other" ] && [ -f "$main" ] && ! grep -q 'Written by server-kit' "$main" && covers "$main"; then other="$main"; fi
+        if [ -z "$other" ]; then
+          for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+            [ -f "$f" ] || continue
+            conf=$(grep -v '^[[:space:]]*#' "$f")
+            if printf '%s\n' "$conf" | grep -qE "server_name[^;]*[[:space:]]$host[[:space:];]" && printf '%s\n' "$conf" | grep -qE "listen[^;]*\b$port\b"; then other="$f"; break; fi
+          done
+        fi
+        if [ -n "$other" ]; then
+          shown="$host"; [ "$port" = 443 ] || shown="$host:$port"
+          case "$other" in
+            /etc/caddy/sites/*)
+              name=$(basename "$other" .caddy)
+              echo "error=$shown is already served by '$name' on this server ($other). If you changed SERVER_KIT_n_ALIAS in .env, change it back to $name. To drop the old site instead: composer server run --server=$me -- sudo rm $other   then run this again" ;;
+            *) echo "error=$shown is already served by $other, which server-kit didn't write. Remove it from there, or give this app another domain or :PORT" ;;
+          esac
+          exit 1
+        fi
+        SH;
+
+        return strtr($script, [
+            '__HOST__' => escapeshellarg($host),
+            '__PORT__' => escapeshellarg((string) self::sitePort($server)),
+            '__OWN__' => escapeshellarg("/etc/caddy/sites/{$server->name}.caddy"),
+            '__ME__' => escapeshellarg($server->name),
+        ])."\n";
+    }
+
     /** The port this app is served on: the :PORT at the end of its source, 443 if none. */
     public static function sitePort(Server $server): int
     {
@@ -1023,6 +1091,15 @@ final class Provision
      */
     public static function hostProblem(Server $server, array $all): ?string
     {
+        if ($server->app === 'python') {
+            foreach ($all as $other) {
+                if ($other->name !== $server->name && $other->host === $server->host && $other->app === 'python') {
+                    return "{$server->name} and {$other->name} are both Python servers on {$server->host}: a Pi runs one Python app. Remove one of them from .env.";
+                }
+            }
+
+            return null;
+        }
         if ($server->app !== 'laravel') {
             return null;
         }

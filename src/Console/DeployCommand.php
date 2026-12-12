@@ -56,6 +56,11 @@ class DeployCommand extends Command
         if ($server === null) {
             return self::FAILURE;
         }
+        if (($problem = Provision::hostProblem($server, $servers->all())) !== null) {
+            $this->components->error($problem);
+
+            return self::FAILURE;
+        }
         if ($server->app === 'laravel' && ($problem = Server::aliasProblem($server->name)) !== null) {
             // The alias names the app's database and its user.
             $this->components->error("{$problem} Rename the server first: composer server edit {$server->name} --alias=NEW");
@@ -118,6 +123,11 @@ class DeployCommand extends Command
             if ($probe === null) {
                 return self::FAILURE;
             }
+        }
+
+        // Is another site already serving this domain and port (an alias changed in .env leaves the old one)?
+        if ($server->app === 'laravel' && $this->remote($ssh, $server, Provision::siteCheck($server)) === null) {
+            return self::FAILURE;
         }
 
         // 4. Get the code onto the server.
