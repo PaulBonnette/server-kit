@@ -33,7 +33,7 @@ composer server health
 ```
 
 - **setup** makes an `admin` user with sudo and your key, turns off root and password login, installs updates, automatic security updates, fail2ban, the firewall (SSH only from your address), Caddy, PHP, Composer, the database, the app user and its queue workers (`app.queue_workers`), and offers login alerts on your phone. It asks before each section (base, app, firewall), so you can update just the firewall, and is safe to run again.
-- **deploy** puts the project on the server from its git `origin` (a private repository gets a read-only deploy key), writes the app's `.env` the first time, runs Composer and migrations, makes `storage` and `bootstrap/cache` writable by both the app user and PHP, and builds the front end **on your computer**, so Node never runs on the server. Caddy gets the HTTPS certificate by itself once the domain points at the server.
+- **deploy** puts the project on the server from its source (`SERVER_KIT_n_SOURCE`, by default the project's git `origin`; a private repository gets a read-only deploy key), writes the app's `.env` the first time, runs Composer and migrations, makes `storage` and `bootstrap/cache` writable by both the app user and PHP, and builds the front end **on your computer**, so Node never runs on the server. Caddy gets the HTTPS certificate by itself once the domain points at the server.
 - **health** checks everything below. Run `health --list` every day.
 
 **Uploads:** setup lets PHP take files up to 64 MB (`standards.php.upload_max_filesize`, `post_max_size`). Laravel's disks save uploads with their own modes, which the app user (scheduler, queue workers) can't write, so give the `local` and `public` disks in `config/filesystems.php`:
@@ -127,7 +127,7 @@ SERVER_KIT_2_ALIAS=sensors
 SERVER_KIT_2_TYPE=pi-python
 SERVER_KIT_2_HOST=pi.local
 SERVER_KIT_2_USER=pi                       # the Imager user: setup replaces it with the admin user
-SERVER_KIT_2_REPO=git@github.com:you/pi-sensor.git
+SERVER_KIT_2_SOURCE=git@github.com:you/pi-sensor.git   # or a folder on this computer: ~/pi-sensor
 SERVER_KIT_2_SITE_PACKAGES=yes             # the virtualenv sees apt's GPIO / I2C libraries
 ```
 
@@ -138,6 +138,17 @@ SERVER_KIT_2_SITE_PACKAGES=yes             # the virtualenv sees apt's GPIO / I2
 **A browser page: `pi-python-http`.** `pi-python` opens no port but SSH, so a project that only pushes its readings out needs nothing more. A project with a web page (a dashboard on port 80) uses `SERVER_KIT_n_TYPE=pi-python-http` instead: the same, plus port 80 (plain HTTP) **for the local network only**, never the internet. Deploy lets the project's programs listen on port 80 without running as root. By default "the local network" is any private address (`10.x`, `172.16-31.x`, `192.168.x`): narrow it to yours with `firewall.sources.lan` in the config, for example `['192.168.1.0/24']`.
 
 **Several projects on one Pi:** each is its own server in `.env`: the same host, its own alias, folder, user, virtualenv and units. `composer server health` checks each project's units, and the Pi itself: temperature, power (under-voltage) and SD card errors.
+
+## Where the code comes from
+
+Every server, Ubuntu or Pi, has one source for its code, `SERVER_KIT_n_SOURCE` in `.env`:
+
+```
+SERVER_KIT_1_SOURCE=git@github.com:you/project.git   # a git repository: the server clones it (a private one gets a read-only deploy key)
+SERVER_KIT_2_SOURCE=~/pi-sensor                      # a folder on this computer: copied to the server with rsync
+```
+
+Leave it out and the code comes from this project's own git remote `origin`. A **git** source deploys the latest commit of the server's branch, so push first. A **folder** source copies the files as they are now, with no git: what the folder's `.gitignore` lists is left out, and the server keeps its own `.env`, virtualenv, `vendor` and `storage`. Files you delete in the folder are deleted on the server. (`SERVER_KIT_n_REPO` is the old name and still works.) A Python project's folder on the server is `/srv/apps/` plus the source's name.
 
 ## Types and config
 

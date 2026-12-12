@@ -120,6 +120,15 @@ final class ServerRepository
             $tags = array_values(array_filter(array_map('trim', explode(',', $tags))));
         }
 
+        $config = $this->resolveConfig($type, $entry['ssh_from'] ?? null, [
+            'database_password' => $entry['db_password'] ?? null,
+            'queue_workers' => self::queueWorkers($name, $entry['queue_workers'] ?? null),
+            'queues' => self::queues($name, $entry['queues'] ?? null),
+        ], $entry['database'] ?? null, $name, self::pythonSettings($name, $entry));
+        if (($source = self::source($name, $entry)) !== null) {
+            $config['source'] = $source;
+        }
+
         return new Server(
             name: $name,
             host: (string) $entry['host'],
@@ -130,11 +139,7 @@ final class ServerRepository
             app: $app,
             tags: $tags,
             identity: isset($entry['identity']) ? (string) $entry['identity'] : null,
-            config: $this->resolveConfig($type, $entry['ssh_from'] ?? null, [
-                'database_password' => $entry['db_password'] ?? null,
-                'queue_workers' => self::queueWorkers($name, $entry['queue_workers'] ?? null),
-                'queues' => self::queues($name, $entry['queues'] ?? null),
-            ], $entry['database'] ?? null, $name, self::pythonSettings($name, $entry)),
+            config: $config,
             branch: trim((string) ($entry['branch'] ?? '')) ?: 'main',
             type: $type,
             supported: (bool) ($def['supported'] ?? true),
@@ -150,12 +155,6 @@ final class ServerRepository
     private static function pythonSettings(string $name, array $entry): array
     {
         $python = [];
-        if (isset($entry['repo'])) {
-            if (\PaulBonnette\ServerKit\Deploy\GitRemote::parse((string) $entry['repo']) === null) {
-                throw new InvalidArgumentException("Server '{$name}' has repo '{$entry['repo']}' (SERVER_KIT_n_REPO in .env): use a git address like git@github.com:owner/project.git.");
-            }
-            $python['repo'] = (string) $entry['repo'];
-        }
         if (isset($entry['run_every'])) {
             if (! ctype_digit((string) $entry['run_every'])) {
                 throw new InvalidArgumentException("Server '{$name}' has run every '{$entry['run_every']}' (SERVER_KIT_n_RUN_EVERY in .env): use minutes as a whole number, 0 for a program that keeps running.");
@@ -177,6 +176,27 @@ final class ServerRepository
         }
 
         return $python;
+    }
+
+    /**
+     * SERVER_KIT_n_SOURCE (SERVER_KIT_n_REPO is the old name): a git address or a folder on this
+     * computer, or null for this project's own git remote.
+     *
+     * @param  array<string, mixed>  $entry
+     */
+    private static function source(string $name, array $entry): ?string
+    {
+        $value = trim((string) ($entry['source'] ?? $entry['repo'] ?? ''));
+        if ($value === '') {
+            return null;
+        }
+        try {
+            \PaulBonnette\ServerKit\Deploy\Source::parse($value);
+        } catch (InvalidArgumentException $e) {
+            throw new InvalidArgumentException("Server '{$name}': {$e->getMessage()} (SERVER_KIT_n_SOURCE in .env)");
+        }
+
+        return $value;
     }
 
     /** SERVER_KIT_n_QUEUE_WORKERS: a whole number, or null when not set. */

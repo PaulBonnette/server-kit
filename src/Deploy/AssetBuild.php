@@ -55,31 +55,57 @@ final class AssetBuild
         $this->run(['git', 'worktree', 'add', '--quiet', '--detach', '--force', $dir, $commit], $this->project, 'git worktree add');
 
         try {
-            file_put_contents("{$dir}/.env", $env);
-            $install = (string) ($this->settings['install'] ?? (is_file("{$dir}/package-lock.json") ? 'npm ci' : 'npm install'));
-            $path = preg_match('/\b(npm|npx)\b/', $install.' '.($this->settings['build'] ?? 'npm run build')) ? self::nodePath() : null;
-            $env = $path === null ? null : ['PATH' => $path];
-            $step("{$install} (in a clean checkout of ".substr($commit, 0, 7).')');
-            $this->run(['sh', '-c', $install], $dir, $install, 900, env: $env);
-            $build = (string) ($this->settings['build'] ?? 'npm run build');
-            $step($build);
-            $this->run(['sh', '-c', $build], $dir, $build, 900, env: $env);
-
-            $folder = "{$dir}/".$this->folder();
-            if (! is_file("{$folder}/manifest.json") && ! is_file("{$folder}/.vite/manifest.json")) {
-                throw new RuntimeException("{$build} made no ".$this->folder().'/manifest.json: is app.assets.folder right?');
-            }
-            $archive = tempnam(sys_get_temp_dir(), 'server-kit-assets-');
-            $this->run(['tar', '-C', $folder, '--exclude=./hot', '-czf', $archive, '.'], $dir, 'tar');
-            $files = 0;
-            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($folder, \FilesystemIterator::SKIP_DOTS)) as $file) {
-                $files += $file->isFile() && $file->getPathname() !== "{$folder}/hot" ? 1 : 0;
-            }
-
-            return ['archive' => $archive, 'files' => $files, 'bytes' => (int) filesize($archive)];
+            return $this->buildIn($dir, $env, $step, 'a clean checkout of '.substr($commit, 0, 7));
         } finally {
             $this->run(['git', 'worktree', 'remove', '--force', $dir], $this->project, fail: false);
         }
+    }
+
+    /**
+     * Build a folder on this computer that is not a git checkout (a source folder): a copy of it, without
+     * what .gitignore lists, in a temporary folder.
+     *
+     * @param  callable(string): void  $step
+     * @return array{archive: string, files: int, bytes: int}
+     */
+    public function buildFolder(string $folder, string $env, callable $step): array
+    {
+        $dir = sys_get_temp_dir().'/server-kit-build-folder-'.getmypid();
+        $this->run(['rm', '-rf', $dir], sys_get_temp_dir(), fail: false);
+        $this->run(['rsync', '-a', '--filter=:- .gitignore', '--exclude=.git/', '--exclude=node_modules/', '--exclude=/vendor/', '--exclude=/.env', rtrim($folder, '/').'/', "{$dir}/"], sys_get_temp_dir(), 'rsync', 300);
+
+        try {
+            return $this->buildIn($dir, $env, $step, 'a copy of the folder');
+        } finally {
+            $this->run(['rm', '-rf', $dir], sys_get_temp_dir(), fail: false);
+        }
+    }
+
+    /** @return array{archive: string, files: int, bytes: int} */
+    private function buildIn(string $dir, string $env, callable $step, string $where): array
+    {
+        file_put_contents("{$dir}/.env", $env);
+        $install = (string) ($this->settings['install'] ?? (is_file("{$dir}/package-lock.json") ? 'npm ci' : 'npm install'));
+        $path = preg_match('/\b(npm|npx)\b/', $install.' '.($this->settings['build'] ?? 'npm run build')) ? self::nodePath() : null;
+        $env = $path === null ? null : ['PATH' => $path];
+        $step("{$install} (in {$where})");
+        $this->run(['sh', '-c', $install], $dir, $install, 900, env: $env);
+        $build = (string) ($this->settings['build'] ?? 'npm run build');
+        $step($build);
+        $this->run(['sh', '-c', $build], $dir, $build, 900, env: $env);
+
+        $folder = "{$dir}/".$this->folder();
+        if (! is_file("{$folder}/manifest.json") && ! is_file("{$folder}/.vite/manifest.json")) {
+            throw new RuntimeException("{$build} made no ".$this->folder().'/manifest.json: is app.assets.folder right?');
+        }
+        $archive = tempnam(sys_get_temp_dir(), 'server-kit-assets-');
+        $this->run(['tar', '-C', $folder, '--exclude=./hot', '-czf', $archive, '.'], $dir, 'tar');
+        $files = 0;
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($folder, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            $files += $file->isFile() && $file->getPathname() !== "{$folder}/hot" ? 1 : 0;
+        }
+
+        return ['archive' => $archive, 'files' => $files, 'bytes' => (int) filesize($archive)];
     }
 
     /**

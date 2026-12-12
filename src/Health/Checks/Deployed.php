@@ -49,6 +49,9 @@ class Deployed extends Check
 
     public function evaluate(Server $server, ?Output $output): Result
     {
+        if (\PaulBonnette\ServerKit\Deploy\Source::of($server)->isFolder()) {
+            return Result::skip('copied from a folder on this computer: there is no git commit to compare');
+        }
         $p = $output->pairs();
         $here = $p['commit'] ?? '';
         if ($here === '') {

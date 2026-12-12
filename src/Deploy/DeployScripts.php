@@ -263,6 +263,17 @@ final class DeployScripts
         SH;
     }
 
+    /** rsync on the server, for a source that is a folder on this computer. */
+    public static function ensureRsync(): string
+    {
+        return self::PRELUDE.<<<'SH'
+        if ! command -v rsync >/dev/null; then
+          asroot env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends rsync >/dev/null
+          echo "step=rsync installed"
+        fi
+        SH;
+    }
+
     /** Make the app folder if it's missing: owned by $owner (default: the login user), group www-data. */
     public static function folder(string $path, ?string $owner = null): string
     {

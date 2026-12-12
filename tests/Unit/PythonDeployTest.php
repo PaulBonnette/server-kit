@@ -182,7 +182,7 @@ class PythonDeployTest extends TestCase
             'SERVER_KIT_1_COMMAND' => 'poster.py', 'SERVER_KIT_1_SITE_PACKAGES' => 'yes',
         ]);
         $server = (new ServerRepository($config))->find('sensors');
-        $this->assertSame('git@github.com:owner/pi-sensors.git', $server->setting('python.repo'));
+        $this->assertSame('git@github.com:owner/pi-sensors.git', $server->setting('source'));
         $this->assertSame(5, $server->setting('python.run_every'));
         $this->assertSame(5, PythonDeploy::runEvery($server));
         $this->assertSame('poster.py', $server->setting('python.command'));

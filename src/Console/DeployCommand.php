@@ -8,6 +8,8 @@ use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
 use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Deploy\SiteCheck;
+use PaulBonnette\ServerKit\Deploy\Source;
+use PaulBonnette\ServerKit\Deploy\Upload;
 use PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
@@ -58,23 +60,33 @@ class DeployCommand extends Command
             return self::FAILURE;
         }
 
-        // 2. The code comes from the repository, not from this computer.
-        $external = self::externalRepo($server);   // a Python project deployed from its own repository, not from this folder
-        $repo = $external ? GitRemote::parse((string) $server->setting('python.repo')) : $this->repository();
-        if ($repo === null) {
+        // 2. The code comes from the server's source (SERVER_KIT_n_SOURCE): a folder on this computer, a git
+        //    repository, or this project's own git remote 'origin'.
+        $source = Source::of($server);
+        $folder = $source->isFolder() ? $this->sourceFolder($source) : null;
+        if ($source->isFolder() && $folder === null) {
             return self::FAILURE;
         }
-        $commit = $external ? $this->commitOn((string) $server->setting('python.repo'), $server) : $this->branchOnOrigin($server);   // what the server gets
-        if ($commit === null) {
-            return self::FAILURE;
+        $external = $source->isGit();   // another repository than this project's
+        $repo = null;
+        $commit = null;
+        if ($folder === null) {
+            $repo = $external ? $source->remote() : $this->repository();
+            if ($repo === null) {
+                return self::FAILURE;
+            }
+            $commit = $external ? $this->commitOn((string) $source->value, $server) : $this->branchOnOrigin($server);   // what the server gets
+            if ($commit === null) {
+                return self::FAILURE;
+            }
         }
-        $this->say($repo, $server, $commit, $external);
+        $this->say($repo, $server, $commit, $external, $folder);
         if (($problem = self::configProblem($this->laravel->configPath('server-kit.php'))) !== null) {
             $this->components->error($problem);
 
             return self::FAILURE;
         }
-        if (! $external && ! $this->localChangesOk($commit)) {
+        if ($folder === null && ! $external && ! $this->localChangesOk($commit)) {
             return self::FAILURE;
         }
 
@@ -107,9 +119,18 @@ class DeployCommand extends Command
 
         // 4. Get the code onto the server.
         $this->newLine();
-        $this->line("Getting {$server->branch} (".substr($commit, 0, 7).") onto <options=bold>{$server->name}</>…");
+        if ($folder !== null) {
+            $this->line("Copying <options=bold>{$folder}</> onto <options=bold>{$server->name}</>…");
+            if (! $this->upload($ssh, $server, $folder)) {
+                return self::FAILURE;
+            }
+        } else {
+            $this->line("Getting {$server->branch} (".substr((string) $commit, 0, 7).") onto <options=bold>{$server->name}</>…");
+        }
 
-        if ($probe['folder'] === 'clone') {
+        if ($folder !== null) {
+            // copied above: no clone
+        } elseif ($probe['folder'] === 'clone') {
             if ($this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::update((string) $server->path, $server->branch, $commit)), timeout: 600) === null) {
                 return self::FAILURE;
             }
@@ -130,7 +151,7 @@ class DeployCommand extends Command
         }
 
         if ($server->app === 'python') {
-            return $this->installPython($ssh, $server, $commit);
+            return $this->installPython($ssh, $server, $commit, $folder);
         }
 
         // 5. The app's .env, the first time only: production settings and a new APP_KEY.
@@ -165,7 +186,7 @@ class DeployCommand extends Command
         }
 
         // 8. Front-end assets: built here from the commit the server has, uploaded.
-        if ($server->app === 'laravel' && ! $this->assets($ssh, $server)) {
+        if ($server->app === 'laravel' && ! $this->assets($ssh, $server, $folder, $external)) {
             return self::FAILURE;
         }
         if ($server->app === 'laravel' && $this->remote($ssh, $server, DeployScripts::reloadPhp()) === null) {
@@ -173,7 +194,7 @@ class DeployCommand extends Command
         }
 
         $this->newLine();
-        $this->components->info('Deployed '.substr($commit, 0, 7)." to {$server->name} in {$server->path}.");
+        $this->components->info('Deployed '.($commit !== null ? substr($commit, 0, 7) : 'the folder')." to {$server->name} in {$server->path}.");
         if ($env !== null) {
             $this->envSummary($server, self::pairs($env));
         }
@@ -187,13 +208,18 @@ class DeployCommand extends Command
      * checkout on this computer, and put it in place there (app.assets). True
      * when done or when there's nothing to build.
      */
-    private function assets(Ssh $ssh, Server $server): bool
+    private function assets(Ssh $ssh, Server $server, ?string $folder = null, bool $external = false): bool
     {
         $settings = $server->setting('app.assets');
         if (! is_array($settings)) {
             return true;   // switched off
         }
-        $project = \PaulBonnette\ServerKit\Project::path();
+        if ($external) {
+            $this->line("  <fg=gray>No front-end build: the source is another repository than this project (build it there, or use a folder source).</>");
+
+            return true;
+        }
+        $project = $folder ?? \PaulBonnette\ServerKit\Project::path();
         if (($why = AssetBuild::nothingToBuild($project)) !== null) {
             $this->line("  <fg=gray>No front-end build: {$why}.</>");
 
@@ -211,16 +237,17 @@ class DeployCommand extends Command
                 $env .= substr($line, 4)."\n";
             }
         }
-        if ($commit === '') {
+        if ($commit === '' && $folder === null) {
             $this->components->error("Couldn't tell which commit {$server->path} on {$server->name} is at.");
 
             return false;
         }
 
         $build = new AssetBuild($project, $settings);
-        $this->line('  Building the front end here, for '.substr($commit, 0, 7).' (what the server has):');
+        $this->line('  Building the front end here, for '.($folder !== null ? "the folder {$folder}" : substr($commit, 0, 7).' (what the server has)').':');
+        $step = fn (string $step) => $this->line("  <fg=gray>…</> {$step}");
         try {
-            $result = $build->build($commit, $env, fn (string $step) => $this->line("  <fg=gray>…</> {$step}"));
+            $result = $folder !== null ? $build->buildFolder($folder, $env, $step) : $build->build($commit, $env, $step);
         } catch (\RuntimeException $e) {
             $this->components->error($e->getMessage());
             $this->line('  Node and npm are needed on this computer (not on the server). app.assets in config/server-kit.php sets the commands; null switches this off.');
@@ -320,7 +347,7 @@ class DeployCommand extends Command
         $changed = false;
 
         if ($server->path === null && $server->app !== 'python') {   // a Python project's folder is /srv/apps/ + its repository's name
-            $default = $server->app === 'python' ? PythonDeploy::path($server) : PathCommand::standard(\PaulBonnette\ServerKit\Project::path());
+            $default = $server->app === 'python' ? PythonDeploy::path($server) : PathCommand::standard(Source::of($server)->project(\PaulBonnette\ServerKit\Project::path()) ?? \PaulBonnette\ServerKit\Project::path());
             $path = '';
             while (! str_starts_with($path, '/')) {
                 $path = rtrim(trim((string) $this->ask("Where should the app live on {$server->name}?", $default)), '/');
@@ -379,8 +406,17 @@ class DeployCommand extends Command
     }
 
     /** What goes where, before anything happens: the repository is this project's origin. */
-    private function say(GitRemote $repo, Server $server, string $commit, bool $external = false): void
+    private function say(?GitRemote $repo, Server $server, ?string $commit, bool $external = false, ?string $folder = null): void
     {
+        if ($folder !== null) {
+            $this->newLine();
+            $this->line("Deploying the folder <options=bold>{$folder}</> to <options=bold>{$server->name}</>".($server->path !== null ? " ({$server->path})" : '').':');
+            $this->line('  <fg=gray>The source is SERVER_KIT_n_SOURCE, a folder on this computer: its files are copied as they are now, git is not used.</>');
+            $this->line('  <fg=gray>What its .gitignore lists, and the .env on the server, are left alone.</>');
+
+            return;
+        }
+
         $subject = '';
         if (! $external) {
             $log = new Process(['git', 'log', '-1', '--format=%s', $commit], \PaulBonnette\ServerKit\Project::path());
@@ -392,7 +428,7 @@ class DeployCommand extends Command
         $this->line("Deploying <options=bold>{$repo->host}/{$repo->path}</> to <options=bold>{$server->name}</>".($server->path !== null ? " ({$server->path})" : '').':');
         $this->line("  branch {$server->branch} as it is there: ".substr($commit, 0, 7).($subject !== '' ? " {$subject}" : ''));
         $this->line($external
-            ? "  <fg=gray>The repository is SERVER_KIT_n_REPO; the server clones it from there, not from this computer.</>"
+            ? "  <fg=gray>The repository is SERVER_KIT_n_SOURCE; the server clones it from there, not from this computer.</>"
             : "  <fg=gray>The repository is this project's git remote 'origin'; the server clones it from there, not from this computer.</>");
     }
 
@@ -575,10 +611,51 @@ class DeployCommand extends Command
         };
     }
 
-    /** A Python project with its own repository address (SERVER_KIT_n_REPO). */
-    private static function externalRepo(Server $server): bool
+    /** The source folder, when it is there and rsync is here; otherwise say what to do (null). */
+    private function sourceFolder(Source $source): ?string
     {
-        return $server->app === 'python' && $server->setting('python.repo') !== null;
+        $folder = $source->folder(\PaulBonnette\ServerKit\Project::path());
+        if ($folder === null || ! is_dir($folder)) {
+            $this->components->error("The source folder {$source->value} isn't there ({$folder}). Fix SERVER_KIT_n_SOURCE in .env, or use a git address.");
+
+            return null;
+        }
+        $rsync = new Process(['rsync', '--version']);
+        try {
+            $rsync->run();
+        } catch (\Throwable) {
+        }
+        if (! $rsync->isSuccessful()) {
+            $this->components->error('rsync is needed here to copy the folder: sudo apt install rsync');
+
+            return null;
+        }
+
+        return $folder;
+    }
+
+    /** Copy the folder to the server as the app user. */
+    private function upload(Ssh $ssh, Server $server, string $folder): bool
+    {
+        $app = self::appUser($server);
+        $path = $server->app === 'python' ? PythonDeploy::path($server) : (string) $server->path;
+        if ($this->remote($ssh, $server, DeployScripts::ensureRsync()) === null
+            || ($server->app === 'laravel' && $this->remote($ssh, $server, DeployScripts::folder($path, $app)) === null)) {
+            return false;
+        }
+
+        $process = new Process(Upload::command($ssh, $server, $folder, $path, $app));
+        $process->setTimeout(1800);
+        $process->run();
+        if (! $process->isSuccessful()) {
+            $error = trim($process->getErrorOutput()) ?: trim($process->getOutput());
+            $this->components->error("Copying {$folder} to {$server->destination()} failed: ".implode(' | ', array_slice(array_filter(array_map('trim', explode("\n", $error))), -3)));
+
+            return false;
+        }
+        $this->line('  <fg=green>✓</> '.Upload::transferred($process->getOutput()).' files copied');
+
+        return true;
     }
 
     /** The tip of the server's branch in a repository, read from here (no local clone of it needed). */
@@ -607,7 +684,7 @@ class DeployCommand extends Command
      * A Python project, with its code on the server: virtualenv and requirements, .env, then its systemd
      * units (its own systemd folder, or ones made from SERVER_KIT_n_COMMAND and SERVER_KIT_n_RUN_EVERY).
      */
-    private function installPython(Ssh $ssh, Server $server, string $commit): int
+    private function installPython(Ssh $ssh, Server $server, ?string $commit, ?string $folder = null): int
     {
         $this->newLine();
         $this->line('Installing it:');
@@ -624,7 +701,7 @@ class DeployCommand extends Command
         }
 
         $this->newLine();
-        $this->components->info('Deployed '.substr($commit, 0, 7)." to {$server->name} in ".PythonDeploy::path($server).'.');
+        $this->components->info('Deployed '.($commit !== null ? substr($commit, 0, 7) : 'the folder')." to {$server->name} in ".PythonDeploy::path($server).'.');
         if ($env === 'made') {
             $this->line('  <options=bold>.env</> was made from .env.example. Fill in its secrets, then deploy again (or restart it):');
             $this->line("    composer server ssh {$server->name}, then sudo -u ".PythonDeploy::user($server).' nano '.PythonDeploy::path($server).'/.env');

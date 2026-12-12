@@ -162,7 +162,7 @@ class DeployTest extends TestCase
             ->assertSuccessful();
 
         $this->assertSame(
-            "APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
+            "APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\n".\PaulBonnette\ServerKit\Console\EnvFile::SOURCE_COMMENT."\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
     }
@@ -525,7 +525,7 @@ class DeployTest extends TestCase
         // An empty .env: the first server, with a heading.
         [$text, $n] = EnvFile::addServer('', ['ALIAS' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
         $this->assertSame(1, $n);
-        $this->assertSame("# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n", $text);
+        $this->assertSame("# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\n".\PaulBonnette\ServerKit\Console\EnvFile::SOURCE_COMMENT."\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n", $text);
 
         // A block copied from .env.example with no HOST yet is filled in, not duplicated.
         $example = "APP_NAME=x\n\nSERVER_KIT_1_ALIAS=production\nSERVER_KIT_1_HOST=\nSERVER_KIT_1_USER=\nSERVER_KIT_1_PATH=\n\nOTHER=1\n";

@@ -14,6 +14,11 @@ final class EnvFile
 {
     public const NOTICE = '# server-kit is a work in progress: not recommended for servers you care about yet.';
 
+    /** Where a server's code comes from: said once, above the first server. */
+    public const SOURCE_COMMENT = "# Where a server's code comes from: SERVER_KIT_n_SOURCE. Leave it out to use this project's own git remote 'origin'.\n"
+        ."#   SERVER_KIT_n_SOURCE=git@github.com:you/project.git   a git repository: the server clones it\n"
+        .'#   SERVER_KIT_n_SOURCE=~/project                        a folder on this computer: copied to the server with rsync';
+
     public const SSH_FROM_COMMENT = '# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.';
 
     /**
@@ -157,7 +162,7 @@ final class EnvFile
         $n = $hosts === [] ? 1 : max(array_keys($hosts)) + 1;
         $block = implode("\n", array_map(fn ($key, $value) => "SERVER_KIT_{$n}_{$key}={$value}", array_keys($values), $values));
         $content = rtrim($content, "\n");
-        $header = $hosts === [] ? "# Servers for `composer server ...` (server-kit)\n" : '';
+        $header = $hosts === [] ? "# Servers for `composer server ...` (server-kit)\n".self::SOURCE_COMMENT."\n" : '';
 
         return [($content === '' ? '' : $content."\n\n").$header.$block."\n", $n];
     }
