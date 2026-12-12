@@ -97,7 +97,7 @@ class AccessCommand extends Command
             $error = trim((string) preg_replace('/^Warning: Permanently added.*$/m', '', $process->getErrorOutput()));
             $error = $error === '' ? 'could not log in' : strtok($error, "\n");
 
-            return ['✗ '.$error.(str_contains($error, 'ermission denied') ? ' (key not installed for this user, or its passphrase is not in ssh-agent)' : ''), '–'];
+            return ['✗ '.$error.(str_contains($error, 'ermission denied') ? ' (key not installed for this user: composer server key NAME --fix, or its passphrase is not in ssh-agent)' : ''), '–'];
         }
 
         return ['✓ as '.$pairs['user'], ($pairs['sudo'] ?? '') === 'ok' ? '✓' : '✗ needs a password'];

@@ -28,6 +28,7 @@ class ListCommand extends Command
         }
 
         $reachable = [];
+        $refusedNames = [];
         if ($this->option('ping')) {
             $processes = [];
             foreach ($all as $name => $server) {
@@ -37,7 +38,9 @@ class ListCommand extends Command
             }
             foreach ($processes as $name => $process) {
                 $process->wait();
-                $reachable[$name] = $process->getExitCode() === 0 ? '<fg=green>✓ yes</>' : '<fg=red>✗ no</>';
+                $refused = $process->getExitCode() !== 0 && str_contains($process->getErrorOutput(), 'Permission denied');
+                $refused && $refusedNames[] = $name;
+                $reachable[$name] = $process->getExitCode() === 0 ? '<fg=green>✓ yes</>' : ($refused ? '<fg=red>✗ key refused</>' : '<fg=red>✗ no</>');
             }
         }
 
@@ -61,6 +64,10 @@ class ListCommand extends Command
 
             return $row;
         }, array_values($all)));
+
+        foreach ($refusedNames as $name) {
+            $this->components->warn("{$name} refuses your SSH key: this computer's key is not on the server. To install it: composer server key {$name} --fix");
+        }
 
         return self::SUCCESS;
     }
