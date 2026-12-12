@@ -120,7 +120,7 @@ SERVER_KIT_1_QUEUES=high,default,emails   # optional: every worker serves these,
 
 *Supported, but not yet run on a real Pi: try it on one you can reflash.*
 
-Flash Raspberry Pi OS (32 or 64-bit: setup follows whichever it is) with Raspberry Pi Imager, and set a user, your SSH key and the hostname there. On WSL, Imager run on Windows installs the *Windows* key, not the WSL one, so the Pi refuses WSL with `Permission denied (publickey)`: run `composer server key sensors --fix` once (it installs the WSL key through Windows `ssh.exe`, or through the password if the Pi takes one). Then:
+Flash Raspberry Pi OS (32 or 64-bit: setup follows whichever it is) with Raspberry Pi Imager, and set a user, your SSH key and the hostname there. On WSL, Imager run on Windows installs the *Windows* key, not the WSL one, so the Pi refuses WSL with `Permission denied (publickey)`: run `composer server key sensors --fix` once (it installs the WSL key through Windows `ssh.exe`, or through the password if the Pi takes one). Log in on the Pi itself once (keyboard and screen) so it finishes its first-boot setup. Then:
 
 ```
 SERVER_KIT_2_ALIAS=sensors

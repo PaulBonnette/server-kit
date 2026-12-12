@@ -80,7 +80,7 @@ trait RemoteSteps
 
         $code = $ssh->interactive($server, 'sudo -p '.escapeshellarg("{$user}'s password: ").' bash -c '.escapeshellarg(UserSetup::bootstrapSudo($user)));
         $works = $code === 0 && $this->remote($ssh, $server, 'sudo -n true', quiet: true) !== null;
-        $works || $this->components->error("That password didn't work. Use the one you set for {$user} in Raspberry Pi Imager, then run the same command again.");
+        $works || $this->components->error("{$user}'s sudo password didn't work. A new Pi finishes setting itself up on its first login: log in on the Pi itself once, then run: composer server setup --server={$server->name}");
 
         return $works;
     }
