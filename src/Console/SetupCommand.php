@@ -37,6 +37,7 @@ class SetupCommand extends Command
 {
     use FirstServer;
     use NtfyTopic;
+    use InstallsKey;
     use RemoteSteps;
     use Targets;
 
@@ -73,6 +74,11 @@ class SetupCommand extends Command
         if (! in_array($server->app, ['laravel', 'python'], true)) {
             $this->components->error("Type {$server->type} has 'app' => '{$server->app}': setup knows laravel and python.");
 
+            return self::FAILURE;
+        }
+
+        // A server that doesn't have this computer's key yet (a Pi set up on Windows): add it first.
+        if ($this->installKeyIfRefused($ssh, $server) === false) {
             return self::FAILURE;
         }
 

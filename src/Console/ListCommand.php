@@ -66,7 +66,7 @@ class ListCommand extends Command
         }, array_values($all)));
 
         foreach ($refusedNames as $name) {
-            $this->components->warn("{$name} refuses your SSH key: this computer's key is not on the server. To install it: composer server key {$name} --fix");
+            $this->components->warn("{$name} refuses your SSH key: this computer's key is not on the server. To install it: composer server setup --server={$name}");
         }
 
         return self::SUCCESS;

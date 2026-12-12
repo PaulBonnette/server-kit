@@ -199,7 +199,7 @@ class CommandsTest extends TestCase
         $changed = "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nHost key verification failed.\n";
 
         $this->assertSame("the server's SSH host key changed! If you rebuilt it on purpose: composer server edit web --forget-key", \PaulBonnette\ServerKit\Ssh\SshError::explain($server, $changed));
-        $this->assertStringContainsString("root doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server key web --fix", \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "root@203.0.113.9: Permission denied (publickey).\n"));
+        $this->assertStringContainsString("root doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server setup --server=web", \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "root@203.0.113.9: Permission denied (publickey).\n"));
         $this->assertSame("can't connect: ssh: connect to host 203.0.113.9 port 22: Connection timed out",
             \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "Warning: Permanently added 'x' (ED25519) to the list of known hosts.\nssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
 
@@ -262,14 +262,7 @@ class CommandsTest extends TestCase
             ->assertSuccessful();
     }
 
-    public function test_key_fix_does_nothing_when_the_login_already_works(): void
-    {
-        $this->artisan('server:key', ['--server' => 'web', '--fix' => true])
-            ->expectsOutputToContain('Nothing to fix')
-            ->assertSuccessful();
-    }
-
-    public function test_key_fix_helpers(): void
+    public function test_refused_key_helpers(): void
     {
         $this->assertSame(['publickey', 'password'], \PaulBonnette\ServerKit\Setup\Access::methodsLeft("pi@h: Permission denied (publickey,password).\n"));
         $this->assertSame([], \PaulBonnette\ServerKit\Setup\Access::methodsLeft("ssh: connect to host h port 22: Connection refused\n"));

@@ -14,7 +14,7 @@ final class SshError
             return "the server's SSH host key changed! If you rebuilt it on purpose: composer server edit {$server->name} --forget-key";
         }
         if (preg_match('/Permission denied \(([^)]*)\)/', $stderr, $m)) {
-            return ($server->user ?? 'the login user')." doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server key {$server->name} --fix"
+            return ($server->user ?? 'the login user')." doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server setup --server={$server->name}"
                 .($server->user === 'root' || $server->user === null ? '' : " (a new cloud server logs in as root: composer server edit {$server->name} --user=root)");
         }
 
