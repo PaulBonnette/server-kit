@@ -231,7 +231,7 @@ final class ServerRepository
             user: isset($entry['user']) ? (string) $entry['user'] : null,
             port: (int) ($entry['port'] ?? 22),
             path: isset($entry['path']) ? rtrim((string) $entry['path'], '/') : self::appFolder($app, $name, $config['source'] ?? null),
-            url: isset($entry['url']) ? rtrim((string) $entry['url'], '/') : null,
+            url: self::url($entry['url'] ?? null, $config['source'] ?? null),
             app: $app,
             tags: $tags,
             identity: isset($entry['identity']) ? (string) $entry['identity'] : null,
@@ -330,6 +330,18 @@ final class ServerRepository
         }
 
         return $value;
+    }
+
+    /** SERVER_KIT_n_URL as a whole address: a bare domain (example.com) gets https://, or http:// when the source says :80. */
+    private static function url(mixed $url, ?string $source): ?string
+    {
+        $url = rtrim(trim((string) $url), '/');
+        if ($url === '' || str_contains($url, '://')) {
+            return $url === '' ? null : $url;
+        }
+        $plain = $source !== null && \PaulBonnette\ServerKit\Deploy\Source::parse($source)->isHttp();
+
+        return ($plain ? 'http://' : 'https://').$url;
     }
 
     /** SERVER_KIT_n_QUEUE_WORKERS: a whole number, or null when not set. */

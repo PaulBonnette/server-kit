@@ -340,4 +340,13 @@ class SourceTest extends TestCase
 
         $this->assertSame(['i2c', 'spi'], \PaulBonnette\ServerKit\Setup\Provision::piInterfaces($pi));
     }
+
+    public function test_a_bare_domain_in_url_is_a_whole_address(): void
+    {
+        $url = fn (string $value, string $source = 'git@github.com:you/shop.git') => $this->server(['url' => $value, 'source' => $source])->url;
+
+        $this->assertSame('https://example.com', $url('example.com'));
+        $this->assertSame('https://example.com', $url('https://example.com/'));
+        $this->assertSame('http://example.com', $url('example.com', 'git@github.com:you/shop.git:80'));
+    }
 }
