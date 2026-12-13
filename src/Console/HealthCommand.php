@@ -167,6 +167,11 @@ class HealthCommand extends Command
         $domainWidth = max(mb_strlen('Domain'), ...array_values(array_map(fn ($r) => mb_strlen($domain($r)), $reports))) + 2;
         $hostWidth = max(mb_strlen('Address'), ...array_values(array_map(fn ($r) => mb_strlen($r->server->host), $reports))) + 2;
 
+        // Tags, only when some server has any.
+        $tags = fn (ServerReport $r) => implode(', ', $r->server->tags);
+        $tagsWidth = array_filter($reports, fn ($r) => $r->server->tags !== []) === [] ? 0
+            : max(mb_strlen('Tags'), ...array_values(array_map(fn ($r) => mb_strlen($tags($r)), $reports))) + 2;
+
         // The counts are padded, so what each server has open lines up after them.
         $plain = fn (ServerReport $r) => implode('  ', array_filter([
             $r->count(Status::Ok) ? "{$r->count(Status::Ok)} ✓" : null,
@@ -178,7 +183,7 @@ class HealthCommand extends Command
         $this->newLine();
         if ($shown !== []) {
             $ports = array_filter($shown, fn ($r) => ($r->results['firewall'] ?? null)?->open !== null) !== [];
-            $this->line('<fg=gray>'.mb_str_pad('Server', $width).mb_str_pad('Domain', $domainWidth).mb_str_pad('Address', $hostWidth)
+            $this->line('<fg=gray>'.mb_str_pad('Server', $width).mb_str_pad('Domain', $domainWidth).mb_str_pad('Address', $hostWidth).($tagsWidth === 0 ? '' : mb_str_pad('Tags', $tagsWidth))
                 .($ports ? mb_str_pad('Checks', $countWidth).'Open ports' : 'Checks').'</>');
         }
         foreach ($shown as $report) {
@@ -186,7 +191,7 @@ class HealthCommand extends Command
             $where = sprintf(
                 '<fg=%s>%s</><fg=gray>%s</>',
                 $report->server->url === null ? 'gray' : 'default', mb_str_pad($domain($report), $domainWidth), mb_str_pad($report->server->host, $hostWidth),
-            );
+            ).($tagsWidth === 0 ? '' : '<fg=gray>'.mb_str_pad($tags($report), $tagsWidth).'</>');
             if (! $report->reachable) {
                 $this->line("<options=bold>{$name}</>{$where}<fg=red>✗ ".strtok((string) $report->error, "\n").'</>');
 

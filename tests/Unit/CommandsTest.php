@@ -102,9 +102,9 @@ class CommandsTest extends TestCase
         $lines = array_values(array_filter(explode("\n", $output), fn ($l) => preg_match('/^(web|pi|gone)\s/', $l)));
 
         $this->assertCount(3, $lines, 'one line per server');
-        $this->assertMatchesRegularExpression('/^Server +Domain +Address +Checks/m', $output, 'column headings');
+        $this->assertMatchesRegularExpression('/^Server +Domain +Address +(Tags +)?Checks/m', $output, 'column headings');
         $this->assertSame(['web', 'pi', 'gone'], array_map(fn ($l) => strtok($l, ' '), $lines), 'in the order they are configured');
-        $this->assertMatchesRegularExpression('/^web\s+no domain\s+localhost\s+\d+ ✓  \d+ !  \d+ ✗$/u', $lines[0]);
+        $this->assertMatchesRegularExpression('/^web\s+no domain\s+localhost\s+web\s+\d+ ✓  \d+ !  \d+ ✗$/u', $lines[0]);
         $this->assertStringContainsString("✗ can't connect", $lines[2]);
         $this->assertStringContainsString('composer server health --server=', $output, 'says how to see the details');
 
