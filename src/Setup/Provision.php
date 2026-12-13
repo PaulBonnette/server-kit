@@ -724,7 +724,7 @@ final class Provision
         $wanted = array_map('strtolower', array_map('strval', (array) $server->setting('pi.interfaces', [])));
         $unknown = array_diff($wanted, array_keys(self::PI_INTERFACES));
         if ($unknown !== []) {
-            throw new \InvalidArgumentException('pi.interfaces: '.implode(', ', $unknown).' is not one of '.implode(', ', array_keys(self::PI_INTERFACES)).'.');
+            throw new \InvalidArgumentException('SERVER_KIT_n_INTERFACES: '.implode(', ', $unknown).' is not one of '.implode(', ', array_keys(self::PI_INTERFACES)).'.');
         }
 
         return array_values(array_unique($wanted));

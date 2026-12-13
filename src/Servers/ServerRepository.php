@@ -207,6 +207,9 @@ final class ServerRepository
             'queue_workers' => self::queueWorkers($name, $entry['queue_workers'] ?? null),
             'queues' => self::queues($name, $entry['queues'] ?? null),
         ], $entry['database'] ?? null, $name, self::pythonSettings($name, $entry));
+        if (isset($entry['interfaces'])) {   // SERVER_KIT_n_INTERFACES=i2c,spi: the buses setup switches on (checked when setup uses them)
+            $config['pi']['interfaces'] = array_values(array_unique([...(array) ($config['pi']['interfaces'] ?? []), ...array_filter(array_map('trim', preg_split('/[\s,]+/', strtolower((string) $entry['interfaces'])) ?: []))]));
+        }
         $web = $app === 'laravel' || in_array('http', (array) ($def['services'] ?? []), true);
         if (($source = self::source($name, $entry, $app, $web, $type)) !== null) {
             $config['source'] = $source;
