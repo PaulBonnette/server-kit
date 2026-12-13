@@ -2,19 +2,14 @@
 
 **AI can pierce a hole in your website's security in seconds. You need the tools to know your site is locked down AI-tight.**
 
-server-kit sets up your servers securely, puts your project on them, and tells you in plain words what's wrong and the command that fixes it. Laravel on Ubuntu, Python on a Raspberry Pi.
+**server-kit locks down your servers, wherever they are:** cloud droplets, servers on your own network, and Raspberry Pis collecting data. It puts your Laravel or Python project on them, and tells you in plain words what's wrong and the command that fixes it.
 
 > [!WARNING]
 > **Work in progress. Do not use this yet.** Commands, config and behaviour will change without notice. Don't rely on it to tell you a server is secure, and don't point it at servers you care about. [MIT license](LICENSE): **no warranty of any kind**.
 
 ## Why it matters
 
-**In the age of AI, you can't afford a mistake.** Every server has to get all of this right, and keep it right:
-
-- **Patched:** updates installed, and the server restarted when they need it.
-- **Permissions:** the app can write only what it has to, and only the right users can read your `.env`.
-- **Locked doors:** key-only logins, no root, a firewall that opens only what you use.
-- **Nothing private on show:** no `.env`, database, backup or debug page anyone can fetch.
+**In the age of AI, you can't afford a mistake.** Every server has to be patched, locked and set up with the right permissions, and stay that way.
 
 server-kit sets these up and checks them. AI can set up a server too, but one mistake and your server is hacked.
 
@@ -28,6 +23,93 @@ An AI answers from scratch every time. It can give you a command that works and 
 **Use your AI with it.** Every problem comes with plain words and the command that fixes it, and `--json` lets an assistant read the results. The AI helps, server-kit checks, you decide.
 
 It works over plain SSH with your own keys. No server-kit agent runs on your servers, there is no account to sign up for, and your list of servers stays in `.env` on your computer.
+
+## Every server at a glance
+
+Watching your servers should be easy. One command shows how every one is doing, your droplets and the machines inside your network together. (These servers are made up.)
+
+```bash
+composer server health --list
+```
+
+```
+Server      Domain            Address             Tags             Open ports  Pass  Warn  Fail
+shop        shop.example.com  admin@203.0.113.10  web, production  22 443      31
+blog        blog.example.com  admin@203.0.113.11  web              22 443      29    2
+staging     test.example.com  admin@203.0.113.12  test             22 443      27    2     2
+greenhouse  no domain         admin@192.168.1.50  sensors          22 80       20
+workshop    no domain         admin@192.168.1.51  sensors          ✗ can't connect: ssh: connect to host 192.168.1.51 port 22: Connection timed out
+
+2 healthy · 1 with warnings · 2 failing
+The details, and how to fix each problem: composer server health --server=staging,workshop,blog
+```
+
+At a glance you know the shop is fine, staging needs work and the Pi in the workshop isn't answering. In a terminal, passes are green, warnings yellow and failures red. **Open ports** shows what each firewall lets in now: white to anyone, gray only your addresses.
+
+Only the servers that need you:
+
+```bash
+composer server health --list --warn
+```
+
+```
+Server      Domain            Address             Tags             Open ports  Pass  Warn  Fail
+blog        blog.example.com  admin@203.0.113.11  web              22 443      29    2
+staging     test.example.com  admin@203.0.113.12  test             22 443      27    2     2
+workshop    no domain         admin@192.168.1.51  sensors          ✗ can't connect: ssh: connect to host 192.168.1.51 port 22: Connection timed out
+
+2 healthy · 1 with warnings · 2 failing
+The details, and how to fix each problem: composer server health --server=staging,workshop,blog
+```
+
+Only one group, by its tag:
+
+```bash
+composer server health --list --tag=sensors
+```
+
+```
+Server      Domain     Address             Tags     Open ports  Pass  Warn  Fail
+greenhouse  no domain  admin@192.168.1.50  sensors  22 80       20
+workshop    no domain  admin@192.168.1.51  sensors  ✗ can't connect: ssh: connect to host 192.168.1.51 port 22: Connection timed out
+
+1 healthy · 1 failing
+The details, and how to fix each problem: composer server health --server=workshop
+```
+
+## How it locks a server down
+
+A server on your own network needs this as much as one on the internet: a single infected laptop or gadget beside it is enough.
+
+**Who can get in**
+
+- SSH keys only: password logins are off, and so is logging in as root.
+- You log in as your own admin user. The app runs as a different user with no sudo, so a bad package can't take over the server.
+- SSH is open only to the addresses you list, such as your office or your home network.
+- fail2ban blocks addresses that keep failing to log in (never your own).
+- A message on your phone when root or admin logs in, or a login fails.
+- A Raspberry Pi's first user is locked once your admin user works.
+
+**What can be reached**
+
+- A firewall refuses everything incoming except what the server needs: SSH, plus 80 and 443 for a website. A Pi that only sends data opens SSH alone.
+- A Pi's web page is open only to your addresses.
+- A database that setup installs answers only the server itself.
+- HTTPS certificates for your websites, renewed automatically.
+- Laravel: only `index.php` runs, so an uploaded `.php` file never does.
+
+**What stays private**
+
+- Your `.env` can be read only by the users that need it, and a new one has debugging off.
+- A private git repository gets its own read-only key: the server can fetch your code, not change it.
+- Your list of servers stays on your computer, never on them.
+
+**Keeping it that way**
+
+- Security updates install themselves every day, on a Pi its kernel and firmware too.
+- `health` checks the firewall, logins, users and keys, updates waiting and restarts needed.
+- `health` tries to fetch your `.env`, `.git`, database and backups from your website, as a stranger would.
+- It warns until you add a backup key, and tests every new login or firewall rule before keeping it.
 
 ## Your own servers, without the hosting bill
 
@@ -51,7 +133,7 @@ Setup installs the Python libraries for the pins, I2C, SPI and serial, and switc
 
 ## See it
 
-The servers below are made up: a shop, a blog, a test copy and a Raspberry Pi in a greenhouse.
+The same made-up servers: a shop, a blog, a test copy and two Raspberry Pis.
 
 **What do I have?** (`composer server list`, instant)
 
@@ -61,22 +143,8 @@ shop        shop.example.com  admin@203.0.113.10  web, production  22 443  larav
 blog        blog.example.com  admin@203.0.113.11  web              22 443  laravel-caddy   /var/www/blog
 staging     test.example.com  admin@203.0.113.12  test             22 443  laravel-caddy   /var/www/shop
 greenhouse  no domain         admin@192.168.1.50  sensors          22 80   pi-python-http  /srv/apps/greenhouse
+workshop    no domain         admin@192.168.1.51  sensors          22 80   pi-python-http  /srv/apps/workshop
 ```
-
-**Is everything all right?** (`composer server health --list`)
-
-```
-Server      Domain            Address             Tags             Open ports  Pass  Warn  Fail
-shop        shop.example.com  admin@203.0.113.10  web, production  22 443      31
-blog        blog.example.com  admin@203.0.113.11  web              22 443      29    2
-staging     test.example.com  admin@203.0.113.12  test             22 443      27    2     2
-greenhouse  no domain         admin@192.168.1.50  sensors          22 80       20
-
-2 healthy · 1 with warnings · 1 failing
-The details, and how to fix each problem: composer server health --server=staging,blog
-```
-
-**Ports** are what your config opens; **Open ports** are what the server's firewall has open now. In a terminal, white is open to anyone and gray only to your addresses.
 
 **What's wrong, and how do I fix it?** (`composer server health --server=staging`, shortened)
 
