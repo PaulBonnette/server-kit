@@ -165,7 +165,7 @@ class HealthCommand extends Command
         // Each column is as wide as its longest value or its heading.
         $width = max($width, mb_strlen('Server') + 2);
         $domainWidth = max(mb_strlen('Domain'), ...array_values(array_map(fn ($r) => mb_strlen($domain($r)), $reports))) + 2;
-        $hostWidth = max(mb_strlen('Address'), ...array_values(array_map(fn ($r) => mb_strlen($r->server->host), $reports))) + 2;
+        $hostWidth = max(mb_strlen('Address'), ...array_values(array_map(fn ($r) => mb_strlen($r->server->address()), $reports))) + 2;
 
         // Tags, only when some server has any.
         $tags = fn (ServerReport $r) => implode(', ', $r->server->tags);
@@ -187,7 +187,7 @@ class HealthCommand extends Command
             $name = str_pad($report->server->name, $width);
             $where = sprintf(
                 '<fg=%s>%s</><fg=gray>%s</>',
-                $report->server->url === null ? 'gray' : 'default', mb_str_pad($domain($report), $domainWidth), mb_str_pad($report->server->host, $hostWidth),
+                $report->server->url === null ? 'gray' : 'default', mb_str_pad($domain($report), $domainWidth), mb_str_pad($report->server->address(), $hostWidth),
             ).($tagsWidth === 0 ? '' : '<fg=gray>'.mb_str_pad($tags($report), $tagsWidth).'</>');
             if (! $report->reachable) {
                 $this->line("<options=bold>{$name}</>{$where}<fg=red>✗ ".strtok((string) $report->error, "\n").'</>');

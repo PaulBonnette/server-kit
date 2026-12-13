@@ -59,6 +59,12 @@ final class Server
         return $this->user ? "{$this->user}@{$this->host}" : $this->host;
     }
 
+    /** As `list` and `health --list` show it: user@host, with the port when it isn't 22. */
+    public function address(): string
+    {
+        return $this->destination().($this->port !== 22 ? ":{$this->port}" : '');
+    }
+
     public function setting(string $key, mixed $default = null): mixed
     {
         return data_get($this->config, $key, $default);

@@ -48,12 +48,13 @@ class ListCommand extends Command
 
         // The same plain columns as `health --list`. Ports come from the config, so nothing has to connect.
         $columns = [
+            // Server to Ports: the same columns, in the same order, as `health --list`.
             'Server' => fn (Server $s) => $s->name,
-            'Type' => fn (Server $s) => $s->type,
             'Domain' => fn (Server $s) => $s->url === null ? 'no domain' : (string) parse_url($s->url, PHP_URL_HOST),
-            'Connect' => fn (Server $s) => $s->destination().($s->port !== 22 ? ":{$s->port}" : ''),
+            'Address' => fn (Server $s) => $s->address(),
             'Tags' => fn (Server $s) => implode(', ', $s->tags),
             'Ports' => fn (Server $s) => Firewall::openPorts(FirewallPolicy::fromConfig((array) $s->setting('firewall', []))->rules),
+            'Type' => fn (Server $s) => $s->type,
             'Path' => fn (Server $s) => $s->path ?? '',
         ];
         if ($reachable !== []) {
