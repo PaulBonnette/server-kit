@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Deploy\AssetBuild;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
+use PaulBonnette\ServerKit\Deploy\PreDeployChecks;
 use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Deploy\Source;
@@ -98,6 +99,11 @@ class DeployCommand extends Command
             return self::FAILURE;
         }
         if ($folder === null && ! $external && ! $this->localChangesOk($commit)) {
+            return self::FAILURE;
+        }
+
+        // The project's tests and PHPStan must pass for what is about to go there.
+        if ($server->app === 'laravel' && ! $this->checks($server, $commit, $external, $folder)) {
             return self::FAILURE;
         }
 
@@ -217,6 +223,45 @@ class DeployCommand extends Command
 
         // 9. What a visitor gets now.
         return $server->app !== 'laravel' || $this->siteState($ssh, $server) ? self::SUCCESS : self::FAILURE;
+    }
+
+    /** app.before_deploy: run here, before the server is touched. False = no deploy. */
+    private function checks(Server $server, ?string $commit, bool $external, ?string $folder): bool
+    {
+        $setting = $server->setting('app.before_deploy', 'auto');
+        if ($setting === null || $setting === []) {
+            return true;   // switched off
+        }
+        $source = match (true) {
+            $folder !== null => ['folder' => $folder],
+            $external => ['commit' => $commit, 'repository' => (string) Source::of($server)->value, 'branch' => $server->branch],
+            default => ['commit' => $commit],
+        };
+        $assets = $server->setting('app.assets');
+
+        $this->newLine();
+        $this->line('Checking it here first ('.($folder !== null ? 'a copy of the folder' : 'a clean checkout of '.substr((string) $commit, 0, 7)).'):');
+        try {
+            $failure = (new PreDeployChecks(\PaulBonnette\ServerKit\Project::path()))
+                ->run($source, $setting, is_array($assets) ? $assets : null, fn (string $step) => $this->line("  <fg=gray>…</> {$step}"));
+        } catch (\RuntimeException $e) {
+            $this->components->error("Couldn't check the code, so nothing was deployed: {$e->getMessage()}");
+
+            return false;
+        }
+        if ($failure === null) {
+            $this->line('  <fg=green>✓</> passed');
+
+            return true;
+        }
+
+        $this->newLine();
+        $this->output->writeln($failure['output'], \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW);
+        $this->components->error("{$failure['command']} failed, so nothing was deployed: {$server->name} is as it was.");
+        $this->line('  Run it in '.\PaulBonnette\ServerKit\Project::path().", fix what it reports, then commit, push and deploy again:");
+        $this->line("    {$failure['command']}");
+
+        return false;
     }
 
     /**

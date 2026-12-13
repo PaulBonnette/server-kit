@@ -93,6 +93,20 @@ A **git** source deploys the latest commit of the server's branch, so push first
 
 **A Pi's web page:** a `pi-python-http` source can end in `:PORT` too (`git@github.com:you/greenhouse.git:80`). That port is the one the project is told to listen on (deploy gives its services `PORT`, after the project's own `.env`, so it wins), the firewall opens it (to your `SSH_FROM` addresses) instead of the type's port 80, and a port below 1024 is allowed for its services. A `pi-python` source takes no port: that type opens only SSH.
 
+## Checks before a deploy
+
+A Laravel project's own checks must pass before `composer server deploy` touches the server. They run on your computer, on a clean checkout of the commit being deployed (or a copy of the source folder), so a fix you haven't committed and pushed doesn't count.
+
+| The project has | Deploy runs |
+|---|---|
+| `phpunit.xml` or `phpunit.xml.dist` | `php artisan test` |
+| `phpstan.neon` (or `.dist`) | `vendor/bin/phpstan analyse` |
+| neither | nothing, and says so |
+
+To add PHPStan to a project: `composer require --dev larastan/larastan`, then a `phpstan.neon` that includes `vendor/larastan/larastan/extension.neon` and lists your `paths` and `level`.
+
+The copy is set up with `composer install`, a `.env` made from `.env.example` with a new key, and the front-end build. Your own `.env` and database are not used, so tests must run from what is in the repository. Any failure shows what the check printed, and nothing is deployed. There is no flag to skip it. For other commands, or none, set `app.before_deploy` in `config/server-kit.php`: a list of commands, or `null`.
+
 ## Several Laravel apps on one server
 
 Each app is its own entry in `.env`, with the same `HOST`. Its `SOURCE` can end in `:PORT` (443 if left out; **80 is plain http, every other port is https**), and `URL` is the domain only. Different domains can all use 443; the same domain needs a port each:

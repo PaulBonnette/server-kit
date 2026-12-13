@@ -294,6 +294,11 @@ return [
         // Serve the domain only once its DNS points at SERVER_KIT_n_HOST. false = serve it
         // anyway: for a domain on a Reserved IP or load balancer in front of the server.
         'dns_check' => true,
+        // Before a deploy touches the server, the project's own checks run on this computer, in a
+        // clean checkout of the commit being deployed (your .env is not used: .env.example is).
+        // Any failure and nothing is deployed. 'auto' = 'php artisan test' when there is a
+        // phpunit.xml, PHPStan when there is a phpstan.neon. Or list the commands. null = none.
+        'before_deploy' => 'auto',
         // Front-end assets (Vite), at every deploy: built on this computer in a clean checkout
         // of the commit the server has (Node is needed here, not there), then uploaded to the
         // app's 'folder'. Files of earlier builds stay 'keep_days' for pages still open in a
