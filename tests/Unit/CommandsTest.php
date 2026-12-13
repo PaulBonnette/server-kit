@@ -206,7 +206,7 @@ class CommandsTest extends TestCase
         // SSH only from SERVER_KIT_SSH_FROM: a timeout shows your local and public addresses, a reminder you may have moved.
         \Illuminate\Support\Facades\Http::fake(['api.ipify.org' => \Illuminate\Support\Facades\Http::response("192.0.2.77\n")]);
         $locked = new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', 'admin', config: ['firewall' => ['sources' => ['admin' => ['198.51.100.25']]]]);
-        $this->assertMatchesRegularExpression("/^can't connect: ssh: connect to host 203\\.0\\.113\\.9 port 22: Connection timed out \\(you're at (\\S+ local, )?192\\.0\\.2\\.77 public\\)$/",
+        $this->assertMatchesRegularExpression("/^can't connect: ssh: connect to host 203\\.0\\.113\\.9 port 22: Connection timed out \\(you're at (\\S+ local, )?192\\.0\\.2\\.77 public\\)\\. Locked out\\? README\\.md#if-you-are-locked-out$/",
             \PaulBonnette\ServerKit\Ssh\SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
         $this->assertSame("you're at 192.168.1.20 local, 192.0.2.77 public", \PaulBonnette\ServerKit\Ssh\SshError::whereYouAre('192.168.1.20', '192.0.2.77'));
         $this->assertSame("you're at 192.168.1.20 local", \PaulBonnette\ServerKit\Ssh\SshError::whereYouAre('192.168.1.20', null));
