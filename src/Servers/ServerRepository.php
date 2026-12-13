@@ -207,9 +207,6 @@ final class ServerRepository
             'queue_workers' => self::queueWorkers($name, $entry['queue_workers'] ?? null),
             'queues' => self::queues($name, $entry['queues'] ?? null),
         ], $entry['database'] ?? null, $name, self::pythonSettings($name, $entry));
-        if (isset($config['firewall']['sources']['admin'])) {
-            $config['firewall']['sources']['admin'] = self::reachable((string) $entry['host'], (array) $config['firewall']['sources']['admin']);
-        }
         if (isset($entry['interfaces'])) {   // SERVER_KIT_n_INTERFACES=i2c,spi: the buses setup switches on (checked when setup uses them)
             $config['pi']['interfaces'] = array_values(array_unique([...(array) ($config['pi']['interfaces'] ?? []), ...array_filter(array_map('trim', preg_split('/[\s,]+/', strtolower((string) $entry['interfaces'])) ?: []))]));
         }
@@ -333,27 +330,6 @@ final class ServerRepository
         }
 
         return $value;
-    }
-
-    /**
-     * The SSH sources that can reach $host. A server on a public address is never connected to from a home
-     * network's range (10.x, 172.16-31.x, 192.168.x), so those rules are left off it; a Pi on the local
-     * network keeps them. A host written as a name keeps everything: where it is can't be told from here.
-     *
-     * @param  list<string>  $sources
-     * @return list<string>
-     */
-    private static function reachable(string $host, array $sources): array
-    {
-        if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-            return $sources;
-        }
-
-        return array_values(array_filter($sources, function (mixed $source) {
-            $ip = explode('/', (string) $source, 2)[0];
-
-            return filter_var($ip, FILTER_VALIDATE_IP) === false || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE) !== false;
-        }));
     }
 
     /** SERVER_KIT_n_URL as a whole address: a bare domain (example.com) gets https://, or http:// when the source says :80. */
