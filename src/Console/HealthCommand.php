@@ -162,8 +162,10 @@ class HealthCommand extends Command
     {
         $shown = array_filter($reports, fn (ServerReport $r) => ! $this->option('warn') || in_array($r->worst(), [Status::Fail, Status::Warn], true));
         $domain = fn (ServerReport $r) => $r->server->url === null ? 'no domain' : (string) parse_url($r->server->url, PHP_URL_HOST);
-        $domainWidth = max(array_map(fn ($r) => mb_strlen($domain($r)), $reports)) + 2;
-        $hostWidth = max(array_map(fn ($r) => mb_strlen($r->server->host), $reports)) + 2;
+        // Each column is as wide as its longest value or its heading.
+        $width = max($width, mb_strlen('Server') + 2);
+        $domainWidth = max(mb_strlen('Domain'), ...array_values(array_map(fn ($r) => mb_strlen($domain($r)), $reports))) + 2;
+        $hostWidth = max(mb_strlen('Address'), ...array_values(array_map(fn ($r) => mb_strlen($r->server->host), $reports))) + 2;
 
         // The counts are padded, so what each server has open lines up after them.
         $plain = fn (ServerReport $r) => implode('  ', array_filter([
@@ -171,9 +173,14 @@ class HealthCommand extends Command
             $r->count(Status::Warn) ? "{$r->count(Status::Warn)} !" : null,
             $r->count(Status::Fail) ? "{$r->count(Status::Fail)} ✗" : null,
         ]));
-        $countWidth = max(array_map(fn ($r) => mb_strlen($plain($r)), $reports)) + 3;
+        $countWidth = max(mb_strlen('Checks'), ...array_values(array_map(fn ($r) => mb_strlen($plain($r)), $reports))) + 3;
 
         $this->newLine();
+        if ($shown !== []) {
+            $ports = array_filter($shown, fn ($r) => ($r->results['firewall'] ?? null)?->open !== null) !== [];
+            $this->line('<fg=gray>'.mb_str_pad('Server', $width).mb_str_pad('Domain', $domainWidth).mb_str_pad('Address', $hostWidth)
+                .($ports ? mb_str_pad('Checks', $countWidth).'Open ports' : 'Checks').'</>');
+        }
         foreach ($shown as $report) {
             $name = str_pad($report->server->name, $width);
             $where = sprintf(
