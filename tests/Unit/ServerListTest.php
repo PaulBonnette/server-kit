@@ -225,6 +225,11 @@ class ServerListTest extends TestCase
         $this->assertSame('198.51.100.25,203.0.113.9', \Dotenv\Dotenv::parse($env)['SERVER_KIT_SSH_FROM']);
         $this->assertStringContainsString("SERVER_KIT_SSH_FROM=198.51.100.25,203.0.113.9   # home\n", $env);
 
+        // the examples written above an empty setting stay when an address is added, and are never read as one
+        [$fresh] = EnvFile::addSshFrom('', 'web', '192.0.2.1');
+        $this->assertStringContainsString(EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=192.0.2.1\n", $fresh);
+        $this->assertSame('192.0.2.1', \Dotenv\Dotenv::parse($fresh)['SERVER_KIT_SSH_FROM']);
+
         $env = EnvFile::setServerUser($env, 'production', 'admin');
         $this->assertStringContainsString("SERVER_KIT_1_USER=admin # first login\n", $env);
 

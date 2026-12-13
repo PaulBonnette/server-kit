@@ -19,7 +19,9 @@ final class EnvFile
         ."#   SERVER_KIT_n_SOURCE=git@github.com:you/project.git   a git repository: the server clones it\n"
         .'#   SERVER_KIT_n_SOURCE=~/project                        a folder on this computer: copied to the server with rsync';
 
-    public const SSH_FROM_COMMENT = '# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.';
+    public const SSH_FROM_COMMENT = "# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated. For example:\n"
+        ."#   SERVER_KIT_SSH_FROM=203.0.113.7                               one address\n"
+        .'#   SERVER_KIT_SSH_FROM=home=203.0.113.7,office=198.51.100.0/24   an address and a range, each with a label to remember it by';
 
     /**
      * The project's .env file: Laravel's environment file (base path unless
@@ -80,7 +82,7 @@ final class EnvFile
         $block = ($hasNotice ? '' : self::NOTICE."\n").($hasSshFrom ? '' : self::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n");
         if (! $hasNotice && $hasSshFrom) {
             // Right above SERVER_KIT_SSH_FROM (and its comment).
-            $at = preg_match('/^(?:'.preg_quote(self::SSH_FROM_COMMENT, '/').'\n)?SERVER_KIT_SSH_FROM=/m', $content, $m, PREG_OFFSET_CAPTURE) ? $m[0][1] : 0;
+            $at = preg_match('/^(?:#.*\n)*SERVER_KIT_SSH_FROM=/m', $content, $m, PREG_OFFSET_CAPTURE) ? $m[0][1] : 0;
 
             return substr($content, 0, $at).$block.substr($content, $at);
         }

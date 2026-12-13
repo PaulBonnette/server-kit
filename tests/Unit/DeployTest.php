@@ -162,7 +162,7 @@ class DeployTest extends TestCase
             ->assertSuccessful();
 
         $this->assertSame(
-            "APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\n".\PaulBonnette\ServerKit\Console\EnvFile::SOURCE_COMMENT."\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
+            "APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\n".\PaulBonnette\ServerKit\Console\EnvFile::SOURCE_COMMENT."\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
     }
@@ -456,7 +456,7 @@ class DeployTest extends TestCase
         $this->artisan('server:config', ['--all' => true])->expectsOutputToContain("'laravel-nginx' => [")->assertSuccessful();
 
         $this->assertSame(
-            "# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n".str_replace("production\n", "production\nSERVER_KIT_1_TYPE=laravel-caddy\n", $env)."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_TYPE=laravel-caddy\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
+            "# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n".str_replace("production\n", "production\nSERVER_KIT_1_TYPE=laravel-caddy\n", $env)."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_TYPE=laravel-caddy\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
         $this->assertArrayHasKey('staging', config('server-kit.servers'));
@@ -498,14 +498,14 @@ class DeployTest extends TestCase
         $notice = EnvFile::NOTICE;
 
         // Nothing yet: at the end. Already there: unchanged.
-        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n", EnvFile::withHeader("APP_NAME=x\n"));
-        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n", EnvFile::withHeader(EnvFile::withHeader("APP_NAME=x\n")));
+        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n", EnvFile::withHeader("APP_NAME=x\n"));
+        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n", EnvFile::withHeader(EnvFile::withHeader("APP_NAME=x\n")));
 
         // Servers before it: the block goes above them, with their heading.
-        $this->assertSame("A=1\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n# Servers\nSERVER_KIT_1_HOST=a\n", EnvFile::withHeader("A=1\n# Servers\nSERVER_KIT_1_HOST=a\n"));
+        $this->assertSame("A=1\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n# Servers\nSERVER_KIT_1_HOST=a\n", EnvFile::withHeader("A=1\n# Servers\nSERVER_KIT_1_HOST=a\n"));
 
         // Only SSH_FROM there: the notice goes right above it and its comment.
-        $this->assertSame("A=1\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=1.2.3.4\n", EnvFile::withHeader("A=1\n\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=1.2.3.4\n"));
+        $this->assertSame("A=1\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=1.2.3.4\n", EnvFile::withHeader("A=1\n\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=1.2.3.4\n"));
 
         // Only the notice: SSH_FROM goes right below it.
         $this->assertSame("{$notice}\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\nSERVER_KIT_1_HOST=a\n", EnvFile::withHeader("{$notice}\nSERVER_KIT_1_HOST=a\n"));
@@ -526,13 +526,13 @@ class DeployTest extends TestCase
         // An empty .env: the first server, with a heading.
         [$text, $n] = EnvFile::addServer('', ['ALIAS' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
         $this->assertSame(1, $n);
-        $this->assertSame("# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\n".\PaulBonnette\ServerKit\Console\EnvFile::SOURCE_COMMENT."\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n", $text);
+        $this->assertSame("# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\n".\PaulBonnette\ServerKit\Console\EnvFile::SOURCE_COMMENT."\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n", $text);
 
         // A block copied from .env.example with no HOST yet is filled in, not duplicated.
         $example = "APP_NAME=x\n\nSERVER_KIT_1_ALIAS=production\nSERVER_KIT_1_HOST=\nSERVER_KIT_1_USER=\nSERVER_KIT_1_PATH=\n\nOTHER=1\n";
         [$text, $n] = EnvFile::addServer($example, ['ALIAS' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
         $this->assertSame(1, $n);
-        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n# Who may SSH into the servers (server-kit firewall): IPs or CIDR ranges, comma separated.\nSERVER_KIT_SSH_FROM=\n\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\nSERVER_KIT_1_PATH=\n\nOTHER=1\n", $text);
+        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\nSERVER_KIT_1_PATH=\n\nOTHER=1\n", $text);
 
         // Servers already there: the next number.
         [$text, $n] = EnvFile::addServer($text, ['ALIAS' => 'web2', 'HOST' => '198.51.100.2']);
