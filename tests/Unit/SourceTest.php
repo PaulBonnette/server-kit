@@ -349,4 +349,14 @@ class SourceTest extends TestCase
         $this->assertSame('https://example.com', $url('https://example.com/'));
         $this->assertSame('http://example.com', $url('example.com', 'git@github.com:you/shop.git:80'));
     }
+
+    public function test_home_network_ssh_ranges_are_only_for_servers_on_the_local_network(): void
+    {
+        $from = fn (string $host) => $this->server(['host' => $host, 'ssh_from' => 'home=198.51.100.25,lan=192.168.1.0/24,10.0.0.0/8'])->setting('firewall.sources.admin');
+        $all = ['198.51.100.25', '192.168.1.0/24', '10.0.0.0/8'];
+
+        $this->assertSame(['198.51.100.25'], $from('203.0.113.10'), 'a public server');
+        $this->assertSame($all, $from('192.168.1.136'), 'a Pi at home');
+        $this->assertSame($all, $from('pi.local'), 'a name: keep everything');
+    }
 }
