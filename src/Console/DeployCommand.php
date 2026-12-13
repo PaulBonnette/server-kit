@@ -31,6 +31,7 @@ use Symfony\Component\Process\Process;
  */
 class DeployCommand extends Command
 {
+    use AsksSource;
     use FirstServer;
     use RemoteSteps;
     use Targets;
@@ -361,7 +362,7 @@ class DeployCommand extends Command
 
         // Where the code comes from: said once, in .env, so nobody has to guess.
         $inEnv = EnvFile::setServerValue($content, $server->name, 'SOURCE', '') !== null;   // a server made in config, not .env, has nowhere to keep the answer
-        if ($inEnv && Source::of($server)->isOrigin() && ! EnvFile::hasServerValue($content, $server->name, 'SOURCE') && ! EnvFile::hasServerValue($content, $server->name, 'REPO')) {
+        if ($inEnv && self::needsSource($server, $content)) {
             $source = $this->askSource($server);
             if ($source === null) {
                 return null;
@@ -390,49 +391,6 @@ class DeployCommand extends Command
         self::loadServersFrom($content);
 
         return $this->reload($server->name);
-    }
-
-    /**
-     * SERVER_KIT_n_SOURCE for a server that has none: shown both formats, asked until it is one of them.
-     * A Laravel app can keep this project's git remote 'origin' (the default). Null when there is nothing to ask.
-     */
-    private function askSource(Server $server): ?string
-    {
-        $origin = new Process(['git', 'config', '--get', 'remote.origin.url'], \PaulBonnette\ServerKit\Project::path());
-        $origin->run();
-        $default = $server->app === 'laravel' && $origin->isSuccessful() && GitRemote::parse($origin->getOutput()) !== null ? trim($origin->getOutput()) : null;
-
-        $formats = [
-            "  a git address:  git@github.com:you/{$server->name}.git",
-            "  a folder here:  ~/{$server->name}",
-        ];
-        if (! $this->input->isInteractive() || $this->option('yes')) {
-            if ($default !== null) {
-                return $default;
-            }
-            $this->components->error("{$server->name} has no source: where does its code come from? Set SERVER_KIT_n_SOURCE in .env to one of:");
-            foreach ($formats as $line) {
-                $this->line($line);
-            }
-
-            return null;
-        }
-
-        $this->newLine();
-        $this->line("Where does the code for <options=bold>{$server->name}</> come from? Either:");
-        foreach ($formats as $line) {
-            $this->line($line);
-        }
-        while (true) {
-            $value = trim((string) $this->ask('Source', $default));
-            try {
-                Source::parse($value);
-
-                return $value;
-            } catch (\InvalidArgumentException $e) {
-                $this->components->error($e->getMessage());
-            }
-        }
     }
 
     private function reload(string $name): Server

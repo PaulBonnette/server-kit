@@ -148,7 +148,7 @@ SERVER_KIT_1_SOURCE=git@github.com:you/project.git   # a git repository: the ser
 SERVER_KIT_2_SOURCE=~/pi-sensor                      # a folder on this computer: copied to the server with rsync
 ```
 
-**You don't need `SOURCE` for a Laravel app deployed from its own project.** If the project you run `composer server deploy` in has a git `origin` (the GitHub address you push to), a server with no `SOURCE` gets that repository. Python and Pi servers always need one: the project you run from isn't their app. If there is nothing to default to, deploy asks once, showing both formats, and saves your answer in `.env`.
+**Every app server has a `SOURCE`**, so `.env` says where each one's code comes from. Setup and deploy ask for a missing one once, showing both formats, and save your answer; a Laravel server is offered this project's own git remote `origin` (the GitHub address you push to) as the default, which is written into `.env` too. Without a terminal, or with `--yes`, nothing is assumed: they stop and name the line to add.
 
 A **git** source deploys the latest commit of the server's branch, so push first. A **folder** source copies the files as they are now, with no git: what the folder's `.gitignore` lists is left out, and the server keeps its own `.env`, virtualenv, `vendor` and `storage`. Files you delete in the folder are deleted on the server. (`SERVER_KIT_n_REPO` is the old name and still works.) The app's folder on the server follows the source's name and can't be set: `/srv/apps/<name>` for a Python project, `/var/www/<name>` for a Laravel app (`SERVER_KIT_n_PATH` is gone; a leftover line is refused with that explanation).
 

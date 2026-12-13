@@ -35,6 +35,7 @@ use Symfony\Component\Process\Process;
  */
 class SetupCommand extends Command
 {
+    use AsksSource;
     use FirstServer;
     use NtfyTopic;
     use InstallsKey;
@@ -74,6 +75,11 @@ class SetupCommand extends Command
         if (! in_array($server->app, ['laravel', 'python'], true)) {
             $this->components->error("Type {$server->type} has 'app' => '{$server->app}': setup knows laravel and python.");
 
+            return self::FAILURE;
+        }
+
+        // Where its code comes from is written down first: the app's folder on the server follows it.
+        if (($server = $this->ensureSource($server)) === null) {
             return self::FAILURE;
         }
 

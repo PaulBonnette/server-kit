@@ -201,6 +201,28 @@ class DeployTest extends TestCase
 
     private ?\Closure $gitIn = null;
 
+    public function test_a_server_without_a_source_is_asked_and_it_is_written_down(): void
+    {
+        $this->project();
+        file_put_contents("{$this->dir}/.env", str_replace("SERVER_KIT_3_SOURCE=https://github.com/Owner/app.git\n", '', file_get_contents("{$this->dir}/.env")));
+        config(['server-kit.servers' => ['test' => ['host' => '203.0.113.9', 'url' => '']]]);
+
+        // Without a terminal nothing is assumed, not even this project's origin.
+        $this->artisan('server:deploy', ['server-name' => 'test', '--yes' => true])
+            ->expectsOutputToContain('test has no source')
+            ->expectsOutputToContain('git@github.com:you/test.git')
+            ->assertFailed();
+        $this->assertStringNotContainsString('SOURCE', file_get_contents("{$this->dir}/.env"));
+
+        // With one: both formats shown, a wrong answer asked again, the right one saved.
+        $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsOutputToContain('a folder here:  ~/test')
+            ->expectsQuestion('Source', 'not a source')
+            ->expectsOutputToContain('is neither a git address')
+            ->expectsQuestion('Source', 'git@github.com:you/test.git');
+        $this->assertStringContainsString("SERVER_KIT_3_SOURCE=git@github.com:you/test.git\n", file_get_contents("{$this->dir}/.env"));
+    }
+
     public function test_deploy_refuses_another_branch(): void
     {
         $this->project();
