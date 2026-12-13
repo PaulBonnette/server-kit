@@ -448,7 +448,7 @@ class SetupCommand extends Command
         }
 
         $this->newLine();
-        foreach (Access::recovery($server) as $line) {
+        foreach (Access::recoveryShort($server) as $line) {
             $this->line($line);
         }
 

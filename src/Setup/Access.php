@@ -117,6 +117,16 @@ final class Access
         return implode(' ', $parts);
     }
 
+    /** @return list<string> the short version shown after setup and user: the one thing to do now, and where the rest is */
+    public static function recoveryShort(Server $server): array
+    {
+        return [
+            'Add a backup key now, in case SSH ever stops letting you in:',
+            '  composer server key --server='.$server->name.' --add=~/.ssh/backup_ed25519.pub   (keep its private half somewhere that is not this computer)',
+            'If you are already locked out: README, "If SSH stops letting you in" (vendor/paulbonnette/server-kit/README.md).',
+        ];
+    }
+
     /** @return list<string> what to do if SSH doesn't let you in at all */
     public static function recovery(Server $server): array
     {

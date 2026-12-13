@@ -221,7 +221,7 @@ class UserCommand extends Command
 
         $this->offerEnvUpdate($server, $name);
         $this->newLine();
-        foreach (Access::recovery($asUser) as $line) {
+        foreach (Access::recoveryShort($asUser) as $line) {
             $this->line($line);
         }
         $this->newLine();
