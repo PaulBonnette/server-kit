@@ -2,7 +2,7 @@
 
 **AI can pierce a hole in your website's security in seconds. You need the tools to know your site is locked down AI-tight.**
 
-**server-kit locks down your servers, wherever they are:** cloud droplets, servers on your own network, and Raspberry Pis collecting data. It puts your Laravel or Python project on them, and tells you in plain words what's wrong and the command that fixes it.
+**server-kit locks down your servers, wherever they are:** cloud droplets, servers on your own network, and Raspberry Pis collecting data. It puts your Laravel or Python project on them, and tells you in plain words what's wrong and the command that fixes it. It shows you security warnings and errors, and makes maintenance as easy as possible.
 
 > [!WARNING]
 > **Work in progress. Do not use this yet.** Commands, config and behaviour will change without notice. Don't rely on it to tell you a server is secure, and don't point it at servers you care about. [MIT license](LICENSE): **no warranty of any kind**.
@@ -75,6 +75,29 @@ workshop    no domain  admin@192.168.1.51  sensors  ✗ can't connect: ssh: conn
 
 1 healthy · 1 failing
 The details, and how to fix each problem: composer server health --server=workshop
+```
+
+## Maintenance made easy
+
+Every warning and error says what is wrong and gives you the command that fixes it.
+
+```bash
+composer server health --warn
+```
+
+Only what needs your attention, on every server.
+
+```bash
+composer server health --security
+```
+
+Only security: the firewall, SSH, users and keys, updates, and private files anyone could fetch.
+
+For example:
+
+```
+  access    ✗ firewall      SSH (22/tcp) is open to everyone
+                            → Allow SSH only from your addresses: composer server setup --server=staging --no-upgrade
 ```
 
 ## How it locks a server down
