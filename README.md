@@ -215,10 +215,10 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 ## Safety
 
 - **Two users.** server-kit logs in as `admin` (sudo, your keys). The app runs as `deploy` (no sudo, no SSH login), so a bad package can't reach root.
-- **You can't lock yourself out.** `user` and `setup` test a fresh login before keeping any SSH or firewall change, and undo it if it fails. Add a backup key (`composer server key production --add=~/.ssh/backup_ed25519.pub`); `health` warns until you do. If SSH fails anyway: see [If SSH stops letting you in](#if-ssh-stops-letting-you-in).
+- **You can't lock yourself out.** `user` and `setup` test a fresh login before keeping any SSH or firewall change, and undo it if it fails. Add a backup key (`composer server key production --add=~/.ssh/backup_ed25519.pub`); `health` warns until you do. If SSH fails anyway: see [If you are locked out](#if-you-are-locked-out).
 - **Login alerts.** A message through [ntfy](https://ntfy.sh) when root or admin logs in, or a login fails. `composer server alerts --test` proves it works.
 
-## If SSH stops letting you in
+## If you are locked out
 
 - **Another key.** Add a backup key before you need one: `composer server key --server=NAME --add=~/.ssh/backup_ed25519.pub`, and keep its private half somewhere that is not this computer. `composer server access --server=NAME` checks that your way in still works; run it now and then.
 - **A cloud server.** Use your provider's web console. On DigitalOcean that's the **Recovery Console**: it doesn't go through SSH or the firewall (the Droplet Console does, so the firewall can block it). It needs a password: set root's first with the droplet's *Reset root password*.

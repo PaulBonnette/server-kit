@@ -15,13 +15,14 @@ final class SshError
         }
         if (preg_match('/Permission denied \(([^)]*)\)/', $stderr, $m)) {
             return ($server->user ?? 'the login user')." doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server setup --server={$server->name}"
-                .($server->user === 'root' || $server->user === null ? '' : " (a new cloud server logs in as root: composer server edit {$server->name} --user=root)");
+                .($server->user === 'root' || $server->user === null ? '' : " (a new cloud server logs in as root: composer server edit {$server->name} --user=root)")
+                .'. Locked out? '.\PaulBonnette\ServerKit\Setup\Access::LOCKED_OUT;
         }
 
         $why = "can't connect: ".(self::firstLine($stderr) ?: 'ssh failed');
         $where = self::firewallMayBlock($server, $stderr) ? self::whereYouAre(self::localIp(), self::publicIp()) : null;
 
-        return $where ? "{$why} ({$where})" : $why;
+        return ($where ? "{$why} ({$where})" : $why).'. Locked out? '.\PaulBonnette\ServerKit\Setup\Access::LOCKED_OUT;
     }
 
     /**

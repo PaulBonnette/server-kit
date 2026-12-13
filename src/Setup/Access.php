@@ -117,13 +117,14 @@ final class Access
         return implode(' ', $parts);
     }
 
+    /** Where the README says what to do when SSH won't let you in. */
+    public const LOCKED_OUT = 'README.md#if-you-are-locked-out';
+
     /** @return list<string> the short version shown after setup and user: the one thing to do now, and where the rest is */
     public static function recoveryShort(Server $server): array
     {
         return [
-            'Add a backup key now, in case SSH ever stops letting you in:',
-            '  composer server key --server='.$server->name.' --add=~/.ssh/backup_ed25519.pub   (keep its private half somewhere that is not this computer)',
-            'If you are already locked out: README, "If SSH stops letting you in" (vendor/paulbonnette/server-kit/README.md).',
+            'If SSH ever stops letting you in: '.self::LOCKED_OUT.' (a backup key now makes it easy: composer server key --server='.$server->name.' --add=~/.ssh/backup_ed25519.pub)',
         ];
     }
 

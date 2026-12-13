@@ -43,7 +43,7 @@ class SshCommand extends Command
         $server = $servers->find($name);
         $this->components->info("Connecting to {$server->name} ({$server->destination()})");
 
-        // The project's folder: SERVER_KIT_n_PATH, or for a Python project (a Pi) the folder deploy gives it.
+        // The project's folder: the folder deploy gives it (from its source).
         $folder = $server->path ?: ($server->app === 'python' ? PythonDeploy::path($server) : null);
         $remote = null;
         if ($folder && ! $this->option('here')) {
@@ -52,6 +52,12 @@ class SshCommand extends Command
             $this->line("<fg=gray>Starting in {$folder}.".($server->app === 'laravel' ? " Edit its .env: composer server env {$server->name}" : '').'</>');
         }
 
-        return $ssh->interactive($server, $remote);
+        $code = $ssh->interactive($server, $remote);
+        if ($code === 255) {   // ssh itself failed (no connection, or the login was refused), not the shell you were in
+            $this->newLine();
+            $this->components->warn("SSH couldn't log in to {$server->name}. Locked out? ".\PaulBonnette\ServerKit\Setup\Access::LOCKED_OUT.". To see why: composer server access --server={$server->name}");
+        }
+
+        return $code;
     }
 }

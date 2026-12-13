@@ -200,7 +200,7 @@ class CommandsTest extends TestCase
 
         $this->assertSame("the server's SSH host key changed! If you rebuilt it on purpose: composer server edit web --forget-key", \PaulBonnette\ServerKit\Ssh\SshError::explain($server, $changed));
         $this->assertStringContainsString("root doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server setup --server=web", \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "root@203.0.113.9: Permission denied (publickey).\n"));
-        $this->assertSame("can't connect: ssh: connect to host 203.0.113.9 port 22: Connection timed out",
+        $this->assertSame("can't connect: ssh: connect to host 203.0.113.9 port 22: Connection timed out. Locked out? README.md#if-you-are-locked-out",
             \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "Warning: Permanently added 'x' (ED25519) to the list of known hosts.\nssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
 
         // SSH only from SERVER_KIT_SSH_FROM: a timeout shows your local and public addresses, a reminder you may have moved.
