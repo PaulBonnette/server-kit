@@ -331,6 +331,7 @@ class SourceTest extends TestCase
 
         $this->assertSame(['python3-smbus', 'python3-serial', 'python3-rpi.gpio', 'python3-spidev', 'python3-picamera2'], $pi->setting('python.apt_install'));
         $this->assertTrue($pi->setting('python.system_site_packages'));
+        $this->assertSame(['i2c', 'spi'], \PaulBonnette\ServerKit\Setup\Provision::piInterfaces($pi), 'GPIO switches its buses on');
     }
 
     public function test_interfaces_in_env_switch_the_buses_on(): void
