@@ -125,7 +125,7 @@ class FirewallTest extends TestCase
     public function test_open_ports_in_a_few_words(): void
     {
         $status = fn (string $rules) => \PaulBonnette\ServerKit\Firewall\UfwStatus::parse("Status: active\n\nTo                         Action      From\n--                         ------      ----\n{$rules}");
-        $open = fn (string $rules) => \PaulBonnette\ServerKit\Health\Checks\Firewall::openPorts($status($rules));
+        $open = fn (string $rules) => \PaulBonnette\ServerKit\Health\Checks\Firewall::openPorts($status($rules)->rules);
 
         $this->assertSame('<fg=gray>22</> <fg=gray>80</> <fg=white>443</>', $open(
             "22/tcp                     ALLOW       198.51.100.7\n80/tcp                     ALLOW       192.168.1.0/24\n443/tcp                    ALLOW       Anywhere\n443/tcp (v6)               ALLOW       Anywhere (v6)\n"

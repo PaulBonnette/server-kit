@@ -40,17 +40,17 @@ class Firewall extends Check
             return Result::fail('firewall (ufw) is not active')->withOpen('firewall off');
         }
 
-        return $this->compare($server, $status)->withOpen(self::openPorts($status));
+        return $this->compare($server, $status)->withOpen(self::openPorts($status->rules));
     }
 
     /**
-     * The ports the server's firewall lets in now, for `health --list`, in port order: white when anyone
-     * may connect, gray when only the addresses a rule names may (SSH, a Pi's web page).
+     * The ports these firewall rules let in, in port order (`health --list`: the server's own rules;
+     * `list`: the ones the config asks for): white when anyone may connect, gray when only the addresses a rule names may (SSH, a Pi's web page).
      */
-    public static function openPorts(UfwStatus $status): string
+    public static function openPorts(array $rules): string
     {
         $public = [];
-        foreach ($status->rules as $rule) {
+        foreach ($rules as $rule) {
             $port = $rule->port.($rule->proto === 'udp' ? '/udp' : '');
             $public[$port] = ($public[$port] ?? false) || $rule->source === 'any';
         }

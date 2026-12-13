@@ -3,6 +3,8 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
+use PaulBonnette\ServerKit\Health\Checks\Firewall;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Ssh\Ssh;
@@ -44,26 +46,43 @@ class ListCommand extends Command
             }
         }
 
-        $headers = ['Name', 'Type', 'Connect', 'Path', 'URL', 'Tags'];
+        // The same plain columns as `health --list`. Ports come from the config, so nothing has to connect.
+        $columns = [
+            'Server' => fn (Server $s) => $s->name,
+            'Type' => fn (Server $s) => $s->type,
+            'Domain' => fn (Server $s) => $s->url === null ? 'no domain' : (string) parse_url($s->url, PHP_URL_HOST),
+            'Connect' => fn (Server $s) => $s->destination().($s->port !== 22 ? ":{$s->port}" : ''),
+            'Tags' => fn (Server $s) => implode(', ', $s->tags),
+            'Ports' => fn (Server $s) => Firewall::openPorts(FirewallPolicy::fromConfig((array) $s->setting('firewall', []))->rules),
+            'Path' => fn (Server $s) => $s->path ?? '',
+        ];
         if ($reachable !== []) {
-            $headers[] = 'SSH';
+            $columns['SSH'] = fn (Server $s) => $reachable[$s->name];
         }
 
-        $this->table($headers, array_map(function (Server $s) use ($reachable) {
-            $row = [
-                $s->name,
-                $s->type,
-                $s->destination().($s->port !== 22 ? ":{$s->port}" : ''),
-                $s->path ?? '',
-                $s->url ?? '',
-                implode(', ', $s->tags),
-            ];
-            if ($reachable !== []) {
-                $row[] = $reachable[$s->name];
+        // Colour tags don't count towards a column's width. A column empty for every server is left out.
+        $width = fn (string $text) => mb_strlen(strip_tags($text));
+        $heading = '';
+        $lines = array_fill_keys(array_keys($all), '');
+        foreach ($columns as $title => $value) {
+            $values = array_map($value, $all);
+            if (implode('', $values) === '') {
+                continue;
             }
+            $size = max(mb_strlen($title), ...array_values(array_map($width, $values))) + 2;
+            $heading .= mb_str_pad($title, $size);
+            foreach ($values as $name => $text) {
+                $cell = $text.str_repeat(' ', $size - $width($text));
+                $lines[$name] .= $title === 'Server' ? "<options=bold>{$cell}</>" : $cell;
+            }
+        }
 
-            return $row;
-        }, array_values($all)));
+        $this->newLine();
+        $this->line('<fg=gray>'.rtrim($heading).'</>');
+        foreach ($lines as $line) {
+            $this->line(rtrim($line));
+        }
+        $this->newLine();
 
         foreach ($refusedNames as $name) {
             $this->components->warn("{$name} refuses your SSH key: this computer's key is not on the server. To install it: composer server setup --server={$name}");

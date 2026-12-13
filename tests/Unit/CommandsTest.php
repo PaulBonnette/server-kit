@@ -27,6 +27,11 @@ class CommandsTest extends TestCase
             ->expectsOutputToContain('work in progress')
             ->expectsOutputToContain('deploy@localhost')
             ->assertSuccessful();
+
+        Artisan::call('server:list');
+        $output = Artisan::output();
+        $this->assertMatchesRegularExpression('/^Server +Type +Domain +Connect +(Tags +)?Ports/m', $output, 'column headings');
+        $this->assertMatchesRegularExpression('/^web +\S+ +no domain +deploy@localhost/m', $output, 'one line per server');
     }
 
     public function test_health_runs_every_check_without_crashing(): void
