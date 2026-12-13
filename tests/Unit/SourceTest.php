@@ -217,7 +217,7 @@ class SourceTest extends TestCase
         ]]);
         $all = (new ServerRepository((array) config('server-kit')))->all();
 
-        $this->assertStringContainsString('a Pi runs one Python app', (string) \PaulBonnette\ServerKit\Setup\Provision::hostProblem($all['a'], $all));
+        $this->assertStringContainsString('a Pi runs one Python project', (string) \PaulBonnette\ServerKit\Setup\Provision::hostProblem($all['a'], $all));
         $this->assertNull(\PaulBonnette\ServerKit\Setup\Provision::hostProblem($all['c'], $all));
     }
 

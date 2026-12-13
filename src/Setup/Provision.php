@@ -1103,10 +1103,12 @@ final class Provision
      */
     public static function hostProblem(Server $server, array $all): ?string
     {
+        // One Python project per machine, so that separate projects can't interfere with each other over the GPIO pins
+        // and buses. Programs that share the hardware go in one project, which has to coordinate them itself.
         if ($server->app === 'python') {
             foreach ($all as $other) {
                 if ($other->name !== $server->name && $other->host === $server->host && $other->app === 'python') {
-                    return "{$server->name} and {$other->name} are both Python servers on {$server->host}: a Pi runs one Python app. Remove one of them from .env.";
+                    return "{$server->name} and {$other->name} are both Python servers on {$server->host}: a Pi runs one Python project, so that projects don't interfere with each other on the GPIO pins. Remove one of them from .env; to run its programs here too, move them into the other project's systemd folder.";
                 }
             }
 
