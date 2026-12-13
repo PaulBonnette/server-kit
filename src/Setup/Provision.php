@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Setup;
 
+use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
 
@@ -283,6 +284,7 @@ final class Provision
         if ($server->app !== 'laravel') {
             return array_values(array_filter([
                 'python3 with venv and pip, git',
+                'app folder '.PythonDeploy::path($server).', owned by the user '.PythonDeploy::user($server).' (runs the project: no password, no sudo)',
                 ...self::piSummary($server),
                 $yours,
             ]));
@@ -692,13 +694,14 @@ final class Provision
         SH;
     }
 
-    /** python3 with venv and pip, and git. The project's own folder, user and virtualenv are made by deploy. */
+    /** python3 with venv and pip, git, and the project's own user and folder. The code and its virtualenv come with deploy. */
     public static function python(Server $server): string
     {
         return self::PRELUDE.<<<'SH'
         apt_get install --no-install-recommends python3 python3-venv python3-pip git >/dev/null
         echo "step=$(python3 --version) with venv and pip installed"
-        SH.self::pi($server);
+
+        SH."\n".PythonDeploy::prepare($server)."\n".self::pi($server);
     }
 
     /** The interfaces `raspi-config` can switch on, and its name for each. */

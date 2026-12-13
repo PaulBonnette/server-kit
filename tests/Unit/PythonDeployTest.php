@@ -37,6 +37,17 @@ class PythonDeployTest extends TestCase
         }
     }
 
+    public function test_setup_makes_the_project_folder(): void
+    {
+        $server = $this->server(['type' => 'pi-python', 'repo' => 'git@github.com:you/pi-sensor.git']);
+        $setup = \PaulBonnette\ServerKit\Setup\Provision::python($server);
+
+        $this->assertStringContainsString("d='/srv/apps/pi-sensor'", $setup);
+        $this->assertStringContainsString('mkdir -p "$d"', $setup);
+        $this->assertStringContainsString('app folder /srv/apps/pi-sensor', implode("\n", \PaulBonnette\ServerKit\Setup\Provision::summary($server)));
+        $this->bashOk($setup);
+    }
+
     public function test_each_project_has_its_own_user_named_after_its_alias(): void
     {
         $this->assertSame('web', PythonDeploy::user($this->project()));

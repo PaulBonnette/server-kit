@@ -45,8 +45,7 @@ final class PythonDeploy
 
     /**
      * Where the project lives: /srv/apps/ plus its source's name (git@github.com:you/pi-sensor.git or ~/pi-sensor → /srv/apps/pi-sensor),
-     * so the folder follows the project and not a choice made at the keyboard. SERVER_KIT_n_PATH overrides it; with no repository
-     * address it is the alias.
+     * so the folder follows the project and not a choice made at the keyboard. With no source to name it, it is the alias.
      */
     public static function path(Server $server): string
     {
