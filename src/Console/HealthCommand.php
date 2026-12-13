@@ -172,11 +172,16 @@ class HealthCommand extends Command
         $tagsWidth = array_filter($reports, fn ($r) => $r->server->tags !== []) === [] ? 0
             : max(mb_strlen('Tags'), ...array_values(array_map(fn ($r) => mb_strlen($tags($r)), $reports))) + 2;
 
+        // Open ports, only when some server's firewall was read. Their colour tags don't count towards the width.
+        $open = fn (ServerReport $r) => ($r->results['firewall'] ?? null)?->open ?? '';
+        $shownWidth = fn (ServerReport $r) => mb_strlen(strip_tags($open($r)));
+        $openWidth = array_filter($reports, fn ($r) => $open($r) !== '') === [] ? 0
+            : max(mb_strlen('Open ports'), ...array_values(array_map($shownWidth, $reports))) + 2;
+
         $this->newLine();
         if ($shown !== []) {
-            $ports = array_filter($shown, fn ($r) => ($r->results['firewall'] ?? null)?->open !== null) !== [];
             $this->line('<fg=gray>'.mb_str_pad('Server', $width).mb_str_pad('Domain', $domainWidth).mb_str_pad('Address', $hostWidth).($tagsWidth === 0 ? '' : mb_str_pad('Tags', $tagsWidth))
-                .'Pass  Warn  Fail'.($ports ? '  Open ports' : '').'</>');
+                .($openWidth === 0 ? '' : mb_str_pad('Open ports', $openWidth)).'Pass  Warn  Fail</>');
         }
         foreach ($shown as $report) {
             $name = str_pad($report->server->name, $width);
@@ -195,8 +200,8 @@ class HealthCommand extends Command
                 $n = $report->count($status);
                 $counts .= ($n ? "<fg={$color}>{$n}</>" : '').str_repeat(' ', 6 - ($n ? strlen((string) $n) : 0));
             }
-            $open = ($report->results['firewall'] ?? null)?->open;
-            $this->line(rtrim("<options=bold>{$name}</>{$where}{$counts}{$open}"));
+            $ports = $openWidth === 0 ? '' : $open($report).str_repeat(' ', $openWidth - $shownWidth($report));
+            $this->line(rtrim("<options=bold>{$name}</>{$where}{$ports}{$counts}"));
         }
 
         $failing = array_keys(array_filter($reports, fn ($r) => $r->worst() === Status::Fail));
