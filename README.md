@@ -136,7 +136,7 @@ SERVER_KIT_2_APT_INSTALL=GPIO              # apt packages for its hardware (GPIO
 
 `composer server setup sensors` gives the project its own user (the alias) and its folder: `/srv/apps/` plus the repository's name, so `git@github.com:you/pi-sensor.git` lives in `/srv/apps/pi-sensor`. (`/srv` is Linux's standard place for what a machine serves; `apps` is server-kit's own folder in it.) `composer server deploy sensors` then puts the code there, makes its virtualenv and `.env` (made from `.env.example` once, never overwritten), then installs its **systemd units**: the `.service` and `.timer` files in the project's `systemd/` folder, with their `User=`, `Group=` and folder put right for this server. A comment after a value in the project's `.env` (`PORT=80   # web page`) is fine: its services read a copy without them, made each time they start (systemd alone would take the comment as part of the value). A project without a `systemd/` folder gets one unit from `SERVER_KIT_n_COMMAND` (default `main.py`) and `SERVER_KIT_n_RUN_EVERY`: minutes between runs, or `0` for a program that keeps running.
 
-**A browser page: `pi-python-http`.** `pi-python` opens no port but SSH, so a project that only pushes its readings out needs nothing more. A project with a web page (a dashboard on port 80) uses `SERVER_KIT_n_TYPE=pi-python-http` instead: the same, plus port 80 (plain HTTP) **for the local network only**, never the internet. Deploy lets the project's programs listen on port 80 without running as root. By default "the local network" is any private address (`10.x`, `172.16-31.x`, `192.168.x`): narrow it to yours with `firewall.sources.lan` in the config, for example `['192.168.1.0/24']`.
+**A browser page: `pi-python-http`.** `pi-python` opens no port but SSH, so a project that only pushes its readings out needs nothing more. A project with a web page (a dashboard on port 80) uses `SERVER_KIT_n_TYPE=pi-python-http` instead: the same, plus port 80 (plain HTTP), open to **the same addresses as SSH**: `SERVER_KIT_SSH_FROM`, or this server's `SERVER_KIT_n_SSH_FROM`. Deploy lets the project's programs listen on port 80 without running as root.
 
 **One project per Pi, as many programs as it needs:** a Pi takes one Python entry in `.env` (a second one with the same `HOST` is refused), so that separate projects can't interfere with each other over the GPIO pins and buses. That one project can run several programs: give each its own `.service` (and `.timer`) in its `systemd/` folder. `composer server health` checks each of them, and the Pi itself: temperature, power (under-voltage) and SD card errors.
 
@@ -153,7 +153,7 @@ SERVER_KIT_2_SOURCE=~/pi-sensor                      # a folder on this computer
 
 A **git** source deploys the latest commit of the server's branch, so push first. A **folder** source copies the files as they are now, with no git: what the folder's `.gitignore` lists is left out, and the server keeps its own `.env`, virtualenv, `vendor` and `storage`. Files you delete in the folder are deleted on the server. (`SERVER_KIT_n_REPO` is the old name and still works.) The app's folder on the server follows the source's name and can't be set: `/srv/apps/<name>` for a Python project, `/var/www/<name>` for a Laravel app (`SERVER_KIT_n_PATH` is gone; a leftover line is refused with that explanation).
 
-**A Pi's web page:** a `pi-python-http` source can end in `:PORT` too (`git@github.com:you/pi-sensor.git:80`). That port is the one the project is told to listen on (deploy gives its services `PORT`, after the project's own `.env`, so it wins), the firewall opens it for your local network instead of the type's port 80, and a port below 1024 is allowed for its services. A `pi-python` source takes no port: that type opens only SSH.
+**A Pi's web page:** a `pi-python-http` source can end in `:PORT` too (`git@github.com:you/pi-sensor.git:80`). That port is the one the project is told to listen on (deploy gives its services `PORT`, after the project's own `.env`, so it wins), the firewall opens it (to your `SSH_FROM` addresses) instead of the type's port 80, and a port below 1024 is allowed for its services. A `pi-python` source takes no port: that type opens only SSH.
 
 ## Several Laravel apps on one server
 
@@ -186,7 +186,7 @@ A server's type says what it is. server-kit grows one type at a time:
 | `laravel-caddy` | supported | Laravel behind Caddy over HTTPS: medium to heavy load websites |
 | `laravel-nginx` | planned | Laravel behind nginx: high-volume websites |
 | `pi-python` | supported, not yet run on a real Pi | Python on a Raspberry Pi: sensors that push data out, no port open but SSH |
-| `pi-python-http` | supported, not yet run on a real Pi | The same, with a browser page on port 80 for the local network |
+| `pi-python-http` | supported, not yet run on a real Pi | The same, with a browser page on port 80 for your `SSH_FROM` addresses |
 
 The standards live in the package, so `composer update` brings new checks and fixes. **A normal project needs no config file: everything about a server is in `.env`.** Only to change a standard, `composer server config` writes a short `config/server-kit.php` that holds **only what your project does differently**: every line starts as a comment showing the standard value. The common changes:
 

@@ -82,9 +82,9 @@ return [
             'services' => ['ssh', 'cron'],
             'check_list' => 'python',
         ],
-        // The same, with a browser page: port 80 (plain HTTP) for the local network only.
+        // The same, with a browser page: port 80 (plain HTTP), open to the addresses in SSH_FROM.
         'pi-python-http' => [
-            'about' => 'Python on a Raspberry Pi with a browser page on port 80 (local network)',
+            'about' => 'Python on a Raspberry Pi with a browser page on port 80 (for your SSH_FROM addresses)',
             'supported' => true,
             'app' => 'python',
             'services' => ['ssh', 'http', 'cron'],
@@ -107,8 +107,8 @@ return [
         'caddy' => ['443/tcp' => 'any'],
         // HTTPS only, like Caddy: certificates come from Let's Encrypt's DNS challenge, so port 80 stays closed.
         'nginx' => ['443/tcp' => 'any'],
-        // A Pi's browser page: plain HTTP, so only from the local network (firewall.sources.lan), never the internet.
-        'http' => ['80/tcp' => 'lan'],
+        // A Pi's browser page: plain HTTP, so only from who may SSH in (SERVER_KIT_SSH_FROM, or SERVER_KIT_n_SSH_FROM).
+        'http' => ['80/tcp' => 'admin'],
         // 'my-dashboard' => ['8080/tcp' => '192.168.1.0/24'],
     ],
 
@@ -242,11 +242,8 @@ return [
             // by commas, each with an optional label (home=203.0.113.7,lan=192.168.1.0/24). SERVER_KIT_n_SSH_FROM replaces it for one server. Empty = nobody,
             // and `server:setup` offers to add the address you connect from.
             'admin' => class_exists(ServerList::class) ? ServerList::addresses(env('SERVER_KIT_SSH_FROM')) : [],
-            // The local network: private address ranges only. Narrow it to yours: ['192.168.1.0/24'].
-            'lan' => ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
             // 'office' => ['203.0.113.10'],
             // 'home'   => ['198.51.100.25'],
-            // 'lan'    => ['192.168.1.0/24'],
         ],
 
         // true = any allow rule on the server that no service opens fails.

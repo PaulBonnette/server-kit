@@ -156,7 +156,7 @@ class DeployTest extends TestCase
             ->expectsQuestion("Server's IP address or domain", 'not a host!')
             ->expectsQuestion("Server's IP address or domain", '203.0.113.9')
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'test')
-            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors that push data out, no port open but SSH', 'Python on a Raspberry Pi with a browser page on port 80 (local network)', 'laravel-caddy', 'laravel-nginx', 'pi-python', 'pi-python-http'])
+            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors that push data out, no port open but SSH', 'Python on a Raspberry Pi with a browser page on port 80 (for your SSH_FROM addresses)', 'laravel-caddy', 'laravel-nginx', 'pi-python', 'pi-python-http'])
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('root@203.0.113.9')
             ->assertSuccessful();
@@ -436,7 +436,7 @@ class DeployTest extends TestCase
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'production')
             ->expectsOutputToContain('production is taken')
             ->expectsQuestion('Alias for it, like website or staging (lowercase letters and digits; also its database name)', 'staging')
-            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors that push data out, no port open but SSH', 'Python on a Raspberry Pi with a browser page on port 80 (local network)', 'laravel-caddy', 'laravel-nginx', 'pi-python', 'pi-python-http'])
+            ->expectsChoice('What kind of server is it?', 'laravel-caddy', ['Laravel behind Caddy over HTTPS: medium to heavy load websites', 'Laravel behind nginx: high-volume websites (not yet supported)', 'Python on a Raspberry Pi: sensors that push data out, no port open but SSH', 'Python on a Raspberry Pi with a browser page on port 80 (for your SSH_FROM addresses)', 'laravel-caddy', 'laravel-nginx', 'pi-python', 'pi-python-http'])
             ->expectsQuestion('Log in as (a new cloud server: root)', 'root')
             ->expectsOutputToContain('config/server-kit.php written')
             ->expectsOutputToContain('composer server setup --server=staging')

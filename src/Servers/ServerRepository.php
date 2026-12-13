@@ -215,7 +215,7 @@ final class ServerRepository
             $config['source'] = $source;
             $parsed = \PaulBonnette\ServerKit\Deploy\Source::parse($source);
             if ($app === 'python' && $parsed->hasPort()) {
-                // The project's page: on this port, which the firewall opens for the local network instead of the type's 80.
+                // The project's page: on this port, which the firewall opens instead of the type's 80.
                 $config['python']['port'] = $parsed->port();
                 foreach ((array) ($config['firewall']['rules'] ?? []) as $i => $rule) {
                     if (($rule['comment'] ?? '') === 'http') {

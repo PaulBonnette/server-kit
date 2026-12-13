@@ -30,13 +30,13 @@ return [
     |   laravel-caddy   supported          Laravel behind Caddy over HTTPS: medium to heavy load websites
     |   laravel-nginx   not yet supported  Laravel behind nginx: high-volume websites
     |   pi-python       supported          Python on a Raspberry Pi: sensors that push data out, no port open but SSH
-    |   pi-python-http  supported          Python on a Raspberry Pi with a browser page on port 80 (local network)
+    |   pi-python-http  supported          Python on a Raspberry Pi with a browser page on port 80 (for your SSH_FROM addresses)
     |
     |   service   opens
     |   ssh       22/tcp from 'admin' (SERVER_KIT_SSH_FROM in .env)
     |   caddy     443/tcp from anyone (certificates come over 443, so 80 stays closed)
     |   nginx     80/tcp and 443/tcp from anyone
-    |   http      80/tcp from the local network (firewall.sources.lan)
+    |   http      80/tcp from 'admin' (the same addresses as SSH)
     |
     | The app's database: add one of postgresql, mysql or mariadb to a type's
     | services. Setup installs it (no port opened: it's reachable from the
@@ -51,14 +51,14 @@ return [
     // ],
 
     // Your own services, and the ports they open: 'any', 'admin', a source name below, or addresses.
-    // 'services' => ['my-dashboard' => ['8080/tcp' => 'lan']],
+    // 'services' => ['my-dashboard' => ['8080/tcp' => 'admin']],
 
     // Who logs in to set servers up (with sudo), and who owns and runs the app (no sudo).
     // 'security' => ['user' => 'admin'],
     // 'app' => ['user' => 'deploy'],
 
     // Who may connect, by name, besides SERVER_KIT_SSH_FROM ('admin') in .env.
-    // 'firewall' => ['sources' => ['office' => ['203.0.113.10'], 'lan' => ['192.168.1.0/24']]],
+    // 'firewall' => ['sources' => ['office' => ['203.0.113.10']]],
 
     // A phone message when these users log in: 'always', 'first-time' or false.
     // 'security' => ['login_alerts' => ['root' => 'always', 'admin' => 'always']],

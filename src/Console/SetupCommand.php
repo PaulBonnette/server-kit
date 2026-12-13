@@ -274,7 +274,7 @@ class SetupCommand extends Command
         foreach (FirewallPlan::overview($policy, $status, $client, $port) as $line) {
             $this->line('  '.(str_starts_with($line, '✓') ? '<fg=green>✓</>'.substr($line, strlen('✓')) : $line));
         }
-        $this->line("  Who may SSH in is set by SERVER_KIT_SSH_FROM in .env. After a change: composer server setup --server={$server->name} --no-upgrade");
+        $this->line("  Who may SSH in (and open a Pi's web page) is set by SERVER_KIT_SSH_FROM in .env, or this server's SERVER_KIT_n_SSH_FROM. After a change: composer server setup --server={$server->name} --no-upgrade");
         if (! $this->go('Switch the firewall on with these rules?', true)) {
             return false;
         }
@@ -319,19 +319,13 @@ class SetupCommand extends Command
             $now === [] => 'SSH is open to nobody.',
             default => 'SSH is open to '.implode(', ', $now).'.',
         }." Your current IP is <options=bold>{$client}</>.");
-        // On a home or office network, the whole network is what you usually mean.
-        $network = $this->option('yes') ? null : FirewallPolicy::localNetwork($client);
-        $label = null;
-        if ($network !== null && $this->confirm("Allow SSH from your whole network ({$network})?", true)) {
-            $client = $network;
-            $label = 'lan';
-        } elseif (! $this->go($admin === [] ? "Allow SSH only from {$client}?" : "Also allow SSH from {$client}?")) {
+        if (! $this->go($admin === [] ? "Allow SSH only from {$client}?" : "Also allow SSH from {$client}?")) {
             return null;
         }
 
         $env = EnvFile::path($this->laravel);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
-        [$updated, $key] = EnvFile::addSshFrom($content, $server->name, $client, $label);
+        [$updated, $key] = EnvFile::addSshFrom($content, $server->name, $client);
         if (@file_put_contents($env, $updated) === false) {
             $this->components->warn("Couldn't write .env: add {$key}={$client} to it yourself, or the next health check fails.");
         } else {

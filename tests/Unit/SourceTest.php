@@ -278,8 +278,8 @@ class SourceTest extends TestCase
         config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python-http', 'source' => '~/pi-sensor:8080']]]);
         $high = (new ServerRepository((array) config('server-kit')))->find('pi');
         $ports = array_map(fn ($r) => $r['port'].'/'.implode(',', $r['from']), $high->setting('firewall.rules'));
-        $this->assertContains('8080/lan', $ports, 'the type\'s port 80 becomes this port, for the local network');
-        $this->assertNotContains('80/lan', $ports);
+        $this->assertContains('8080/admin', $ports, 'the type\'s port 80 becomes this port, for the SSH_FROM addresses');
+        $this->assertNotContains('80/admin', $ports);
     }
 
     public function test_entries_for_one_machine_must_agree_about_it(): void
@@ -348,5 +348,13 @@ class SourceTest extends TestCase
         $this->assertSame('https://example.com', $url('example.com'));
         $this->assertSame('https://example.com', $url('https://example.com/'));
         $this->assertSame('http://example.com', $url('example.com', 'git@github.com:you/shop.git:80'));
+    }
+
+    public function test_a_pis_web_page_is_open_to_exactly_its_ssh_from_addresses(): void
+    {
+        $pi = $this->server(['type' => 'pi-python-http', 'ssh_from' => 'lan=192.168.1.0/24']);
+        $rules = array_map(fn ($r) => $r->port.' '.$r->source, \PaulBonnette\ServerKit\Firewall\FirewallPolicy::fromConfig($pi->setting('firewall'))->rules);
+
+        $this->assertSame(['22 192.168.1.0/24', '80 192.168.1.0/24'], $rules);
     }
 }

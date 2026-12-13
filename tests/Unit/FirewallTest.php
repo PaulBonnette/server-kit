@@ -121,12 +121,4 @@ class FirewallTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         FirewallPolicy::fromConfig(['rules' => [['port' => 22, 'from' => ['offfice']]]]);
     }
-
-    public function test_local_network_of_a_private_address(): void
-    {
-        $this->assertSame('192.168.1.0/24', \PaulBonnette\ServerKit\Firewall\FirewallPolicy::localNetwork('192.168.1.104'));
-        $this->assertSame('10.0.7.0/24', \PaulBonnette\ServerKit\Firewall\FirewallPolicy::localNetwork('10.0.7.9'));
-        $this->assertNull(\PaulBonnette\ServerKit\Firewall\FirewallPolicy::localNetwork('203.0.113.9'));
-        $this->assertNull(\PaulBonnette\ServerKit\Firewall\FirewallPolicy::localNetwork('2001:db8::1'));
-    }
 }

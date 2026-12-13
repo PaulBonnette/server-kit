@@ -94,18 +94,6 @@ final class FirewallPolicy
         return $bits === null || (ctype_digit($bits) && (int) $bits <= $max);
     }
 
-    /** The home or office network of a private IPv4 address (192.168.1.104 → 192.168.1.0/24), or null for any other address. */
-    public static function localNetwork(string $ip): ?string
-    {
-        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false
-            || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE) !== false) {
-            return null;
-        }
-        $parts = explode('.', $ip);
-
-        return "{$parts[0]}.{$parts[1]}.{$parts[2]}.0/24";
-    }
-
     /** Whether a connection from $ip to $port/$proto would be let in. */
     public function allows(string $ip, int $port, string $proto = 'tcp'): bool
     {
