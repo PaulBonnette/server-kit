@@ -39,15 +39,15 @@ class ProjectsTest extends TestCase
         $this->assertSame(['../shop' => ['deploy', 'website']], $this->plan('deploy', 'website'));
         $this->assertSame(['.' => ['ssh', 'pi']], $this->plan('ssh', 'pi'));
         $this->assertSame(['../blog' => ['branch', 'main', '--server=blog']], $this->plan('branch', 'main', '--server=blog'));
-        $this->assertSame(['.' => ['health', 'pi'], '../shop' => ['health', 'website']], $this->plan('health', 'pi', 'website'));
-        $this->assertSame(['.' => ['health', '--server=pi'], '../shop' => ['health', '--server=website']], $this->plan('health', '--server=pi,website'));
+        $this->assertSame(['../shop' => ['health', 'website']], $this->plan('health', 'website'), 'one server: in its project, with its code');
     }
 
-    public function test_looking_covers_every_project_and_changing_does_not(): void
+    public function test_looking_sees_every_project_as_one_list_and_changing_does_not(): void
     {
-        $this->assertSame(['.', '../shop', '../blog'], array_keys($this->plan('health', '--list')));
+        $this->assertSame(['*' => ['health', '--list']], $this->plan('health', '--list'));
+        $this->assertSame(['*' => ['list']], $this->plan('list'));
+        $this->assertSame(['*' => ['health', 'pi', 'website']], $this->plan('health', 'pi', 'website'));
         $this->assertSame(['.'], array_keys($this->plan('setup')));
-        $this->assertSame(['.'], array_keys($this->plan('health', '--json')));
     }
 
     public function test_two_projects_with_the_same_alias_are_refused(): void
@@ -63,7 +63,7 @@ class ProjectsTest extends TestCase
         unlink("{$this->root}/blog/artisan");
         file_put_contents("{$this->root}/ops/.env", "SERVER_KIT_PROJECTS=shop,blog\n");   // bare names: the folders beside ops
 
-        $this->assertSame(['shop', 'blog'], array_keys($this->plan('health')), 'nothing of its own here to check');
+        $this->assertSame(['*'], array_keys($this->plan('health')));
         $this->assertSame(['blog' => ['deploy', 'blog']], $this->plan('deploy', 'blog'));
         $this->assertFalse(Projects::runsItself("{$this->root}/blog"));
         $this->assertTrue(Projects::runsItself("{$this->root}/shop"));

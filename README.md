@@ -124,7 +124,7 @@ Each project keeps its own servers in its own `.env`. A folder beside them can c
 SERVER_KIT_PROJECTS=~/portfolio,~/shop
 ```
 
-There, `composer server health`, `list`, `info` and `access` show its own servers and then each project's, and `composer server deploy portfolio` (or `setup`, `ssh`, ...) runs in the project that has that alias, with its `.env`, config and code. A listed folder doesn't need server-kit, or Laravel: a Pi's Python project can keep its `SERVER_KIT_` lines in its own `.env`, and the command then runs here with that file (a setting for every server that it doesn't have, such as `SERVER_KIT_SSH_FROM`, comes from here). Aliases must differ between projects. It works with `composer server`, not with `php artisan server:...`.
+There, `composer server health`, `list`, `info` and `access` see every project's servers as one list, as if their lines were all in this `.env`, so `health --list` and `list` are one table. Projects that put different settings on the same machine are refused, naming the line to change. `composer server deploy portfolio` (or `setup`, `ssh`, ...) runs in the project that has that alias, with its `.env`, config and code. A listed folder doesn't need server-kit, or Laravel: a Pi's Python project can keep its `SERVER_KIT_` lines in its own `.env`, and the command then runs here with that file (a setting for every server that it doesn't have, such as `SERVER_KIT_SSH_FROM`, comes from here). Aliases must differ between projects. It works with `composer server`, not with `php artisan server:...`.
 
 ## Raspberry Pi (`pi-python`)
 

@@ -28,6 +28,10 @@ class ServerKitServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // `composer server` looking across SERVER_KIT_PROJECTS: their servers join this folder's.
+        if (getenv('SERVER_KIT_MERGE') !== false) {
+            config(['server-kit.servers' => \PaulBonnette\ServerKit\Console\MergeProjects::into((array) config('server-kit.servers', []), $this->app->basePath())]);
+        }
         // `composer server` for a folder of SERVER_KIT_PROJECTS that can't run server-kit itself.
         if (($home = (string) getenv('SERVER_KIT_HOME')) !== '') {
             \PaulBonnette\ServerKit\Console\HomeFolder::use($this->app, $home);

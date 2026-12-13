@@ -377,4 +377,21 @@ class SourceTest extends TestCase
         $this->app->useEnvironmentPath($before);
         exec('rm -rf '.escapeshellarg($home));
     }
+
+    public function test_listed_projects_join_this_folders_servers(): void
+    {
+        $root = sys_get_temp_dir().'/sk-merge-'.getmypid();
+        @mkdir("{$root}/ops", 0777, true);
+        @mkdir("{$root}/shop", 0777, true);
+        touch("{$root}/shop/artisan");
+        file_put_contents("{$root}/ops/.env", "SERVER_KIT_PROJECTS=shop\n");
+        file_put_contents("{$root}/shop/.env", "SERVER_KIT_SSH_FROM=office=198.51.100.9\nSERVER_KIT_1_ALIAS=website\nSERVER_KIT_1_HOST=203.0.113.7\n");
+
+        $all = \PaulBonnette\ServerKit\Console\MergeProjects::into(['pi' => ['host' => '192.168.1.20', 'type' => 'pi-python']], "{$root}/ops");
+        exec('rm -rf '.escapeshellarg($root));
+
+        $this->assertSame(['pi', 'website'], array_keys($all));
+        $this->assertSame('office=198.51.100.9', $all['website']['ssh_from'], 'its own project\'s list');
+        $this->assertSame("{$root}/shop", $all['website']['source'], 'no git origin: the folder is the code');
+    }
 }

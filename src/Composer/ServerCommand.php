@@ -39,11 +39,13 @@ class ServerCommand extends BaseCommand
             return 1;
         }
 
-        // This folder, and each project (SERVER_KIT_PROJECTS) the command reaches into.
+        // Here, with every project's servers merged in, or in the project (SERVER_KIT_PROJECTS) that has the server named.
         $status = 0;
         foreach ($plan as $folder => $args) {
             $cwd = $env = null;
-            if ($folder !== '.') {
+            if ($folder === Projects::MERGED) {
+                $env = ['SERVER_KIT_MERGE' => '1'] + getenv();
+            } elseif ($folder !== '.') {
                 $output->writeln("\n<options=bold>── {$folder} ──</>");
                 $path = Projects::listed((string) getcwd())[$folder];
                 if (Projects::runsItself($path)) {

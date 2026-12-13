@@ -10,8 +10,11 @@ namespace PaulBonnette\ServerKit\Composer;
  */
 final class Projects
 {
-    /** With no server named, these cover every project too: they only look. */
-    private const ALL = ['list', 'health', 'info', 'access', 'audit'];
+    /** These only look: they see every project's servers as one list (Console\\MergeProjects). */
+    private const LOOK = ['list', 'health', 'info', 'access', 'audit'];
+
+    /** The folder key of a run here with every project's servers. */
+    public const MERGED = '*';
 
     /** These need no server to be named, even when this folder has none of its own. */
     private const NO_SERVER = ['add', 'config', 'selftest'];
@@ -55,13 +58,12 @@ final class Projects
             }
         }
 
+        $sub = $rest[0] ?? '';
+        $homes = array_unique(array_merge([], ...array_values(array_map('array_values', $named))));
+        if (in_array($sub, self::LOOK, true) && count($homes) !== 1) {
+            return [self::MERGED => $rest];
+        }
         if ($named === []) {
-            $sub = $rest[0] ?? '';
-            if (in_array($sub, self::ALL, true) && ! in_array('--json', $rest, true)) {
-                $others = array_map(fn () => $rest, $projects);
-
-                return $mine === [] ? $others : ['.' => $rest] + $others;
-            }
             if ($mine === [] && $theirs !== [] && ! in_array($sub, self::NO_SERVER, true)) {
                 throw new \RuntimeException('Say which server: composer server '.$sub.' NAME, where NAME is one of '.implode(', ', array_keys($theirs)).'.');
             }
