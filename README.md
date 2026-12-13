@@ -116,6 +116,16 @@ SERVER_KIT_1_QUEUES=high,default,emails   # optional: every worker serves these,
 
 `.env` also gets `SERVER_KIT_NTFY_TOPIC` for login alerts. Keep both out of git.
 
+### One folder that sees every project
+
+Each project keeps its own servers in its own `.env`. A folder beside them can cover them all, with nothing copied:
+
+```dotenv
+SERVER_KIT_PROJECTS=~/portfolio,~/shop
+```
+
+There, `composer server health`, `list`, `info` and `access` show its own servers and then each project's, and `composer server deploy portfolio` (or `setup`, `ssh`, ...) runs in the project that has that alias, with its `.env`, config and code. Every listed project needs server-kit installed, and aliases must differ between projects. It works with `composer server`, not with `php artisan server:...`.
+
 ## Raspberry Pi (`pi-python`)
 
 *Supported, but not yet run on a real Pi: try it on one you can reflash.*
