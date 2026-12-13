@@ -138,7 +138,7 @@ SERVER_KIT_2_APT_INSTALL=GPIO              # apt packages for its hardware (GPIO
 
 **A browser page: `pi-python-http`.** `pi-python` opens no port but SSH, so a project that only pushes its readings out needs nothing more. A project with a web page (a dashboard on port 80) uses `SERVER_KIT_n_TYPE=pi-python-http` instead: the same, plus port 80 (plain HTTP) **for the local network only**, never the internet. Deploy lets the project's programs listen on port 80 without running as root. By default "the local network" is any private address (`10.x`, `172.16-31.x`, `192.168.x`): narrow it to yours with `firewall.sources.lan` in the config, for example `['192.168.1.0/24']`.
 
-**Several projects on one Pi:** each is its own server in `.env`: the same host, its own alias, folder, user, virtualenv and units. `composer server health` checks each project's units, and the Pi itself: temperature, power (under-voltage) and SD card errors.
+**One project per Pi, as many programs as it needs:** a Pi takes one Python entry in `.env` (a second one with the same `HOST` is refused). That one project can run several programs: give each its own `.service` (and `.timer`) in its `systemd/` folder. `composer server health` checks each of them, and the Pi itself: temperature, power (under-voltage) and SD card errors.
 
 ## Where the code comes from
 

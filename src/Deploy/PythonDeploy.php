@@ -8,9 +8,8 @@ use PaulBonnette\ServerKit\Setup\UserSetup;
 
 /**
  * Shell scripts for deploying a Python project (types with 'app' => 'python'): its own
- * user, a virtualenv, its .env, and systemd units. Several projects can share one
- * machine: each is its own server in .env (same host, its own alias and folder), and
- * each has its own user, folder, virtualenv and units.
+ * user, a virtualenv, its .env, and systemd units. A machine runs one Python project
+ * (Provision::hostProblem refuses a second), which may have many programs.
  *
  * The units come from the project: its `systemd/` folder (the .service and .timer
  * files it ships, with their User=, Group= and folder put right for this server).
