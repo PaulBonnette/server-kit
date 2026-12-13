@@ -275,7 +275,7 @@ class SetupCommand extends Command
             $this->line('  '.(str_starts_with($line, '✓') ? '<fg=green>✓</>'.substr($line, strlen('✓')) : $line));
         }
         $this->line("  Who may SSH in: SERVER_KIT_SSH_FROM in .env (addresses or subnets, comma separated, each can have a label: home=203.0.113.7,lan=192.168.1.0/24). After a change: composer server setup --server={$server->name} --no-upgrade");
-        if (! $this->go('Switch the firewall on with these rules?')) {
+        if (! $this->go('Switch the firewall on with these rules?', true)) {
             return false;
         }
 
@@ -291,7 +291,7 @@ class SetupCommand extends Command
             foreach ($removals->summary as $line) {
                 $this->line("  - {$line}");
             }
-            if ($this->go('Remove these rules, which are not in the config?')) {
+            if ($this->go('Remove these rules, which are not in the config?', true)) {
                 if ($this->remote($master, $server, Provision::commands($removals->commands, 'rules not in the config removed')) === null) {
                     return false;
                 }
@@ -421,9 +421,9 @@ class SetupCommand extends Command
     }
 
     /** A change to the server: --yes says yes; asked, Enter says no and nothing happens. */
-    private function go(string $question): bool
+    private function go(string $question, bool $default = false): bool
     {
-        return $this->option('yes') || $this->confirm($question, false);
+        return $this->option('yes') || $this->confirm($question, $default);
     }
 
     private function ask_(string $question, bool $default): bool
