@@ -323,7 +323,7 @@ class SetupCommand extends Command
             return null;
         }
 
-        $env = EnvFile::path($this->laravel);
+        $env = EnvFile::pathFor($this->laravel, $server);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         // The whole list in force, then this address: a .env with no list of its own must not end up with only the new one.
         $updated = $content;

@@ -63,7 +63,7 @@ class EditCommand extends Command
             return self::FAILURE;
         }
 
-        $env = EnvFile::path($this->laravel);
+        $env = EnvFile::pathFor($this->laravel, $server);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         if (EnvFile::serverIndex($content, $server->name) === null) {
             $this->components->error("{$server->name} isn't in .env (no SERVER_KIT_n_ALIAS={$server->name} line): edit it where it's defined, e.g. config/server-kit.php.");
@@ -120,7 +120,7 @@ class EditCommand extends Command
 
             return self::FAILURE;
         }
-        self::loadServersFrom($content);
+        self::loadServersFrom($content, (string) $server->setting('home', ''));
 
         foreach ($new as $field => $value) {
             if ($field === 'db-password') {   // never shown

@@ -18,6 +18,9 @@ final class ServerRepository
     /** @return array<string, Server> keyed by name */
     public function all(): array
     {
+        if (isset($this->config['projects_problem'])) {
+            throw new InvalidArgumentException($this->config['projects_problem']);
+        }
         $servers = [];
         foreach ($this->config['servers'] ?? [] as $name => $entry) {
             $servers[$name] = $this->make((string) $name, (array) $entry);
@@ -213,6 +216,9 @@ final class ServerRepository
         $interfaces = [...(in_array('gpio', $words('apt_install'), true) ? ['i2c', 'spi'] : []), ...$words('interfaces')];
         if ($interfaces !== []) {
             $config['pi']['interfaces'] = array_values(array_unique([...(array) ($config['pi']['interfaces'] ?? []), ...$interfaces]));
+        }
+        if (isset($entry['home'])) {   // its lines are in another folder's .env (SERVER_KIT_PROJECTS)
+            $config['home'] = (string) $entry['home'];
         }
         $web = $app === 'laravel' || in_array('http', (array) ($def['services'] ?? []), true);
         if (($source = self::source($name, $entry, $app, $web, $type)) !== null) {

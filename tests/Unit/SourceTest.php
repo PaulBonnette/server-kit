@@ -359,39 +359,42 @@ class SourceTest extends TestCase
         $this->assertSame(['22 192.168.1.0/24', '80 192.168.1.0/24'], $rules);
     }
 
-    public function test_a_listed_folder_is_read_from_its_own_env(): void
-    {
-        $home = sys_get_temp_dir().'/sk-home-'.getmypid();
-        @mkdir($home);
-        file_put_contents("{$home}/.env", "SERVER_KIT_1_ALIAS=pi\nSERVER_KIT_1_TYPE=pi-python\nSERVER_KIT_1_HOST=192.168.1.20   # at home\n");
-        config(['server-kit.firewall.sources.admin' => ['198.51.100.25']]);
-        $before = $this->app->environmentPath();
-
-        \PaulBonnette\ServerKit\Console\HomeFolder::use($this->app, $home);
-        $pi = (new ServerRepository((array) config('server-kit')))->find('pi');
-
-        $this->assertSame('192.168.1.20', $pi->host);
-        $this->assertSame(['198.51.100.25'], $pi->setting('firewall.sources.admin'), 'it has no list of its own: the one here');
-        $this->assertSame("{$home}/.env", \PaulBonnette\ServerKit\Console\EnvFile::path($this->app), 'changes are written there');
-
-        $this->app->useEnvironmentPath($before);
-        exec('rm -rf '.escapeshellarg($home));
-    }
-
-    public function test_listed_projects_join_this_folders_servers(): void
+    public function test_listed_folders_env_files_count_as_this_one(): void
     {
         $root = sys_get_temp_dir().'/sk-merge-'.getmypid();
         @mkdir("{$root}/ops", 0777, true);
         @mkdir("{$root}/shop", 0777, true);
+        @mkdir("{$root}/sensor", 0777, true);
         touch("{$root}/shop/artisan");
-        file_put_contents("{$root}/ops/.env", "SERVER_KIT_PROJECTS=shop\n");
+        file_put_contents("{$root}/ops/.env", "SERVER_KIT_PROJECTS=shop, sensor   # beside this one\n");
         file_put_contents("{$root}/shop/.env", "SERVER_KIT_SSH_FROM=office=198.51.100.9\nSERVER_KIT_1_ALIAS=website\nSERVER_KIT_1_HOST=203.0.113.7\n");
+        file_put_contents("{$root}/sensor/.env", "SERVER_KIT_1_ALIAS=pi\nSERVER_KIT_1_TYPE=pi-python\nSERVER_KIT_1_HOST=192.168.1.20   # at home\n");
 
-        $all = \PaulBonnette\ServerKit\Console\MergeProjects::into(['pi' => ['host' => '192.168.1.20', 'type' => 'pi-python']], "{$root}/ops");
-        exec('rm -rf '.escapeshellarg($root));
+        config(['server-kit.servers' => \PaulBonnette\ServerKit\Console\MergeProjects::into([], "{$root}/ops")]);
+        $all = (new ServerRepository((array) config('server-kit')))->all();
 
-        $this->assertSame(['pi', 'website'], array_keys($all));
-        $this->assertSame('office=198.51.100.9', $all['website']['ssh_from'], 'its own project\'s list');
-        $this->assertSame("{$root}/shop", $all['website']['source'], 'no git origin: the folder is the code');
+        $this->assertSame(['website', 'pi'], array_keys($all));
+        $this->assertSame(['198.51.100.9'], $all['website']->setting('firewall.sources.admin'), 'its own file\'s list');
+        $this->assertSame('192.168.1.20', $all['pi']->host);
+        $this->assertSame("{$root}/shop/.env", \PaulBonnette\ServerKit\Console\EnvFile::pathFor($this->app, $all['website']), 'changes are written there');
+        \PaulBonnette\ServerKit\Project::use($all['website']);
+        $this->assertSame("{$root}/shop", \PaulBonnette\ServerKit\Project::path(), 'its code is there');
+        \PaulBonnette\ServerKit\Project::use($all['pi']);
+        $this->assertNotSame("{$root}/sensor", \PaulBonnette\ServerKit\Project::path(), 'not a Laravel project');
+
+        file_put_contents("{$root}/sensor/.env", "SERVER_KIT_1_ALIAS=website\nSERVER_KIT_1_HOST=192.0.2.9\n");
+        try {
+            \PaulBonnette\ServerKit\Console\MergeProjects::into([], "{$root}/ops");
+            $this->fail('two files with one alias');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('both have a server called website', $e->getMessage());
+        }
+        file_put_contents("{$root}/ops/.env", "SERVER_KIT_PROJECTS=shoop\n");
+        $this->expectExceptionMessage('lists shoop, and there is no such folder');
+        try {
+            \PaulBonnette\ServerKit\Console\MergeProjects::into([], "{$root}/ops");
+        } finally {
+            exec('rm -rf '.escapeshellarg($root));
+        }
     }
 }

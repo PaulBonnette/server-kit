@@ -28,13 +28,13 @@ class ServerKitServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // `composer server` looking across SERVER_KIT_PROJECTS: their servers join this folder's.
-        if (getenv('SERVER_KIT_MERGE') !== false) {
-            config(['server-kit.servers' => \PaulBonnette\ServerKit\Console\MergeProjects::into((array) config('server-kit.servers', []), $this->app->basePath())]);
-        }
-        // `composer server` for a folder of SERVER_KIT_PROJECTS that can't run server-kit itself.
-        if (($home = (string) getenv('SERVER_KIT_HOME')) !== '') {
-            \PaulBonnette\ServerKit\Console\HomeFolder::use($this->app, $home);
+        // SERVER_KIT_PROJECTS: those folders' servers join this one's. A mistake in the list is told when servers are read.
+        if ($this->app->runningInConsole()) {
+            try {
+                config(['server-kit.servers' => \PaulBonnette\ServerKit\Console\MergeProjects::into((array) config('server-kit.servers', []), $this->app->basePath())]);
+            } catch (\InvalidArgumentException $e) {
+                config(['server-kit.projects_problem' => $e->getMessage()]);
+            }
         }
         if (! $this->app->runningInConsole()) {
             return;

@@ -30,50 +30,9 @@ class ServerCommand extends BaseCommand
             return 1;
         }
 
-        $rest = self::arguments($_SERVER['argv'] ?? []);
-        try {
-            $plan = $command[2] === 'list' ? ['.' => $rest] : Projects::plan((string) getcwd(), $rest);
-        } catch (\RuntimeException $e) {
-            $output->writeln("<error>{$e->getMessage()}</error>");
+        $process = proc_open($command, [STDIN, STDOUT, STDERR], $pipes);
 
-            return 1;
-        }
-
-        // Here, with every project's servers merged in, or in the project (SERVER_KIT_PROJECTS) that has the server named.
-        $status = 0;
-        foreach ($plan as $folder => $args) {
-            $cwd = $env = null;
-            if ($folder === Projects::MERGED) {
-                $env = ['SERVER_KIT_MERGE' => '1'] + getenv();
-            } elseif ($folder !== '.') {
-                $output->writeln("\n<options=bold>── {$folder} ──</>");
-                $path = Projects::listed((string) getcwd())[$folder];
-                if (Projects::runsItself($path)) {
-                    $cwd = $path;
-                } else {
-                    $env = ['SERVER_KIT_HOME' => $path] + getenv();
-                }
-            }
-            $run = self::artisanCommand(['composer', 'server', ...$args]);
-            $process = proc_open($run, [STDIN, STDOUT, STDERR], $pipes, $cwd, $env);
-            $status = max($status, is_resource($process) ? proc_close($process) : 1);
-        }
-
-        return $status;
-    }
-
-    /**
-     * What follows `server` in composer's argv, without composer's own flags.
-     *
-     * @param  list<string>  $argv
-     * @return list<string>
-     */
-    public static function arguments(array $argv): array
-    {
-        $index = array_search('server', $argv, true);
-        $rest = $index === false ? [] : array_slice($argv, $index + 1);
-
-        return array_values(array_filter($rest, fn ($a) => ! in_array($a, ['--no-plugins', '--no-scripts', '-n', '--no-interaction'], true)));
+        return is_resource($process) ? proc_close($process) : 1;
     }
 
     /**
@@ -84,7 +43,11 @@ class ServerCommand extends BaseCommand
      */
     public static function artisanCommand(array $argv, string $php = PHP_BINARY): array
     {
-        $rest = self::arguments($argv);
+        $index = array_search('server', $argv, true);
+        $rest = $index === false ? [] : array_slice($argv, $index + 1);
+
+        // Drop composer's own flags that may follow the command name.
+        $rest = array_values(array_filter($rest, fn ($a) => ! in_array($a, ['--no-plugins', '--no-scripts', '-n', '--no-interaction'], true)));
 
         $sub = $rest[0] ?? null;
         if ($sub === null || str_starts_with($sub, '-') || in_array($sub, ['help', 'commands'], true)) {

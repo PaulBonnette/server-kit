@@ -118,13 +118,13 @@ SERVER_KIT_1_QUEUES=high,default,emails   # optional: every worker serves these,
 
 ### One folder that sees every project
 
-Each project keeps its own servers in its own `.env`. A folder beside them can cover them all, with nothing copied (a bare name such as `shop` means the folder beside this one):
+Each setting is written in one place. A project keeps its servers in its own `.env`, and a folder beside them reads those files as if their lines were its own:
 
 ```dotenv
-SERVER_KIT_PROJECTS=~/portfolio,~/shop
+SERVER_KIT_PROJECTS=~/portfolio,pi-sensor
 ```
 
-There, `composer server health`, `list`, `info` and `access` see every project's servers as one list, as if their lines were all in this `.env`, so `health --list` and `list` are one table. Projects that put different settings on the same machine are refused, naming the line to change. `composer server deploy portfolio` (or `setup`, `ssh`, ...) runs in the project that has that alias, with its `.env`, config and code. A listed folder doesn't need server-kit, or Laravel: a Pi's Python project can keep its `SERVER_KIT_` lines in its own `.env`, and the command then runs here with that file (a setting for every server that it doesn't have, such as `SERVER_KIT_SSH_FROM`, comes from here). Aliases must differ between projects. It works with `composer server`, not with `php artisan server:...`.
+A bare name is the folder beside this one; it needs nothing installed and needn't be a Laravel project. Every command then runs here, with this folder's `config/server-kit.php`, on all the servers. A change to a server (the login user, its branch, an address allowed to SSH) is written to the `.env` it came from, and a deploy builds from that project's code. A setting for every server that a file doesn't have, such as `SERVER_KIT_SSH_FROM`, comes from this folder. Aliases must differ between files.
 
 ## Raspberry Pi (`pi-python`)
 

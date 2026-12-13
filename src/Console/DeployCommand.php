@@ -52,6 +52,8 @@ class DeployCommand extends Command
             return self::FAILURE;
         }
 
+        \PaulBonnette\ServerKit\Project::use($server);
+
         // 1. What the server needs to know, asked once and kept in .env.
         $server = $this->askOnce($server);
         if ($server === null) {
@@ -119,7 +121,7 @@ class DeployCommand extends Command
             if ($this->call('server:setup', ['--server' => $server->name]) !== self::SUCCESS) {
                 return self::FAILURE;
             }
-            $server = $this->reload($server->name);
+            $server = $this->reload($server);
             $probe = $this->probe($ssh, $server);
             if ($probe === null) {
                 return self::FAILURE;
@@ -356,7 +358,7 @@ class DeployCommand extends Command
     /** The app folder and domain: asked the first time, kept in .env. */
     private function askOnce(Server $server): ?Server
     {
-        $env = EnvFile::path($this->laravel);
+        $env = EnvFile::pathFor($this->laravel, $server);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         $changed = false;
 
@@ -388,19 +390,19 @@ class DeployCommand extends Command
         } else {
             $this->components->task('.env: saved', fn () => true);
         }
-        self::loadServersFrom($content);
+        self::loadServersFrom($content, (string) $server->setting('home', ''));
 
-        return $this->reload($server->name);
+        return $this->reload($server);
     }
 
-    private function reload(string $name): Server
+    private function reload(Server $server): Server
     {
-        $env = EnvFile::path($this->laravel);
+        $env = EnvFile::pathFor($this->laravel, $server);
         if (is_readable($env)) {
-            self::loadServersFrom((string) file_get_contents($env));
+            self::loadServersFrom((string) file_get_contents($env), (string) $server->setting('home', ''));
         }
 
-        return (new ServerRepository((array) config('server-kit')))->find($name);
+        return (new ServerRepository((array) config('server-kit')))->find($server->name);
     }
 
     /**

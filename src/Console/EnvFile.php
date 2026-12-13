@@ -32,6 +32,14 @@ final class EnvFile
         return method_exists($app, 'environmentFilePath') ? $app->environmentFilePath() : $app->basePath('.env');
     }
 
+    /** The .env a server's lines are in: its own folder's when SERVER_KIT_PROJECTS listed it, else this one's. */
+    public static function pathFor(\Illuminate\Contracts\Container\Container $app, \PaulBonnette\ServerKit\Servers\Server $server): string
+    {
+        $home = (string) $server->setting('home', '');
+
+        return $home !== '' ? "{$home}/.env" : self::path($app);
+    }
+
     /** Whatever server-kit changes in .env: the notice and SSH_FROM first, and every server with its type. */
     public static function tidy(string $content): string
     {

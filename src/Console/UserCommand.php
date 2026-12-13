@@ -270,7 +270,7 @@ class UserCommand extends Command
             return;
         }
 
-        $env = EnvFile::path($this->laravel);
+        $env = EnvFile::pathFor($this->laravel, $server);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         $updated = EnvFile::setServerUser($content, $server->name, $name);
 
@@ -288,10 +288,18 @@ class UserCommand extends Command
                     $names[] = $other->name;
                 }
             }
-            foreach ($names as $each) {
-                $updated = EnvFile::setServerUser($updated, $each, $name) ?? $updated;
+            // Each entry is in its own folder's .env (SERVER_KIT_PROJECTS), or here.
+            $files = [$env => $updated];
+            foreach (app(\PaulBonnette\ServerKit\Servers\ServerRepository::class)->all() as $other) {
+                if (in_array($other->name, $names, true)) {
+                    $file = EnvFile::pathFor($this->laravel, $other);
+                    $text = $files[$file] ?? (is_readable($file) ? (string) file_get_contents($file) : '');
+                    $files[$file] = EnvFile::setServerUser($text, $other->name, $name) ?? $text;
+                }
             }
-            file_put_contents($env, $updated);
+            foreach ($files as $file => $text) {
+                file_put_contents($file, $text);
+            }
             foreach ($names as $each) {
                 $this->components->task(".env: {$each} now connects as {$name}", fn () => true);
             }

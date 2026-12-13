@@ -37,10 +37,10 @@ class InfoCommand extends Command
             return self::FAILURE;
         }
 
-        $repo = $this->repository();
         $ok = true;
         foreach ($servers as $server) {
-            $ok = $this->show($server, $ssh, $repo) && $ok;
+            \PaulBonnette\ServerKit\Project::use($server);
+            $ok = $this->show($server, $ssh, $this->repository()) && $ok;
         }
 
         return $ok ? self::SUCCESS : self::FAILURE;

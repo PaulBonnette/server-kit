@@ -36,6 +36,7 @@ class BranchCommand extends Command
             return self::SUCCESS;
         }
 
+        \PaulBonnette\ServerKit\Project::use($server);
         $valid = new Process(['git', 'check-ref-format', '--branch', $branch], \PaulBonnette\ServerKit\Project::path());
         $valid->run();
         if (! $valid->isSuccessful() || str_starts_with($branch, '-')) {
@@ -44,7 +45,7 @@ class BranchCommand extends Command
             return self::FAILURE;
         }
 
-        $env = EnvFile::path($this->laravel);
+        $env = EnvFile::pathFor($this->laravel, $server);
         $content = EnvFile::setServerValue(is_readable($env) ? (string) file_get_contents($env) : '', $server->name, 'BRANCH', $branch);
         if ($content === null || @file_put_contents($env, $content) === false) {
             $this->components->error("Couldn't save it to .env: no SERVER_KIT_n_ALIAS={$server->name} line there, or .env isn't writable.");

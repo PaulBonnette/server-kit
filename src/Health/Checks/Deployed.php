@@ -52,6 +52,7 @@ class Deployed extends Check
         if (\PaulBonnette\ServerKit\Deploy\Source::of($server)->isFolder()) {
             return Result::skip('copied from a folder on this computer: there is no git commit to compare');
         }
+        \PaulBonnette\ServerKit\Project::use($server);
         $p = $output->pairs();
         $here = $p['commit'] ?? '';
         if ($here === '') {
@@ -127,12 +128,13 @@ class Deployed extends Check
 
     private static function originCommit(string $branch): ?string
     {
-        if (! array_key_exists($branch, self::$origin)) {
+        $key = \PaulBonnette\ServerKit\Project::path().' '.$branch;
+        if (! array_key_exists($key, self::$origin)) {
             $git = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$branch}"], \PaulBonnette\ServerKit\Project::path(), ['GIT_TERMINAL_PROMPT' => '0'], null, 30);
             $git->run();
-            self::$origin[$branch] = preg_match('/^([0-9a-f]{40})\s/', $git->getOutput(), $m) ? $m[1] : null;
+            self::$origin[$key] = preg_match('/^([0-9a-f]{40})\s/', $git->getOutput(), $m) ? $m[1] : null;
         }
 
-        return self::$origin[$branch];
+        return self::$origin[$key];
     }
 }

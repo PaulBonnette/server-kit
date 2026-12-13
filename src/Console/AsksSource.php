@@ -26,7 +26,7 @@ trait AsksSource
     /** Ask for the source when it is missing and save it; the server as it is now, or null to stop. */
     protected function ensureSource(Server $server): ?Server
     {
-        $env = EnvFile::path($this->laravel);
+        $env = EnvFile::pathFor($this->laravel, $server);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         if (EnvFile::setServerValue($content, $server->name, 'SOURCE', '') === null || ! self::needsSource($server, $content)) {
             return $server;   // not in .env, or it has one
@@ -41,7 +41,7 @@ trait AsksSource
         } else {
             $this->components->task('.env: saved', fn () => true);
         }
-        self::loadServersFrom($content);
+        self::loadServersFrom($content, (string) $server->setting('home', ''));
 
         return (new ServerRepository((array) config('server-kit')))->find($server->name);
     }
@@ -52,6 +52,7 @@ trait AsksSource
      */
     protected function askSource(Server $server): ?string
     {
+        \PaulBonnette\ServerKit\Project::use($server);
         $origin = new Process(['git', 'config', '--get', 'remote.origin.url'], \PaulBonnette\ServerKit\Project::path());
         $origin->run();
         $default = $server->app === 'laravel' && $origin->isSuccessful() && GitRemote::parse($origin->getOutput()) !== null ? trim($origin->getOutput()) : null;

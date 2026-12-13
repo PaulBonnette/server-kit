@@ -109,9 +109,11 @@ trait FirstServer
     }
 
     /** Refresh the configured servers from .env text (after server-kit changed .env). */
-    protected static function loadServersFrom(string $content): void
+    protected static function loadServersFrom(string $content, ?string $home = null): void
     {
-        config(['server-kit.servers' => ServerList::fromEnv(Dotenv::parse($content)) + (array) config('server-kit.servers', [])]);
+        // $home: the text is a listed folder's .env (SERVER_KIT_PROJECTS), read as such.
+        $servers = $home === null || $home === '' ? ServerList::fromEnv(Dotenv::parse($content)) : MergeProjects::entries($home, $content);
+        config(['server-kit.servers' => $servers + (array) config('server-kit.servers', [])]);
     }
 
     private static function validHost(string $host): bool
