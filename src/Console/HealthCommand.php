@@ -172,19 +172,11 @@ class HealthCommand extends Command
         $tagsWidth = array_filter($reports, fn ($r) => $r->server->tags !== []) === [] ? 0
             : max(mb_strlen('Tags'), ...array_values(array_map(fn ($r) => mb_strlen($tags($r)), $reports))) + 2;
 
-        // The counts are padded, so what each server has open lines up after them.
-        $plain = fn (ServerReport $r) => implode('  ', array_filter([
-            $r->count(Status::Ok) ? "{$r->count(Status::Ok)} ✓" : null,
-            $r->count(Status::Warn) ? "{$r->count(Status::Warn)} !" : null,
-            $r->count(Status::Fail) ? "{$r->count(Status::Fail)} ✗" : null,
-        ]));
-        $countWidth = max(mb_strlen('Checks'), ...array_values(array_map(fn ($r) => mb_strlen($plain($r)), $reports))) + 3;
-
         $this->newLine();
         if ($shown !== []) {
             $ports = array_filter($shown, fn ($r) => ($r->results['firewall'] ?? null)?->open !== null) !== [];
             $this->line('<fg=gray>'.mb_str_pad('Server', $width).mb_str_pad('Domain', $domainWidth).mb_str_pad('Address', $hostWidth).($tagsWidth === 0 ? '' : mb_str_pad('Tags', $tagsWidth))
-                .($ports ? mb_str_pad('Checks', $countWidth).'Open ports' : 'Checks').'</>');
+                .'Pass  Warn  Fail'.($ports ? '  Open ports' : '').'</>');
         }
         foreach ($shown as $report) {
             $name = str_pad($report->server->name, $width);
@@ -197,14 +189,14 @@ class HealthCommand extends Command
 
                 continue;
             }
-            $counts = array_filter([
-                $report->count(Status::Ok) ? "<fg=green>{$report->count(Status::Ok)} ✓</>" : null,
-                $report->count(Status::Warn) ? "<fg=yellow>{$report->count(Status::Warn)} !</>" : null,
-                $report->count(Status::Fail) ? "<fg=red>{$report->count(Status::Fail)} ✗</>" : null,
-            ]);
+            // One column each, as wide as its heading; a zero is left blank.
+            $counts = '';
+            foreach ([[Status::Ok, 'green'], [Status::Warn, 'yellow'], [Status::Fail, 'red']] as [$status, $color]) {
+                $n = $report->count($status);
+                $counts .= ($n ? "<fg={$color}>{$n}</>" : '').str_repeat(' ', 6 - ($n ? strlen((string) $n) : 0));
+            }
             $open = ($report->results['firewall'] ?? null)?->open;
-            $this->line("<options=bold>{$name}</>{$where}".implode('  ', $counts)
-                .($open === null ? '' : str_repeat(' ', $countWidth - mb_strlen($plain($report))).$open));
+            $this->line(rtrim("<options=bold>{$name}</>{$where}{$counts}{$open}"));
         }
 
         $failing = array_keys(array_filter($reports, fn ($r) => $r->worst() === Status::Fail));
