@@ -100,39 +100,48 @@ For example:
                             → Allow SSH only from your addresses: composer server setup --server=staging --no-upgrade
 ```
 
-## How it locks a server down
+## Security set up for you, automatically
 
-A server on your own network needs this as much as one on the internet: a single infected laptop or gadget beside it is enough.
+`setup` and `deploy` do the work that usually takes a long evening and a dozen guides. A server on your own network gets it too: a single infected laptop or gadget beside it is enough.
 
-**Who can get in**
+### Logins and users
 
-- SSH keys only: password logins are off, and so is logging in as root.
-- You log in as your own admin user. The app runs as a different user with no sudo, so a bad package can't take over the server.
-- SSH is open only to the addresses you list, such as your office or your home network.
-- fail2ban blocks addresses that keep failing to log in (never your own).
-- A message on your phone when root or admin logs in, or a login fails.
-- A Raspberry Pi's first user is locked once your admin user works.
+- **SSH keys:** your key is put on the server and tested, then password logins and root logins are turned off.
+- **An admin user** for you, with sudo, so nobody works as root.
+- **A separate app user** that runs your site with no password, no sudo and no SSH keys. A bad package can't take over the server.
+- **A project user on a Pi**, with no sudo. The Pi's first user is locked once your admin user works.
+- **No lockouts:** a new login or firewall rule is tested first, and undone if it fails.
 
-**What can be reached**
+### The website
 
-- A firewall refuses everything incoming except what the server needs: SSH, plus 80 and 443 for a website. A Pi that only sends data opens SSH alone.
-- A Pi's web page is open only to your addresses.
-- A database that setup installs answers only the server itself.
-- HTTPS certificates for your websites, renewed automatically.
-- Laravel: only `index.php` runs, so an uploaded `.php` file never does.
+- **HTTPS certificates:** requested, installed and renewed by themselves. The certificate's private key is made on your server and stays there.
+- **Rights kept apart:** the app user owns your code, and the web server can write only the folders Laravel needs.
+- **Only `index.php` runs,** so an uploaded `.php` file never does.
+- **Database:** installed to answer only its own server, and your app is pointed at it.
+- **A safe `.env`:** made on the first deploy with debugging off and a new app key, readable only by the users that need it.
+- **Read-only access to your code:** a private repository gets its own deploy key.
 
-**What stays private**
+### An easy firewall
 
-- Your `.env` can be read only by the users that need it, and a new one has debugging off.
-- A private git repository gets its own read-only key: the server can fetch your code, not change it.
-- Your list of servers stays on your computer, never on them.
+You say one thing, who may SSH in:
 
-**Keeping it that way**
+```dotenv
+SERVER_KIT_SSH_FROM=home=198.51.100.25,office=203.0.113.7
+```
 
-- Security updates install themselves every day, on a Pi its kernel and firmware too.
-- `health` checks the firewall, logins, users and keys, updates waiting and restarts needed.
-- `health` tries to fetch your `.env`, `.git`, database and backups from your website, as a stranger would.
-- It warns until you add a backup key, and tests every new login or firewall rule before keeping it.
+Everything else follows from the server's type: all incoming traffic is refused except SSH from your addresses and the ports your server needs (443 for a website; a Pi's web page on port 80, to your addresses only). `setup` offers to add the address you're on now.
+
+### Kept safe afterwards
+
+- **Security updates** install themselves every day, on a Pi its kernel and firmware too.
+- **fail2ban** blocks addresses that keep failing to log in (never yours).
+- **Phone alerts** when root or admin logs in, or a login fails.
+- **Clock sync,** so logs and certificates are right.
+- **Your list of servers** stays on your computer, never on them.
+
+### Server statistics
+
+For Laravel sites, `setup` keeps the web server's log for `composer server stats` and deletes it after 14 days. Daily visitor numbers, without addresses, are kept for trends.
 
 ## Everything health checks
 
