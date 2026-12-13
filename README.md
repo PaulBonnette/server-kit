@@ -1,20 +1,53 @@
 # server-kit
 
-**Your AI can write an app in an afternoon. Who looks after the server it runs on?**
+**Your AI can write a Laravel or Python app in an afternoon. Who looks after the server it runs on?**
 
 server-kit sets up your servers securely, puts your project on them, and tells you in plain words what's wrong and the command that fixes it. Laravel on Ubuntu, Python on a Raspberry Pi.
 
 > [!WARNING]
 > **Work in progress. Do not use this yet.** Commands, config and behaviour will change without notice. Don't rely on it to tell you a server is secure, and don't point it at servers you care about. [MIT license](LICENSE): **no warranty of any kind**.
 
-## Why it matters now
+## Why it matters
 
-- **Building got easy. Running didn't.** More people ship apps than ever, often without ever having run a server. A working app on an unlocked server is still an open door.
-- **Attackers are automated too.** Bots try every server on the internet for every mistake, all day: a password login, a readable `.env`, a debug page, a missed update.
+**In the age of AI, you can't afford a mistake.** Every server has to get all of this right, and keep it right:
+
+- **Patched:** updates installed, and the server restarted when they need it.
+- **Permissions:** the app can write only what it has to, and only the right users can read your `.env`.
+- **Locked doors:** key-only logins, no root, a firewall that opens only what you use.
+- **Nothing private on show:** no `.env`, database, backup or debug page anyone can fetch.
+
+server-kit sets these up and checks them. AI can set up a server too, but one mistake and your server is hacked.
+
+An AI answers from scratch every time. It can give you a command that works and still leaves a door open, and you only find out if you know what to look for. server-kit does it the same way every time, then checks the server itself instead of trusting that it went well.
+
+- **Bots never stop.** They try every server on the internet for every mistake, all day: a password login, a readable `.env`, a debug page, a missed update.
 - **Mistakes are quiet.** The site loads, the sensor reads, and nobody notices that updates stopped or data isn't arriving.
-- **An AI helper needs facts, not guesses.** Every check gives a clear result and a fix command. `--json` and the exit code let a script or an assistant read them. You decide what runs.
+- **You can't check what you don't know.** More people ship apps than ever, many without ever having run a server. server-kit knows the list, and checks it whenever you ask.
+- **You can't easily lock yourself out.** A new login or firewall rule is tested first, and undone if it fails.
+
+**Use your AI with it.** Every problem comes with plain words and the command that fixes it, and `--json` lets an assistant read the results. The AI helps, server-kit checks, you decide.
 
 It works over plain SSH with your own keys. No server-kit agent runs on your servers, there is no account to sign up for, and your list of servers stays in `.env` on your computer.
+
+## Your own servers, without the hosting bill
+
+Professional hosting services charge for every Laravel and Python project you give them. A low-cost cloud server, or a Raspberry Pi on your own network, costs far less, but then the work is yours. server-kit does that work:
+
+- **Host where you like.** Laravel on a low-cost droplet; Python on a Raspberry Pi inside your network.
+- **See every server at once.** One command shows the health of all of them.
+- **Deploy with one command.** The same way every time, to any of them.
+
+server-kit is free and open source. You pay only for your servers.
+
+## Read the real world with a Raspberry Pi
+
+A Python project on a Pi can collect data through the GPIO header built into the board: temperature, gas, humidity, switches, whatever you wire to it. Put one line in `.env`:
+
+```dotenv
+SERVER_KIT_2_APT_INSTALL=GPIO
+```
+
+Setup installs the Python libraries for the pins, I2C, SPI and serial, and switches I2C and SPI on. Deploy keeps your programs running, and `health` watches them and the Pi itself. Readings can stay on your network, on a web page only your addresses can open, or be sent on to your website.
 
 ## See it
 
