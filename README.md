@@ -1,6 +1,6 @@
 # server-kit
 
-**Your AI can write a Laravel or Python app in an afternoon. Who looks after the server it runs on?**
+**AI can pierce a hole in your website's security in seconds. You need the tools to know your site is locked down AI-tight.**
 
 server-kit sets up your servers securely, puts your project on them, and tells you in plain words what's wrong and the command that fixes it. Laravel on Ubuntu, Python on a Raspberry Pi.
 
