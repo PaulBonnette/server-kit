@@ -437,6 +437,7 @@ return [
             Checks\RaspberryPi::class,
             Checks\Python::class,
             Checks\PythonUnits::class,
+            Checks\EnvValues::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
         ],

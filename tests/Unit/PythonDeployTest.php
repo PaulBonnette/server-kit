@@ -318,6 +318,34 @@ class PythonDeployTest extends TestCase
         $this->assertSame(Status::Ok, $this->units("now={$now}\n".$push(900), ['python.max_age' => '30 minutes'])->status);
     }
 
+    public function test_values_blank_on_the_server_but_set_here(): void
+    {
+        $check = new \PaulBonnette\ServerKit\Health\Checks\EnvValues;
+        $dir = sys_get_temp_dir().'/sk-envvalues-'.getmypid();
+        @mkdir($dir);
+        file_put_contents("{$dir}/.env", "SITE_URL=https://example.com\nTOKEN=secret123\nWEBHOOK=\nSERVER_KIT_1_PATH=/x\n");
+        $server = $this->project([], ['home' => $dir]);
+
+        // On the server: what the script prints for each way of being blank, and nothing for a value.
+        $remote = sys_get_temp_dir().'/sk-envremote-'.getmypid();
+        @mkdir($remote);
+        file_put_contents("{$remote}/.env", "SITE_URL=\nTOKEN=\"\"   # fill in\nWEBHOOK=\nSERVER_KIT_1_PATH=\nPORT=8080\nexport X=''\n");
+        exec('bash -c '.escapeshellarg('asroot() { "$@"; }'."\n".$check->command($this->server(['type' => 'pi-python', 'path' => $remote]))), $out);
+        $this->assertSame(['env=read', 'blank=SITE_URL', 'blank=TOKEN', 'blank=WEBHOOK', 'blank=SERVER_KIT_1_PATH', 'blank=X'], $out);
+
+        $result = $check->evaluate($server, new Output(implode("\n", $out)));
+        $this->assertSame(Status::Warn, $result->status);
+        $this->assertStringContainsString('SITE_URL, TOKEN blank', $result->message, 'only what this computer fills');
+        $this->assertStringNotContainsString('secret123', $result->message.$result->hint);
+        $this->assertStringContainsString('composer server env', (string) $result->hint);
+
+        $this->assertSame(Status::Ok, $check->evaluate($server, new Output("env=read\nblank=WEBHOOK"))->status);
+        $this->assertSame(Status::Skip, $check->evaluate($server, new Output('env=none'))->status);
+        $this->assertTrue($check->applies($server));
+        $this->assertFalse($check->applies($this->server()));
+        exec('rm -rf '.escapeshellarg($dir).' '.escapeshellarg($remote));
+    }
+
     public function test_the_units_check_is_in_the_python_list_only(): void
     {
         $config = require __DIR__.'/../../config/server-kit.php';

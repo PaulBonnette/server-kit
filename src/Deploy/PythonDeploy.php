@@ -35,6 +35,19 @@ final class PythonDeploy
 
     SH;
 
+    /** Restart the project's programs that keep running, so they read a changed .env. */
+    public static function restart(Server $server): string
+    {
+        $manifest = escapeshellarg(self::MANIFESTS.'/'.$server->name);
+
+        return self::PRELUDE."\n".<<<SH
+        [ -f {$manifest} ] || exit 0
+        while read -r kind n; do
+          if [ "\$kind" = service ]; then asroot systemctl try-restart "\$n" </dev/null; echo "step=restarted \$n"; fi
+        done < {$manifest}
+        SH;
+    }
+
     /** The user the project runs as (python.user), named after the server by default. */
     public static function user(Server $server): string
     {

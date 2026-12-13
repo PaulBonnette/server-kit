@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
+use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
@@ -11,7 +12,8 @@ use PaulBonnette\ServerKit\Ssh\Ssh;
 /**
  * Edit the app's .env on a server, as the app user (it belongs to the app user, so the
  * admin user can't edit it directly). When it changed, rebuild the config cache and
- * reload PHP-FPM, because Laravel doesn't read .env once the config is cached.
+ * reload PHP-FPM, because Laravel doesn't read .env once the config is cached. On a Python
+ * server it's the project's .env, edited as the project's user; its running programs restart.
  */
 class EnvCommand extends Command
 {
@@ -24,7 +26,7 @@ class EnvCommand extends Command
         {--server= : Server name}
         {--no-cache : Don\'t rebuild the config cache after a change (composer server cache does it later)}';
 
-    protected $description = "Edit the app's .env on a server as the app user; rebuild the config cache if it changed";
+    protected $description = "Edit the app's .env on a server as its user; if it changed, the app is made to use it";
 
     public function handle(ServerRepository $servers, Ssh $ssh): int
     {
@@ -34,8 +36,9 @@ class EnvCommand extends Command
         if ($server === null || $this->unsupported($server, 'env')) {
             return self::FAILURE;
         }
-        if ($server->app !== 'laravel' || $server->path === null) {
-            $this->components->error("{$server->name} is a {$server->type} server".($server->app === 'laravel' ? ' without an app' : ": its .env isn't one composer server env edits yet").'.');
+        $python = $server->app === 'python';
+        if (! in_array($server->app, ['laravel', 'python'], true) || $server->path === null) {
+            $this->components->error("{$server->name} is a {$server->type} server without an app.");
 
             return self::FAILURE;
         }
@@ -55,7 +58,7 @@ class EnvCommand extends Command
             return self::FAILURE;
         }
 
-        $user = Provision::appUser($server);
+        $user = self::user($server);
         $this->line("<fg=gray>Editing {$server->path}/.env as {$user}. Save and quit the editor when done (nano: Ctrl+O, Enter, Ctrl+X).</>");
         if ($ssh->interactive($server, self::editCommand($server)) !== 0) {
             $this->components->error("The editor didn't finish cleanly: the .env may not have been saved. Nothing else was changed.");
@@ -69,6 +72,16 @@ class EnvCommand extends Command
         }
         if ($after === $before) {
             $this->components->info('No change: the .env is as it was.');
+
+            return self::SUCCESS;
+        }
+
+        if ($python) {
+            // Timer-run programs read it on their next run; the ones that keep running need a restart.
+            if ($this->remote($ssh, $server, PythonDeploy::restart($server)) === null) {
+                return self::FAILURE;
+            }
+            $this->components->info('The .env is saved and the programs use it.');
 
             return self::SUCCESS;
         }
@@ -88,7 +101,13 @@ class EnvCommand extends Command
     public static function editCommand(\PaulBonnette\ServerKit\Servers\Server $server): string
     {
         return 'cd '.escapeshellarg((string) $server->path).'; [ -d current ] && cd current; exec sudo -n -u '
-            .escapeshellarg(Provision::appUser($server)).' "${EDITOR:-nano}" .env';
+            .escapeshellarg(self::user($server)).' "${EDITOR:-nano}" .env';
+    }
+
+    /** Who the .env belongs to: the app user, or on a Python server the project's user. */
+    private static function user(\PaulBonnette\ServerKit\Servers\Server $server): string
+    {
+        return $server->app === 'python' ? PythonDeploy::user($server) : Provision::appUser($server);
     }
 
     private function checksum(Ssh $ssh, \PaulBonnette\ServerKit\Servers\Server $server): ?string

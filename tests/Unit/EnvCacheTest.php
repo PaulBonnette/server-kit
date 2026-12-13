@@ -78,11 +78,23 @@ class EnvCacheTest extends TestCase
             ->assertFailed();
     }
 
-    public function test_cache_and_env_are_for_laravel_servers(): void
+    public function test_cache_is_for_laravel_servers(): void
     {
-        foreach (['server:cache', 'server:env'] as $command) {
-            $this->artisan($command, ['--server' => 'pi'])->expectsOutputToContain('pi-python server')->assertFailed();
-        }
+        $this->artisan('server:cache', ['--server' => 'pi'])->expectsOutputToContain('pi-python server')->assertFailed();
+    }
+
+    public function test_env_on_a_python_server_is_the_projects_and_its_programs_restart(): void
+    {
+        $pi = $this->app->make(ServerRepository::class)->find('pi');
+        $this->assertStringContainsString("sudo -n -u 'pi' ", EnvCommand::editCommand($pi), "the project's user");
+
+        $script = \PaulBonnette\ServerKit\Deploy\PythonDeploy::restart($pi);
+        $this->assertStringContainsString('systemctl try-restart', $script);
+        $file = tempnam(sys_get_temp_dir(), 'sk');
+        file_put_contents($file, $script);
+        exec('bash -n '.escapeshellarg($file).' 2>&1', $out, $code);
+        unlink($file);
+        $this->assertSame(0, $code, implode("\n", $out));
     }
 
     public function test_env_stops_when_there_is_no_env_file_yet(): void

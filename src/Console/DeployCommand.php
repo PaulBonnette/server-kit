@@ -730,8 +730,8 @@ class DeployCommand extends Command
         $this->newLine();
         $this->components->info('Deployed '.($commit !== null ? substr($commit, 0, 7) : 'the folder')." to {$server->name} in ".PythonDeploy::path($server).'.');
         if ($env === 'made') {
-            $this->line('  <options=bold>.env</> was made from .env.example. Fill in its secrets, then deploy again (or restart it):');
-            $this->line("    composer server ssh {$server->name}, then sudo -u ".PythonDeploy::user($server).' nano '.PythonDeploy::path($server).'/.env');
+            $this->line('  <options=bold>.env</> was made from .env.example. Fill in its secrets (saving restarts its programs):');
+            $this->line("    composer server env {$server->name}");
         }
         $this->line("  Check it: composer server health --server={$server->name}");
 
