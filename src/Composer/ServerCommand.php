@@ -42,11 +42,18 @@ class ServerCommand extends BaseCommand
         // This folder, and each project (SERVER_KIT_PROJECTS) the command reaches into.
         $status = 0;
         foreach ($plan as $folder => $args) {
+            $cwd = $env = null;
             if ($folder !== '.') {
                 $output->writeln("\n<options=bold>── {$folder} ──</>");
+                $path = Projects::listed((string) getcwd())[$folder];
+                if (Projects::runsItself($path)) {
+                    $cwd = $path;
+                } else {
+                    $env = ['SERVER_KIT_HOME' => $path] + getenv();
+                }
             }
             $run = self::artisanCommand(['composer', 'server', ...$args]);
-            $process = proc_open($run, [STDIN, STDOUT, STDERR], $pipes, $folder === '.' ? null : Projects::listed((string) getcwd())[$folder]);
+            $process = proc_open($run, [STDIN, STDOUT, STDERR], $pipes, $cwd, $env);
             $status = max($status, is_resource($process) ? proc_close($process) : 1);
         }
 

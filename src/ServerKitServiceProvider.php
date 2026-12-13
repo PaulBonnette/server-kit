@@ -28,6 +28,10 @@ class ServerKitServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // `composer server` for a folder of SERVER_KIT_PROJECTS that can't run server-kit itself.
+        if (($home = (string) getenv('SERVER_KIT_HOME')) !== '') {
+            \PaulBonnette\ServerKit\Console\HomeFolder::use($this->app, $home);
+        }
         if (! $this->app->runningInConsole()) {
             return;
         }

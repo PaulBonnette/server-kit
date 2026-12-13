@@ -3,14 +3,18 @@
 namespace PaulBonnette\ServerKit\Composer;
 
 /**
- * SERVER_KIT_PROJECTS=~/portfolio,~/shop in a folder's .env: `composer server` there also covers those
- * projects' servers. Nothing is copied: for their servers the same command runs in their own folder,
- * with their .env, config and code.
+ * SERVER_KIT_PROJECTS=~/portfolio,pi-sensor in a folder's .env: `composer server` there also covers those
+ * projects' servers. A bare name is the folder beside this one. Nothing is copied: a project with server-kit
+ * runs the command in its own folder (its .env, config and code); any other folder's command runs here with
+ * its .env (see Console\HomeFolder).
  */
 final class Projects
 {
     /** With no server named, these cover every project too: they only look. */
     private const ALL = ['list', 'health', 'info', 'access', 'audit'];
+
+    /** These need no server to be named, even when this folder has none of its own. */
+    private const NO_SERVER = ['add', 'config', 'selftest'];
 
     /**
      * Where the command runs: [folder => the arguments after `server`], '.' being this folder.
@@ -52,9 +56,17 @@ final class Projects
         }
 
         if ($named === []) {
-            $every = in_array($rest[0] ?? '', self::ALL, true) && ! in_array('--json', $rest, true);
+            $sub = $rest[0] ?? '';
+            if (in_array($sub, self::ALL, true) && ! in_array('--json', $rest, true)) {
+                $others = array_map(fn () => $rest, $projects);
 
-            return $every ? ['.' => $rest] + array_map(fn () => $rest, $projects) : ['.' => $rest];
+                return $mine === [] ? $others : ['.' => $rest] + $others;
+            }
+            if ($mine === [] && $theirs !== [] && ! in_array($sub, self::NO_SERVER, true)) {
+                throw new \RuntimeException('Say which server: composer server '.$sub.' NAME, where NAME is one of '.implode(', ', array_keys($theirs)).'.');
+            }
+
+            return ['.' => $rest];
         }
 
         $plan = [];
@@ -93,17 +105,22 @@ final class Projects
         $projects = [];
         foreach (array_filter(array_map(fn ($p) => trim($p, " \t\"'"), explode(',', $m[1]))) as $written) {
             $folder = str_starts_with($written, '~/') ? getenv('HOME').substr($written, 1) : $written;
-            $folder = str_starts_with($folder, '/') ? $folder : "{$here}/{$folder}";
-            if (! is_file("{$folder}/artisan")) {
-                throw new \RuntimeException("SERVER_KIT_PROJECTS in .env lists {$written}, which isn't a Laravel project. Correct the path, or take it out.");
+            if (! str_starts_with($folder, '/')) {
+                $folder = is_dir("{$here}/{$folder}") ? "{$here}/{$folder}" : dirname($here)."/{$folder}";
             }
-            if (! is_dir("{$folder}/vendor/paulbonnette/server-kit")) {
-                throw new \RuntimeException("{$written} doesn't have server-kit. Install it there (composer require --dev paulbonnette/server-kit:dev-main), or take it out of SERVER_KIT_PROJECTS.");
+            if (! is_dir($folder)) {
+                throw new \RuntimeException("SERVER_KIT_PROJECTS in .env lists {$written}, and there is no such folder. Correct the name, or take it out.");
             }
             $projects[$written] = $folder;
         }
 
         return $projects;
+    }
+
+    /** Whether the folder can run server-kit's commands itself. */
+    public static function runsItself(string $folder): bool
+    {
+        return is_file("{$folder}/artisan") && is_dir("{$folder}/vendor/paulbonnette/server-kit");
     }
 
     private static function env(string $folder): string

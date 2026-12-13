@@ -57,10 +57,25 @@ class ProjectsTest extends TestCase
         $this->plan('health');
     }
 
-    public function test_a_project_without_server_kit_says_how_to_fix_it(): void
+    public function test_a_folder_without_server_kit_or_laravel_is_listed_too(): void
     {
         rmdir("{$this->root}/blog/vendor/paulbonnette/server-kit");
-        $this->expectExceptionMessage("../blog doesn't have server-kit. Install it there");
+        unlink("{$this->root}/blog/artisan");
+        file_put_contents("{$this->root}/ops/.env", "SERVER_KIT_PROJECTS=shop,blog\n");   // bare names: the folders beside ops
+
+        $this->assertSame(['shop', 'blog'], array_keys($this->plan('health')), 'nothing of its own here to check');
+        $this->assertSame(['blog' => ['deploy', 'blog']], $this->plan('deploy', 'blog'));
+        $this->assertFalse(Projects::runsItself("{$this->root}/blog"));
+        $this->assertTrue(Projects::runsItself("{$this->root}/shop"));
+
+        $this->expectExceptionMessage('Say which server: composer server setup NAME, where NAME is one of website, blog.');
+        $this->plan('setup');
+    }
+
+    public function test_a_folder_that_is_not_there_is_named(): void
+    {
+        file_put_contents("{$this->root}/ops/.env", "SERVER_KIT_PROJECTS=shoop\n");
+        $this->expectExceptionMessage('lists shoop, and there is no such folder');
         $this->plan('health');
     }
 }

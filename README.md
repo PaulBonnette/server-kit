@@ -118,13 +118,13 @@ SERVER_KIT_1_QUEUES=high,default,emails   # optional: every worker serves these,
 
 ### One folder that sees every project
 
-Each project keeps its own servers in its own `.env`. A folder beside them can cover them all, with nothing copied:
+Each project keeps its own servers in its own `.env`. A folder beside them can cover them all, with nothing copied (a bare name such as `shop` means the folder beside this one):
 
 ```dotenv
 SERVER_KIT_PROJECTS=~/portfolio,~/shop
 ```
 
-There, `composer server health`, `list`, `info` and `access` show its own servers and then each project's, and `composer server deploy portfolio` (or `setup`, `ssh`, ...) runs in the project that has that alias, with its `.env`, config and code. Every listed project needs server-kit installed, and aliases must differ between projects. It works with `composer server`, not with `php artisan server:...`.
+There, `composer server health`, `list`, `info` and `access` show its own servers and then each project's, and `composer server deploy portfolio` (or `setup`, `ssh`, ...) runs in the project that has that alias, with its `.env`, config and code. A listed folder doesn't need server-kit, or Laravel: a Pi's Python project can keep its `SERVER_KIT_` lines in its own `.env`, and the command then runs here with that file (a setting for every server that it doesn't have, such as `SERVER_KIT_SSH_FROM`, comes from here). Aliases must differ between projects. It works with `composer server`, not with `php artisan server:...`.
 
 ## Raspberry Pi (`pi-python`)
 

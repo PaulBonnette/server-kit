@@ -325,7 +325,11 @@ class SetupCommand extends Command
 
         $env = EnvFile::path($this->laravel);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
-        [$updated, $key] = EnvFile::addSshFrom($content, $server->name, $client);
+        // The whole list in force, then this address: a .env with no list of its own must not end up with only the new one.
+        $updated = $content;
+        foreach ([...$admin, $client] as $address) {
+            [$updated, $key] = EnvFile::addSshFrom($updated, $server->name, $address);
+        }
         if (@file_put_contents($env, $updated) === false) {
             $this->components->warn("Couldn't write .env: add {$key}={$client} to it yourself, or the next health check fails.");
         } else {

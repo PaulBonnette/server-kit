@@ -358,4 +358,23 @@ class SourceTest extends TestCase
 
         $this->assertSame(['22 192.168.1.0/24', '80 192.168.1.0/24'], $rules);
     }
+
+    public function test_a_listed_folder_is_read_from_its_own_env(): void
+    {
+        $home = sys_get_temp_dir().'/sk-home-'.getmypid();
+        @mkdir($home);
+        file_put_contents("{$home}/.env", "SERVER_KIT_1_ALIAS=pi\nSERVER_KIT_1_TYPE=pi-python\nSERVER_KIT_1_HOST=192.168.1.20   # at home\n");
+        config(['server-kit.firewall.sources.admin' => ['198.51.100.25']]);
+        $before = $this->app->environmentPath();
+
+        \PaulBonnette\ServerKit\Console\HomeFolder::use($this->app, $home);
+        $pi = (new ServerRepository((array) config('server-kit')))->find('pi');
+
+        $this->assertSame('192.168.1.20', $pi->host);
+        $this->assertSame(['198.51.100.25'], $pi->setting('firewall.sources.admin'), 'it has no list of its own: the one here');
+        $this->assertSame("{$home}/.env", \PaulBonnette\ServerKit\Console\EnvFile::path($this->app), 'changes are written there');
+
+        $this->app->useEnvironmentPath($before);
+        exec('rm -rf '.escapeshellarg($home));
+    }
 }
