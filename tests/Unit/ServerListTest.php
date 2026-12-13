@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use PaulBonnette\ServerKit\Console\EnvFile;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
@@ -207,5 +208,31 @@ class ServerListTest extends TestCase
 
         [$again] = \PaulBonnette\ServerKit\Console\EnvFile::addSshFrom($updated, 'web', '203.0.113.7');
         $this->assertStringContainsString('SERVER_KIT_SSH_FROM=home=203.0.113.7,lan=192.168.1.0/24', $again);
+    }
+
+    public function test_comments_after_values_are_kept_and_never_read_as_values(): void
+    {
+        $env = EnvFile::tidy("SERVER_KIT_SSH_FROM=198.51.100.25   # home\n"
+            ."SERVER_KIT_1_ALIAS=production   # the live one\n"
+            ."SERVER_KIT_1_HOST=example.com\n"
+            ."SERVER_KIT_1_USER=root# first login\n"
+            ."SERVER_KIT_1_PASSWORD=\"a # b\"   # quoted\n");
+
+        $this->assertSame(1, EnvFile::serverIndex($env, 'production'));
+
+        [$env, $key] = EnvFile::addSshFrom($env, 'production', '203.0.113.9');
+        $this->assertSame('SERVER_KIT_SSH_FROM', $key);
+        $this->assertSame('198.51.100.25,203.0.113.9', \Dotenv\Dotenv::parse($env)['SERVER_KIT_SSH_FROM']);
+        $this->assertStringContainsString("SERVER_KIT_SSH_FROM=198.51.100.25,203.0.113.9   # home\n", $env);
+
+        $env = EnvFile::setServerUser($env, 'production', 'admin');
+        $this->assertStringContainsString("SERVER_KIT_1_USER=admin # first login\n", $env);
+
+        $env = EnvFile::setServerValue($env, 'production', 'PASSWORD', '');
+        $this->assertStringContainsString("SERVER_KIT_1_PASSWORD=   # quoted\n", $env);
+
+        // an empty HOST with a comment is a free block, not a server at "# fill in"
+        [, $n] = EnvFile::addServer("SERVER_KIT_1_ALIAS=\nSERVER_KIT_1_HOST=   # fill in\n", ['ALIAS' => 'web', 'HOST' => 'example.org']);
+        $this->assertSame(1, $n);
     }
 }

@@ -53,7 +53,7 @@ final class EnvFile
         preg_match_all('/^SERVER_KIT_(\d+)_([A-Z_]+)=(.*)$/m', $content, $lines, PREG_SET_ORDER);
         $keys = [];
         foreach ($lines as [, $n, $key, $value]) {
-            $keys[(int) $n][$key] = trim($value, " \t\"'");
+            $keys[(int) $n][$key] = self::value($value);
         }
         foreach ($keys as $n => $server) {
             if (($server['HOST'] ?? '') === '' || isset($server['TYPE'])) {
@@ -145,7 +145,7 @@ final class EnvFile
         foreach ($lines as [, $n, $key, $value]) {
             $hosts[(int) $n] ??= '';
             if ($key === 'HOST') {
-                $hosts[(int) $n] = trim($value, " \t\"'");
+                $hosts[(int) $n] = self::value($value);
             }
         }
         ksort($hosts);
@@ -184,7 +184,7 @@ final class EnvFile
 
         // The line is there: the server's own, or SERVER_KIT_SSH_FROM, which withHeader adds.
         preg_match("/^{$key}=(.*)$/m", $content, $line);
-        $list = ServerList::entries($line[1] ?? '');   // as written: labels stay
+        $list = ServerList::entries(self::split($line[1] ?? '')[0]);   // as written: labels stay
         if (! in_array($address, ServerList::addresses($list), true)) {
             $list[] = $label !== null ? "{$label}={$address}" : $address;
         }
@@ -212,8 +212,8 @@ final class EnvFile
     {
         $name = preg_quote($server, '/');
 
-        return preg_match('/^SERVER_KIT_(\d+)_ALIAS=["\']?'.$name.'["\']?\s*$/m', $content, $m)
-            || preg_match('/^SERVER_KIT_(\d+)_NAME=["\']?'.$name.'["\']?\s*$/m', $content, $m) ? (int) $m[1] : null;
+        return preg_match('/^SERVER_KIT_(\d+)_ALIAS=["\']?'.$name.'["\']?\s*(?:#.*)?$/m', $content, $m)
+            || preg_match('/^SERVER_KIT_(\d+)_NAME=["\']?'.$name.'["\']?\s*(?:#.*)?$/m', $content, $m) ? (int) $m[1] : null;
     }
 
     private static function set(string $content, int $n, string $key, string $value): string
@@ -235,8 +235,35 @@ final class EnvFile
         return substr($content, 0, $at)."\n{$full}={$value}".substr($content, $at);
     }
 
+    /** The line gets its new value; a comment after the old one stays. */
     private static function replaceLine(string $content, string $key, string $value): string
     {
-        return preg_replace_callback("/^{$key}=.*$/m", fn () => "{$key}={$value}", $content, 1);
+        return preg_replace_callback("/^{$key}=(.*)$/m", function ($m) use ($key, $value) {
+            $comment = self::split($m[1])[1];
+
+            return "{$key}={$value}".(str_starts_with($comment, '#') ? ' ' : '').$comment;
+        }, $content, 1);
+    }
+
+    /**
+     * What follows the = on a line, split as Laravel reads it: the value, and the
+     * rest (spaces and a # comment). A # inside quotes belongs to the value.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function split(string $text): array
+    {
+        if (preg_match('/^\s*("(?:\\\\.|[^"\\\\])*"|\'[^\']*\')/', $text, $m)) {
+            return [$m[1], substr($text, strlen($m[0]))];
+        }
+        $value = rtrim(explode('#', $text, 2)[0]);
+
+        return [$value, substr($text, strlen($value))];
+    }
+
+    /** A line's value without its quotes or comment. */
+    private static function value(string $text): string
+    {
+        return trim(self::split($text)[0], " \t\"'");
     }
 }
