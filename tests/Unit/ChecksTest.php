@@ -18,7 +18,7 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Ok, $check->evaluate($this->server(), $out)->status);
         $this->assertSame(Status::Ok, $check->evaluate($this->server(), new Output("id=ubuntu\nversion=26.10\npretty=Ubuntu 26.10"))->status);
         $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("id=ubuntu\nversion=24.04\npretty=Ubuntu 24.04"))->status);
-        $this->assertSame(Status::Ok, $check->evaluate($this->server(['type' => 'pi-python']), new Output("id=debian\nversion=13\npretty=Debian GNU/Linux 13 (trixie)"))->status);
+        $this->assertSame(Status::Ok, $check->evaluate($this->server(['type' => 'pi-python']), new Output("id=debian\nversion=13\npretty=Debian GNU/Linux 13 (trixie)\narch=aarch64\npackages=arm64"))->status);
         $this->assertSame(Status::Fail, $check->evaluate($this->server(['type' => 'pi-python']), new Output("id=debian\nversion=12\npretty=Debian GNU/Linux 12 (bookworm)"))->status);
         $this->assertSame(Status::Fail, $check->evaluate($this->server(), new Output("id=fedora\nversion=44\npretty=Fedora 44"))->status);
     }
@@ -28,8 +28,14 @@ class ChecksTest extends TestCase
         $this->assertNull(\PaulBonnette\ServerKit\Setup\SupportedOs::problem('ubuntu', '26.04'));
         $this->assertNull(\PaulBonnette\ServerKit\Setup\SupportedOs::problem('ubuntu', '28.04'));
         $this->assertNull(\PaulBonnette\ServerKit\Setup\SupportedOs::problem('debian', '14'));
-        $this->assertNull(\PaulBonnette\ServerKit\Setup\SupportedOs::problem('raspbian', '13'));
-        $this->assertSame('Ubuntu 25.10 is too old: server-kit needs Ubuntu 26.04 or later, or Debian 13 or later (Raspberry Pi OS).', \PaulBonnette\ServerKit\Setup\SupportedOs::problem('ubuntu', '25.10', 'Ubuntu 25.10'));
+        $this->assertStringContainsString("isn't supported", (string) \PaulBonnette\ServerKit\Setup\SupportedOs::problem('raspbian', '13'));
+        $pi = fn (string $id, string $version, string $arch) => \PaulBonnette\ServerKit\Setup\SupportedOs::problem($id, $version, '', true, $arch);
+        $this->assertNull($pi('debian', '13', 'arm64'));
+        $this->assertNull($pi('debian', '13', 'aarch64'));
+        foreach ([['debian', '13', 'armhf'], ['debian', '12', 'arm64'], ['debian', '14', 'arm64'], ['ubuntu', '26.04', 'arm64'], ['raspbian', '13', 'armhf']] as [$id, $version, $arch]) {
+            $this->assertStringContainsString('a Pi needs Debian GNU/Linux 13 (trixie), 64-bit (aarch64)', (string) $pi($id, $version, $arch), "{$id} {$version} {$arch}");
+        }
+        $this->assertSame('Ubuntu 25.10 is too old: server-kit needs Ubuntu 26.04 or later, or Debian 13 or later.', \PaulBonnette\ServerKit\Setup\SupportedOs::problem('ubuntu', '25.10', 'Ubuntu 25.10'));
         $this->assertStringContainsString("isn't supported", (string) \PaulBonnette\ServerKit\Setup\SupportedOs::problem('centos', '9'));
         $this->assertStringContainsString('too old', (string) \PaulBonnette\ServerKit\Setup\SupportedOs::problem('debian', ''));
     }

@@ -66,6 +66,7 @@ final class UserSetup
         echo "user=$(id -un)"
         echo "uid=$(id -u)"
         echo "model=$(tr -d '\0' 2>/dev/null </proc/device-tree/model)"
+        echo "arch=$(dpkg --print-architecture 2>/dev/null || uname -m)"
         if [ "$(id -u)" = 0 ]; then echo "sudo=root"; elif sudo -n true 2>/dev/null; then echo "sudo=nopasswd"; else echo "sudo=none"; fi
         SH;
     }

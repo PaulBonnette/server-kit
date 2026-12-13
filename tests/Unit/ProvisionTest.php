@@ -151,7 +151,7 @@ class ProvisionTest extends TestCase
         $off = Provision::pi($this->server(['type' => 'pi-python'], ['pi.pi_updates' => false]));
         $this->assertStringNotContainsString('Origins-Pattern', $off);
 
-        // the same on 32-bit and 64-bit: apt picks the build, nothing names an architecture
+        // apt picks the build: nothing names an architecture
         $this->assertStringNotContainsString('armhf', str_replace('dpkg --print-architecture', '', $script));
         $this->assertStringNotContainsString('arm64', $script);
 

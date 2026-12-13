@@ -7,6 +7,7 @@ use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\SupportedOs;
+use PaulBonnette\ServerKit\Setup\UserSetup;
 
 class OperatingSystem extends Check
 {
@@ -16,15 +17,16 @@ class OperatingSystem extends Check
 
     public function command(Server $server): ?string
     {
-        return '. /etc/os-release; echo "id=$ID"; echo "version=$VERSION_ID"; echo "pretty=$PRETTY_NAME"; echo "arch=$(uname -m)"; echo "kernel=$(uname -r)"';
+        return '. /etc/os-release; echo "id=$ID"; echo "version=$VERSION_ID"; echo "pretty=$PRETTY_NAME"; echo "arch=$(uname -m)"; echo "packages=$(dpkg --print-architecture 2>/dev/null)"; echo "model=$(tr -d \'\\0\' 2>/dev/null </proc/device-tree/model)"; echo "kernel=$(uname -r)"';
     }
 
     public function evaluate(Server $server, ?Output $output): Result
     {
         $os = $output->pairs();
         $label = trim(($os['pretty'] ?? 'unknown').' '.($os['arch'] ?? ''));
-        $problem = SupportedOs::problem($os['id'] ?? '', $os['version'] ?? '');
+        $pi = $server->app === 'python' || UserSetup::isPi((string) ($os['model'] ?? ''));
+        $problem = SupportedOs::problem($os['id'] ?? '', $os['version'] ?? '', '', $pi, $os['packages'] ?? $os['arch'] ?? '');
 
-        return $problem === null ? Result::ok($label) : Result::fail("{$label}: needs ".SupportedOs::DESCRIBED);
+        return $problem === null ? Result::ok($label) : Result::fail("{$label}: needs ".($pi ? SupportedOs::PI_DESCRIBED : SupportedOs::DESCRIBED));
     }
 }

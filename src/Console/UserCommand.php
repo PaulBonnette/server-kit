@@ -129,7 +129,7 @@ class UserCommand extends Command
         }
         $pairs = self::pairs($who);
 
-        if (($problem = SupportedOs::problem($pairs['os'] ?? '', $pairs['version'] ?? '', $pairs['pretty'] ?? '')) !== null) {
+        if (($problem = SupportedOs::problem($pairs['os'] ?? '', $pairs['version'] ?? '', $pairs['pretty'] ?? '', $server->app === 'python' || UserSetup::isPi((string) ($pairs['model'] ?? '')), $pairs['arch'] ?? '')) !== null) {
             $this->components->error($problem.' Nothing was changed.');
 
             return self::FAILURE;

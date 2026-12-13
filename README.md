@@ -130,7 +130,7 @@ A bare name is the folder beside this one; it needs nothing installed and needn'
 
 *Supported, but not yet run on a real Pi: try it on one you can reflash.*
 
-Flash Raspberry Pi OS (32 or 64-bit: setup follows whichever it is) with Raspberry Pi Imager, and set a user, your SSH key and the hostname there. On WSL, Imager run on Windows installs the *Windows* key, not the WSL one, so the Pi refuses WSL with `Permission denied (publickey)`: `setup` adds the WSL key through Windows `ssh.exe` (or the password, if the Pi takes one). Log in on the Pi itself once (keyboard and screen) so it finishes its first-boot setup. Then:
+A Pi needs **Debian GNU/Linux 13 (trixie), 64-bit (aarch64)**; anything else is refused. Flash the current **64-bit** Raspberry Pi OS with Raspberry Pi Imager, and set a user, your SSH key and the hostname there. On WSL, Imager run on Windows installs the *Windows* key, not the WSL one, so the Pi refuses WSL with `Permission denied (publickey)`: `setup` adds the WSL key through Windows `ssh.exe` (or the password, if the Pi takes one). Log in on the Pi itself once (keyboard and screen) so it finishes its first-boot setup. Then:
 
 ```
 SERVER_KIT_2_ALIAS=sensors

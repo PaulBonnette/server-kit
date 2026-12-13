@@ -96,7 +96,7 @@ class SetupCommand extends Command
         $info = self::pairs($info);
         $this->line("<options=bold>{$server->name}</>: {$info['pretty']}, logged in as {$info['user']}");
 
-        if (($problem = SupportedOs::problem($info['os'] ?? '', $info['version'] ?? '', $info['pretty'] ?? '')) !== null) {
+        if (($problem = SupportedOs::problem($info['os'] ?? '', $info['version'] ?? '', $info['pretty'] ?? '', $server->app === 'python' || UserSetup::isPi((string) ($info['model'] ?? '')), $info['arch'] ?? '')) !== null) {
             $this->components->error($problem.' Nothing was changed.');
 
             return self::FAILURE;

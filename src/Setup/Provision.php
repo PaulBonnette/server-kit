@@ -768,7 +768,7 @@ final class Provision
      * nothing anywhere else: the logs stay on the SD card (so a crash or power cut leaves
      * them to read) but capped, zram swap instead of a swap file, the Raspberry Pi
      * archive in the automatic updates, and the interfaces and packages the project's
-     * hardware needs. Works on 32-bit (armhf) and 64-bit (arm64) alike: apt picks the build.
+     * hardware needs. 64-bit only (SupportedOs): apt picks the build.
      */
     public static function pi(Server $server): string
     {

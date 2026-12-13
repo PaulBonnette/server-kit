@@ -335,7 +335,7 @@ return [
     | Raspberry Pi (what setup and health do when the server is one)
     |--------------------------------------------------------------------------
     | Setup looks at the machine, not the type, and only does these on a Pi.
-    | Works the same on 32-bit (armhf) and 64-bit (arm64) Raspberry Pi OS.
+    | A Pi needs Debian GNU/Linux 13 (trixie), 64-bit (aarch64): the current 64-bit Raspberry Pi OS.
     | Logs stay on the SD card (so a crash or power cut leaves them to read), but capped.
     */
     'pi' => [

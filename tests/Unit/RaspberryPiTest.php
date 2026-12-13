@@ -44,9 +44,9 @@ class RaspberryPiTest extends TestCase
 
     public function test_a_cool_pi_with_good_power_is_ok_on_32_or_64_bit(): void
     {
-        $r = $this->run_("model=Raspberry Pi 3 Model B Rev 1.2\narch=armhf\ntemp=48312\nthrottled=0x0\nsderrors=0");
+        $r = $this->run_("model=Raspberry Pi 3 Model B Rev 1.2\narch=arm64\ntemp=48312\nthrottled=0x0\nsderrors=0");
         $this->assertSame(Status::Ok, $r->status);
-        $this->assertSame('Pi 3 Model B Rev 1.2 armhf, 48.3°C, power ok', $r->message);
+        $this->assertSame('Pi 3 Model B Rev 1.2 arm64, 48.3°C, power ok', $r->message);
 
         $this->assertStringContainsString('arm64', $this->run_("model=Raspberry Pi 5 Model B\narch=arm64\ntemp=40000\nthrottled=0x0\nsderrors=0")->message);
     }
@@ -61,7 +61,7 @@ class RaspberryPiTest extends TestCase
 
     public function test_under_voltage_now_fails_and_since_boot_warns(): void
     {
-        $base = "model=Raspberry Pi 3 Model B\narch=armhf\ntemp=50000\nsderrors=0\n";
+        $base = "model=Raspberry Pi 3 Model B\narch=arm64\ntemp=50000\nsderrors=0\n";
 
         $now = $this->run_($base."throttled=0x50005");
         $this->assertSame(Status::Fail, $now->status);
@@ -75,14 +75,14 @@ class RaspberryPiTest extends TestCase
 
     public function test_sd_card_errors_warn(): void
     {
-        $r = $this->run_("model=Raspberry Pi 3 Model B\narch=armhf\ntemp=50000\nthrottled=0x0\nsderrors=3");
+        $r = $this->run_("model=Raspberry Pi 3 Model B\narch=arm64\ntemp=50000\nthrottled=0x0\nsderrors=3");
         $this->assertSame(Status::Warn, $r->status);
         $this->assertStringContainsString('3 SD card errors', $r->message);
     }
 
     public function test_an_unreadable_throttle_flag_is_not_an_error(): void
     {
-        $r = $this->run_("model=Raspberry Pi 3 Model B\narch=armhf\ntemp=50000\nthrottled=\nsderrors=0");
+        $r = $this->run_("model=Raspberry Pi 3 Model B\narch=arm64\ntemp=50000\nthrottled=\nsderrors=0");
         $this->assertSame(Status::Ok, $r->status);
         $this->assertStringNotContainsString('power', $r->message);
     }
