@@ -134,6 +134,62 @@ A server on your own network needs this as much as one on the internet: a single
 - `health` tries to fetch your `.env`, `.git`, database and backups from your website, as a stranger would.
 - It warns until you add a backup key, and tests every new login or firewall rule before keeping it.
 
+## Everything health checks
+
+<details>
+<summary><b>Every security check</b> (<code>composer server health --security</code>)</summary>
+
+| Checked | A problem is |
+|---|---|
+| Firewall | off, letting in something your config doesn't, or SSH open to everyone |
+| SSH settings | password logins allowed, or root can log in |
+| Admin user | logging in as root, or as the user that runs the app |
+| App user (Laravel) | it can use sudo, can log in over SSH, or doesn't own the app |
+| Backup key | only one key: lose it and you lose the server |
+| fail2ban | not running, or not blocking repeated SSH failures |
+| Login alerts | not installed, not as configured, or unable to reach your phone |
+| Automatic updates | not installed, switched off, or not actually running |
+| Waiting updates | security updates that the automatic run didn't install |
+| Restart | updates waiting for one, for too long |
+| Private files (websites) | `.env`, `.git`, a database or a backup that anyone can download |
+| The `public` folder (Laravel) | a file in it that shouldn't be handed out |
+
+</details>
+
+<details>
+<summary><b>Every service and app check</b></summary>
+
+| Checked | A problem is |
+|---|---|
+| Services | one the server needs (SSH, Caddy, PHP, cron, your database) isn't running |
+| Web server | Caddy stopped, wouldn't restart by itself, or can't get a certificate |
+| Domain and certificate | the domain points elsewhere, or the certificate is running out |
+| Website | it doesn't answer |
+| Sitemap and links | no sitemap, search engines shut out, or broken links on your own pages |
+| Laravel settings | debugging on, no app key, insecure session cookies, `.env` readable by all |
+| Laravel running | no scheduler, too few queue workers, folders the app can't write |
+| Versions | PHP, its extensions, Composer, Node or Python missing or too old |
+| Latest code | the server is behind your git branch |
+| Python programs | a program stopped or keeps restarting, a timer off or its last run failed |
+| Python settings | a value blank on the server that is filled in on your computer |
+| Jobs and backups (if you set them) | a job failed or is late, the newest backup is old or empty |
+
+</details>
+
+<details>
+<summary><b>Every check of the machine itself</b></summary>
+
+| Checked | A problem is |
+|---|---|
+| Operating system | one server-kit doesn't support |
+| Disk, memory, load | nearly full or overloaded |
+| Clock | not synced |
+| Raspberry Pi | too hot, not enough power, SD card errors |
+
+</details>
+
+A check that doesn't apply to a server is left out.
+
 ## Your own servers, without the hosting bill
 
 Professional hosting services charge for every Laravel and Python project you give them. A low-cost cloud server, or a Raspberry Pi on your own network, costs far less, but then the work is yours. server-kit does that work:
@@ -184,16 +240,45 @@ workshop    no domain         admin@192.168.1.51  sensors          22 80   pi-py
   ...
 ```
 
-## What you get
+## Features
 
-| | |
-|---|---|
-| **A locked-down server** | key-only SSH, no root login, firewall, fail2ban, automatic security updates, a message on your phone when someone logs in |
-| **A working app** | web server with HTTPS, PHP, Composer, database, queue workers, scheduler; or Python with its services and timers |
-| **One-command deploys** | from git or a folder; your front end is built on your computer |
-| **A health check** | updates, access, services, the app's settings, DNS, certificate, private files that are public, broken links |
-| **Visitor numbers** | from the server's own log: nothing added to your pages, nothing sent to another company |
-| **Raspberry Pi** | the same care for sensors and gadgets, plus temperature, power and SD card checks |
+### Visitor stats, without giving your visitors away
+
+```bash
+composer server stats shop
+```
+
+Visitors, pages, referrers and missing pages, live in your terminal.
+
+```bash
+composer server stats shop --html
+```
+
+The same as a report in your browser. Add `--days=7` for the last week.
+
+```bash
+composer server stats shop --trend
+```
+
+Visitors week by week, kept for good (`--by=month` for months).
+
+The numbers come from your site's own log on your server. Nothing is added to your pages, nothing is sent to another company, addresses are hidden in reports, and the log is deleted after 14 days.
+
+### And the rest
+
+| Feature | Command | What it does |
+|---|---|---|
+| Set up | `setup` | turns a new server or Pi into a locked-down one that's ready for your project |
+| Deploy | `deploy`, `branch` | puts your project on a server from git or a folder; builds the front end on your computer |
+| Link checker | `links` | visits every page of your site and reports what's broken |
+| What's on it | `list`, `info` | your servers, and each one's site, code version, services and firewall |
+| Settings | `env`, `cache` | edit a server's `.env` safely, and make the app use it |
+| Remote work | `ssh`, `run` | a shell in the app's folder, or one command on many servers at once |
+| Phone alerts | `alerts` | a message when someone logs in or fails to |
+| Keys | `key`, `access` | add a backup key, and test that every key still works |
+| Several apps | | more than one Laravel app on one server |
+| Several projects | | one folder that manages the servers of all your projects |
+| Your own rules | `config` | change a standard, or add your own health check |
 
 ## Install
 
