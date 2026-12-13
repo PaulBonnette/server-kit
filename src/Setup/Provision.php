@@ -730,6 +730,15 @@ final class Provision
         return array_values(array_unique($wanted));
     }
 
+    /**
+     * Names SERVER_KIT_n_APT_INSTALL takes for a group of packages: GPIO is what a project that reads pins,
+     * I2C, SPI or a serial line needs (what Raspberry Pi's own Python examples and the sensor libraries import).
+     * The I2C and SPI buses themselves are switched on separately (pi.interfaces).
+     */
+    public const APT_BUNDLES = [
+        'GPIO' => ['python3-smbus', 'python3-serial', 'python3-rpi.gpio', 'python3-spidev'],
+    ];
+
     /** @return list<string> pi.packages: apt packages for the project's hardware (python3-smbus, i2c-tools...) */
     public static function piPackages(Server $server): array
     {

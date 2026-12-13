@@ -128,7 +128,7 @@ SERVER_KIT_2_TYPE=pi-python
 SERVER_KIT_2_HOST=pi.local
 SERVER_KIT_2_USER=pi                       # the Imager user: setup replaces it with the admin user
 SERVER_KIT_2_SOURCE=git@github.com:you/pi-sensor.git   # or a folder on this computer: ~/pi-sensor
-SERVER_KIT_2_APT_INSTALL=python3-smbus,python3-rpi.gpio   # apt packages for its hardware; the project's virtualenv sees them
+SERVER_KIT_2_APT_INSTALL=GPIO              # apt packages for its hardware (GPIO: pins, I2C, SPI, serial; or names like python3-smbus); its virtualenv sees them
 ```
 
 `composer server setup sensors` treats the Pi's first login like root: it makes the admin user (key-only SSH), checks that it works, then locks the first user out (no password, no sudo, no SSH; the account stays). It also keeps the logs on the SD card but capped, sets up zram swap, and adds the Raspberry Pi archive to the automatic updates. Hardware: `SERVER_KIT_n_APT_INSTALL` lists the apt packages this project needs (setup installs them, and its virtualenv can use them), and the `pi` setting `interfaces` (`i2c`, `spi`, `1wire`) switches the buses on. `packages` in the same `pi` setting is a list for every Pi of the project.

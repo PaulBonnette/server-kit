@@ -262,6 +262,7 @@ final class ServerRepository
         }
         if (isset($entry['apt_install'])) {
             $packages = array_values(array_filter(array_map('trim', preg_split('/[\s,]+/', (string) $entry['apt_install']) ?: [])));
+            $packages = array_merge(...array_map(fn ($p) => \PaulBonnette\ServerKit\Setup\Provision::APT_BUNDLES[strtoupper($p)] ?? [$p], $packages));   // GPIO = its packages
             foreach ($packages as $package) {
                 if (! preg_match('/^[a-z0-9][a-z0-9+.-]*$/', $package)) {
                     throw new InvalidArgumentException("Server '{$name}' has '{$package}' in SERVER_KIT_n_APT_INSTALL (.env): that isn't an apt package name. Use names like python3-smbus, separated by commas.");

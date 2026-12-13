@@ -323,4 +323,13 @@ class SourceTest extends TestCase
         $this->expectExceptionMessage("isn't an apt package name");
         (new ServerRepository((array) config('server-kit')))->find('pi');
     }
+
+    public function test_gpio_stands_for_the_usual_hardware_packages(): void
+    {
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'apt_install' => 'GPIO, python3-picamera2']]]);
+        $pi = (new ServerRepository((array) config('server-kit')))->find('pi');
+
+        $this->assertSame(['python3-smbus', 'python3-serial', 'python3-rpi.gpio', 'python3-spidev', 'python3-picamera2'], $pi->setting('python.apt_install'));
+        $this->assertTrue($pi->setting('python.system_site_packages'));
+    }
 }
