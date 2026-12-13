@@ -165,6 +165,14 @@ class HealthCommand extends Command
         $domainWidth = max(array_map(fn ($r) => mb_strlen($domain($r)), $reports)) + 2;
         $hostWidth = max(array_map(fn ($r) => mb_strlen($r->server->host), $reports)) + 2;
 
+        // The counts are padded, so what each server has open lines up after them.
+        $plain = fn (ServerReport $r) => implode('  ', array_filter([
+            $r->count(Status::Ok) ? "{$r->count(Status::Ok)} ✓" : null,
+            $r->count(Status::Warn) ? "{$r->count(Status::Warn)} !" : null,
+            $r->count(Status::Fail) ? "{$r->count(Status::Fail)} ✗" : null,
+        ]));
+        $countWidth = max(array_map(fn ($r) => mb_strlen($plain($r)), $reports)) + 3;
+
         $this->newLine();
         foreach ($shown as $report) {
             $name = str_pad($report->server->name, $width);
@@ -182,7 +190,9 @@ class HealthCommand extends Command
                 $report->count(Status::Warn) ? "<fg=yellow>{$report->count(Status::Warn)} !</>" : null,
                 $report->count(Status::Fail) ? "<fg=red>{$report->count(Status::Fail)} ✗</>" : null,
             ]);
-            $this->line("<options=bold>{$name}</>{$where}".implode('  ', $counts));
+            $open = ($report->results['firewall'] ?? null)?->open;
+            $this->line("<options=bold>{$name}</>{$where}".implode('  ', $counts)
+                .($open === null ? '' : str_repeat(' ', $countWidth - mb_strlen($plain($report))).$open));
         }
 
         $failing = array_keys(array_filter($reports, fn ($r) => $r->worst() === Status::Fail));

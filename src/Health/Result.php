@@ -10,12 +10,18 @@ final class Result
         public readonly string $message = '',
         public readonly array $details = [],
         public readonly ?string $hint = null,
+        public readonly ?string $open = null,   // the firewall check: what the server lets in, in a few words
     ) {}
 
     /** The same result with a "how to fix it" line. */
     public function withHint(?string $hint): self
     {
-        return new self($this->status, $this->message, $this->details, $hint);
+        return new self($this->status, $this->message, $this->details, $hint, $this->open);
+    }
+
+    public function withOpen(?string $open): self
+    {
+        return new self($this->status, $this->message, $this->details, $this->hint, $open);
     }
 
     public static function ok(string $message = '', array $details = []): self
