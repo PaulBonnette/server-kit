@@ -37,6 +37,71 @@ class PythonDeployTest extends TestCase
         }
     }
 
+    private const COMMENTED = "# a whole-line comment\n"
+        ."PORT=80   # web page\n"
+        ."NAME=\"Lab # 2\"   # quoted\n"
+        ."PASS=ab#cd\n"
+        ."TEXT=two words   # note\n"
+        ."EMPTY=   # nothing yet\n"
+        ."ONE='x'\t# tab\n";
+
+    private function cleaned(string $env): string
+    {
+        $from = tempnam(sys_get_temp_dir(), 'sk');
+        $to = tempnam(sys_get_temp_dir(), 'sk');
+        file_put_contents($from, $env);
+        exec('sh '.escapeshellarg(dirname(__DIR__, 2).'/resources/clean-env.sh').' '.escapeshellarg($from).' '.escapeshellarg($to).' 2>&1', $out, $code);
+        $result = (string) file_get_contents($to);
+        unlink($from);
+        unlink($to);
+        $this->assertSame(0, $code, implode("\n", $out));
+
+        return $result;
+    }
+
+    public function test_comments_after_values_are_removed_for_the_services(): void
+    {
+        $this->assertSame(
+            "# a whole-line comment\nPORT=80\nNAME=\"Lab # 2\"\nPASS=ab#cd\nTEXT=two words\nEMPTY=\nONE='x'\n",
+            $this->cleaned(self::COMMENTED),
+        );
+    }
+
+    public function test_every_service_reads_the_cleaned_env_and_the_port_still_wins(): void
+    {
+        $server = $this->server(['type' => 'pi-python-http', 'source' => 'git@github.com:you/pi-sensor.git:80']);
+        $units = PythonDeploy::units($server);
+
+        $this->assertStringContainsString('tee '.PythonDeploy::CLEAN_ENV.' >/dev/null', $units);
+        $this->assertStringContainsString('ExecStartPre=-/bin/sh '.PythonDeploy::CLEAN_ENV.' %s/.env /run/%s/env', $units);
+        $this->assertLessThan(strpos($units, 'EnvironmentFile=/etc/server-kit/ports/'), strpos($units, 'EnvironmentFile=-/run/%s/env'), 'the port file is read last');
+        $this->bashOk($units);
+    }
+
+    /** The real thing, where this computer can run a user service: systemd's own reading of the file. */
+    public function test_systemd_reads_commented_values_right(): void
+    {
+        exec('systemd-run --user --wait -q true 2>/dev/null', $ignored, $code);
+        if ($code !== 0) {
+            $this->markTestSkipped('no systemd user manager here');
+        }
+        $env = tempnam(sys_get_temp_dir(), 'sk');
+        $clean = $env.'.clean';
+        file_put_contents($env, self::COMMENTED);
+
+        $run = 'systemd-run --user --wait --pipe -q'
+            .' -p '.escapeshellarg("EnvironmentFile={$env}")
+            .' -p '.escapeshellarg('ExecStartPre=/bin/sh '.dirname(__DIR__, 2)."/resources/clean-env.sh {$env} {$clean}")
+            .' -p '.escapeshellarg("EnvironmentFile=-{$clean}")
+            ." /bin/sh -c 'printf \"%s|\" \"\$PORT\" \"\$NAME\" \"\$PASS\" \"\$TEXT\" \"\$EMPTY\" \"\$ONE\"'";
+        exec($run.' 2>&1', $out, $code);
+        unlink($env);
+        @unlink($clean);
+
+        $this->assertSame(0, $code, implode("\n", $out));
+        $this->assertSame('80|Lab # 2|ab#cd|two words||x|', implode("\n", $out));
+    }
+
     public function test_setup_makes_the_project_folder(): void
     {
         $server = $this->server(['type' => 'pi-python', 'repo' => 'git@github.com:you/pi-sensor.git']);
@@ -158,7 +223,8 @@ class PythonDeployTest extends TestCase
         file_put_contents("{$project}/systemd/app-push.timer", "[Timer]\nOnCalendar=*:0/5\n[Install]\nWantedBy=timers.target\n");
 
         $server = $this->server(['type' => 'pi-python', 'path' => $project], ['python.memory_max' => '150M']);
-        $script = str_replace('/etc/', "{$root}/etc/", PythonDeploy::units($server));
+        mkdir("{$root}/usr/local", 0777, true);
+        $script = str_replace(['/etc/', '/usr/local/'], ["{$root}/etc/", "{$root}/usr/local/"], PythonDeploy::units($server));
         $script = preg_replace('/^asroot\(\) \{ if.*$/m', '', $script);
         $stubs = 'asroot() { case "$1" in systemctl|journalctl) echo "[systemctl ${*:2}]";; *) "$@";; esac; }; systemctl() { return 0; }; sleep() { :; }'."\n";
         file_put_contents("{$root}/run.sh", $stubs.$script);
@@ -172,7 +238,13 @@ class PythonDeployTest extends TestCase
         $this->assertStringContainsString("WorkingDirectory={$project}", $logger);
         $this->assertStringContainsString("ExecStart={$project}/.venv/bin/python logger.py", $logger);
         $this->assertStringNotContainsString('/home/pi', $logger);
-        $this->assertStringContainsString('MemoryMax=150M', (string) file_get_contents("{$root}/etc/systemd/system/app-logger.service.d/server-kit.conf"));
+        $cleaner = $root.PythonDeploy::CLEAN_ENV;
+        $this->assertSame(
+            "[Service]\nRuntimeDirectory=server-kit-app-logger\nExecStartPre=-/bin/sh {$cleaner} {$project}/.env /run/server-kit-app-logger/env\n"
+            ."EnvironmentFile=-/run/server-kit-app-logger/env\nMemoryMax=150M\n",
+            (string) file_get_contents("{$root}/etc/systemd/system/app-logger.service.d/server-kit.conf"),
+        );
+        $this->assertSame((string) file_get_contents(dirname(__DIR__, 2).'/resources/clean-env.sh'), (string) file_get_contents($cleaner), 'installed as written');
         $this->assertSame(
             "service app-logger.service\noneshot app-push.service\ntimer app-push.timer\n",
             (string) file_get_contents("{$root}/etc/server-kit/units/web"),

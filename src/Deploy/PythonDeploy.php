@@ -26,6 +26,9 @@ final class PythonDeploy
 
     public const MANIFESTS = '/etc/server-kit/units';
 
+    /** On the server: copies a project's .env without the comments after its values (resources/clean-env.sh). */
+    public const CLEAN_ENV = '/usr/local/lib/server-kit/clean-env';
+
     private const PRELUDE = <<<'SH'
     set -e
     asroot() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
@@ -219,12 +222,18 @@ final class PythonDeploy
         $dropin = ($memory === null ? '' : "MemoryMax={$limit}\\n")
             .($port === null ? '' : "EnvironmentFile={$portFile}\\n")
             .($http ? 'AmbientCapabilities=CAP_NET_BIND_SERVICE\\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\\n' : '');
-        // Only when asked for (python.memory_max, or a type with port 80): one drop-in per service.
+        // Every service reads a copy of the project's .env made without comments after values, just before it
+        // starts: systemd would take such a comment as part of the value. It comes after the unit's own
+        // EnvironmentFile, so it wins; the port's file comes after it.
+        $cleaner = self::CLEAN_ENV;
+        $cleanerText = escapeshellarg(rtrim((string) file_get_contents(dirname(__DIR__, 2).'/resources/clean-env.sh')));
         $portSetup = $port === null ? '' : 'asroot install -d -m 755 /etc/server-kit/ports; printf "PORT=%s\\n" '.(int) $port.' | asroot tee '.escapeshellarg($portFile).' >/dev/null';
-        $limitBlock = $dropin === '' ? '' : <<<SH
+        $limitBlock = <<<SH
           if [ "\${n##*.}" = service ]; then
             asroot install -d -m 755 "/etc/systemd/system/\$n.d"
-            printf '[Service]\\n{$dropin}' | asroot tee "/etc/systemd/system/\$n.d/server-kit.conf" >/dev/null
+            r="server-kit-\${n%.service}"
+            { printf '[Service]\\nRuntimeDirectory=%s\\nExecStartPre=-/bin/sh {$cleaner} %s/.env /run/%s/env\\nEnvironmentFile=-/run/%s/env\\n' "\$r" "\$d" "\$r" "\$r"
+              printf '{$dropin}'; } | asroot tee "/etc/systemd/system/\$n.d/server-kit.conf" >/dev/null
           fi
 
         SH;
@@ -281,6 +290,8 @@ final class PythonDeploy
         fi
 
         {$portSetup}
+        asroot install -d -m 755 /usr/local/lib/server-kit
+        printf '%s\\n' {$cleanerText} | asroot tee {$cleaner} >/dev/null
         for f in "\$tmp"/*.service "\$tmp"/*.timer; do
           n=\$(basename "\$f")
           asroot install -m 644 "\$f" "/etc/systemd/system/\$n"
