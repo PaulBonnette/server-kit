@@ -143,7 +143,7 @@ The commands get:
 
 Whatever happens, server-kit then removes the containers, volumes and networks under that name.
 
-**A Sail project** needs two small files. `server-kit-sailtest` has both, with MySQL and Redis:
+**A Sail project** needs two small files. [server-kit-sailtest](https://github.com/PaulBonnette/server-kit-sailtest) has both, with MySQL and Redis:
 
 - `scripts/check.sh` installs the packages with the `composer:2` image (no PHP needed on your computer), starts the services, and runs the tests and PHPStan in the Sail container.
 - `compose.checks.yaml` takes away the published ports, so the checks can run while the project is up.

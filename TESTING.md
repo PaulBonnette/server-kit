@@ -123,4 +123,4 @@ composer server run test -- "cd /var/www/server-kit-testapp && printf %s 'choose
 
 ## The checks before a deploy
 
-`server-kit-sailtest` is a Sail project whose tests only pass with MySQL and Redis up. With Docker running, deploy it, or run its checks by hand with `sh scripts/check.sh`. To see a refusal, break a test, commit, push and deploy: the server must be left as it was. The selftest itself switches these checks off.
+[server-kit-sailtest](https://github.com/PaulBonnette/server-kit-sailtest) is a Sail project whose tests only pass with MySQL and Redis up. With Docker running, deploy it, or run its checks by hand with `sh scripts/check.sh`. To see a refusal, break a test, commit, push and deploy: the server must be left as it was. The selftest itself switches these checks off.
