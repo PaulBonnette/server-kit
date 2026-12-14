@@ -3,16 +3,54 @@
 namespace PaulBonnette\ServerKit\Deploy;
 
 use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 /**
  * The project's own checks (tests, PHPStan), run on this computer before a deploy touches the server:
  * in a clean checkout of exactly the commit the server is going to get, so a fix that isn't committed
- * and pushed can't let broken code through. One failure and there is no deploy (app.before_deploy).
+ * and pushed can't let broken code through. One failure and there is no deploy.
+ *
+ * What runs: the project's own list in composer.json (extra.server-kit.before_deploy) when it has one,
+ * else app.before_deploy. 'ci' there means: don't run anything here, the commit must have passed CI.
  */
 final class PreDeployChecks
 {
     public function __construct(private readonly string $project) {}
+
+    /** Seconds one command may take. */
+    private const TIMEOUT = 3600;
+
+    /** What a fresh terminal has, plus what Docker needs to find its engine. */
+    private const KEEP = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR', 'SSH_AUTH_SOCK', 'COMPOSER_HOME', 'NVM_DIR', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'DOCKER_HOST', 'DOCKER_CONFIG', 'DOCKER_CONTEXT'];
+
+    /**
+     * What the project itself says to run, from composer.json in what is being deployed: false when it
+     * says nothing, else its setting (null = nothing to run).
+     */
+    public static function declared(string $dir): mixed
+    {
+        if (! is_file($file = "{$dir}/composer.json")) {
+            return false;
+        }
+        $json = json_decode((string) file_get_contents($file), true);
+        if (! is_array($json)) {
+            throw new RuntimeException('composer.json in what is being deployed is not valid JSON. Check it with: composer validate');
+        }
+        $mine = $json['extra']['server-kit'] ?? null;
+
+        return is_array($mine) && array_key_exists('before_deploy', $mine) ? $mine['before_deploy'] : false;
+    }
+
+    /** The names CI must have run when $setting asks for CI ('ci', or {"ci": ["tests", "phpstan"]}), else null. */
+    public static function ciRequired(mixed $setting): ?array
+    {
+        if ($setting === 'ci') {
+            return [];
+        }
+
+        return is_array($setting) && array_key_exists('ci', $setting) ? array_values(array_map('strval', (array) $setting['ci'])) : null;
+    }
 
     /**
      * The commands to run for the project in $dir. 'auto' (the standard): the tests when it has a
@@ -22,7 +60,7 @@ final class PreDeployChecks
      */
     public static function commands(string|array|null $setting, string $dir): array
     {
-        if ($setting === null) {
+        if ($setting === null || $setting === false) {
             return [];
         }
         if ($setting !== 'auto') {
@@ -41,49 +79,90 @@ final class PreDeployChecks
     }
 
     /**
-     * Check out the code, install it and run the commands. Returns null when all passed, else what failed
-     * and the end of what it printed.
+     * Check out the code and check it. Returns null when all passed, else what failed and the end of
+     * what it printed.
      *
      * @param  array{commit?: string, repository?: string, branch?: string, folder?: string}  $source  what the server gets
      * @param  array{install?: string, build?: string}|null  $assets  app.assets: tests that render pages need the built files
      * @param  callable(string): void  $step
+     * @param  (callable(string): void)|null  $live  gets the commands' output as it comes
+     * @param  GitRemote|null  $repo  where CI results are asked for
      * @return array{command: string, output: string}|null
      */
-    public function run(array $source, string|array $setting, ?array $assets, callable $step): ?array
+    public function run(array $source, string|array|null $setting, ?array $assets, callable $step, ?callable $live = null, ?GitRemote $repo = null): ?array
     {
         $dir = sys_get_temp_dir().'/server-kit-checks-'.getmypid();
+        $containers = 'server-kit-checks-'.getmypid();
         $this->must(['rm', '-rf', $dir], sys_get_temp_dir());
         $worktree = isset($source['commit']) && ! isset($source['repository']);
+        $compose = false;
 
         try {
             $this->checkout($source, $dir, $worktree);
+            $declared = self::declared($dir);
+            if ($declared !== false) {
+                $setting = $declared;
+                $step('this project lists its own checks in composer.json');
+            }
+            if (($required = self::ciRequired($setting)) !== null) {
+                return $this->ci($source, $repo, $required, $step);
+            }
             $commands = self::commands($setting, $dir);
             if ($commands === []) {
-                $step('nothing to run: no phpunit.xml and no phpstan.neon in what is being deployed');
+                $step($declared !== false ? 'nothing to run: composer.json switches the checks off' : 'nothing to run: no phpunit.xml and no phpstan.neon in what is being deployed');
 
                 return null;
             }
+
             $env = self::cleanEnvironment();
-            foreach ($this->setup($dir, $assets) as $command) {
-                $step($command);
-                if (($output = $this->failed($command, $dir, $env)) !== null) {
-                    return ['command' => $command, 'output' => $output];
+            foreach (['compose.yaml', 'compose.yml', 'docker-compose.yml', 'docker-compose.yaml'] as $file) {
+                if (is_file("{$dir}/{$file}")) {
+                    // Containers of the checks get their own name, so they never touch the ones you develop with.
+                    $compose = true;
+                    $env = ['COMPOSE_PROJECT_NAME' => $containers, 'WWWUSER' => (string) getmyuid(), 'WWWGROUP' => (string) getmygid()] + $env;
                 }
             }
-            foreach ($commands as $command) {
+            $env = ['SERVER_KIT_COMMIT' => $source['commit'] ?? ''] + $env;
+
+            // A project's own list does its own setting up (in containers, say); 'auto' and config lists get it done here.
+            foreach ([...($declared === false ? $this->setup($dir, $assets) : []), ...$commands] as $command) {
                 $step($command);
-                if (($output = $this->failed($command, $dir, $env)) !== null) {
+                if (($output = $this->failed($command, $dir, $env, $live)) !== null) {
                     return ['command' => $command, 'output' => $output];
                 }
             }
 
             return null;
         } finally {
+            if ($compose) {
+                // Whatever happened, nothing the checks started stays up.
+                (new Process(['docker', 'compose', '-p', $containers, 'down', '--volumes', '--remove-orphans'], sys_get_temp_dir(), null, null, 300))->run();
+            }
             if ($worktree) {
                 (new Process(['git', 'worktree', 'remove', '--force', $dir], $this->project))->run();
             }
             (new Process(['rm', '-rf', $dir]))->run();
         }
+    }
+
+    /** @return array{command: string, output: string}|null */
+    private function ci(array $source, ?GitRemote $repo, array $required, callable $step): ?array
+    {
+        if (! isset($source['commit']) || $repo === null) {
+            throw new RuntimeException("'ci' needs a git source: a folder has no commit for CI to have tested. Set SERVER_KIT_n_SOURCE to the repository, or list commands instead of 'ci'.");
+        }
+        $short = substr($source['commit'], 0, 7);
+        $step("asking {$repo->host} whether CI passed for {$short}");
+        $results = CiStatus::results($repo, $source['commit']);
+        foreach ($results as $result) {
+            $step("{$result['name']}: {$result['state']}");
+        }
+        $problem = CiStatus::problem($results, $required);
+
+        return $problem === null ? null : [
+            'command' => "CI for {$short}",
+            'output' => ucfirst($problem).".\nhttps://{$repo->host}/{$repo->path}/commit/{$source['commit']}/checks",
+        ];
     }
 
     private function checkout(array $source, string $dir, bool $worktree): void
@@ -128,10 +207,9 @@ final class PreDeployChecks
      */
     public static function cleanEnvironment(): array
     {
-        $keep = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR', 'SSH_AUTH_SOCK', 'COMPOSER_HOME', 'NVM_DIR', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME'];
         $env = [];
         foreach (array_keys(getenv() + $_ENV) as $name) {
-            if (! in_array($name, $keep, true)) {
+            if (! in_array($name, self::KEEP, true)) {
                 $env[$name] = false;
             }
         }
@@ -143,10 +221,14 @@ final class PreDeployChecks
     }
 
     /** Null when the command succeeds, else the last lines it printed. */
-    private function failed(string $command, string $dir, array $env): ?string
+    private function failed(string $command, string $dir, array $env, ?callable $live = null): ?string
     {
-        $process = new Process(['sh', '-c', $command.' 2>&1'], $dir, $env, null, 1800);
-        $process->run();
+        $process = new Process(['sh', '-c', "exec 2>&1\n{$command}"], $dir, $env, null, self::TIMEOUT);
+        try {
+            $process->run($live === null ? null : fn (string $type, string $data) => $live($data));
+        } catch (ProcessTimedOutException) {
+            return trim($process->getOutput())."\nStopped after ".(self::TIMEOUT / 60).' minutes.';
+        }
         if ($process->isSuccessful()) {
             return null;
         }

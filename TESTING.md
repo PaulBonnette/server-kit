@@ -120,3 +120,7 @@ The selftest logs in and uploads over plain HTTP. To see the panel itself after 
 ```bash
 composer server run test -- "cd /var/www/server-kit-testapp && printf %s 'choose-a-password' | sudo -u deploy php artisan testapp:user you@example.com"
 ```
+
+## The checks before a deploy
+
+`server-kit-sailtest` is a Sail project whose tests only pass with MySQL and Redis up. With Docker running, deploy it, or run its checks by hand with `sh scripts/check.sh`. To see a refusal, break a test, commit, push and deploy: the server must be left as it was. The selftest itself switches these checks off.

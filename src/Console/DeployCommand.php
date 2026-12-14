@@ -42,7 +42,7 @@ class DeployCommand extends Command
         {--server= : Server name}
         {--yes : Don\'t ask: deploy what is on origin even with local changes, and give the server read-only access to the repository}';
 
-    protected $description = 'Put this project on a server (first time: folder, setup, repository access, clone)';
+    protected $description = 'Put this project on a server, once its tests and PHPStan pass';
 
     public function handle(ServerRepository $servers, Ssh $ssh): int
     {
@@ -103,7 +103,7 @@ class DeployCommand extends Command
         }
 
         // The project's tests and PHPStan must pass for what is about to go there.
-        if ($server->app === 'laravel' && ! $this->checks($server, $commit, $external, $folder)) {
+        if ($server->app === 'laravel' && ! $this->checks($server, $commit, $external, $folder, $repo)) {
             return self::FAILURE;
         }
 
@@ -226,12 +226,9 @@ class DeployCommand extends Command
     }
 
     /** app.before_deploy: run here, before the server is touched. False = no deploy. */
-    private function checks(Server $server, ?string $commit, bool $external, ?string $folder): bool
+    private function checks(Server $server, ?string $commit, bool $external, ?string $folder, ?GitRemote $repo = null): bool
     {
-        $setting = $server->setting('app.before_deploy', 'auto');
-        if ($setting === null || $setting === []) {
-            return true;   // switched off
-        }
+        $setting = $server->setting('app.before_deploy', 'auto');   // the project's composer.json has the last word
         $source = match (true) {
             $folder !== null => ['folder' => $folder],
             $external => ['commit' => $commit, 'repository' => (string) Source::of($server)->value, 'branch' => $server->branch],
@@ -243,7 +240,9 @@ class DeployCommand extends Command
         $this->line('Checking it here first ('.($folder !== null ? 'a copy of the folder' : 'a clean checkout of '.substr((string) $commit, 0, 7)).'):');
         try {
             $failure = (new PreDeployChecks(\PaulBonnette\ServerKit\Project::path()))
-                ->run($source, $setting, is_array($assets) ? $assets : null, fn (string $step) => $this->line("  <fg=gray>…</> {$step}"));
+                ->run($source, $setting, is_array($assets) ? $assets : null, fn (string $step) => $this->line("  <fg=gray>…</> {$step}"),
+                    $this->output->isVerbose() ? fn (string $data) => $this->output->write($data, false, \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW) : null,
+                    $repo);
         } catch (\RuntimeException $e) {
             $this->components->error("Couldn't check the code, so nothing was deployed: {$e->getMessage()}");
 
@@ -258,8 +257,12 @@ class DeployCommand extends Command
         $this->newLine();
         $this->output->writeln($failure['output'], \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW);
         $this->components->error("{$failure['command']} failed, so nothing was deployed: {$server->name} is as it was.");
-        $this->line('  Run it in '.\PaulBonnette\ServerKit\Project::path().", fix what it reports, then commit, push and deploy again:");
-        $this->line("    {$failure['command']}");
+        $this->line(str_starts_with($failure['command'], 'CI for ')
+            ? '  Fix what CI reports, or wait for it to finish, then deploy again.'
+            : '  Run it in '.\PaulBonnette\ServerKit\Project::path().", fix what it reports, then commit, push and deploy again:\n    {$failure['command']}");
+        if (! $this->output->isVerbose() && ! str_starts_with($failure['command'], 'CI for ')) {
+            $this->line('  To see everything it prints as it runs: add -v to the deploy command.');
+        }
 
         return false;
     }

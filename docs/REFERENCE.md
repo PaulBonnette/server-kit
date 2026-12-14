@@ -95,7 +95,27 @@ A **git** source deploys the latest commit of the server's branch, so push first
 
 ## Checks before a deploy
 
-A Laravel project's own checks must pass before `composer server deploy` touches the server. They run on your computer, on a clean checkout of the commit being deployed (or a copy of the source folder), so a fix you haven't committed and pushed doesn't count.
+A Laravel project's own checks must pass before `composer server deploy` touches the server. They are about the commit being deployed (or a copy of the source folder), so a fix you haven't committed and pushed doesn't count. One failure and nothing is deployed. There is no flag to skip them.
+
+There are three ways. Pick by the size of the project.
+
+| | Where it runs | Good for |
+|---|---|---|
+| Nothing to set | your computer, with your PHP | a project whose tests need only PHP |
+| Its own commands | your computer, however the commands say, for example in containers | Sail, MySQL, Redis, anything unusual |
+| `ci` | GitHub; deploy only asks whether it passed | large or shared projects |
+
+A project chooses in its own `composer.json`, so the choice travels with the code:
+
+```json
+"extra": {
+    "server-kit": { "before_deploy": ["sh scripts/check.sh"] }
+}
+```
+
+`composer.json` has the last word. `app.before_deploy` in `config/server-kit.php` sets the same thing for every project that doesn't say. `null` means no checks.
+
+### Nothing to set
 
 | The project has | Deploy runs |
 |---|---|
@@ -103,9 +123,44 @@ A Laravel project's own checks must pass before `composer server deploy` touches
 | `phpstan.neon` (or `.dist`) | `vendor/bin/phpstan analyse` |
 | neither | nothing, and says so |
 
+The clean copy is set up first, with `composer install`, a `.env` made from `.env.example` with a new key, and the front-end build. Your own `.env` and database are not used, so tests must run from what is in the repository.
+
 To add PHPStan to a project: `composer require --dev larastan/larastan`, then a `phpstan.neon` that includes `vendor/larastan/larastan/extension.neon` and lists your `paths` and `level`.
 
-The copy is set up with `composer install`, a `.env` made from `.env.example` with a new key, and the front-end build. Your own `.env` and database are not used, so tests must run from what is in the repository. Any failure shows what the check printed, and nothing is deployed. There is no flag to skip it. For other commands, or none, set `app.before_deploy` in `config/server-kit.php`: a list of commands, or `null`.
+A file that is missing means its check is skipped. To make both mandatory, list them as your own commands.
+
+### Its own commands
+
+Each command runs with `sh` in the clean copy, in order, and must exit 0. When the list comes from `composer.json`, server-kit sets nothing up: the commands install what they need. (A list in `config/server-kit.php` gets the setup above first.) A command is stopped after 60 minutes. Add `-v` to `deploy` to watch the output as it comes; without it you see the end of the output when something fails.
+
+The commands get:
+
+| Variable | What it is |
+|---|---|
+| `SERVER_KIT_COMMIT` | the commit being checked (empty for a folder source) |
+| `COMPOSE_PROJECT_NAME` | when the project has a compose file: a name of their own, so they never touch the containers you develop with |
+| `WWWUSER`, `WWWGROUP` | with a compose file: your user and group, as Sail expects |
+
+Whatever happens, server-kit then removes the containers, volumes and networks under that name.
+
+**A Sail project** needs two small files. `server-kit-sailtest` has both, with MySQL and Redis:
+
+- `scripts/check.sh` installs the packages with the `composer:2` image (no PHP needed on your computer), starts the services, and runs the tests and PHPStan in the Sail container.
+- `compose.checks.yaml` takes away the published ports, so the checks can run while the project is up.
+
+These commands run on your computer with your rights, like the front-end build does. Only deploy projects you trust.
+
+### CI
+
+```json
+"extra": {
+    "server-kit": { "before_deploy": "ci" }
+}
+```
+
+Nothing runs on your computer. Deploy asks GitHub about exactly the commit it is going to deploy, and refuses when CI failed, is still running, or never ran. To also require certain jobs, name them as GitHub shows them: `{ "ci": ["tests", "phpstan"] }`.
+
+This needs a git source on GitHub, and the [GitHub CLI](https://cli.github.com) logged in on your computer (`gh auth login`). CI has to run the tests and PHPStan itself; server-kit only reads the result.
 
 ## Several Laravel apps on one server
 

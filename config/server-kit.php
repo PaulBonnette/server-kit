@@ -297,7 +297,9 @@ return [
         // Before a deploy touches the server, the project's own checks run on this computer, in a
         // clean checkout of the commit being deployed (your .env is not used: .env.example is).
         // Any failure and nothing is deployed. 'auto' = 'php artisan test' when there is a
-        // phpunit.xml, PHPStan when there is a phpstan.neon. Or list the commands. null = none.
+        // phpunit.xml, PHPStan when there is a phpstan.neon. Or list the commands. 'ci' = run nothing
+        // here: the commit must have passed CI on GitHub. null = none. A project's own composer.json
+        // (extra.server-kit.before_deploy) overrides this.
         'before_deploy' => 'auto',
         // Front-end assets (Vite), at every deploy: built on this computer in a clean checkout
         // of the commit the server has (Node is needed here, not there), then uploaded to the

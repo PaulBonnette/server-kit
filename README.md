@@ -327,7 +327,7 @@ composer server health
 
 **A Raspberry Pi** is the same three steps, with type `pi-python` (or `pi-python-http` for a web page). It needs Debian 13 (trixie), 64-bit: the current 64-bit Raspberry Pi OS. See [Raspberry Pi](docs/REFERENCE.md#raspberry-pi-pi-python).
 
-**Broken code doesn't get deployed.** Before `deploy` touches a Laravel server, it runs your tests (and [PHPStan](https://phpstan.org), if the project has a `phpstan.neon`) on a clean copy of exactly what is about to go there. One failure and nothing is deployed. See [Checks before a deploy](docs/REFERENCE.md#checks-before-a-deploy).
+**Broken code doesn't get deployed.** Before `deploy` touches a Laravel server, it runs your tests (and [PHPStan](https://phpstan.org), if the project has a `phpstan.neon`) on a clean copy of exactly what is about to go there. A Sail project can run its checks in its own containers, and a large one can require that CI passed for that commit. One failure and nothing is deployed. See [Checks before a deploy](docs/REFERENCE.md#checks-before-a-deploy).
 
 ## Every day
 
