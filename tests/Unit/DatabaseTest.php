@@ -52,7 +52,7 @@ class DatabaseTest extends TestCase
         $this->assertStringContainsString('reachable from this server only', implode("\n", Provision::summary($server)));
         $this->assertStringNotContainsString('only checked by health', implode("\n", Provision::summary($server)), 'setup installs it');
         // the firewall opens no port for it
-        $this->assertSame(['ssh', 'caddy'], array_column((array) $server->setting('firewall.rules'), 'comment'));
+        $this->assertSame(['ssh', 'caddy', 'caddy'], array_column((array) $server->setting('firewall.rules'), 'comment'));
         // deploy points the app at it
         $this->assertSame($connection, self::envValues($server)['DB_CONNECTION']);
         // health's services check runs it

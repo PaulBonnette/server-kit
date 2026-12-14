@@ -313,7 +313,7 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString('apt_get install --no-install-recommends goaccess', $script);
     }
 
-    public function test_caddy_serves_the_domain_over_443_only(): void
+    public function test_caddy_serves_the_domain_over_443_and_port_80_only_redirects(): void
     {
         $here = fn () => ['203.0.113.9'];
         $script = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), $here);
@@ -322,7 +322,11 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString('disable_http_challenge', $script);
         $this->assertStringContainsString('auto_https disable_redirects', $script);
         $this->assertStringContainsString('Restart=on-failure', $script);
-        $this->assertStringNotContainsString(':80', $script);
+        $this->assertStringContainsString("http://example.com {\n\tredir https://example.com{uri} permanent\n}", $script);
+        $this->assertStringContainsString('header ?Strict-Transport-Security "max-age=31536000"', $script);
+        $off = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['app.http_redirect' => false]));
+        $this->assertStringNotContainsString('http://example.com', $off);
+        $this->assertStringNotContainsString('Strict-Transport-Security', $off);
         $this->assertStringContainsString('caddy validate', $script, 'a broken Caddyfile is never installed');
         $this->assertStringContainsString("@otherPhp {\n\t\tpath *.php\n\t\tnot path /index.php\n\t}\n\trespond @otherPhp 404\n\tphp_fastcgi", $script, 'an uploaded .php never runs: only index.php');
 
@@ -352,7 +356,7 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString("example.com {\n\tredir https://www.example.com{uri} permanent", $www, 'a www. domain gets the bare one');
 
         $sub = $this->caddy($this->server(['path' => '/var/www/app', 'url' => 'https://app.example.com']), fn () => ['203.0.113.9']);
-        $this->assertStringNotContainsString('redir https', $sub, 'subdomains get no www.');
+        $this->assertStringNotContainsString('www.app.example.com', $sub, 'subdomains get no www.');
 
         $this->assertSame('www.example.com', Provision::alias('example.com'));
         $this->assertSame('example.com', Provision::alias('www.example.com'));
@@ -399,7 +403,7 @@ class ProvisionTest extends TestCase
     {
         $site = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['standards.php.extensions' => ['curl', 'intl', 'ctype']]);
         $this->assertSame([
-            "Caddy serving https://example.com once its DNS points here (and www.example.com too, if it does): certificate over port 443, renews itself",
+            "Caddy serving https://example.com once its DNS points here (and www.example.com too, if it does): certificate over port 443, renews itself; port 80 only redirects to https",
             'PHP-FPM with curl, intl, sqlite3',
             'Composer',
             'app user deploy: runs the app, no sudo (taken away if it has any)',
@@ -484,12 +488,26 @@ class ProvisionTest extends TestCase
         (new \Symfony\Component\Process\Process(['rm', '-rf', $dir]))->run();
     }
 
-    public function test_default_firewall_keeps_port_80_closed(): void
+    public function test_default_firewall_opens_port_80_for_the_redirect_unless_switched_off(): void
     {
         $policy = FirewallPolicy::fromConfig((array) $this->server()->setting('firewall'));
-
-        $this->assertFalse($policy->allows('203.0.113.50', 80));
+        $this->assertTrue($policy->allows('203.0.113.50', 80));
         $this->assertTrue($policy->allows('203.0.113.50', 443));
+
+        $closed = FirewallPolicy::fromConfig((array) $this->server(config: ['app.http_redirect' => false])->setting('firewall'));
+        $this->assertFalse($closed->allows('203.0.113.50', 80));
+    }
+
+    public function test_a_domain_that_serves_plain_http_elsewhere_gets_no_redirect(): void
+    {
+        $config = require __DIR__.'/../../config/server-kit.php';
+        $config['servers'] = [
+            'shop' => ['host' => '203.0.113.9', 'url' => 'https://example.com', 'source' => '~/shop'],
+            'old' => ['host' => '203.0.113.9', 'url' => 'http://example.com', 'source' => '~/old:80'],
+        ];
+        $all = (new \PaulBonnette\ServerKit\Servers\ServerRepository($config))->all();
+
+        $this->assertFalse($all['shop']->setting('app.http_redirect'));
     }
 
     /** Provision::caddy() with DNS answering from $resolve. */

@@ -103,7 +103,7 @@ return [
     */
     'services' => [
         'ssh' => ['22/tcp' => 'admin'],
-        // HTTPS only: Caddy gets certificates over 443, so port 80 stays closed.
+        // The website. Port 80 is opened too, only to redirect to https (app.http_redirect).
         'caddy' => ['443/tcp' => 'any'],
         // HTTPS only, like Caddy: certificates come from Let's Encrypt's DNS challenge, so port 80 stays closed.
         'nginx' => ['443/tcp' => 'any'],
@@ -265,7 +265,7 @@ return [
     | The app folder is /var/www/ plus the name of SERVER_KIT_n_SOURCE (a repository or a folder). If it contains a 'current' symlink
     | (zero-downtime layout) that is used. Caddy serves {path}/public over HTTPS
     | for the domain in SERVER_KIT_n_URL, and gets and renews the certificate over
-    | port 443, so port 80 stays closed.
+    | port 443. Port 80 only redirects there (http_redirect).
     */
     'app' => [
         // Owns the app folder and runs Composer, Artisan and the scheduler. No sudo
@@ -291,6 +291,10 @@ return [
         // Per server: SERVER_KIT_n_QUEUE_WORKERS=2 and SERVER_KIT_n_QUEUES=high,default in .env.
         'queues' => null,
         'http_path' => '/up',           // must answer 200 (null = skip)
+        // A visitor who types just the domain may arrive over http: Caddy opens port 80 only to
+        // send them to https (nothing is served there), and tells browsers to use https from then
+        // on (HSTS, one year). false = port 80 stays closed. After changing it: setup, then deploy.
+        'http_redirect' => true,
         // Serve the domain only once its DNS points at SERVER_KIT_n_HOST. false = serve it
         // anyway: for a domain on a Reserved IP or load balancer in front of the server.
         'dns_check' => true,

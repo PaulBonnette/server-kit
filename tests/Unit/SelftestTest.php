@@ -163,12 +163,12 @@ class SelftestTest extends TestCase
         $this->assertSame('', SelftestCommand::host('a b.com'));
     }
 
-    public function test_every_web_type_opens_ssh_and_https_only(): void
+    public function test_the_ports_each_web_type_opens(): void
     {
-        foreach (['laravel-caddy', 'laravel-nginx'] as $type) {
+        foreach (['laravel-caddy' => [22, 80, 443], 'laravel-nginx' => [22, 443]] as $type => $expected) {
             $services = config("server-kit.types.{$type}.services");
             $ports = SelftestCommand::expectedPorts(new Server(name: 'x', host: '203.0.113.3', config: ['standards' => ['services' => $services]], type: $type));
-            $this->assertSame([22, 443], $ports, "{$type}: no port 80, plain HTTP is never available");
+            $this->assertSame($expected, $ports, $type);
         }
     }
 

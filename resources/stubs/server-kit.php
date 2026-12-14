@@ -34,8 +34,8 @@ return [
     |
     |   service   opens
     |   ssh       22/tcp from 'admin' (SERVER_KIT_SSH_FROM in .env)
-    |   caddy     443/tcp from anyone (certificates come over 443, so 80 stays closed)
-    |   nginx     80/tcp and 443/tcp from anyone
+    |   caddy     443/tcp from anyone, and 80/tcp only to redirect there (app.http_redirect)
+    |   nginx     443/tcp from anyone
     |   http      80/tcp from 'admin' (the same addresses as SSH)
     |
     | The app's database: add one of postgresql, mysql or mariadb to a type's
@@ -76,6 +76,7 @@ return [
     //     'queues' => null,                        // 'high,default': highest priority first
     //     'env' => ['LOG_LEVEL' => 'warning'],     // values the production .env must have
     //     'http_path' => '/up',                    // must answer 200
+    //     'http_redirect' => true,                 // port 80 only redirects to https; false closes it
     // ],
 
     // PHP on the server: the minimum version, and extra packages (database drivers).

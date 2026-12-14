@@ -294,7 +294,7 @@ final class Provision
         $web = match (self::webServer($server)) {
             'caddy' => $host !== '' && $server->path !== null
                 ? 'Caddy serving '.self::siteUrl($server).' once its DNS points here'.(self::alias($host) !== null && self::sitePort($server) === 443 ? ' (and '.self::alias($host).' too, if it does)' : '')
-                    .(self::sitePort($server) === 80 ? ': plain http, no certificate' : ': certificate over port 443, renews itself')
+                    .(self::sitePort($server) === 80 ? ': plain http, no certificate' : ': certificate over port 443, renews itself'.($server->setting('app.http_redirect', true) && self::sitePort($server) === 443 ? '; port 80 only redirects to https' : ''))
                 : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder",
             'nginx' => 'nginx with its default site (no HTTPS: that comes with caddy in the services of its type)',
             default => 'no web server (neither caddy nor nginx is in the services of its type)',
@@ -384,8 +384,9 @@ final class Provision
      * Each app is its own file in /etc/caddy/sites (the Caddyfile imports them all), so several
      * apps, on one domain with different ports or on different domains, don't replace each other:
      * the port is the :PORT at the end of SERVER_KIT_n_SOURCE (443 if left out, 80 is plain http).
-     * Nothing listens on port 80: Let's Encrypt checks the domain over port 443
-     * (TLS-ALPN-01), so the firewall can keep 80 closed. systemd restarts Caddy if
+     * Let's Encrypt checks the domain over port 443 (TLS-ALPN-01). Port 80 only
+     * redirects to https (app.http_redirect), with HSTS on the https site so a
+     * browser goes straight there afterwards. systemd restarts Caddy if
      * it stops. Safe to run again: a new Caddyfile is reloaded gracefully, nothing else is touched.
      *
      * The domain is served only when its DNS points at the server (looked up from
@@ -437,6 +438,9 @@ final class Provision
         $scheme = $plain ? 'http://' : '';
         $portPart = $port === 443 || $plain ? '' : $address;
         $tlsLine = $plain ? '' : "\n\timport tls-443";
+        // Only for a site on the default port: http://domain then has one obvious place to go.
+        $redirect = $port === 443 && $server->setting('app.http_redirect', true);
+        $hsts = $redirect ? "\n\theader ?Strict-Transport-Security \"max-age=31536000\"" : '';
         if ($host !== '' && $path !== '') {
             $site = <<<CADDY
 
@@ -450,10 +454,13 @@ final class Provision
             \t}
             \trespond @otherPhp 404
             \tphp_fastcgi unix/__SOCK__
-            \tfile_server{$tlsLine}{$log}
+            \tfile_server{$hsts}{$tlsLine}{$log}
             }
 
             CADDY;
+            if ($redirect) {
+                $site .= self::redirectFromHttp($host, $host);
+            }
 
             $alias = $port === 443 ? self::alias($host) : null;   // the www. name only where the domain has its default port
             if ($alias !== null) {
@@ -462,11 +469,14 @@ final class Provision
                     $site .= <<<CADDY
 
                     {$alias} {
-                    \tredir https://{$host}{uri} permanent
+                    \tredir https://{$host}{uri} permanent{$hsts}
                     \timport tls-443
                     }
 
                     CADDY;
+                    if ($redirect) {
+                        $site .= self::redirectFromHttp($alias, $host);
+                    }
                     $wwwStep = "step={$alias} redirects to {$host}";
                 } else {
                     $wwwStep = "step={$alias} left out: its DNS doesn't point to the same address as {$host} yet. Add a CNAME {$alias} → {$host}, then deploy again";
@@ -477,7 +487,7 @@ final class Provision
         $caddyfile = escapeshellarg(<<<CADDY
         # Written by server-kit (setup and deploy): changes here are replaced.
         # One file a site in /etc/caddy/sites, one for each app server-kit sets up on this server.
-        # No port 80 unless an app asks for it: certificates come from Let's Encrypt over port 443 (TLS-ALPN).
+        # Certificates come from Let's Encrypt over port 443 (TLS-ALPN). Port 80 is only in a site file that says so.
         {
         \tauto_https disable_redirects
         }
@@ -582,6 +592,18 @@ final class Provision
         {$wwwStep}
 
         SH;
+    }
+
+    /** http://$from answers nothing but a redirect to https://$to. */
+    private static function redirectFromHttp(string $from, string $to): string
+    {
+        return <<<CADDY
+
+        http://{$from} {
+        \tredir https://{$to}{uri} permanent
+        }
+
+        CADDY;
     }
 
     /** Setup installs GoAccess where Caddy keeps an access log: a site, with app.access_log on. */

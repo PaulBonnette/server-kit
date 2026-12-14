@@ -114,7 +114,7 @@ class ServerListTest extends TestCase
         ]);
         $rules = fn (string $name) => array_map(fn ($r) => "{$r['port']}/{$r['proto']} ".implode('+', $r['from']).' '.$r['comment'], $repo->find($name)->setting('firewall.rules'));
 
-        $this->assertSame(['22/tcp admin ssh', '443/tcp any caddy'], $rules('web'));
+        $this->assertSame(['22/tcp admin ssh', '443/tcp any caddy', '80/tcp any caddy'], $rules('web'));
         $this->assertSame(['22/tcp admin ssh'], $rules('pi'), 'nothing listens but SSH');
         // The first service to open a port has it.
         $this->assertSame(['22/tcp admin ssh', '8080/tcp lan dashboard', '9000/any lan+10.0.0.1 other'], $rules('sensor'));

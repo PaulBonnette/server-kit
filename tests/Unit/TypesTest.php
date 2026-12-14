@@ -92,6 +92,9 @@ class TypesTest extends TestCase
                 $expected[] = $service;
             }
         }
+        if (in_array('caddy', $standard['types'][$type]['services'], true)) {
+            $expected[] = 'caddy';   // port 80, to redirect to https
+        }
         $this->assertSame($expected, array_column((array) $server->setting('firewall.rules'), 'comment'));
     }
 

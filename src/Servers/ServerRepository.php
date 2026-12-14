@@ -90,7 +90,19 @@ final class ServerRepository
                 $ports[$server->host][\PaulBonnette\ServerKit\Deploy\Source::of($server)->port()] = true;
             }
         }
+        // A domain that serves plain http (:80) from one app can't also redirect http from another.
+        $plain = [];
+        foreach ($servers as $server) {
+            if ($server->app === 'laravel' && \PaulBonnette\ServerKit\Deploy\Source::of($server)->isHttp()) {
+                $plain[$server->host][\PaulBonnette\ServerKit\Setup\Provision::siteHost($server)] = true;
+            }
+        }
         foreach ($servers as $name => $server) {
+            if ($server->app === 'laravel' && isset($plain[$server->host][\PaulBonnette\ServerKit\Setup\Provision::siteHost($server)])) {
+                $config = $server->config;
+                $config['app']['http_redirect'] = false;
+                $servers[$name] = $server = $server->withConfig($config);
+            }
             $extra = array_keys($ports[$server->host] ?? []);
             if ($server->app !== 'laravel' || ! in_array('caddy', (array) $server->setting('standards.services', []), true) || count($extra) < 2 && ($extra[0] ?? 443) === 443) {
                 continue;
@@ -474,6 +486,11 @@ final class ServerRepository
                     $have[] = $port;
                 }
             }
+        }
+
+        // Caddy sends visitors who arrive over http to https: that needs port 80 open to anyone.
+        if (in_array('caddy', (array) ($config['standards']['services'] ?? []), true) && ($config['app']['http_redirect'] ?? true) && ! in_array('80', $have, true)) {
+            $config['firewall']['rules'][] = ['port' => '80', 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'caddy'];
         }
 
         return $config;

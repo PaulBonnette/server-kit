@@ -27,7 +27,7 @@ use Throwable;
  * it, and checks every result, in four parts:
  *
  *   1. setup: health on the new server, user, setup, SSH settings, open ports
- *      (never port 80: no plain HTTP), health, setup again
+ *      (port 80 only redirects), health, setup again
  *   2. deploy: HTTPS with a valid certificate, /selfcheck, health, deploy again
  *   3. the app: a login, uploads of every size to the public and private disks,
  *      what each visitor may open, deploy again, a reboot, a delete
@@ -73,7 +73,7 @@ class SelftestCommand extends Command
     /** Said before the run and after it: keep in step with what the steps assert. */
     private const OVERVIEW = [
         'Setup' => 'admin user, key-only SSH, open ports, health; running it twice',
-        'Deploy' => 'HTTPS with a valid certificate, no plain HTTP, the app can write; deploying twice',
+        'Deploy' => 'HTTPS with a valid certificate, plain HTTP only redirects, the app can write; deploying twice',
         'App' => 'login, uploads up to 60 MB, private files, a reboot, deleting',
         'Commands' => 'list, info, run, branch, edit, key, access, links, alerts, stats',
         'Security' => 'uploaded PHP, private files over the web, logs, file permissions',
@@ -502,10 +502,9 @@ class SelftestCommand extends Command
         }
         $this->pass('sshd: root login, passwords and keyboard-interactive are off');
 
-        $this->step('open ports, from this computer: only what the type needs, never 80 (no plain HTTP)', 'Of the ports tried from here, only the ones this server type needs answer, and port 80 doesn\'t.');
+        $this->step('open ports, from this computer: only what the type needs', 'Of the ports tried from here, only the ones this server type needs answer.');
         $expected = self::expectedPorts($this->server());
         $open = $this->openPorts();
-        $this->expect(! in_array(80, $open, true), "port 80 is open: plain HTTP must not be available (open: ".implode(', ', $open).')');
         $this->expect($open === $expected, 'open ports: '.(implode(', ', $open) ?: 'none').'; expected only '.implode(', ', $expected));
         $this->pass('open: '.implode(', ', $open).'; closed: '.implode(', ', array_diff(self::PORTS, $open)));
 
@@ -530,7 +529,7 @@ class SelftestCommand extends Command
     {
         $this->part('2. deploy');
 
-        $this->step("server deploy: the test app, to https://{$this->domain}, its front end built here", 'The site answers over HTTPS with a valid certificate, the app can write everything it needs, and plain HTTP doesn\'t answer.');
+        $this->step("server deploy: the test app, to https://{$this->domain}, its front end built here", 'The site answers over HTTPS with a valid certificate, the app can write everything it needs, and plain HTTP only redirects.');
         $deploy = $this->command('server:deploy', ['server-name' => $this->alias, '--yes' => true, '--no-interaction' => true]);
         $this->expect((bool) preg_match('/Deployed [0-9a-f]{7} to '.preg_quote($this->alias, '/').'/', $deploy), 'deploy should say what it deployed');
         $this->expectSite('after deploy');
@@ -542,7 +541,7 @@ class SelftestCommand extends Command
         $this->expectHealthy($this->health(), 'after deploying again', deployed: true);
     }
 
-    /** HTTPS with a valid certificate, /selfcheck passes as www-data, no plain HTTP. */
+    /** HTTPS with a valid certificate, /selfcheck passes as www-data, nothing served over plain HTTP. */
     private function expectSite(string $when): void
     {
         $home = $this->http()->get('/');
@@ -556,8 +555,18 @@ class SelftestCommand extends Command
         $this->expect(($json['user'] ?? null) === 'www-data', "{$when}: PHP runs as ".($json['user'] ?? 'unknown').', not www-data');
         $this->pass('/selfcheck: PHP (www-data) writes the database, session, cache, log, both disks, uploads and views');
 
-        $this->expect(! self::connects($this->domain, 80), "{$when}: http://{$this->domain} answers: plain HTTP must not be available");
-        $this->pass("http://{$this->domain} doesn't answer");
+        if (! in_array(80, self::expectedPorts($this->server()), true)) {
+            $this->expect(! self::connects($this->domain, 80), "{$when}: http://{$this->domain} answers, with port 80 meant to be closed");
+            $this->pass("http://{$this->domain} doesn't answer");
+
+            return;
+        }
+        $plain = $this->http()->get("http://{$this->domain}/selfcheck", self::AS_BROWSER);
+        $to = $plain->getHeaderLine('Location');
+        $this->expect(in_array($plain->getStatusCode(), [301, 308], true) && $to === "https://{$this->domain}/selfcheck" && (string) $plain->getBody() === '',
+            "{$when}: http://{$this->domain}/selfcheck should only redirect to https, but answered {$plain->getStatusCode()} {$to}");
+        $this->expect(str_contains($home->getHeaderLine('Strict-Transport-Security'), 'max-age='), "{$when}: https://{$this->domain}/ sends no Strict-Transport-Security header");
+        $this->pass("http://{$this->domain} only redirects to https, and browsers are told to stay there");
     }
 
     // ── Part 3: the app ─────────────────────────────────────────────────────
@@ -886,6 +895,9 @@ class SelftestCommand extends Command
                     $ports[] = (int) $m[1];
                 }
             }
+        }
+        if (in_array('caddy', (array) $server->setting('standards.services', []), true) && $server->setting('app.http_redirect', true)) {
+            $ports[] = 80;   // only to redirect to https
         }
         $ports = array_values(array_unique($ports));
         sort($ports);
