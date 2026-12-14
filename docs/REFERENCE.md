@@ -160,10 +160,46 @@ The commands get:
 
 Whatever happens, server-kit then removes the containers, volumes and networks under that name.
 
-**A Sail project** needs two small files. [server-kit-sailtest](https://github.com/PaulBonnette/server-kit-sailtest) has both, with MySQL and Redis:
+**A Sail project** needs two small files, and `"before_deploy": ["sh scripts/check.sh"]` in its `composer.json`. This example uses MySQL and Redis: change the service names to yours.
 
-- `scripts/check.sh` installs the packages with the `composer:2` image (no PHP needed on your computer), starts the services, and runs the tests and PHPStan in the Sail container.
-- `compose.checks.yaml` takes away the published ports, so the checks can run while the project is up.
+`scripts/check.sh` installs the packages with the `composer:2` image, starts the services and runs the tests in the Sail container. (server-kit runs PHPStan and Pint itself.)
+
+```sh
+#!/bin/sh
+set -e
+export WWWUSER="${WWWUSER:-$(id -u)}" WWWGROUP="${WWWGROUP:-$(id -g)}"
+# Never the name of the stack you develop with: this script deletes its containers and volumes at the end.
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-checks-$$}"
+
+[ -f .env ] || cp .env.example .env
+mkdir -p "$HOME/.cache/composer"
+docker run --rm -u "$WWWUSER:$WWWGROUP" -e COMPOSER_HOME=/tmp -e COMPOSER_CACHE_DIR=/cache \
+    -v "$HOME/.cache/composer:/cache" -v "$PWD:/app" -w /app \
+    composer:2 install --no-interaction --no-progress --ignore-platform-reqs
+
+dc() { docker compose -f compose.yaml -f compose.checks.yaml "$@"; }
+trap 'dc down --volumes --remove-orphans' EXIT
+trap 'exit 130' INT TERM
+
+dc up -d --wait mysql redis
+dc run --rm laravel.test sh -c 'php artisan key:generate --force && php artisan test'
+```
+
+`compose.checks.yaml` takes away the published ports, so the checks can run while the project is up, and waits until MySQL really accepts connections:
+
+```yaml
+services:
+    laravel.test:
+        ports: !reset []
+    mysql:
+        ports: !reset []
+        healthcheck:
+            test: ['CMD', 'mysqladmin', 'ping', '-h127.0.0.1', '-p${DB_PASSWORD}']
+            interval: 3s
+            retries: 60
+    redis:
+        ports: !reset []
+```
 
 These commands run on your computer with your rights, like the front-end build does. Only deploy projects you trust.
 

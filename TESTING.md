@@ -125,4 +125,4 @@ composer server run test -- "cd /var/www/server-kit-testapp && printf %s 'choose
 
 `vendor/bin/phpunit --testsuite Real` makes a new Laravel app with server-kit in it and tries real PHPStan, Pint, tests and `git push` into a local repository, then a refused deploy. It needs the network and takes a few minutes; CI runs it.
 
-[server-kit-sailtest](https://github.com/PaulBonnette/server-kit-sailtest) is a Sail project whose tests only pass with MySQL and Redis up. With Docker running, deploy it, or run its checks by hand with `sh scripts/check.sh`. To see a refusal, break a test, commit, push and deploy: the server must be left as it was. The selftest itself switches these checks off.
+To try a Sail project by hand, give it the two files under [Its own commands](docs/REFERENCE.md#its-own-commands) and deploy it with Docker running. To see a refusal, break a test, commit, push and deploy: the server must be left as it was. The selftest itself switches these checks off.
