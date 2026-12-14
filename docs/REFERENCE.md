@@ -215,6 +215,16 @@ Nothing runs on your computer. Deploy asks GitHub about exactly the commit it is
 
 This needs a git source on GitHub, and the [GitHub CLI](https://cli.github.com) logged in on your computer (`gh auth login`). CI has to run the tests itself; server-kit only reads the result. PHPStan and Pint still run on your computer.
 
+## Visitors who arrive over http
+
+Someone who types just the domain may arrive over `http://`. A `laravel-caddy` server opens port 80 to anyone for one thing: a permanent redirect to `https://` (the bare and `www.` names alike). Nothing is served over plain HTTP. The https site also sends `Strict-Transport-Security` (one year), so a browser that has visited goes straight to https, and keeps doing so for that year even if you change your mind.
+
+```php
+'app' => ['http_redirect' => false],   // port 80 stays closed, no HSTS header
+```
+
+A server set up before this needs `composer server setup --server=NAME` (the firewall) and then `composer server deploy` (Caddy). An app on a `:PORT` other than 443 gets no redirect, nor does a domain where another app serves plain http.
+
 ## Several Laravel apps on one server
 
 Each app is its own entry in `.env`, with the same `HOST`. Its `SOURCE` can end in `:PORT` (443 if left out; **80 is plain http, every other port is https**), and `URL` is the domain only. Different domains can all use 443; the same domain needs a port each:

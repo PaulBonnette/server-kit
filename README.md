@@ -34,9 +34,9 @@ composer server health --list
 
 ```
 Server      Domain            Address             Tags             Open ports  Pass  Warn  Fail
-shop        shop.example.com  admin@203.0.113.10  web, production  22 443      31
-blog        blog.example.com  admin@203.0.113.11  web              22 443      29    2
-staging     test.example.com  admin@203.0.113.12  test             22 443      27    2     2
+shop        shop.example.com  admin@203.0.113.10  web, production  22 80 443   31
+blog        blog.example.com  admin@203.0.113.11  web              22 80 443   29    2
+staging     test.example.com  admin@203.0.113.12  test             22 80 443   27    2     2
 greenhouse  no domain         admin@192.168.1.50  sensors          22 80       20
 workshop    no domain         admin@192.168.1.51  sensors          ✗ can't connect: ssh: connect to host 192.168.1.51 port 22: Connection timed out
 
@@ -54,8 +54,8 @@ composer server health --list --warn
 
 ```
 Server      Domain            Address             Tags             Open ports  Pass  Warn  Fail
-blog        blog.example.com  admin@203.0.113.11  web              22 443      29    2
-staging     test.example.com  admin@203.0.113.12  test             22 443      27    2     2
+blog        blog.example.com  admin@203.0.113.11  web              22 80 443   29    2
+staging     test.example.com  admin@203.0.113.12  test             22 80 443   27    2     2
 workshop    no domain         admin@192.168.1.51  sensors          ✗ can't connect: ssh: connect to host 192.168.1.51 port 22: Connection timed out
 
 2 healthy · 1 with warnings · 2 failing
@@ -129,7 +129,7 @@ You say one thing, who may SSH in:
 SERVER_KIT_SSH_FROM=home=198.51.100.25,office=203.0.113.7
 ```
 
-Everything else follows from the server's type: all incoming traffic is refused except SSH from your addresses and the ports your server needs (443 for a website; a Pi's web page on port 80, to your addresses only). `setup` offers to add the address you're on now.
+Everything else follows from the server's type: all incoming traffic is refused except SSH from your addresses and the ports your server needs (443 for a website, and 80 only to send visitors on to https; a Pi's web page on port 80, to your addresses only). `setup` offers to add the address you're on now.
 
 ### Kept safe afterwards
 
@@ -226,12 +226,12 @@ The same made-up servers: a shop, a blog, a test copy and two Raspberry Pis.
 **What do I have?** (`composer server list`, instant)
 
 ```
-Server      Domain            Address             Tags             Ports   Type            Path
-shop        shop.example.com  admin@203.0.113.10  web, production  22 443  laravel-caddy   /var/www/shop
-blog        blog.example.com  admin@203.0.113.11  web              22 443  laravel-caddy   /var/www/blog
-staging     test.example.com  admin@203.0.113.12  test             22 443  laravel-caddy   /var/www/shop
-greenhouse  no domain         admin@192.168.1.50  sensors          22 80   pi-python-http  /srv/apps/greenhouse
-workshop    no domain         admin@192.168.1.51  sensors          22 80   pi-python-http  /srv/apps/workshop
+Server      Domain            Address             Tags             Ports      Type            Path
+shop        shop.example.com  admin@203.0.113.10  web, production  22 80 443  laravel-caddy   /var/www/shop
+blog        blog.example.com  admin@203.0.113.11  web              22 80 443  laravel-caddy   /var/www/blog
+staging     test.example.com  admin@203.0.113.12  test             22 80 443  laravel-caddy   /var/www/shop
+greenhouse  no domain         admin@192.168.1.50  sensors          22 80      pi-python-http  /srv/apps/greenhouse
+workshop    no domain         admin@192.168.1.51  sensors          22 80      pi-python-http  /srv/apps/workshop
 ```
 
 **What's wrong, and how do I fix it?** (`composer server health --server=staging`, shortened)

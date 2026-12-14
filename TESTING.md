@@ -43,7 +43,7 @@ It checks the server is new and the domain points at it, gets the test app, and 
 - `user`: the admin user with sudo; root can't log in
 - `setup`: base, app, firewall, login alerts
 - sshd: root login, passwords, keyboard-interactive and empty passwords all off
-- open ports, scanned from this computer: only SSH and HTTPS (22 and 443); **port 80 closed, no plain HTTP**
+- open ports, scanned from this computer: only SSH and the web ports (22, 80 and 443); **port 80 only redirects to https**
 - health after setup, `health --list`
 - `setup` again: nothing to change, no reboot, PHP's upload limits left alone
 
@@ -110,7 +110,7 @@ Run it once per type, on a freshly rebuilt server each time (`composer server ed
 
 | Type | Supported | Open ports | Certificates |
 |---|---|---|---|
-| `laravel-caddy` | yes | 22, 443 | Caddy, by itself |
+| `laravel-caddy` | yes | 22, 80 (redirect only), 443 | Caddy, by itself |
 | `laravel-nginx` | not yet (the selftest refuses it) | 22, 443 | Let's Encrypt, DNS challenge |
 
 ### By hand, in a browser (optional)
