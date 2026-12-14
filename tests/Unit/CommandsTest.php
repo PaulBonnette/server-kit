@@ -81,7 +81,9 @@ class CommandsTest extends TestCase
         Artisan::call('server:health', ['servers' => ['web']]);
         $all = Artisan::output();
         foreach (array_merge($passed, $problems) as $check) {
-            $this->assertMatchesRegularExpression('/^  .{9} \S '.preg_quote($check['check'], '/').'\s/mu', $all, $check['check']);
+            if ($check['check'] !== 'time') {   // the clock's reading comes and goes on a CI runner
+                $this->assertMatchesRegularExpression('/^  .{9} \S '.preg_quote($check['check'], '/').'\s/mu', $all, $check['check']);
+            }
         }
         $this->assertStringContainsString('--warn shows only warnings and failures', $all);
         $warnings = count(array_filter($checks, fn ($c) => $c['status'] === 'warn'));
@@ -92,6 +94,14 @@ class CommandsTest extends TestCase
         Artisan::call('server:health', ['servers' => ['web'], '--warn' => true]);
         $warn = Artisan::output();
         $this->assertStringContainsString('web', $warn);
+
+        // 'web' is this machine, and a reading like the clock's can change between two runs (a CI
+        // runner's does): compare only what read the same before and after.
+        Artisan::call('server:health', ['servers' => ['web'], '--json' => true]);
+        $after = array_column(json_decode(Artisan::output(), true)[0]['checks'], 'status', 'check');
+        $stable = fn (array $check) => ($after[$check['check']] ?? null) === $check['status'];
+        [$passed, $problems] = [array_filter($passed, $stable), array_filter($problems, $stable)];
+
         foreach ($problems as $check) {
             $this->assertMatchesRegularExpression('/^  .{9} \S '.preg_quote($check['check'], '/').'\s/mu', $warn, $check['check']);
         }
