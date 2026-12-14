@@ -65,6 +65,12 @@ return [
 
     // The Laravel app on the server.
     // 'app' => [
+    //     // Required before a deploy, and before git push (composer server hooks install).
+    //     // false switches one off; a project's composer.json can't.
+    //     'phpstan' => true,                       // likely bugs, level 5 at least
+    //     'pint' => true,                          // formatting ('vendor/bin/pint' fixes it)
+    //     'tests' => true,                         // your tests must pass
+    //     'before_deploy' => 'auto',               // how tests run: 'auto', your own commands, or 'ci'
     //     'queue_workers' => 0,                    // queue workers setup runs as the app user
     //     'queue_command' => 'queue:work --sleep=3 --tries=3 --max-time=3600',   // or 'horizon'
     //     'queues' => null,                        // 'high,default': highest priority first
