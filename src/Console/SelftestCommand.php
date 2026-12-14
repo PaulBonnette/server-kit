@@ -31,7 +31,7 @@ use Throwable;
  *   2. deploy: HTTPS with a valid certificate, /selfcheck, health, deploy again
  *   3. the app: a login, uploads of every size to the public and private disks,
  *      what each visitor may open, deploy again, a reboot, a delete
- *   4. every other command: info, list, run, path, branch, edit, key (a
+ *   4. the other commands: info, list, run, path, branch, edit, key (a
  *      throwaway backup key, removed again), access, links, alerts, stats
  *   5. security: Laravel's log, the web server's and PHP's logs, who owns the
  *      app's files and who can read them, what the site serves (an uploaded
@@ -69,6 +69,18 @@ class SelftestCommand extends Command
 
     /** Where it goes on the server. */
     public const APP_PATH = '/var/www/server-kit-testapp';
+
+    /** Said before the run and after it: keep in step with what the steps assert. */
+    private const OVERVIEW = [
+        'Setup' => 'admin user, key-only SSH, open ports, health; running it twice',
+        'Deploy' => 'HTTPS with a valid certificate, no plain HTTP, the app can write; deploying twice',
+        'App' => 'login, uploads up to 60 MB, private files, a reboot, deleting',
+        'Commands' => 'list, info, run, branch, edit, key, access, links, alerts, stats',
+        'Security' => 'uploaded PHP, private files over the web, logs, file permissions',
+    ];
+
+    private const NOT_CHECKED = 'PHPStan, Pint, tests and the pre-push hook (switched off here); the scheduler and queue workers; '
+        .'the add, env, cache, config and ssh commands.';
 
     /** On the server: set by a selftest, so --resume only carries on there. */
     public const MARKER = '/etc/server-kit/selftest';
@@ -239,6 +251,13 @@ class SelftestCommand extends Command
         $this->line("  The selftest sets up {$server->name} ({$server->host}) as a {$server->type} server, deploys the test app to");
         $this->line("  https://{$this->domain} (without the scheduler or queue workers), logs in, uploads files, reboots it,");
         $this->line('  and leaves it set up. Your project and its .env are only used for your settings and the server\'s new login.');
+        $this->newLine();
+        $this->line('  What it checks:');
+        foreach (self::OVERVIEW as $part => $checks) {
+            $this->line(sprintf('    <options=bold>%-10s</> %s', $part, $checks));
+        }
+        $this->line('  <fg=gray>Not checked: '.self::NOT_CHECKED.'</>');
+        $this->newLine();
         if (trim((string) $this->ask("Type {$server->name} to go on")) !== $server->name) {
             $this->components->warn('Not the name: nothing was changed.');
 
@@ -294,6 +313,8 @@ class SelftestCommand extends Command
         (new Process(['rm', '-rf', $this->dir]))->run();
         $this->newLine();
         $this->components->info("selftest passed: {$server->name} is set up, the test app works at https://{$this->domain}, and server-kit did everything it should.");
+        $this->line('  Checked: '.implode(', ', array_map('lcfirst', array_keys(self::OVERVIEW))).($resume ? ' (setup only in part: --resume starts after it)' : '').'.');
+        $this->line('  <fg=yellow>Not checked: '.self::NOT_CHECKED.'</>');
         $this->line("  <fg=gray>.env now logs in to {$server->name} as {$this->admin}. Rebuild it before the next selftest.</>");
         $this->carryHostKey();
 
@@ -416,7 +437,7 @@ class SelftestCommand extends Command
     {
         $this->part('1. setup');
 
-        $this->step('health on the new server: it finds what a new server lacks');
+        $this->step('health on the new server: it finds what a new server lacks', 'Before setup, the firewall, admin user, SSH and fail2ban checks must fail, and the operating system check pass.');
         $fresh = $this->health();
         $this->expect(($fresh['os']['status'] ?? '') === 'ok', 'os: '.($fresh['os']['message'] ?? 'no result'));
         foreach (['firewall', 'admin', 'ssh', 'fail2ban'] as $check) {
@@ -428,14 +449,14 @@ class SelftestCommand extends Command
         $mark->run();
         $this->expect($mark->isSuccessful(), 'could not write '.self::MARKER.': '.trim($mark->getErrorOutput()));
 
-        $this->step("server user: {$this->admin} with sudo, then key-only SSH and no root login");
+        $this->step("server user: {$this->admin} with sudo, then key-only SSH and no root login", 'Root can no longer log in; the admin user logs in and has sudo without a password; .env uses that user.');
         $this->command('server:user', ['server-name' => $this->alias, '--yes' => true]);
         $this->expect(config("server-kit.servers.{$this->alias}.user") === $this->admin, ".env should log in as {$this->admin} now");
         $this->expect(! $this->sshAs('root', 'true')->isSuccessful(), 'root can still log in');
         $this->expect($this->sshAs($this->admin, 'sudo -n whoami')->getOutput() === "root\n", "{$this->admin} should have passwordless sudo");
         $this->pass("root can't log in; {$this->admin} logs in with your key and has sudo");
 
-        $this->step('server setup: everything the type needs');
+        $this->step('server setup: everything the type needs', 'setup finishes, lets this computer in over SSH and, with an ntfy topic, sends a test alert.');
         $setup = $this->command('server:setup', ['server-name' => $this->alias, '--yes' => true]);
         $this->expect(str_contains($setup, "test message sent from {$this->alias}") || config('server-kit.notify.topic') === null, 'new login alerts should send a test message');
         $this->expect(config('server-kit.firewall.sources.admin') !== [], 'setup should let this computer in (SERVER_KIT_SSH_FROM)');
@@ -444,28 +465,28 @@ class SelftestCommand extends Command
     /** From a set-up server on: what a new run checks after setup, and what --resume starts with. */
     private function afterSetup(): void
     {
-        $this->step('SSH: no root, no passwords');
+        $this->step('SSH: no root, no passwords', 'The SSH server\'s own settings refuse root, passwords, keyboard-interactive and empty passwords.');
         $sshd = $this->remote('sudo -n sshd -T 2>/dev/null | grep -E "^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication|permitemptypasswords) "');
         foreach (['permitrootlogin', 'passwordauthentication', 'kbdinteractiveauthentication', 'permitemptypasswords'] as $setting) {
             $this->expect((bool) preg_match("/^{$setting} no$/m", $sshd), "sshd: {$setting} should be no:\n".trim($sshd));
         }
         $this->pass('sshd: root login, passwords and keyboard-interactive are off');
 
-        $this->step('open ports, from this computer: only what the type needs, never 80 (no plain HTTP)');
+        $this->step('open ports, from this computer: only what the type needs, never 80 (no plain HTTP)', 'Of the ports tried from here, only the ones this server type needs answer, and port 80 doesn\'t.');
         $expected = self::expectedPorts($this->server());
         $open = $this->openPorts();
         $this->expect(! in_array(80, $open, true), "port 80 is open: plain HTTP must not be available (open: ".implode(', ', $open).')');
         $this->expect($open === $expected, 'open ports: '.(implode(', ', $open) ?: 'none').'; expected only '.implode(', ', $expected));
         $this->pass('open: '.implode(', ', $open).'; closed: '.implode(', ', array_diff(self::PORTS, $open)));
 
-        $this->step('health after setup');
+        $this->step('health after setup', 'Every health check passes, apart from those expected to wait for the first deploy.');
         $this->expectHealthy($this->health(), 'after setup');
 
-        $this->step('health --list: one line, with the counts');
+        $this->step('health --list: one line, with the counts', 'The server is shown on one line with its name, domain, address and counts.');
         $list = $this->command('server:health', ['servers' => [$this->alias], '--list' => true], exit: null);
         $this->expect((bool) preg_match('/^'.preg_quote($this->alias, '/').'\s+\S+\s+'.preg_quote($this->host, '/').'\s+\d+ ✓(  \d+ !)?(  \d+ ✗)?$/mu', $list), 'health --list should show one line: name, domain, address, counts (a count of 0 is left out):'."\n".trim($list));
 
-        $this->step('server setup again: nothing to change, nothing breaks');
+        $this->step('server setup again: nothing to change, nothing breaks', 'A second setup sends no test alert, asks for no reboot, leaves upload limits alone and health stays good.');
         $again = $this->command('server:setup', ['server-name' => $this->alias, '--yes' => true]);
         $this->expect(! str_contains($again, 'test message sent'), 'setup again should send no test message');
         $this->expect(! str_contains($again, 'rebooting'), 'setup again should have nothing to reboot for');
@@ -479,13 +500,13 @@ class SelftestCommand extends Command
     {
         $this->part('2. deploy');
 
-        $this->step("server deploy: the test app, to https://{$this->domain}, its front end built here");
+        $this->step("server deploy: the test app, to https://{$this->domain}, its front end built here", 'The site answers over HTTPS with a valid certificate, the app can write everything it needs, and plain HTTP doesn\'t answer.');
         $deploy = $this->command('server:deploy', ['server-name' => $this->alias, '--yes' => true, '--no-interaction' => true]);
         $this->expect((bool) preg_match('/Deployed [0-9a-f]{7} to '.preg_quote($this->alias, '/').'/', $deploy), 'deploy should say what it deployed');
         $this->expectSite('after deploy');
         $this->expectHealthy($this->health(), 'after deploy', deployed: true);
 
-        $this->step('server deploy again: nothing breaks');
+        $this->step('server deploy again: nothing breaks', 'Deploying the same code again leaves the site and health good.');
         $this->command('server:deploy', ['server-name' => $this->alias, '--yes' => true, '--no-interaction' => true]);
         $this->expectSite('after deploying again');
         $this->expectHealthy($this->health(), 'after deploying again', deployed: true);
@@ -515,13 +536,13 @@ class SelftestCommand extends Command
     {
         $this->part('3. the app: login and uploads');
 
-        $this->step('a login for the test app');
+        $this->step('a login for the test app', 'A user with a new random password can be made on the server.');
         $this->password = bin2hex(random_bytes(12));
         $made = $this->remote($this->inApp('printf %s '.escapeshellarg($this->password).' | sudo -n -u '.escapeshellarg($this->appUser()).' php artisan testapp:user '.escapeshellarg($this->email)));
         $this->expect(str_contains($made, "Login ready: {$this->email}"), 'testapp:user: '.trim($made));
         $this->pass("{$this->email}, with a new random password");
 
-        $this->step('logging in');
+        $this->step('logging in', 'The admin panel asks for a login, a wrong password is refused and the right one works.');
         $panel = $this->http()->get('/admin', self::AS_BROWSER);
         $this->expect($panel->getStatusCode() === 302 && str_contains($panel->getHeaderLine('Location'), '/admin/login'), "/admin, logged out, answered {$panel->getStatusCode()} (expected a redirect to the login)");
         $login = $this->http()->get('/admin/login');
@@ -535,7 +556,7 @@ class SelftestCommand extends Command
         [$client, $token] = $this->login();
         $this->pass('the right password logs in');
 
-        $this->step('uploads: public and private files of 100 KB, 10 MB and 60 MB');
+        $this->step('uploads: public and private files of 100 KB, 10 MB and 60 MB', 'Each file is accepted and downloads again byte for byte.');
         foreach (['100k' => 100 * 1024, '10m' => 10 * 1024 * 1024] as $name => $bytes) {
             $this->upload($client, $token, $name, $this->file($name, $bytes), both: true);
         }
@@ -543,13 +564,13 @@ class SelftestCommand extends Command
         $this->upload($client, $token, '60m-public', $big, field: 'public_file');
         $this->upload($client, $token, '60m-private', $big, field: 'private_file');
 
-        $this->step('an upload over the limit is refused, not an error');
+        $this->step('an upload over the limit is refused, not an error', 'A 70 MB file is turned away with a proper answer (413 or 422), not a server error.');
         $over = $this->send($client, $token, 'too big', ['public_file' => $this->file('70m', 70 * 1024 * 1024)]);
         $status = $over->getStatusCode();
         $this->expect(in_array($status, [413, 422], true), "a 70 MB upload answered {$status} (expected 422, or 413 from the web server): ".substr((string) $over->getBody(), 0, 200));
         $this->pass("a 70 MB upload answers {$status}");
 
-        $this->step('who may open what');
+        $this->step('who may open what', 'Without a login, public files open and private ones go to the login page.');
         $this->expectUploads($client, 'after uploading');
         $stranger = $this->http();
         foreach ($this->uploads as $name => $upload) {
@@ -563,13 +584,13 @@ class SelftestCommand extends Command
         }
         $this->pass('logged out: public files open, private ones go to the login');
 
-        $this->step('server deploy again, with uploads: they stay');
+        $this->step('server deploy again, with uploads: they stay', 'Files uploaded before the deploy still open unchanged, and new uploads work.');
         $this->command('server:deploy', ['server-name' => $this->alias, '--yes' => true, '--no-interaction' => true]);
         $this->expectSite('after deploying with uploads');
         $this->expectUploads($client, 'after deploying again');
         $this->upload($client, $token, 'after-deploy', $this->file('100k', 100 * 1024), both: true);
 
-        $this->step('reboot: everything comes back by itself');
+        $this->step('reboot: everything comes back by itself', 'The server is back within 4 minutes and the site, login, uploads and health work without help.');
         $this->reboot();
         $this->expectSite('after the reboot');
         [$client, $token] = $this->login();
@@ -577,7 +598,7 @@ class SelftestCommand extends Command
         $this->upload($client, $token, 'after-reboot', $this->file('100k', 100 * 1024), both: true);
         $this->expectHealthy($this->health(), 'after the reboot', deployed: true);
 
-        $this->step('deleting a document deletes its files');
+        $this->step('deleting a document deletes its files', 'Its files are gone from the server and the public link answers 404.');
         $gone = $this->uploads['10m'];
         unset($this->uploads['10m']);
         $delete = $client->delete("/exercise/documents/{$gone['id']}", ['headers' => ['X-CSRF-TOKEN' => $token]]);
@@ -636,45 +657,45 @@ class SelftestCommand extends Command
         $this->pass($when.': all '.count($this->uploads).' uploads open, unchanged');
     }
 
-    // ── Part 4: every other command ─────────────────────────────────────────
+    // ── Part 4: the other commands ──────────────────────────────────────────
 
     private function otherCommands(): void
     {
-        $this->part('4. every other command');
+        $this->part('4. the other commands');
         $name = $this->alias;
 
-        $this->step('list, and list --ping');
+        $this->step('list, and list --ping', 'The list shows the server with its type and domain.');
         $list = $this->command('server:list', ['--ping' => true]);
         $this->expect((bool) preg_match('/\b'.preg_quote($name, '/').'\b.*\b'.preg_quote($this->server()->type, '/').'\b/u', $list), "list should show {$name} and its type");
         $this->expect(str_contains($list, $this->domain), "list should show {$name}'s domain");
-        $this->pass("{$name}, its type and domain; it answers over SSH");
+        $this->pass("{$name}, its type and domain");
 
-        $this->step('info: what the server is and what is on it');
+        $this->step('info: what the server is and what is on it', 'info names the server\'s type, domain and operating system.');
         $info = $this->command('server:info', ['servers' => [$name]]);
         foreach ([$this->server()->type, $this->domain, 'Ubuntu'] as $expected) {
             $this->expect(str_contains($info, $expected), "info should mention {$expected}");
         }
         $this->pass('type, domain, operating system');
 
-        $this->step('run: one command on the server');
+        $this->step('run: one command on the server', 'A command\'s output comes back, and so does the exit code of a failing one.');
         $run = $this->command('server:run', ['words' => [$name, 'uname', '-s']]);
         $this->expect(str_contains($run, 'Linux') && str_contains($run, '(exit 0)'), "run should print Linux and exit 0:\n".trim($run));
         $failed = $this->command('server:run', ['words' => [$name, 'false']], exit: 1);
         $this->expect(str_contains($failed, '(exit 1)'), 'run should pass on a failing command\'s exit code');
         $this->pass('its output, and its exit code when it fails');
 
-        $this->step('branch: shown as set');
+        $this->step('branch: shown as set', 'The branch to deploy is main.');
         $this->expect(str_contains($this->command('server:branch', ['--server' => $name]), 'main'), 'branch should show main');
         $this->pass('main');
 
-        $this->step('edit: a change is saved to .env');
+        $this->step('edit: a change is saved to .env', 'Tags set with edit are saved, and can be cleared.');
         $this->command('server:edit', ['server-name' => $name, '--tags' => 'selftest,edited']);
         $this->expect($this->server()->hasTag('edited'), 'edit --tags should save the tags');
         $this->command('server:edit', ['server-name' => $name, '--tags' => '-']);
         $this->expect(! $this->server()->hasTag('edited'), 'edit --tags=- should clear them');
         $this->pass('tags set, then cleared');
 
-        $this->step('key: a throwaway backup key, added, logging in, then removed');
+        $this->step('key: a throwaway backup key, added, logging in, then removed', 'A second SSH key can be added, logs in and has sudo.');
         $key = "{$this->dir}/backup_ed25519";
         @unlink($key);
         @unlink("{$key}.pub");
@@ -685,7 +706,7 @@ class SelftestCommand extends Command
         $this->expect(str_contains($added, 'the new key logs in, and sudo works'), 'key --add: the new key should log in, with sudo');
         $this->expect(str_contains($added, 'server-kit selftest backup'), 'key should list the new key');
 
-        $this->step('access: every key logs in');
+        $this->step('access: every key logs in', 'Both keys get in. The selftest then removes the throwaway key itself, and yours still logs in.');
         $access = $this->command('server:access', ['servers' => [$name], '--key' => [$key]]);
         $this->expect(str_contains($access, 'Every key gets in.'), 'access should say every key gets in');
         $public = trim((string) file_get_contents("{$key}.pub"));
@@ -694,7 +715,7 @@ class SelftestCommand extends Command
         $this->expect($this->sshAs($this->admin, 'true')->isSuccessful(), 'your own key should still log in');
         $this->pass('added, logged in with sudo, removed; your key still logs in');
 
-        $this->step("links: every link on the test app's pages");
+        $this->step("links: every link on the test app's pages", 'At least one page is read and no link on it is broken.');
         $buffer = new BufferedOutput;
         Artisan::call('server:links', ['servers' => [$name], '--json' => true], $buffer);
         $json = $buffer->fetch();
@@ -703,7 +724,7 @@ class SelftestCommand extends Command
         $this->expect(($links['broken'] ?? []) === [], 'broken links: '.json_encode($links['broken'] ?? null));
         $this->pass("{$links['pages']} pages, {$links['checked']} links, none broken");
 
-        $this->step('alerts --test: a message from the server');
+        $this->step('alerts --test: a message from the server', 'The server says it sent a test alert. Whether it reaches your phone is for you to see.');
         if (config('server-kit.notify.topic') === null) {
             $this->line('  <fg=gray>– skipped: no SERVER_KIT_NTFY_TOPIC in your .env</>');
         } else {
@@ -712,12 +733,12 @@ class SelftestCommand extends Command
             $this->pass('sent: look for it on your phone');
         }
 
-        $this->step('stats --trend: the daily visitor summaries are in place');
+        $this->step('stats --trend: the daily visitor summaries are in place', 'The daily summaries setup installs are found. Visitor numbers aren\'t checked.');
         $stats = $this->command('server:stats', ['name' => $name, '--trend' => true], exit: null);
         $this->expect(str_contains($stats, 'No finished day') || str_contains($stats, 'Daily summaries on'), 'stats --trend should find the daily summaries setup installs: '.trim($stats));
         $this->pass('summaries installed (the first finished day is added after midnight UTC)');
 
-        $this->step('ssh: interactive only');
+        $this->step('ssh: interactive only', 'Not tested: it needs you at the keyboard.');
         $this->line('  <fg=gray>– not run here: it opens a shell. Try it yourself: composer server ssh '.$name.'</>');
     }
 
@@ -728,7 +749,7 @@ class SelftestCommand extends Command
         $this->part('5. security: logs, files, what the site serves');
         [$client, $token] = $this->login();
 
-        $this->step('an uploaded .php file is never run');
+        $this->step('an uploaded .php file is never run', 'A PHP file uploaded to the site is refused, or sent back as a file without running.');
         $php = "{$this->dir}/files/shell.php";
         file_put_contents($php, "<?php echo 'SERVER'.'KIT-RAN-'.(6*7);\n");
         $response = $this->send($client, $token, 'php', ['public_file' => $php]);
@@ -742,7 +763,7 @@ class SelftestCommand extends Command
             $this->pass("the app refused it ({$response->getStatusCode()})");
         }
 
-        $this->step('what the site must never serve');
+        $this->step('what the site must never serve', '.env, git and composer files, logs, the database and private storage can\'t be downloaded.');
         $open = [];
         foreach (['/.env', '/.env.example', '/.git/config', '/.git/HEAD', '/composer.json', '/composer.lock', '/package.json', '/artisan',
             '/storage/logs/laravel.log', '/storage/app/private/', '/database/database.sqlite', '/vendor/autoload.php', '/index.php/../.env', '/.user.ini', '/phpinfo.php'] as $path) {
@@ -754,7 +775,7 @@ class SelftestCommand extends Command
         $this->expect($open === [], 'anyone can download: '.implode(', ', $open));
         $this->pass('none of .env, .git, composer files, logs, the database or private storage');
 
-        $this->step('the logs: no errors, no permission problems');
+        $this->step('the logs: no errors, no permission problems', 'Nothing logged since this run started is an error or a permission problem.');
         $logs = $this->remote($this->logsScript());
         $problems = [];
         foreach (['laravel' => "Laravel's log", 'journal' => 'the web server or PHP-FPM', 'fpm' => "PHP-FPM's log", 'nginx' => "nginx's error log", 'denied' => 'permission denied'] as $key => $where) {
@@ -767,14 +788,14 @@ class SelftestCommand extends Command
         $this->expect($problems === [], "errors in the logs:\n  ".implode("\n  ", array_slice($problems, 0, 15)));
         $this->pass("Laravel's log, the web server's, PHP-FPM's: no errors, nothing denied");
 
-        $this->step("the app's files: owners and permissions");
+        $this->step("the app's files: owners and permissions", 'Nothing is owned by root or writable by everyone, only the app can read .env, and PHP can write where it must.');
         $files = $this->remote($this->filesScript());
         $this->expect(str_contains($files, 'files=done'), "couldn't look at the app's files: ".trim($files));
         preg_match_all('/^bad=(.*)$/m', $files, $m);
         $this->expect($m[1] === [], "the app's files:\n  ".implode("\n  ", array_slice($m[1], 0, 15)));
         $this->pass('nothing owned by root or writable by everyone; .env readable by the app only; storage group-writable for PHP, setgid; no PHP in public/ but index.php');
 
-        $this->step('health --security: the security standard');
+        $this->step('health --security: the security standard', 'The security checks have no failures (warnings are allowed).');
         $audit = $this->command('server:health', ['servers' => [$this->alias], '--security' => true]);
         $this->expect(str_contains($audit, 'No failures'), 'health --security should find no failures');
     }
@@ -967,10 +988,12 @@ class SelftestCommand extends Command
         $this->line("<fg=cyan;options=bold>━━ {$what} ━━</>");
     }
 
-    private function step(string $what): void
+    /** @param  string  $checks  what has to be true to pass: say only what the step really asserts */
+    private function step(string $what, string $checks): void
     {
         $this->newLine();
         $this->line("<options=bold>▶ {$what}</>");
+        $this->line("  <fg=gray>{$checks}</>");
     }
 
     private function pass(string $what): void
