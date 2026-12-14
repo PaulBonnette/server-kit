@@ -7,9 +7,9 @@ use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 /**
- * The project's own checks (tests, PHPStan), run on this computer before a deploy touches the server:
- * in a clean checkout of exactly the commit the server is going to get, so a fix that isn't committed
- * and pushed can't let broken code through. One failure and there is no deploy.
+ * The checks before a push or a deploy, run on this computer in a clean checkout of exactly the commit
+ * in question, so a fix that isn't committed can't let broken code through: the Standards, then the
+ * tests or the project's own commands. One failure and nothing goes.
  *
  * What runs: the project's own list in composer.json (extra.server-kit.before_deploy) when it has one,
  * else app.before_deploy. 'ci' there means: don't run anything here, the commit must have passed CI.
@@ -79,18 +79,23 @@ final class PreDeployChecks
     }
 
     /**
-     * Check out the code and check it. Returns null when all passed, else what failed and the end of
+     * Check out the code and check it: the standards (Pint, PHPStan) first, then the tests or the
+     * project's own commands, or CI. Returns null when all passed, else what failed and the end of
      * what it printed.
      *
      * @param  array{commit?: string, repository?: string, branch?: string, folder?: string}  $source  what the server gets
      * @param  array{install?: string, build?: string}|null  $assets  app.assets: tests that render pages need the built files
-     * @param  callable(string): void  $step
+     * @param  callable(string): void  $step  a step that starts with '!' is a warning
      * @param  (callable(string): void)|null  $live  gets the commands' output as it comes
      * @param  GitRemote|null  $repo  where CI results are asked for
+     * @param  Standards|null  $standards  null = none required
+     * @param  string|null  $home  the project's folder on this computer, where a missing package or phpstan.neon is added
+     * @param  bool  $runTests  false = standards only (a push to a branch that isn't deployed, or one CI tests later)
      * @return array{command: string, output: string}|null
      */
-    public function run(array $source, string|array|null $setting, ?array $assets, callable $step, ?callable $live = null, ?GitRemote $repo = null): ?array
+    public function run(array $source, string|array|null $setting, ?array $assets, callable $step, ?callable $live = null, ?GitRemote $repo = null, ?Standards $standards = null, ?string $home = null, bool $runTests = true): ?array
     {
+        $standards ??= Standards::off();
         $dir = sys_get_temp_dir().'/server-kit-checks-'.getmypid();
         $containers = 'server-kit-checks-'.getmypid();
         $this->must(['rm', '-rf', $dir], sys_get_temp_dir());
@@ -104,11 +109,30 @@ final class PreDeployChecks
                 $setting = $declared;
                 $step('this project lists its own checks in composer.json');
             }
-            if (($required = self::ciRequired($setting)) !== null) {
-                return $this->ci($source, $repo, $required, $step);
+            $laravel = is_file("{$dir}/artisan");
+            $testsRequired = $laravel && $standards->tests;
+            $ownList = $declared !== false;
+            if ($testsRequired && ($setting === null || $setting === false)) {
+                [$setting, $ownList] = ['auto', false];   // "no checks" doesn't switch the required tests off
+                $step('!before_deploy is null, but tests are required (app.tests): running them');
             }
-            $commands = self::commands($setting, $dir);
-            if ($commands === []) {
+
+            $required = self::ciRequired($setting);
+            $commands = $required === null ? self::commands($setting, $dir) : [];
+            if ($setting === 'auto') {
+                $commands = array_values(array_filter($commands, fn (string $c) => ! ($standards->phpstan && $laravel && $c === Standards::PHPSTAN)
+                    && ! (! $standards->tests && $c === 'php artisan test')));
+                if ($testsRequired && $runTests && ! in_array('php artisan test', $commands, true)) {
+                    $step('!this project has no tests (no phpunit.xml): nothing shows that it works');
+                }
+            }
+            if (! $runTests) {
+                [$commands, $required] = [[], null];
+            }
+            $phpstan = $laravel && $standards->phpstan;
+            $pint = $laravel && $standards->pint;
+
+            if ($commands === [] && $required === null && ! $phpstan && ! $pint) {
                 $step($declared !== false ? 'nothing to run: composer.json switches the checks off' : 'nothing to run: no phpunit.xml and no phpstan.neon in what is being deployed');
 
                 return null;
@@ -124,15 +148,49 @@ final class PreDeployChecks
             }
             $env = ['SERVER_KIT_COMMIT' => $source['commit'] ?? ''] + $env;
 
-            // A project's own list does its own setting up (in containers, say); 'auto' and config lists get it done here.
-            foreach ([...($declared === false ? $this->setup($dir, $assets) : []), ...$commands] as $command) {
-                $step($command);
-                if (($output = $this->failed($command, $dir, $env, $live)) !== null) {
-                    return ['command' => $command, 'output' => $output];
+            // 'auto' and config lists get the project set up here. A project's own list does its own
+            // setting up (in containers, say), so for the standards alone a lighter setup is done:
+            // they only read the code, and this computer may lack the project's PHP extensions.
+            $full = ! $ownList && $commands !== [];
+            $setup = match (true) {
+                $full => $this->setup($dir, $assets),
+                $phpstan || $pint => $this->setup($dir, null, ' --ignore-platform-reqs'),
+                default => [],
+            };
+            foreach ($setup as $command) {
+                if (($failure = $this->step($command, $dir, $env, $step, $live)) !== null) {
+                    return $failure;
                 }
             }
 
-            return null;
+            if ($pint) {
+                $this->need('laravel/pint', 'vendor/bin/pint', $dir, $home, $full, $env, $step);
+                if (($failure = $this->step(Standards::PINT, $dir, $env, $step, $live)) !== null) {
+                    return $failure;
+                }
+            }
+            if ($phpstan) {
+                if (Standards::configFile($dir) === null) {
+                    $this->need('larastan/larastan', 'vendor/larastan/larastan', $dir, $home, $full, $env, $step);
+                    $this->writeConfig($dir, $home, $step);
+                } else {
+                    $this->need('larastan/larastan', 'vendor/bin/phpstan', $dir, $home, $full, $env, $step);
+                    if (($problem = Standards::levelProblem($dir)) !== null) {
+                        return ['command' => 'PHPStan level', 'output' => $problem];
+                    }
+                }
+                if (($failure = $this->step(Standards::PHPSTAN, $dir, $env, $step, $live)) !== null) {
+                    return $failure;
+                }
+            }
+
+            foreach ($commands as $command) {
+                if (($failure = $this->step($command, $dir, $env, $step, $live)) !== null) {
+                    return $failure;
+                }
+            }
+
+            return $required === null ? null : $this->ci($source, $repo, $required, $step);
         } finally {
             if ($compose) {
                 // Whatever happened, nothing the checks started stays up.
@@ -142,6 +200,62 @@ final class PreDeployChecks
                 (new Process(['git', 'worktree', 'remove', '--force', $dir], $this->project))->run();
             }
             (new Process(['rm', '-rf', $dir]))->run();
+        }
+    }
+
+    /** @return array{command: string, output: string}|null */
+    private function step(string $command, string $dir, array $env, callable $step, ?callable $live): ?array
+    {
+        $step($command);
+        $output = $this->failed($command, $dir, $env, $live);
+
+        return $output === null ? null : ['command' => $command, 'output' => $output];
+    }
+
+    /**
+     * A tool a standard needs: put into the clean copy when the code doesn't bring it, and added to the
+     * project on this computer (never to a server) so it is there next time.
+     */
+    private function need(string $package, string $path, string $dir, ?string $home, bool $full, array $env, callable $step): void
+    {
+        if (file_exists("{$dir}/{$path}")) {
+            return;
+        }
+        $require = "composer require --dev {$package} --no-interaction --no-progress";
+        $step("{$package} isn't in this code: adding it to the clean copy");
+        if (($output = $this->failed($require.($full ? '' : ' --ignore-platform-reqs'), $dir, $env)) !== null) {
+            throw new RuntimeException("{$package} couldn't be installed:\n{$output}");
+        }
+        if ($home === null || ! is_file($file = "{$home}/composer.json")) {
+            $step("!{$package} is missing from that project: add it there with: composer require --dev {$package}");
+
+            return;
+        }
+        $json = (array) json_decode((string) file_get_contents($file), true);
+        if (isset($json['require'][$package]) || isset($json['require-dev'][$package])) {
+            $step("!{$package} is in your composer.json but not in what is being checked: commit composer.json and composer.lock");
+
+            return;
+        }
+        $clean = self::cleanEnvironment();
+        if ($this->failed($require, $home, $clean) !== null && $this->failed("{$require} --ignore-platform-reqs", $home, $clean) !== null) {
+            $step("!couldn't add {$package} to your project: run composer require --dev {$package} there");
+
+            return;
+        }
+        $step("!added {$package} to your project on this computer (not to any server): commit composer.json and composer.lock");
+    }
+
+    private function writeConfig(string $dir, ?string $home, callable $step): void
+    {
+        $config = Standards::starterConfig($dir);
+        file_put_contents("{$dir}/phpstan.neon", $config);
+        if ($home !== null && is_dir($home) && Standards::configFile($home) === null && @file_put_contents("{$home}/phpstan.neon", $config) !== false) {
+            $step('!this project had no phpstan.neon: wrote one (level '.Standards::LEVEL.') into your project. Commit it');
+        } elseif ($home !== null && Standards::configFile($home) !== null) {
+            $step('!your phpstan.neon isn\'t in what is being checked (commit it): using server-kit\'s default this time');
+        } else {
+            $step('!this project has no phpstan.neon: checked with server-kit\'s default (level '.Standards::LEVEL.')');
         }
     }
 
@@ -178,16 +292,24 @@ final class PreDeployChecks
             $this->must(['git', 'worktree', 'add', '--quiet', '--detach', '--force', $dir, $commit], $this->project);
         } else {
             $this->must(['git', 'clone', '--quiet', '--depth', '1', '--branch', $source['branch'], $source['repository'], $dir], sys_get_temp_dir());
+            // The commit the server gets, even if the branch has moved since it was looked up.
+            if (isset($source['commit'])) {
+                $have = new Process(['git', 'cat-file', '-e', "{$source['commit']}^{commit}"], $dir);
+                if ($have->run() !== 0) {
+                    $this->must(['git', 'fetch', '--quiet', '--depth', '1', 'origin', $source['commit']], $dir);
+                }
+                $this->must(['git', 'checkout', '--quiet', '--detach', $source['commit']], $dir);
+            }
         }
     }
 
     /** @return list<string> what a fresh checkout needs before its tests can run */
-    private function setup(string $dir, ?array $assets): array
+    private function setup(string $dir, ?array $assets, string $flags = ''): array
     {
         if (is_file("{$dir}/.env.example") && ! is_file("{$dir}/.env")) {
             copy("{$dir}/.env.example", "{$dir}/.env");
         }
-        $commands = ['composer install --no-interaction --prefer-dist --no-progress'];
+        $commands = ['composer install --no-interaction --prefer-dist --no-progress'.$flags];
         if (is_file("{$dir}/.env") && is_file("{$dir}/artisan")) {
             $commands[] = 'php artisan key:generate --no-interaction';
         }

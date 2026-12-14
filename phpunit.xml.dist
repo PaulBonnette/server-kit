@@ -9,6 +9,10 @@
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
         </testsuite>
+        <!-- New Laravel app, real tools, real git push: needs the network and a few minutes. -->
+        <testsuite name="Real">
+            <directory>tests/Real</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

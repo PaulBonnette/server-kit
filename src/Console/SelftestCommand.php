@@ -164,8 +164,9 @@ class SelftestCommand extends Command
         $this->started = time();
         $resume = (bool) $this->option('resume');
         // The app's jobs never run on a test server: no scheduler, no queue workers.
-        // before_deploy null: the selftest tests server-kit, not the test app.
-        config(['server-kit.app.scheduler' => false, 'server-kit.app.queue_workers' => 0, 'server-kit.app.before_deploy' => null]);
+        // No checks before deploy: the selftest tests server-kit, not the test app.
+        config(['server-kit.app.scheduler' => false, 'server-kit.app.queue_workers' => 0, 'server-kit.app.before_deploy' => null,
+            'server-kit.app.phpstan' => false, 'server-kit.app.pint' => false, 'server-kit.app.tests' => false]);
 
         if ($resume && ! is_file("{$this->dir}/.env")) {
             $this->components->error("Nothing to resume: no earlier selftest of {$server->name} stopped with a failure. Run it without --resume.");

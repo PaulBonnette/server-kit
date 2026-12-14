@@ -93,11 +93,38 @@ A **git** source deploys the latest commit of the server's branch, so push first
 
 **A Pi's web page:** a `pi-python-http` source can end in `:PORT` too (`git@github.com:you/greenhouse.git:80`). That port is the one the project is told to listen on (deploy gives its services `PORT`, after the project's own `.env`, so it wins), the firewall opens it (to your `SSH_FROM` addresses) instead of the type's port 80, and a port below 1024 is allowed for its services. A `pi-python` source takes no port: that type opens only SSH.
 
-## Checks before a deploy
+## Checks before a push or deploy
 
-A Laravel project's own checks must pass before `composer server deploy` touches the server. They are about the commit being deployed (or a copy of the source folder), so a fix you haven't committed and pushed doesn't count. One failure and nothing is deployed. There is no flag to skip them.
+A Laravel project must pass three standards before `composer server deploy` touches the server, and before `git push` when the [hook](#the-pre-push-hook) is installed.
 
-There are three ways. Pick by the size of the project.
+| Standard | Catches | What runs | Switch off (`config/server-kit.php`) |
+|---|---|---|---|
+| PHPStan | likely bugs | `vendor/bin/phpstan analyse` | `app.phpstan` |
+| Pint | formatting | `vendor/bin/pint --test` | `app.pint` |
+| Tests | what your tests cover | see below | `app.tests` |
+
+All three are on. A project's `composer.json` can't switch them off. The checks are about the commit in question (or a copy of the source folder), so a fix you haven't committed doesn't count.
+
+- **No `phpstan.neon`:** server-kit writes one (level 5, `app` and `routes`) into your project, checks with it right away and asks you to commit it. For a source in another repository it only uses it for the check.
+- **A weak `phpstan.neon`:** a `level` below 5 in the file is refused. A level set in an included file, and baseline files, are not looked at.
+- **PHPStan or Pint missing:** `larastan/larastan` or `laravel/pint` is added to your project as a dev package, and you're told. A server never gets either: deploy installs with `composer install --no-dev`.
+- **Code that isn't formatted:** `deploy` offers to run `vendor/bin/pint` for you. Then commit and deploy again.
+- **No tests:** you're warned, not refused.
+
+Python projects are not checked.
+
+### The pre-push hook
+
+```bash
+composer server hooks install    # status (the default), install or remove
+composer server check            # the same checks by hand, on your latest commit
+```
+
+git runs the hook on your computer before it sends anything. PHPStan and Pint run on every branch, tests only for branches a server deploys (`main` and `master` when there is no server yet), so unfinished work can still be pushed elsewhere. With `ci`, tests are left to CI.
+
+`deploy` offers the hook when a project lacks it, and `health` warns. An existing pre-push hook of your own is never replaced: you're shown the line to add. git doesn't send hooks to GitHub, so each computer installs its own, and `git push --no-verify` skips it. The check at deploy is the one that counts.
+
+### How the tests run
 
 | | Where it runs | Good for |
 |---|---|---|
@@ -113,25 +140,15 @@ A project chooses in its own `composer.json`, so the choice travels with the cod
 }
 ```
 
-`composer.json` has the last word. `app.before_deploy` in `config/server-kit.php` sets the same thing for every project that doesn't say. `null` means no checks.
+`composer.json` has the last word. `app.before_deploy` in `config/server-kit.php` sets the same thing for every project that doesn't say. `null` means nothing extra: the tests still run while `app.tests` is true.
 
 ### Nothing to set
 
-| The project has | Deploy runs |
-|---|---|
-| `phpunit.xml` or `phpunit.xml.dist` | `php artisan test` |
-| `phpstan.neon` (or `.dist`) | `vendor/bin/phpstan analyse` |
-| neither | nothing, and says so |
-
-The clean copy is set up first, with `composer install`, a `.env` made from `.env.example` with a new key, and the front-end build. Your own `.env` and database are not used, so tests must run from what is in the repository.
-
-To add PHPStan to a project: `composer require --dev larastan/larastan`, then a `phpstan.neon` that includes `vendor/larastan/larastan/extension.neon` and lists your `paths` and `level`.
-
-A file that is missing means its check is skipped. To make both mandatory, list them as your own commands.
+With a `phpunit.xml` or `phpunit.xml.dist`, `php artisan test` runs. The clean copy is set up first, with `composer install`, a `.env` made from `.env.example` with a new key, and the front-end build. Your own `.env` and database are not used, so tests must run from what is in the repository.
 
 ### Its own commands
 
-Each command runs with `sh` in the clean copy, in order, and must exit 0. When the list comes from `composer.json`, server-kit sets nothing up: the commands install what they need. (A list in `config/server-kit.php` gets the setup above first.) A command is stopped after 60 minutes. Add `-v` to `deploy` to watch the output as it comes; without it you see the end of the output when something fails.
+Each command runs with `sh` in the clean copy, in order, and must exit 0. When the list comes from `composer.json`, the commands install what they need. (For PHPStan and Pint, server-kit installs the packages in the clean copy with your computer's Composer, ignoring missing PHP extensions.) (A list in `config/server-kit.php` gets the setup above first.) A command is stopped after 60 minutes. Add `-v` to `deploy` to watch the output as it comes; without it you see the end of the output when something fails.
 
 The commands get:
 
@@ -160,7 +177,7 @@ These commands run on your computer with your rights, like the front-end build d
 
 Nothing runs on your computer. Deploy asks GitHub about exactly the commit it is going to deploy, and refuses when CI failed, is still running, or never ran. To also require certain jobs, name them as GitHub shows them: `{ "ci": ["tests", "phpstan"] }`.
 
-This needs a git source on GitHub, and the [GitHub CLI](https://cli.github.com) logged in on your computer (`gh auth login`). CI has to run the tests and PHPStan itself; server-kit only reads the result.
+This needs a git source on GitHub, and the [GitHub CLI](https://cli.github.com) logged in on your computer (`gh auth login`). CI has to run the tests itself; server-kit only reads the result. PHPStan and Pint still run on your computer.
 
 ## Several Laravel apps on one server
 

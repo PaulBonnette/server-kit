@@ -62,6 +62,8 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\StatsCommand::class,
             Console\AlertsCommand::class,
             Console\SelftestCommand::class,
+            Console\CheckCommand::class,
+            Console\HooksCommand::class,
         ]);
     }
 }

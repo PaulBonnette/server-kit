@@ -20,3 +20,4 @@ jobs:
           coverage: none
       - run: composer update --no-interaction --no-progress --prefer-dist
       - run: vendor/bin/phpunit
+      - run: vendor/bin/phpunit --testsuite Real

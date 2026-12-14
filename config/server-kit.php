@@ -294,12 +294,17 @@ return [
         // Serve the domain only once its DNS points at SERVER_KIT_n_HOST. false = serve it
         // anyway: for a domain on a Reserved IP or load balancer in front of the server.
         'dns_check' => true,
-        // Before a deploy touches the server, the project's own checks run on this computer, in a
-        // clean checkout of the commit being deployed (your .env is not used: .env.example is).
-        // Any failure and nothing is deployed. 'auto' = 'php artisan test' when there is a
-        // phpunit.xml, PHPStan when there is a phpstan.neon. Or list the commands. 'ci' = run nothing
-        // here: the commit must have passed CI on GitHub. null = none. A project's own composer.json
-        // (extra.server-kit.before_deploy) overrides this.
+        // What a Laravel project must pass before it is deployed, and before it is pushed (composer
+        // server hooks install). They run on this computer on a clean copy of the commit; nothing is
+        // added to a server. A missing package or phpstan.neon is added to your project, and you're
+        // told. A project's composer.json can't switch these off; false here does.
+        'phpstan' => true,              // likely bugs; level 5 at least
+        'pint' => true,                 // formatting ('vendor/bin/pint' fixes it)
+        'tests' => true,                // the tests, run as before_deploy says
+        // How the tests run. 'auto' = 'php artisan test' when there is a phpunit.xml. Or list your own
+        // commands. 'ci' = the commit must have passed CI on GitHub. null = nothing extra (the tests
+        // still run while 'tests' is true). A project's own composer.json (extra.server-kit.before_deploy)
+        // overrides this.
         'before_deploy' => 'auto',
         // Front-end assets (Vite), at every deploy: built on this computer in a clean checkout
         // of the commit the server has (Node is needed here, not there), then uploaded to the
@@ -410,6 +415,7 @@ return [
             Checks\Composer::class,
             Checks\Node::class,
             Checks\AppEnvironment::class,
+            Checks\PushHook::class,
             Checks\Deployed::class,
             Checks\Storage::class,
             Checks\Scheduler::class,

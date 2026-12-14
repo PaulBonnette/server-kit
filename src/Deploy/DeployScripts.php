@@ -290,8 +290,11 @@ final class DeployScripts
         SH;
     }
 
-    public static function cloneInto(string $url, string $path, string $branch = 'main'): string
+    public static function cloneInto(string $url, string $path, string $branch = 'main', ?string $commit = null): string
     {
+        // The commit that was checked, even if the branch has moved on since.
+        $pin = $commit === null ? '' : 'git reset -q --hard '.escapeshellarg($commit)."\n";
+
         $dir = escapeshellarg($path);
         $url = escapeshellarg($url);
         $branch = escapeshellarg($branch);
@@ -299,7 +302,7 @@ final class DeployScripts
         return self::PRELUDE.<<<SH
         cd {$dir}
         GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' git clone -q --branch {$branch} {$url} .
-        echo "step=cloned (\$(git log -1 --format='%h %s' | cut -c1-60))"
+        {$pin}echo "step=cloned (\$(git log -1 --format='%h %s' | cut -c1-60))"
         SH;
     }
 

@@ -1,0 +1,134 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Tests\Unit;
+
+use Illuminate\Support\Facades\Artisan;
+use PaulBonnette\ServerKit\Console\CheckCommand;
+use PaulBonnette\ServerKit\Deploy\DeployScripts;
+use PaulBonnette\ServerKit\Deploy\PreDeployChecks;
+use PaulBonnette\ServerKit\Deploy\PrePushHook;
+use PaulBonnette\ServerKit\Deploy\Standards;
+use PaulBonnette\ServerKit\Ssh\Ssh;
+use PaulBonnette\ServerKit\Tests\TestCase;
+use Symfony\Component\Process\Process;
+
+class StandardsTest extends TestCase
+{
+    private function folder(array $files = []): string
+    {
+        $dir = sys_get_temp_dir().'/sk-standards-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        foreach ($files as $name => $content) {
+            @mkdir(dirname("{$dir}/{$name}"), 0755, true);
+            file_put_contents("{$dir}/{$name}", $content);
+        }
+
+        return $dir;
+    }
+
+    private function repository(): string
+    {
+        $dir = $this->folder();
+        $this->assertSame(0, (new Process(['git', 'init', '--quiet'], $dir))->run());
+
+        return $dir;
+    }
+
+    public function test_every_standard_is_required_unless_config_says_otherwise(): void
+    {
+        $all = Standards::from(fn (string $key, mixed $default) => config("server-kit.{$key}", $default));
+        $this->assertSame([true, true, true], [$all->phpstan, $all->pint, $all->tests]);
+
+        config(['server-kit.app.pint' => false]);
+        $some = Standards::from(fn (string $key, mixed $default) => config("server-kit.{$key}", $default));
+        $this->assertSame([true, false, true], [$some->phpstan, $some->pint, $some->tests]);
+    }
+
+    public function test_the_starter_phpstan_file_covers_the_folders_there_are(): void
+    {
+        $neon = Standards::starterConfig($this->folder(['app/a.php' => '', 'routes/web.php' => '']));
+        $this->assertStringContainsString("- app\n        - routes\n    level: 5", $neon);
+        $this->assertStringNotContainsString('- routes', Standards::starterConfig($this->folder(['app/a.php' => ''])));
+    }
+
+    public function test_a_phpstan_file_below_the_minimum_level_is_not_enough(): void
+    {
+        $this->assertNull(Standards::levelProblem($this->folder(['phpstan.neon' => "parameters:\n    level: 5\n"])));
+        $this->assertNull(Standards::levelProblem($this->folder(['phpstan.neon' => "parameters:\n    level: max\n"])));
+        $this->assertStringContainsString('level 0', Standards::levelProblem($this->folder(['phpstan.neon.dist' => "parameters:\n    level: 0\n"])));
+    }
+
+    public function test_no_checks_in_composer_json_does_not_switch_required_tests_off(): void
+    {
+        $dir = $this->folder([
+            'artisan' => '<?php echo "broken test"; exit(1);',
+            'phpunit.xml' => '',
+            'composer.json' => '{"extra":{"server-kit":{"before_deploy":null}}}',
+        ]);
+        $failure = (new PreDeployChecks($dir))->run(['folder' => $dir], 'auto', null, fn () => null, standards: new Standards(phpstan: false, pint: false, tests: true));
+
+        $this->assertSame('php artisan test', $failure['command']);
+    }
+
+    public function test_the_hook_is_installed_recognised_and_removed(): void
+    {
+        $hook = new PrePushHook($dir = $this->repository());
+        $this->assertSame(PrePushHook::MISSING, $hook->state());
+
+        $this->assertNull($hook->install());
+        $this->assertSame(PrePushHook::INSTALLED, $hook->state());
+        $this->assertTrue(is_executable("{$dir}/.git/hooks/pre-push"));
+
+        $this->assertTrue($hook->remove());
+        $this->assertSame(PrePushHook::MISSING, $hook->state());
+        $this->assertSame(PrePushHook::NO_GIT, (new PrePushHook($this->folder()))->state());
+    }
+
+    public function test_a_hook_of_your_own_is_left_alone(): void
+    {
+        $hook = new PrePushHook($dir = $this->repository());
+        file_put_contents("{$dir}/.git/hooks/pre-push", "#!/bin/sh\necho mine\n");
+        chmod("{$dir}/.git/hooks/pre-push", 0755);
+
+        $this->assertSame(PrePushHook::OTHER, $hook->state());
+        $this->assertStringContainsString('server:check --push', (string) $hook->install());
+        $this->assertFalse($hook->remove());
+        $this->assertStringEqualsFile("{$dir}/.git/hooks/pre-push", "#!/bin/sh\necho mine\n");
+    }
+
+    public function test_what_git_pushes_is_read_and_deletions_are_left_out(): void
+    {
+        $a = str_repeat('a', 40);
+        $zero = str_repeat('0', 40);
+
+        $this->assertSame([$a => ['main', 'wip']], CheckCommand::pushed("refs/heads/main {$a} refs/heads/main {$zero}\nHEAD {$a} refs/heads/wip {$zero}\n(delete) {$zero} refs/heads/old {$a}\n"));
+        $this->assertSame([], CheckCommand::pushed(''));
+    }
+
+    public function test_the_first_clone_gets_the_commit_that_was_checked(): void
+    {
+        $this->assertStringContainsString("git reset -q --hard 'abc1234'", DeployScripts::cloneInto('git@example.com:a/b.git', '/var/www/b', 'main', 'abc1234'));
+        $this->assertStringNotContainsString('reset', DeployScripts::cloneInto('git@example.com:a/b.git', '/var/www/b'));
+    }
+
+    public function test_a_refused_deploy_sends_nothing_to_the_server(): void
+    {
+        $folder = $this->folder(['composer.json' => '{}']);
+        $log = "{$folder}-ssh.log";
+        $ssh = "{$folder}-ssh";
+        file_put_contents($ssh, "#!/bin/sh\necho \"\$@\" >> {$log}\nexit 1\n");
+        chmod($ssh, 0755);
+        $this->app->bind(Ssh::class, fn () => new Ssh([], $ssh));
+        config([
+            'server-kit.app.before_deploy' => ['echo two tests broke; exit 1'],
+            'server-kit.servers' => ['web' => ['host' => '203.0.113.9', 'user' => 'admin', 'url' => 'https://example.com', 'source' => $folder]],
+        ]);
+
+        $code = Artisan::call('server:deploy', ['--server' => 'web', '--no-interaction' => true]);
+        $printed = Artisan::output();
+
+        $this->assertSame(1, $code, $printed);
+        $this->assertStringContainsString('nothing was deployed', $printed);
+        $this->assertFileDoesNotExist($log, 'the server was contacted');
+    }
+}

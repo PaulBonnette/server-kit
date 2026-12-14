@@ -7,9 +7,11 @@ use PaulBonnette\ServerKit\Deploy\AssetBuild;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
 use PaulBonnette\ServerKit\Deploy\PreDeployChecks;
+use PaulBonnette\ServerKit\Deploy\PrePushHook;
 use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Deploy\Source;
+use PaulBonnette\ServerKit\Deploy\Standards;
 use PaulBonnette\ServerKit\Deploy\Upload;
 use PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
 use PaulBonnette\ServerKit\Servers\Server;
@@ -33,6 +35,7 @@ use Symfony\Component\Process\Process;
 class DeployCommand extends Command
 {
     use AsksSource;
+    use ReportsChecks;
     use FirstServer;
     use RemoteSteps;
     use Targets;
@@ -42,7 +45,7 @@ class DeployCommand extends Command
         {--server= : Server name}
         {--yes : Don\'t ask: deploy what is on origin even with local changes, and give the server read-only access to the repository}';
 
-    protected $description = 'Put this project on a server, once its tests and PHPStan pass';
+    protected $description = 'Put this project on a server, once PHPStan, Pint and its tests pass';
 
     public function handle(ServerRepository $servers, Ssh $ssh): int
     {
@@ -167,7 +170,7 @@ class DeployCommand extends Command
             }
             $app = self::appUser($server);
             if ($this->remote($ssh, $server, DeployScripts::folder((string) $server->path, $app)) === null
-                || $this->remote($ssh, $server, DeployScripts::asUser($app, DeployScripts::cloneInto($url, (string) $server->path, $server->branch)), timeout: 600) === null) {
+                || $this->remote($ssh, $server, DeployScripts::asUser($app, DeployScripts::cloneInto($url, (string) $server->path, $server->branch, $commit)), timeout: 600) === null) {
                 return self::FAILURE;
             }
         }
@@ -225,7 +228,7 @@ class DeployCommand extends Command
         return $server->app !== 'laravel' || $this->siteState($ssh, $server) ? self::SUCCESS : self::FAILURE;
     }
 
-    /** app.before_deploy: run here, before the server is touched. False = no deploy. */
+    /** PHPStan, Pint and the tests (app.before_deploy): run here, before the server is touched. False = no deploy. */
     private function checks(Server $server, ?string $commit, bool $external, ?string $folder, ?GitRemote $repo = null): bool
     {
         $setting = $server->setting('app.before_deploy', 'auto');   // the project's composer.json has the last word
@@ -235,14 +238,18 @@ class DeployCommand extends Command
             default => ['commit' => $commit],
         };
         $assets = $server->setting('app.assets');
+        $standards = Standards::from(fn (string $key, mixed $default) => $server->setting($key, $default));
+        // Where a missing package or phpstan.neon can be added: the code's folder on this computer, if any.
+        $home = $folder ?? ($external ? null : \PaulBonnette\ServerKit\Project::path());
+        if (! $external && $folder === null && $standards->any()) {
+            $this->offerHook(\PaulBonnette\ServerKit\Project::path());
+        }
 
         $this->newLine();
         $this->line('Checking it here first ('.($folder !== null ? 'a copy of the folder' : 'a clean checkout of '.substr((string) $commit, 0, 7)).'):');
         try {
             $failure = (new PreDeployChecks(\PaulBonnette\ServerKit\Project::path()))
-                ->run($source, $setting, is_array($assets) ? $assets : null, fn (string $step) => $this->line("  <fg=gray>…</> {$step}"),
-                    $this->output->isVerbose() ? fn (string $data) => $this->output->write($data, false, \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW) : null,
-                    $repo);
+                ->run($source, $setting, is_array($assets) ? $assets : null, $this->checkStep(), $this->checkOutput(), $repo, $standards, $home);
         } catch (\RuntimeException $e) {
             $this->components->error("Couldn't check the code, so nothing was deployed: {$e->getMessage()}");
 
@@ -253,18 +260,26 @@ class DeployCommand extends Command
 
             return true;
         }
-
-        $this->newLine();
-        $this->output->writeln($failure['output'], \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW);
-        $this->components->error("{$failure['command']} failed, so nothing was deployed: {$server->name} is as it was.");
-        $this->line(str_starts_with($failure['command'], 'CI for ')
-            ? '  Fix what CI reports, or wait for it to finish, then deploy again.'
-            : '  Run it in '.\PaulBonnette\ServerKit\Project::path().", fix what it reports, then commit, push and deploy again:\n    {$failure['command']}");
-        if (! $this->output->isVerbose() && ! str_starts_with($failure['command'], 'CI for ')) {
-            $this->line('  To see everything it prints as it runs: add -v to the deploy command.');
-        }
+        $this->reportFailure($failure, "nothing was deployed: {$server->name} is as it was", 'deploy', $home);
 
         return false;
+    }
+
+    /** No pre-push check in the project: say so and offer it. Never installed without a yes. */
+    private function offerHook(string $project): void
+    {
+        $hook = new PrePushHook($project);
+        if ($hook->state() !== PrePushHook::MISSING) {
+            return;
+        }
+        $this->newLine();
+        $this->line('<fg=yellow>!</> No pre-push check in this project: code can reach GitHub without passing PHPStan, Pint and the tests.');
+        if ($this->input->isInteractive() && ! $this->option('yes') && $this->confirm('Install it on this computer?', true)) {
+            $problem = $hook->install();
+            $problem === null ? $this->line('  <fg=green>✓</> installed: git push now checks first') : $this->components->warn($problem);
+        } else {
+            $this->line('  Install it: composer server hooks install');
+        }
     }
 
     /**
