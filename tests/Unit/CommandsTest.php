@@ -120,6 +120,8 @@ class CommandsTest extends TestCase
         $this->assertMatchesRegularExpression('/^Server +Domain +Address +(Tags +)?(Open ports +)?Pass +Warn +Fail$/m', $output, 'column headings');
         $this->assertSame(['web', 'pi', 'gone'], array_map(fn ($l) => strtok($l, ' '), $lines), 'in the order they are configured');
         // The open ports column depends on the machine running the test ('firewall off' on a CI runner).
+        // The selftest reads this same line.
+        $this->assertMatchesRegularExpression(\PaulBonnette\ServerKit\Console\SelftestCommand::listLine('web', 'localhost'), $output);
         $this->assertMatchesRegularExpression('/^web\s+no domain\s+deploy@localhost\s+web\s+(\S.*?\s+)?\d+ +\d+ +\d+$/u', $lines[0]);
         $this->assertStringContainsString("✗ can't connect", $lines[2]);
         $this->assertStringContainsString('composer server health --server=', $output, 'says how to see the details');

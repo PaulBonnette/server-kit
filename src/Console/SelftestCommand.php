@@ -267,21 +267,12 @@ class SelftestCommand extends Command
         // 5. Its own .env: your SSH_FROM and ntfy topic, the server, the test domain.
         $envPath = $this->laravel->environmentPath();
         $mine = self::readEnv(EnvFile::path($this->laravel));
+        // setup and deploy want to know where the code comes from: the test app's repository.
+        $source = GitRemote::parse($this->appRepo) !== null ? $this->appRepo : $app;
         if (! $resume) {
-            file_put_contents("{$this->dir}/.env", implode("\n", [
-                'SERVER_KIT_SSH_FROM='.($mine['SERVER_KIT_SSH_FROM'] ?? ''),
-                ...(isset($mine['SERVER_KIT_NTFY_TOPIC']) ? ['SERVER_KIT_NTFY_TOPIC='.$mine['SERVER_KIT_NTFY_TOPIC']] : []),
-                '',
-                "SERVER_KIT_1_ALIAS={$server->name}",
-                "SERVER_KIT_1_TYPE={$server->type}",
-                "SERVER_KIT_1_HOST={$server->host}",
-                'SERVER_KIT_1_USER=root',
-                "SERVER_KIT_1_URL=https://{$this->domain}",
-                'SERVER_KIT_1_BRANCH=main',
-                ...(($db = Database::of($server)) !== null ? ["SERVER_KIT_1_DATABASE={$db}"] : []),
-                ...($server->port !== 22 ? ["SERVER_KIT_1_PORT={$server->port}"] : []),
-                '',
-            ]));
+            file_put_contents("{$this->dir}/.env", self::testEnv($server, $mine, $this->domain, $source));
+        } elseif (! isset(self::readEnv("{$this->dir}/.env")['SERVER_KIT_1_SOURCE'])) {
+            file_put_contents("{$this->dir}/.env", "\nSERVER_KIT_1_SOURCE={$source}\n", FILE_APPEND);   // written by an earlier version
         }
 
         $this->laravel->useEnvironmentPath($this->dir);
@@ -290,6 +281,8 @@ class SelftestCommand extends Command
             $this->reloadEnv();
             if (! $resume) {
                 $this->fromTheStart();
+            } elseif (! is_file("{$this->dir}/setup-done")) {
+                $this->setUpServer(first: false);
             }
             $this->afterSetup();
             $this->deploy();
@@ -319,6 +312,36 @@ class SelftestCommand extends Command
         $this->carryHostKey();
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The selftest's own .env: your SSH_FROM and ntfy topic, the server and the test domain.
+     *
+     * @param  array<string, string>  $mine  your project's .env
+     */
+    public static function testEnv(Server $server, array $mine, string $domain, string $source): string
+    {
+        return implode("\n", [
+            'SERVER_KIT_SSH_FROM='.($mine['SERVER_KIT_SSH_FROM'] ?? ''),
+            ...(isset($mine['SERVER_KIT_NTFY_TOPIC']) ? ['SERVER_KIT_NTFY_TOPIC='.$mine['SERVER_KIT_NTFY_TOPIC']] : []),
+            '',
+            "SERVER_KIT_1_ALIAS={$server->name}",
+            "SERVER_KIT_1_TYPE={$server->type}",
+            "SERVER_KIT_1_HOST={$server->host}",
+            'SERVER_KIT_1_USER=root',
+            "SERVER_KIT_1_URL=https://{$domain}",
+            "SERVER_KIT_1_SOURCE={$source}",
+            'SERVER_KIT_1_BRANCH=main',
+            ...(($db = Database::of($server)) !== null ? ["SERVER_KIT_1_DATABASE={$db}"] : []),
+            ...($server->port !== 22 ? ["SERVER_KIT_1_PORT={$server->port}"] : []),
+            '',
+        ]);
+    }
+
+    /** What `health --list` prints for one server: name, domain, address, (tags, ports,) counts. */
+    public static function listLine(string $alias, string $host): string
+    {
+        return '/^'.preg_quote($alias, '/').' +\S.*?[@ ]'.preg_quote($host, '/').'(:\d+)? +(\S.*? +)?\d+( +\d+){0,2}$/mu';
     }
 
     /** "https://Test.Example.com/x" => "test.example.com" */
@@ -456,10 +479,17 @@ class SelftestCommand extends Command
         $this->expect($this->sshAs($this->admin, 'sudo -n whoami')->getOutput() === "root\n", "{$this->admin} should have passwordless sudo");
         $this->pass("root can't log in; {$this->admin} logs in with your key and has sudo");
 
+        $this->setUpServer(first: true);
+    }
+
+    /** @param  bool  $first  false = --resume, where an earlier try may have installed the alerts already */
+    private function setUpServer(bool $first): void
+    {
         $this->step('server setup: everything the type needs', 'setup finishes, lets this computer in over SSH and, with an ntfy topic, sends a test alert.');
         $setup = $this->command('server:setup', ['server-name' => $this->alias, '--yes' => true]);
-        $this->expect(str_contains($setup, "test message sent from {$this->alias}") || config('server-kit.notify.topic') === null, 'new login alerts should send a test message');
+        $this->expect(! $first || str_contains($setup, "test message sent from {$this->alias}") || config('server-kit.notify.topic') === null, 'new login alerts should send a test message');
         $this->expect(config('server-kit.firewall.sources.admin') !== [], 'setup should let this computer in (SERVER_KIT_SSH_FROM)');
+        file_put_contents("{$this->dir}/setup-done", '');
     }
 
     /** From a set-up server on: what a new run checks after setup, and what --resume starts with. */
@@ -484,7 +514,7 @@ class SelftestCommand extends Command
 
         $this->step('health --list: one line, with the counts', 'The server is shown on one line with its name, domain, address and counts.');
         $list = $this->command('server:health', ['servers' => [$this->alias], '--list' => true], exit: null);
-        $this->expect((bool) preg_match('/^'.preg_quote($this->alias, '/').'\s+\S+\s+'.preg_quote($this->host, '/').'\s+\d+ ✓(  \d+ !)?(  \d+ ✗)?$/mu', $list), 'health --list should show one line: name, domain, address, counts (a count of 0 is left out):'."\n".trim($list));
+        $this->expect((bool) preg_match(self::listLine($this->alias, $this->host), $list), "health --list should show one line: name, domain, address, then how many passed, warned and failed:\n".trim($list));
 
         $this->step('server setup again: nothing to change, nothing breaks', 'A second setup sends no test alert, asks for no reboot, leaves upload limits alone and health stays good.');
         $again = $this->command('server:setup', ['server-name' => $this->alias, '--yes' => true]);

@@ -136,6 +136,24 @@ class SelftestTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_setup_takes_the_env_the_selftest_writes(): void
+    {
+        // Every connection fails: setup stops at its first one, after it has read what it needs from .env.
+        $this->app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], '/bin/false'));
+        $dir = sys_get_temp_dir().'/sk-selftest-env-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        $env = SelftestCommand::testEnv($this->server(['host' => '203.0.113.3']), [], 'test.example.com', SelftestCommand::TEST_APP);
+        file_put_contents("{$dir}/.env", $env);
+        $this->app->useEnvironmentPath($dir);
+        config(['server-kit.servers' => \PaulBonnette\ServerKit\Servers\ServerList::fromEnv(\Dotenv\Dotenv::parse($env))]);
+
+        // Without a terminal nothing is asked: a missing setting stops it.
+        \Illuminate\Support\Facades\Artisan::call('server:setup', ['server-name' => 'web', '--yes' => true, '--no-interaction' => true]);
+        $printed = \Illuminate\Support\Facades\Artisan::output();
+
+        $this->assertStringNotContainsString('has no source', $printed);
+    }
+
     public function test_domains_are_cleaned_up_or_refused(): void
     {
         $this->assertSame('test.example.com', SelftestCommand::host('https://Test.Example.com/admin'));
