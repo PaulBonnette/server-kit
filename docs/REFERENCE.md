@@ -53,7 +53,7 @@ Each setting is written in one place. A project keeps its servers in its own `.e
 SERVER_KIT_PROJECTS=~/shop,greenhouse
 ```
 
-A bare name is the folder beside this one; it needs nothing installed and needn't be a Laravel project. Every command then runs here, with this folder's `config/server-kit.php`, on all the servers. A change to a server (the login user, its branch, an address allowed to SSH) is written to the `.env` it came from, and a deploy builds from that project's code. A setting for every server that a file doesn't have, such as `SERVER_KIT_SSH_FROM`, comes from this folder. Aliases must differ between files.
+A bare name is the folder beside this one; it needs nothing installed and needn't be a Laravel project. You pick from all the servers here. `deploy` and `setup` of another Laravel project's server go to that project's folder and run there, and say so: its code, its `config/server-kit.php` and its own copy of server-kit count, not this folder's. (If server-kit isn't installed there, or the folder isn't a Laravel project, they run here.) Every other command runs here, with this folder's `config/server-kit.php`. A change to a server (the login user, its branch, an address allowed to SSH) is written to the `.env` it came from. A setting for every server that a file doesn't have, such as `SERVER_KIT_SSH_FROM`, comes from this folder. Aliases must differ between files.
 
 ## Raspberry Pi (`pi-python`)
 

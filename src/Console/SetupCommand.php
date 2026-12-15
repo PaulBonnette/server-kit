@@ -35,6 +35,7 @@ use Symfony\Component\Process\Process;
  */
 class SetupCommand extends Command
 {
+    use InItsProject;
     use AsksSource;
     use FirstServer;
     use NtfyTopic;
@@ -71,6 +72,9 @@ class SetupCommand extends Command
 
         if ($this->unsupported($server, 'setup')) {
             return self::FAILURE;
+        }
+        if (($code = $this->inItsProject($server)) !== null) {
+            return $code;
         }
         if (! in_array($server->app, ['laravel', 'python'], true)) {
             $this->components->error("Type {$server->type} has 'app' => '{$server->app}': setup knows laravel and python.");

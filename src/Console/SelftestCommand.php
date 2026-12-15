@@ -276,7 +276,7 @@ class SelftestCommand extends Command
         }
 
         $this->laravel->useEnvironmentPath($this->dir);
-        config(['server-kit.project' => $app]);
+        config(['server-kit.project' => $app, 'server-kit.stay_here' => true]);   // deploys the test app from here, whatever folder lists the server
         try {
             $this->reloadEnv();
             if (! $resume) {
@@ -298,7 +298,7 @@ class SelftestCommand extends Command
             return self::FAILURE;
         } finally {
             $this->laravel->useEnvironmentPath($envPath);
-            config(['server-kit.project' => null]);
+            config(['server-kit.project' => null, 'server-kit.stay_here' => null]);
         }
 
         $this->carryBack(EnvFile::path($this->laravel));

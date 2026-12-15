@@ -34,6 +34,7 @@ use Symfony\Component\Process\Process;
  */
 class DeployCommand extends Command
 {
+    use InItsProject;
     use AsksSource;
     use ReportsChecks;
     use FirstServer;
@@ -54,6 +55,15 @@ class DeployCommand extends Command
         $server = $this->oneServer($servers, 'server-name');
         if ($server === null || $this->unsupported($server, 'deploy')) {
             return self::FAILURE;
+        }
+        // Another project's server: deployed from that project. Only here are all the servers known.
+        if (($problem = Provision::hostProblem($server, $servers->all())) !== null) {
+            $this->components->error($problem);
+
+            return self::FAILURE;
+        }
+        if (($code = $this->inItsProject($server)) !== null) {
+            return $code;
         }
 
         \PaulBonnette\ServerKit\Project::use($server);
