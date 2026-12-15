@@ -23,7 +23,9 @@ trait InstallsKey
         $probe = $fresh->script($server, Access::whoami(), 30);
         $probe->run();
         $methods = Access::methodsLeft($probe->getErrorOutput());
-        if ($probe->isSuccessful() || $methods === []) {
+        // A changed host key (a rebuilt server) refuses the login too: your key isn't what's missing.
+        $changed = str_contains($probe->getErrorOutput(), 'REMOTE HOST IDENTIFICATION HAS CHANGED');
+        if ($probe->isSuccessful() || $methods === [] || $changed) {
             return null;
         }
         $takesPassword = array_intersect($methods, ['password', 'keyboard-interactive']) !== [];

@@ -96,6 +96,34 @@ class StandardsTest extends TestCase
         $this->assertStringEqualsFile("{$dir}/.git/hooks/pre-push", "#!/bin/sh\necho mine\n");
     }
 
+    public function test_the_push_hook_check_is_only_for_servers_that_deploy_this_project(): void
+    {
+        $dir = $this->repository();
+        $this->assertSame(0, (new Process(['git', 'remote', 'add', 'origin', 'git@github.com:you/ops.git'], $dir))->run());
+        config(['server-kit.project' => $dir]);
+        $applies = fn (array $entry) => (new \PaulBonnette\ServerKit\Health\Checks\PushHook)->applies($this->server($entry));
+
+        $this->assertTrue($applies([]));
+        $this->assertTrue($applies(['source' => 'https://github.com/you/ops']));
+        $this->assertFalse($applies(['source' => 'https://github.com/you/testapp']));
+        $this->assertFalse($applies(['source' => '~/somewhere']));
+    }
+
+    public function test_a_changed_host_key_is_not_taken_for_a_missing_login_key(): void
+    {
+        $ssh = $this->folder().'/ssh';
+        file_put_contents($ssh, "#!/bin/sh\ncat >/dev/null\necho 'WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!' >&2\necho 'admin@203.0.113.9: Permission denied (publickey,password).' >&2\nexit 255\n");
+        chmod($ssh, 0755);
+        $this->app->bind(Ssh::class, fn () => new Ssh([], $ssh));
+        config(['server-kit.servers' => ['web' => ['host' => '203.0.113.9', 'user' => 'admin', 'source' => 'git@github.com:you/web.git']]]);
+
+        Artisan::call('server:setup', ['--server' => 'web', '--yes' => true, '--no-interaction' => true]);
+        $printed = Artisan::output();
+
+        $this->assertStringContainsString('--forget-key --user=root', preg_replace('/\s+/', ' ', $printed));
+        $this->assertStringNotContainsString('SSH key yet', $printed);
+    }
+
     public function test_what_git_pushes_is_read_and_deletions_are_left_out(): void
     {
         $a = str_repeat('a', 40);

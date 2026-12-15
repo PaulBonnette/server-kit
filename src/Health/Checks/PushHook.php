@@ -2,13 +2,16 @@
 
 namespace PaulBonnette\ServerKit\Health\Checks;
 
+use PaulBonnette\ServerKit\Deploy\GitRemote;
 use PaulBonnette\ServerKit\Deploy\PrePushHook;
+use PaulBonnette\ServerKit\Deploy\Source;
 use PaulBonnette\ServerKit\Deploy\Standards;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Project;
 use PaulBonnette\ServerKit\Servers\Server;
+use Symfony\Component\Process\Process;
 
 /** Looks at this computer, not the server: does git push in the app's project check the code first? */
 class PushHook extends Check
@@ -20,7 +23,21 @@ class PushHook extends Check
     public function applies(Server $server): bool
     {
         return Standards::from(fn (string $key, mixed $default) => $server->setting($key, $default))->any()
-            && file_exists($this->project($server).'/.git');
+            && file_exists($this->project($server).'/.git')
+            && $this->deploysThisProject($server);
+    }
+
+    /** A push here says nothing about a server whose code comes from a folder or another repository. */
+    private function deploysThisProject(Server $server): bool
+    {
+        $source = Source::of($server);
+        if (! $source->isGit()) {
+            return $source->isOrigin();
+        }
+        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], $this->project($server));
+        $origin = $git->run() === 0 ? GitRemote::parse($git->getOutput()) : null;
+
+        return $origin !== null && $origin->name() === $source->remote()?->name();
     }
 
     public function command(Server $server): ?string
