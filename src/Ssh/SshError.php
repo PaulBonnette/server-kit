@@ -11,7 +11,7 @@ final class SshError
     public static function explain(Server $server, string $stderr): string
     {
         if (str_contains($stderr, 'REMOTE HOST IDENTIFICATION HAS CHANGED') || str_contains($stderr, 'Host key verification failed')) {
-            return "the server's SSH host key changed! If you rebuilt it on purpose: composer server edit {$server->name} --forget-key".($server->user === 'root' ? '' : ' --user=root (a rebuilt server has only root again)');
+            return "the server's SSH host key changed! If you rebuilt it on purpose: composer server edit {$server->name} --forget-key".($server->user === 'root' || $server->app !== 'laravel' ? '' : ' --user=root (a rebuilt server has only root again)');
         }
         if (preg_match('/Permission denied \(([^)]*)\)/', $stderr, $m)) {
             return ($server->user ?? 'the login user')." doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server setup --server={$server->name}"

@@ -306,6 +306,13 @@ class DeployTest extends TestCase
             // Rebuilt at the same address: only the host key goes.
             $this->artisan('server:edit', ['--server' => 'test', '--forget-key' => true])->assertSuccessful();
 
+            // Logged in as the admin user, which a rebuilt cloud server doesn't have: root is offered.
+            $this->artisan('server:edit', ['--server' => 'test', '--user' => 'admin'])->assertSuccessful();
+            $this->artisan('server:edit', ['--server' => 'test', '--forget-key' => true])
+                ->expectsConfirmation('A rebuilt cloud server usually has only root. Log in as root instead of admin? (setup makes admin again)', 'yes')
+                ->assertSuccessful();
+            $this->assertStringContainsString("SERVER_KIT_3_USER=root\n", file_get_contents("{$this->dir}/.env"));
+
             foreach ([['--port' => '0'], ['--type' => 'php'], ['--host' => 'not a host'], ['--user' => 'Bad User'], ['--alias' => 'all'], ['--alias' => 'web-2'], ['--alias' => '2web']] as $bad) {
                 $this->artisan('server:edit', ['--server' => 'test', ...$bad])->assertFailed();
             }

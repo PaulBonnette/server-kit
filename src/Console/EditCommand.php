@@ -87,6 +87,14 @@ class EditCommand extends Command
             }
         }
 
+        // A rebuilt cloud server has only root again (a Pi keeps the login you gave it when you wrote its card).
+        $mayNeedRoot = $forget && ! isset($given['user']) && $server->app === 'laravel' && ! in_array($server->user, ['root', null], true);
+        if ($mayNeedRoot && $this->input->isInteractive()
+            && $this->confirm("A rebuilt cloud server usually has only root. Log in as root instead of {$server->user}? (setup makes {$server->user} again)", true)) {
+            $given['user'] = 'root';
+            $mayNeedRoot = false;
+        }
+
         // Check and tidy what was given; stop at the first bad value when not asking.
         $new = [];
         foreach ($given as $field => $value) {
@@ -142,6 +150,9 @@ class EditCommand extends Command
 
         if (isset($new['alias'])) {
             $this->renamed($server->name, $name);
+        }
+        if ($mayNeedRoot) {
+            $this->line("  Still logging in as {$server->user}. If the rebuilt server has only root: composer server edit {$name} --user=root");
         }
 
         return self::SUCCESS;
