@@ -13,9 +13,7 @@ final class Warning
         if ($command->hasOption('json') && $command->option('json')) {
             return;
         }
-        if (getenv('SERVER_KIT_HANDED_OVER') === false) {   // else another folder's server-kit just said it
-            $command->line('<fg=yellow>server-kit is a work in progress. Do not rely on it for servers you care about yet.</>');
-        }
+        $command->line('<fg=yellow>server-kit is a work in progress. Do not rely on it for servers you care about yet.</>');
         foreach (ServerList::oldNames() as $n => $name) {
             $command->line("<fg=yellow>.env: SERVER_KIT_{$n}_NAME={$name} is the old spelling: rename it SERVER_KIT_{$n}_ALIAS={$name} (server-kit does the next time it changes .env).</>");
         }

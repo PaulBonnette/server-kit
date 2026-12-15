@@ -253,7 +253,7 @@ class DeployTest extends TestCase
 
         $this->artisan('server:deploy', ['server-name' => 'test'])
             ->expectsOutputToContain('1 unpushed commit and 1 uncommitted change will not be included.')
-            ->expectsOutputToContain('To see what changed: cd '.\PaulBonnette\ServerKit\Console\ProjectRun::path($this->dir).' && git status && git diff')
+            ->expectsOutputToContain('To see what changed: cd '.\PaulBonnette\ServerKit\Console\Folder::path($this->dir).' && git status && git diff')
             ->expectsConfirmation('Deploy anyway?', 'no')
             ->assertFailed();
     }

@@ -62,6 +62,6 @@ trait ReportsChecks
         $pint = new Process(['vendor/bin/pint'], $home, \PaulBonnette\ServerKit\Deploy\PreDeployChecks::cleanEnvironment(), null, 600);
         $pint->run();
         $this->output->writeln(trim($pint->getOutput().$pint->getErrorOutput()), OutputInterface::OUTPUT_RAW);
-        $this->line($pint->isSuccessful() ? '  Formatted. Look at the changes (cd '.ProjectRun::path($home).' && git diff), then commit.' : '  Pint failed: see above.');
+        $this->line($pint->isSuccessful() ? '  Formatted. Look at the changes (cd '.Folder::path($home).' && git diff), then commit.' : '  Pint failed: see above.');
     }
 }
