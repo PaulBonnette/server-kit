@@ -217,7 +217,7 @@ This needs a git source on GitHub, and the [GitHub CLI](https://cli.github.com) 
 
 ## Visitors who arrive over http
 
-Someone who types just the domain may arrive over `http://`. A `laravel-caddy` server opens port 80 to anyone for one thing: a permanent redirect to `https://` (the bare and `www.` names alike). Nothing is served over plain HTTP. The https site also sends `Strict-Transport-Security` (one year), so a browser that has visited goes straight to https, and keeps doing so for that year even if you change your mind.
+Someone who types just the domain may arrive over `http://`. A `laravel-caddy` server opens port 80 to anyone for one thing: a permanent redirect to `https://` (the bare and `www.` names alike). Nothing is served over plain HTTP. The https site also sends `Strict-Transport-Security` (one year), so a browser that has visited goes straight to https, and keeps doing so for that year even if you change your mind. It also sends `Referrer-Policy: strict-origin-when-cross-origin`, so other sites are told your domain but not which page a visitor came from; a header your app sends itself wins.
 
 ```php
 'app' => ['http_redirect' => false],   // port 80 stays closed, no HSTS header

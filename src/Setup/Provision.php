@@ -441,6 +441,8 @@ final class Provision
         // Only for a site on the default port: http://domain then has one obvious place to go.
         $redirect = $port === 443 && $server->setting('app.http_redirect', true);
         $hsts = $redirect ? "\n\theader ?Strict-Transport-Security \"max-age=31536000\"" : '';
+        // How much of a page's address other sites are told when a link is followed; the app's own header wins.
+        $referrer = "\n\theader ?Referrer-Policy \"strict-origin-when-cross-origin\"";
         if ($host !== '' && $path !== '') {
             $site = <<<CADDY
 
@@ -454,7 +456,7 @@ final class Provision
             \t}
             \trespond @otherPhp 404
             \tphp_fastcgi unix/__SOCK__
-            \tfile_server{$hsts}{$tlsLine}{$log}
+            \tfile_server{$referrer}{$hsts}{$tlsLine}{$log}
             }
 
             CADDY;

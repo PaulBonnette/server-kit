@@ -324,6 +324,7 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString('Restart=on-failure', $script);
         $this->assertStringContainsString("http://example.com {\n\tredir https://example.com{uri} permanent\n}", $script);
         $this->assertStringContainsString('header ?Strict-Transport-Security "max-age=31536000"', $script);
+        $this->assertStringContainsString('header ?Referrer-Policy "strict-origin-when-cross-origin"', $script);
         $off = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['app.http_redirect' => false]));
         $this->assertStringNotContainsString('http://example.com', $off);
         $this->assertStringNotContainsString('Strict-Transport-Security', $off);
