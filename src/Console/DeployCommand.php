@@ -599,7 +599,12 @@ class DeployCommand extends Command
         }
 
         $this->newLine();
-        $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.'.($changed > 0 ? " ('git diff' to list)" : ''));
+        $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.');
+        // With the folder: the command may have been started from another one (SERVER_KIT_PROJECTS).
+        $there = 'cd '.ProjectRun::path($base).' && ';
+        if ($changed > 0) {
+            $this->line("  <fg=gray>To see what changed: {$there}git status && git diff</>");
+        }
 
         return $this->option('yes') || $this->confirm('Deploy anyway?', false);
     }
