@@ -446,6 +446,8 @@ final class Provision
         // A baseline no ordinary page trips over: no framing by other sites, no plugins, no <base> pointing away.
         // Scripts and styles are left alone: only the app knows what it loads, and its own header wins.
         $csp = "\n\theader ?Content-Security-Policy \"frame-ancestors 'self'; base-uri 'self'; object-src 'none'\"";
+        // Files are what their type says (no guessing a script out of an upload); X-Frame-Options is frame-ancestors for older browsers.
+        $sniff = "\n\theader ?X-Content-Type-Options \"nosniff\"\n\theader ?X-Frame-Options \"SAMEORIGIN\"";
         if ($host !== '' && $path !== '') {
             $site = <<<CADDY
 
@@ -459,7 +461,7 @@ final class Provision
             \t}
             \trespond @otherPhp 404
             \tphp_fastcgi unix/__SOCK__
-            \tfile_server{$referrer}{$csp}{$hsts}{$tlsLine}{$log}
+            \tfile_server{$referrer}{$sniff}{$csp}{$hsts}{$tlsLine}{$log}
             }
 
             CADDY;

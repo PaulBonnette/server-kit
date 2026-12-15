@@ -325,6 +325,8 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString("http://example.com {\n\tredir https://example.com{uri} permanent\n}", $script);
         $this->assertStringContainsString('header ?Strict-Transport-Security "max-age=31536000"', $script);
         $this->assertStringContainsString('header ?Referrer-Policy "strict-origin-when-cross-origin"', $script);
+        $this->assertStringContainsString('header ?X-Content-Type-Options "nosniff"', $script);
+        $this->assertStringContainsString('header ?X-Frame-Options "SAMEORIGIN"', $script);
         // The site file is one quoted shell word, so its own quotes are escaped in the script.
         $this->assertStringContainsString(substr(escapeshellarg('header ?Content-Security-Policy "frame-ancestors \'self\'; base-uri \'self\'; object-src \'none\'"'), 1, -1), $script);
         $off = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['app.http_redirect' => false]));
