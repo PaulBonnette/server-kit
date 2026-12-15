@@ -42,6 +42,11 @@ class Storage extends Check
         return $server->app === 'laravel' && $server->path !== null;
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server deploy --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         $path = self::arg((string) $server->path);

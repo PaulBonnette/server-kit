@@ -18,6 +18,11 @@ class QueueWorkers extends Check
         return (int) $server->setting('app.queue_workers', 0) > 0;
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server setup --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         return "pgrep -fc 'artisan (queue:work|horizon)' || true";

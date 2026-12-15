@@ -26,6 +26,11 @@ class Missing extends Check
     /** Last, under its own heading: a check this server-kit doesn't have. */
     public function group(): string { return 'other'; }
 
+    public function advice(Server $server): ?string
+    {
+        return "See which checks this server-kit has: composer server config --compare";
+    }
+
     public function command(Server $server): ?string
     {
         return null;

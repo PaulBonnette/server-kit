@@ -26,6 +26,11 @@ class PendingUpdates extends Check
 
     public function category(): string { return 'patches'; }
 
+    public function advice(Server $server): ?string
+    {
+        return "See why: composer server run --server={$server->name} -- 'apt-get -s dist-upgrade | tail -20'";
+    }
+
     public function command(Server $server): ?string
     {
         return <<<'SH'

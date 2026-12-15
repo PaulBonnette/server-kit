@@ -13,6 +13,11 @@ class RebootRequired extends Check
 
     public function category(): string { return 'patches'; }
 
+    public function advice(Server $server): ?string
+    {
+        return "Reboot (the site is down for a minute or two): composer server run --server={$server->name} -- sudo reboot";
+    }
+
     public function command(Server $server): ?string
     {
         return <<<'SH'

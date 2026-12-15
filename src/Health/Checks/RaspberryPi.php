@@ -22,6 +22,11 @@ class RaspberryPi extends Check
 
     public function category(): string { return 'system'; }
 
+    public function advice(Server $server): ?string
+    {
+        return "Check the power supply, cable, cooling and SD card: the message above says which";
+    }
+
     public function command(Server $server): ?string
     {
         return <<<'SH'

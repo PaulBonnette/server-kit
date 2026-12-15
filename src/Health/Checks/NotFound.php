@@ -27,6 +27,11 @@ class NotFound extends Check
         return Provision::hasStats($server);
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Fix the link, or redirect the old address to the new one";
+    }
+
     public function command(Server $server): ?string
     {
         $log = self::arg('/var/log/caddy/access.log');

@@ -25,6 +25,11 @@ class LoginAlerts extends Check
         return Alerts::wanted($server);
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server alerts --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         return Alerts::status();

@@ -15,6 +15,11 @@ class OperatingSystem extends Check
 
     public function category(): string { return 'system'; }
 
+    public function advice(Server $server): ?string
+    {
+        return "Move to a supported system: make a new server with Ubuntu 26.04 or Debian 13, then run setup and deploy on it";
+    }
+
     public function command(Server $server): ?string
     {
         return '. /etc/os-release; echo "id=$ID"; echo "version=$VERSION_ID"; echo "pretty=$PRETTY_NAME"; echo "arch=$(uname -m)"; echo "packages=$(dpkg --print-architecture 2>/dev/null)"; echo "model=$(tr -d \'\\0\' 2>/dev/null </proc/device-tree/model)"; echo "kernel=$(uname -r)"';

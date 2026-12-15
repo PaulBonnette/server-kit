@@ -27,6 +27,11 @@ class Dns extends Check
         return Provision::siteHost($server) !== '' && $server->setting('app.dns_check', true);
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Check the domain's records where you manage its DNS: they must give this server's address";
+    }
+
     public function command(Server $server): ?string
     {
         return null;

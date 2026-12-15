@@ -26,6 +26,11 @@ class Sitemap extends Check
         return $server->app === 'laravel';
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Check that the site answers, and that public/ has a sitemap.xml and a robots.txt that names it";
+    }
+
     public function command(Server $server): ?string
     {
         return null;

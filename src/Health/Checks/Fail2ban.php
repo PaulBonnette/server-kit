@@ -23,6 +23,11 @@ class Fail2ban extends Check
         return (bool) $server->setting('security.fail2ban', true);
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server setup --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         return <<<'SH'

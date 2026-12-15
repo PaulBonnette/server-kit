@@ -13,6 +13,11 @@ class TimeSync extends Check
 
     public function category(): string { return 'system'; }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server setup --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         return 'echo "synced=$(bus timedatectl show -p NTPSynchronized --value 2>/dev/null)"; echo "tz=$(bus timedatectl show -p Timezone --value 2>/dev/null)"';

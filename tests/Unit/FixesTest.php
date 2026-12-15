@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use PaulBonnette\ServerKit\Health\Checks\Missing;
 use PaulBonnette\ServerKit\Health\Fixes;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\ServerReport;
@@ -51,5 +52,17 @@ class FixesTest extends TestCase
 
         $this->assertSame(['setup:app' => ['php', 'composer'], 'setup:firewall' => ['firewall'], 'deploy' => ['deployed']], $plan['run']);
         $this->assertSame(['load'], array_keys($plan['byHand']));
+    }
+
+    public function test_every_check_says_what_to_do_about_a_problem(): void
+    {
+        $server = $this->server();
+        $files = glob(dirname(__DIR__, 2).'/src/Health/Checks/*.php');
+        $this->assertNotEmpty($files);
+        foreach ($files as $file) {
+            $class = 'PaulBonnette\\ServerKit\\Health\\Checks\\'.basename($file, '.php');
+            $check = $class === Missing::class ? new Missing('App\\Gone') : $this->app->make($class);
+            $this->assertNotSame('', trim((string) $check->advice($server)), "{$class}: add advice(), so no warning is left without a way out");
+        }
     }
 }

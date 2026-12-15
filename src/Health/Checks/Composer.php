@@ -18,6 +18,11 @@ class Composer extends Check
         return (bool) $server->setting('standards.composer', true);
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server setup --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         return 'command -v composer >/dev/null && composer --version --no-ansi 2>/dev/null | head -1 || echo "NO-COMPOSER"';

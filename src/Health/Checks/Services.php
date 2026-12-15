@@ -31,6 +31,11 @@ class Services extends Check
         return self::units($server) !== [];
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Why: composer server run --server={$server->name} -- sudo journalctl -u <the service named above> -n 30";
+    }
+
     public function command(Server $server): ?string
     {
         $units = implode(' ', array_map([self::class, 'arg'], self::units($server)));

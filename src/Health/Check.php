@@ -36,6 +36,15 @@ abstract class Check
         };
     }
 
+    /**
+     * What to do about a warning or failure that carries no advice of its own, so none is left
+     * without a way out. A "composer server ..." command here is also what `fix` runs.
+     */
+    public function advice(Server $server): ?string
+    {
+        return null;
+    }
+
     /** Shell command to run on the server, or null for a local check. */
     abstract public function command(Server $server): ?string;
 

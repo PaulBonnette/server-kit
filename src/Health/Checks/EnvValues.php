@@ -26,6 +26,11 @@ class EnvValues extends Check
         return $server->app === 'python' && $server->path !== null;
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Edit it: composer server env --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         $path = self::arg((string) $server->path);

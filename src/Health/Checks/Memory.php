@@ -13,6 +13,11 @@ class Memory extends Check
 
     public function category(): string { return 'system'; }
 
+    public function advice(Server $server): ?string
+    {
+        return "See what uses it: composer server run --server={$server->name} -- 'ps aux --sort=-%mem | head'. If it stays high, the server is too small";
+    }
+
     public function command(Server $server): ?string
     {
         return "grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo";

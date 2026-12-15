@@ -19,6 +19,11 @@ class BackupAge extends Check
         return is_array($server->setting('backups')) && $server->setting('backups.path');
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Check that your backup job runs and writes to the backups path in config/server-kit.php: composer server run --server={$server->name} -- ls -lt <backups path>";
+    }
+
     public function command(Server $server): ?string
     {
         $path = self::arg((string) $server->setting('backups.path'));

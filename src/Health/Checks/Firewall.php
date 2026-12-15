@@ -19,6 +19,11 @@ class Firewall extends Check
 
     public function category(): string { return 'security'; }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server setup --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         return 'if ! command -v ufw >/dev/null; then echo "NO-UFW"; exit 0; fi; asroot ufw status verbose';

@@ -252,6 +252,13 @@ final class HealthRunner
             }
         }
 
+        foreach ($job['checks'] as $check) {
+            $result = $results[$check->name()];
+            if ($result->hint === null && in_array($result->status, [Status::Warn, Status::Fail], true)) {
+                $results[$check->name()] = $result->withHint($check->advice($server));
+            }
+        }
+
         return new ServerReport($server, true, null, $results, $categories, $seconds, $groups);
     }
 }

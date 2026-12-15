@@ -78,6 +78,11 @@ class Exposed extends Check
         return Provision::webServer($server) !== null;
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Serve only the app's public/ folder, and change any password or key that could be downloaded";
+    }
+
     public function command(Server $server): ?string
     {
         return null;

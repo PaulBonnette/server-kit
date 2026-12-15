@@ -23,6 +23,11 @@ class HttpOk extends Check
         return $server->setting('app.http_path') !== null;
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Why: composer server run --server={$server->name} -- sudo journalctl -n 50, and the app's log in storage/logs";
+    }
+
     public function command(Server $server): ?string
     {
         return null;

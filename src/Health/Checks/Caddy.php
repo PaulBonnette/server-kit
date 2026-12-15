@@ -31,6 +31,11 @@ class Caddy extends Check
         return in_array('caddy', (array) $server->setting('standards.services', []), true);
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Why: composer server run --server={$server->name} -- sudo journalctl -u caddy -n 30";
+    }
+
     public function command(Server $server): ?string
     {
         $names = implode(' ', array_map([self::class, 'arg'], self::names($server)));

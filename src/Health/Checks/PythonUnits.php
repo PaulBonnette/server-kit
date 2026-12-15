@@ -26,6 +26,11 @@ class PythonUnits extends Check
         return $server->app === 'python';
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Why: composer server run --server={$server->name} -- sudo journalctl -u <the unit named above> -n 30";
+    }
+
     public function command(Server $server): ?string
     {
         $manifest = escapeshellarg(PythonDeploy::MANIFESTS.'/'.$server->name);

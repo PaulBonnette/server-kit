@@ -19,6 +19,11 @@ class Scheduler extends Check
         return (bool) $server->setting('app.scheduler', true);
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server setup --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         return <<<'SH'

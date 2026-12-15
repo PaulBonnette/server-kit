@@ -29,6 +29,11 @@ class Python extends Check
 
     public function category(): string { return 'software'; }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server deploy --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         $script = <<<'SH'

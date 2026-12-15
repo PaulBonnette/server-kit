@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\ConfigFile;
+use PaulBonnette\ServerKit\Health\Fixes;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\Health\Status;
@@ -64,6 +65,7 @@ class HealthCommand extends Command
             $this->line(json_encode(array_values(array_map(fn ($r) => $r->toArray(), $reports)), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         } else {
             $this->render($reports, $seconds);
+            $this->option('list') || $this->offerFixes($reports);
         }
 
         foreach ($reports as $report) {
@@ -73,6 +75,33 @@ class HealthCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Someone is at the keyboard: offer to run `fix` for each server that has something it can fix.
+     * Never from cron or CI, where there is no one to ask.
+     *
+     * @param  array<string, ServerReport>  $reports
+     */
+    private function offerFixes(array $reports): void
+    {
+        if (! $this->input->isInteractive() || ! $this->atTerminal()) {
+            return;
+        }
+        foreach ($reports as $report) {
+            if (! $report->server->supported || Fixes::plan($report)['run'] === []) {
+                continue;
+            }
+            $this->newLine();
+            if ($this->confirm("Fix {$report->server->name}'s problems now? (asks again before each step)", false)) {
+                $this->call('server:fix', ['--server' => $report->server->name]);
+            }
+        }
+    }
+
+    protected function atTerminal(): bool
+    {
+        return defined('STDIN') && stream_isatty(STDIN);
     }
 
     /** @param  array<string, ServerReport>  $reports */

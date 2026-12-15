@@ -23,6 +23,11 @@ class Certificate extends Check
             && $server->setting('app.certificate_min_days') !== null;
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Check that the domain points at this server and port 443 is open: composer server health --server={$server->name} --check=dns,firewall,caddy";
+    }
+
     public function command(Server $server): ?string
     {
         return null;

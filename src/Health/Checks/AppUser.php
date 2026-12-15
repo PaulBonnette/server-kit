@@ -24,6 +24,11 @@ class AppUser extends Check
         return $server->app === 'laravel';
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server setup --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         $user = self::arg((string) $server->setting('app.user', 'deploy'));

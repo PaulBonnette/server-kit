@@ -23,6 +23,11 @@ class Jobs extends Check
         return (array) $server->setting('jobs', []) !== [];
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Why it failed: composer server run --server={$server->name} -- sudo journalctl -u <the job named above> -n 30";
+    }
+
     public function command(Server $server): ?string
     {
         $script = 'echo "now=$(date +%s)"'."\n";

@@ -41,6 +41,11 @@ class PushHook extends Check
         return $origin !== null && $origin->name() === $source->remote()?->name();
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server hooks install";
+    }
+
     public function command(Server $server): ?string
     {
         return null;

@@ -18,6 +18,11 @@ class Node extends Check
         return $server->setting('standards.node') !== null;
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server setup --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         return 'command -v node >/dev/null && node --version || echo "NO-NODE"';

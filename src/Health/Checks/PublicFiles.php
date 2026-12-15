@@ -40,6 +40,11 @@ class PublicFiles extends Check
         return $server->app === 'laravel' && $server->path !== null;
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Move those files out of public/ (or delete them), and change any password they held";
+    }
+
     public function command(Server $server): ?string
     {
         $path = self::arg((string) $server->path);

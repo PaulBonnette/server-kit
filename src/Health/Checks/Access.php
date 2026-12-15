@@ -22,6 +22,11 @@ class Access extends Check
         return (int) $server->setting('security.min_keys', 2) > 0;
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Add a backup key: composer server key --server={$server->name} --add=~/.ssh/backup_ed25519.pub";
+    }
+
     public function command(Server $server): ?string
     {
         return <<<'SH'

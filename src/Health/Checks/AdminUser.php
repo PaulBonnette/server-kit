@@ -21,6 +21,11 @@ class AdminUser extends Check
 
     public function category(): string { return 'security'; }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server user --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         return <<<'SH'

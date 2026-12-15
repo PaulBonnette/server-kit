@@ -29,6 +29,11 @@ class AppEnvironment extends Check
         return true;   // without an app folder: says so
     }
 
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server deploy --server={$server->name}";
+    }
+
     public function command(Server $server): ?string
     {
         if ($server->path === null) {
