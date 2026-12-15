@@ -83,6 +83,11 @@ class SetupCommand extends Command
             return self::FAILURE;
         }
 
+        // Only root gets in: a new or rebuilt cloud server, where the admin user isn't there (yet).
+        if (($server = $this->rootWhenOnlyRootGetsIn($ssh, $server)) === null) {
+            return self::FAILURE;
+        }
+
         // A server that doesn't have this computer's key yet (a Pi set up on Windows): add it first.
         if ($this->installKeyIfRefused($ssh, $server) === false) {
             return self::FAILURE;
@@ -459,5 +464,45 @@ class SetupCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** The server to carry on with: as it was, or as root when only root gets in. Null to stop (explained). */
+    private function rootWhenOnlyRootGetsIn(Ssh $ssh, Server $server): ?Server
+    {
+        if ($server->app !== 'laravel' || in_array($server->user, ['root', null], true)) {
+            return $server;
+        }
+        $fresh = $ssh->withOptions(['ControlMaster' => 'no', 'ControlPath' => 'none']);
+        $login = $fresh->script($server, Access::whoami(), 30);
+        $login->run();
+        if ($login->isSuccessful() || ! str_contains($login->getErrorOutput(), 'Permission denied')) {
+            return $server;
+        }
+        $root = $fresh->script($server->withUser('root'), Access::whoami(), 30);
+        $root->run();
+        if (! $root->isSuccessful()) {
+            return $server;
+        }
+
+        $command = "composer server edit {$server->name} --user=root";
+        $this->line("{$server->user} can't log in to {$server->name}, but root can: a new or rebuilt server.");
+        $env = EnvFile::pathFor($this->laravel, $server);
+        $content = is_readable($env) ? (string) file_get_contents($env) : '';
+        $content = EnvFile::setServerValue($content, $server->name, 'USER', 'root');
+        if ($content === null || (! $this->option('yes') && ! ($this->input->isInteractive()
+            && $this->confirm("Log in as root? setup makes {$server->user} again", true)))) {
+            $this->components->error("Nothing was changed. To set it up, log in as root: {$command}");
+
+            return null;
+        }
+        if (@file_put_contents($env, $content) === false) {
+            $this->components->error("Couldn't write .env. Run: {$command}");
+
+            return null;
+        }
+        $this->components->task(".env: {$server->name} logs in as root", fn () => true);
+        self::loadServersFrom($content, (string) $server->setting('home', ''));
+
+        return (new \PaulBonnette\ServerKit\Servers\ServerRepository((array) config('server-kit')))->find($server->name);
     }
 }

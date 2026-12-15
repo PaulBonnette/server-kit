@@ -269,11 +269,19 @@ class EditCommand extends Command
 
     private function forgetHostKey(string $host, int $port): void
     {
+        $entry = $port === 22 ? $host : "[{$host}]:{$port}";
+        // Under WSL, Windows' own ssh keeps a second list, which setup can use to add your key.
+        if (\PaulBonnette\ServerKit\Setup\Access::onWsl()) {
+            $windows = new Process(['sh', '-c', 'command -v ssh-keygen.exe >/dev/null && ssh-keygen.exe -R "$1"', 'sh', $entry]);
+            $windows->run();
+            if (str_contains($windows->getOutput(), 'updated')) {
+                $this->components->task("Windows known_hosts: old host key for {$entry} removed", fn () => true);
+            }
+        }
         $known = (getenv('HOME') ?: ($_SERVER['HOME'] ?? '')).'/.ssh/known_hosts';
         if (! is_file($known)) {
             return;
         }
-        $entry = $port === 22 ? $host : "[{$host}]:{$port}";
         $remove = new Process(['ssh-keygen', '-R', $entry, '-f', $known]);
         $remove->run();
         $this->components->task(

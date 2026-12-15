@@ -44,7 +44,7 @@ trait InstallsKey
         // WSL: Windows has its own ssh and keys; Imager on Windows put that key on the Pi.
         if (Access::onWsl() && $this->windowsSshExists()) {
             $windows = new Ssh(['BatchMode' => 'yes', 'ConnectTimeout' => '15', 'StrictHostKeyChecking' => 'accept-new'], 'ssh.exe');
-            $done = $this->remote($windows, $server->withIdentity(null), $script) !== null;
+            $done = $this->remote($windows, $server->withIdentity(null), $script, quiet: true) !== null;
         }
 
         // The server takes a password: ssh asks for it.

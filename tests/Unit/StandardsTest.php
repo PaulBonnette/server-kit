@@ -124,6 +124,25 @@ class StandardsTest extends TestCase
         $this->assertStringNotContainsString('SSH key yet', $printed);
     }
 
+    public function test_setup_logs_in_as_root_when_only_root_gets_in(): void
+    {
+        $dir = $this->folder(['.env' => "SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=admin\nSERVER_KIT_1_SOURCE=git@github.com:you/web.git\n"]);
+        $ssh = "{$dir}/ssh";
+        // root gets in (and setup is stopped at its first real step); admin is refused.
+        file_put_contents($ssh, "#!/bin/sh\ncat >/dev/null\ncase \"$*\" in *root@*) echo error=stop-here;; *) echo 'admin@203.0.113.9: Permission denied (publickey).' >&2; exit 255;; esac\n");
+        chmod($ssh, 0755);
+        $this->app->bind(Ssh::class, fn () => new Ssh([], $ssh));
+        $this->app->useEnvironmentPath($dir);
+        config(['server-kit.servers' => \PaulBonnette\ServerKit\Servers\ServerList::fromEnv(\Dotenv\Dotenv::parse(file_get_contents("{$dir}/.env")))]);
+
+        Artisan::call('server:setup', ['--server' => 'web', '--yes' => true, '--no-interaction' => true]);
+        $printed = Artisan::output();
+
+        $this->assertStringContainsString("SERVER_KIT_1_USER=root\n", file_get_contents("{$dir}/.env"), $printed);
+        $this->assertStringContainsString('stop-here', $printed);
+        $this->assertStringNotContainsString('SSH key yet', $printed);
+    }
+
     public function test_what_git_pushes_is_read_and_deletions_are_left_out(): void
     {
         $a = str_repeat('a', 40);
