@@ -97,7 +97,9 @@ class Firewall extends Check
         foreach ($diff['missing'] as $rule) {
             $text = "{$rule->portKey()} not allowed from {$this->source($rule)}".($rule->comment ? " ({$rule->comment})" : '');
             $details[] = '! '.$text;
-            $problems[] = Result::warn($text);
+            // A missing SSH rule already has the SSH hint above: the same command once is enough.
+            $problems[] = (string) $rule->port === (string) $server->port ? Result::warn($text) : Result::warn($text)
+                ->withHint('Open it (answer yes to the firewall question): composer server setup --server='.$server->name.' --no-upgrade');
         }
 
         foreach ($diff['matched'] as $rule) {

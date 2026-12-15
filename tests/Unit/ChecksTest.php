@@ -218,6 +218,11 @@ class ChecksTest extends TestCase
         $this->assertSame('Allow SSH only from your addresses: composer server setup --server=web --no-upgrade', $unset->hint);
         $this->assertContains('✗ 22/tcp open to ANY, not in config', $unset->details);
 
+        // A port the config opens but the firewall doesn't: says how to open it.
+        $closed = $check->evaluate($mine, $ufw("22/tcp   ALLOW IN   198.51.100.7\n443/tcp   ALLOW IN   Anywhere\n"));
+        $this->assertStringContainsString('80/tcp not allowed from ANY', $closed->message);
+        $this->assertStringContainsString('composer server setup --server=web --no-upgrade', (string) $closed->hint);
+
         // Nothing set and no SSH rule: nobody could get in once the rules are applied.
         $nobody = $check->evaluate($this->server(config: ['firewall.sources.admin' => []]), $ufw("443/tcp   ALLOW IN   Anywhere\n80/tcp   ALLOW IN   Anywhere\n"));
         $this->assertSame(Status::Fail, $nobody->status);
