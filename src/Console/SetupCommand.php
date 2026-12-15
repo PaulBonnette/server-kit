@@ -274,7 +274,8 @@ class SetupCommand extends Command
         foreach (FirewallPlan::overview($policy, $status, $client, $port) as $line) {
             $this->line('  '.(str_starts_with($line, '✓') ? '<fg=green>✓</>'.substr($line, strlen('✓')) : $line));
         }
-        $this->line("  Who may SSH in (and open a Pi's web page) is set by SERVER_KIT_SSH_FROM in .env, or this server's SERVER_KIT_n_SSH_FROM. After a change: composer server setup --server={$server->name} --no-upgrade");
+        $page = in_array('http', (array) $server->setting('standards.services', []), true) ? " (and open this Pi's web page)" : '';
+        $this->line("  Who may SSH in{$page} is set by SERVER_KIT_SSH_FROM in .env, or this server's SERVER_KIT_n_SSH_FROM. After a change: composer server setup --server={$server->name} --no-upgrade");
         if (! $this->go('Switch the firewall on with these rules?', true)) {
             return false;
         }
