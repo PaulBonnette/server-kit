@@ -93,7 +93,7 @@ class HealthCommand extends Command
                 continue;
             }
             $this->newLine();
-            if ($this->confirm("Fix {$report->server->name}'s problems now? (asks again before each step)", false)) {
+            if ($this->confirm("Fix {$report->server->name}'s problems now? (asks again before each step)", true)) {
                 $this->call('server:fix', ['--server' => $report->server->name]);
             }
         }

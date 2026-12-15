@@ -20,6 +20,9 @@ use PaulBonnette\ServerKit\Ssh\Ssh;
  */
 class FixCommand extends Command
 {
+    /** Enter means no for these: they take the site down or lock something out for good. */
+    private const ASK_FIRST = ['reboot', 'app-key', 'app-keys', 'user'];
+
     use FirstServer;
     use InItsProject;
     use RemoteSteps;
@@ -73,7 +76,7 @@ class FixCommand extends Command
             if (! $this->input->isInteractive()) {
                 continue;
             }
-            if (! $this->confirm('Run it now?', false)) {
+            if (! $this->confirm('Run it now?', ! in_array($fix, self::ASK_FIRST, true))) {
                 continue;
             }
             // Its own checks and questions still apply; the result is judged by checking again.
