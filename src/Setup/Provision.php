@@ -443,6 +443,9 @@ final class Provision
         $hsts = $redirect ? "\n\theader ?Strict-Transport-Security \"max-age=31536000\"" : '';
         // How much of a page's address other sites are told when a link is followed; the app's own header wins.
         $referrer = "\n\theader ?Referrer-Policy \"strict-origin-when-cross-origin\"";
+        // A baseline no ordinary page trips over: no framing by other sites, no plugins, no <base> pointing away.
+        // Scripts and styles are left alone: only the app knows what it loads, and its own header wins.
+        $csp = "\n\theader ?Content-Security-Policy \"frame-ancestors 'self'; base-uri 'self'; object-src 'none'\"";
         if ($host !== '' && $path !== '') {
             $site = <<<CADDY
 
@@ -456,7 +459,7 @@ final class Provision
             \t}
             \trespond @otherPhp 404
             \tphp_fastcgi unix/__SOCK__
-            \tfile_server{$referrer}{$hsts}{$tlsLine}{$log}
+            \tfile_server{$referrer}{$csp}{$hsts}{$tlsLine}{$log}
             }
 
             CADDY;
