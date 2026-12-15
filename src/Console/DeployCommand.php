@@ -283,12 +283,12 @@ class DeployCommand extends Command
             return;
         }
         $this->newLine();
-        $this->line('<fg=yellow>!</> No pre-push check in this project: code can reach GitHub without passing PHPStan, Pint and the tests.');
-        if ($this->input->isInteractive() && ! $this->option('yes') && $this->confirm('Install it on this computer?', true)) {
+        $this->line('<fg=yellow>!</> git push doesn\'t check your code yet. deploy still does.');
+        if ($this->input->isInteractive() && ! $this->option('yes') && $this->confirm('Also run PHPStan, Pint and the tests before every git push on this computer?', true)) {
             $problem = $hook->install();
             $problem === null ? $this->line('  <fg=green>✓</> installed: git push now checks first') : $this->components->warn($problem);
         } else {
-            $this->line('  Install it: composer server hooks install');
+            $this->line('  To turn it on later: composer server hooks install');
         }
     }
 
