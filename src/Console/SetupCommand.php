@@ -47,6 +47,7 @@ class SetupCommand extends Command
         {server-name? : Shortcut for --server}
         {--server= : Server name}
         {--name= : If logged in as root: the user to create first (default: security.user)}
+        {--only= : Only this part: base, app or firewall (not asked about again)}
         {--no-upgrade : Don\'t install pending updates}
         {--no-firewall : Leave the firewall alone}
         {--no-alerts : Don\'t install login alerts}
@@ -61,6 +62,13 @@ class SetupCommand extends Command
 
         if (! $this->input->isInteractive() && ! $this->option('yes')) {
             $this->components->error('This changes the server: run it in a terminal, or pass --yes to skip the questions.');
+
+            return self::FAILURE;
+        }
+
+        $only = $this->option('only');
+        if ($only !== null && ! in_array($only, ['base', 'app', 'firewall'], true)) {
+            $this->components->error("--only={$only} isn't a part of setup. Use --only=base, --only=app or --only=firewall.");
 
             return self::FAILURE;
         }
@@ -144,7 +152,7 @@ class SetupCommand extends Command
         }
 
         // Asked first, before anything changes.
-        $topic = $this->option('no-alerts') ? null : $this->alertsUpFront($server);
+        $topic = $this->option('no-alerts') || $only !== null ? null : $this->alertsUpFront($server);
 
         // 1. Never set up as root, or as a Raspberry Pi's first login: make the admin user first and continue as it.
         if (($info['sudo'] ?? '') === 'root' || $piLogin) {
@@ -175,17 +183,17 @@ class SetupCommand extends Command
         if (($hostname = Provision::hostnameFor($server)) !== null) {
             $this->line("  • hostname {$hostname} (shown in the prompt; kept after reboots)");
         }
-        $base = $this->ask_('Set up the base?', true);
+        $base = $only === null ? $this->ask_('Set up the base?', true) : $only === 'base';
 
         $this->newLine();
         $this->line('<options=bold>App</> ('.$server->app.')');
         foreach (Provision::summary($server) as $item) {
             $this->line("  • {$item}");
         }
-        $app = $this->ask_('Set up the app?', true);
+        $app = $only === null ? $this->ask_('Set up the app?', true) : $only === 'app';
 
-        $firewall = ! $this->option('no-firewall');
-        if ($firewall) {
+        $firewall = ! $this->option('no-firewall') && in_array($only, [null, 'firewall'], true);
+        if ($firewall && $only === null) {
             $this->newLine();
             $this->line('<options=bold>Firewall</> (ufw): exactly the rules in config, shown before switching on');
             $firewall = $this->ask_('Update the firewall?', true);

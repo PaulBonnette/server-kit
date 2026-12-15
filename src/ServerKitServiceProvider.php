@@ -48,6 +48,7 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\CacheCommand::class,
             Console\RunCommand::class,
             Console\HealthCommand::class,
+            Console\FixCommand::class,
             Console\AuditCommand::class,
             Console\LinksCommand::class,
             Console\UserCommand::class,

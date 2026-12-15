@@ -344,6 +344,7 @@ composer server health --list
 | Command | What it does |
 |---|---|
 | `health` | checks everything; `--list`, `--warn`, `--security`; exits 1 on a failure, so cron or CI can run it |
+| `fix` | runs the command that fixes each thing `health` found, asking before each, then checks again |
 | `list`, `info` | your servers; what's on each one |
 | `deploy`, `branch` | put the project on a server; choose its branch |
 | `env`, `cache` | edit a server's `.env` (Laravel or Python); rebuild Laravel's config cache |
