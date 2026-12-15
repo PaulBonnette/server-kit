@@ -24,6 +24,12 @@ final class PrePushHook
 
     public function __construct(private readonly string $project) {}
 
+    /** The hook runs server-kit from the project itself: without it there, it could only block pushes. */
+    public function canRun(): bool
+    {
+        return is_dir("{$this->project}/vendor/paulbonnette/server-kit");
+    }
+
     /** The hook's file, or null when the project isn't a git repository of its own. */
     public function file(): ?string
     {

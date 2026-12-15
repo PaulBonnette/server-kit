@@ -101,6 +101,9 @@ class StandardsTest extends TestCase
         $dir = $this->repository();
         $this->assertSame(0, (new Process(['git', 'remote', 'add', 'origin', 'git@github.com:you/ops.git'], $dir))->run());
         config(['server-kit.project' => $dir]);
+        $check = new \PaulBonnette\ServerKit\Health\Checks\PushHook;
+        $this->assertFalse($check->applies($this->server()), 'server-kit is not installed there: a hook could not run');
+        mkdir("{$dir}/vendor/paulbonnette/server-kit", 0755, true);
         $applies = fn (array $entry) => (new \PaulBonnette\ServerKit\Health\Checks\PushHook)->applies($this->server($entry));
 
         $this->assertTrue($applies([]));

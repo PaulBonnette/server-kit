@@ -269,7 +269,7 @@ class DeployCommand extends Command
     private function offerHook(string $project): void
     {
         $hook = new PrePushHook($project);
-        if ($hook->state() !== PrePushHook::MISSING) {
+        if (! $hook->canRun() || $hook->state() !== PrePushHook::MISSING) {
             return;
         }
         $this->newLine();

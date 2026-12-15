@@ -24,6 +24,7 @@ class PushHook extends Check
     {
         return Standards::from(fn (string $key, mixed $default) => $server->setting($key, $default))->any()
             && file_exists($this->project($server).'/.git')
+            && (new PrePushHook($this->project($server)))->canRun()
             && $this->deploysThisProject($server);
     }
 
@@ -47,10 +48,13 @@ class PushHook extends Check
 
     public function evaluate(Server $server, ?Output $output): Result
     {
+        // The folder is named: it may be another one than where this command was run.
+        $install = 'cd '.$this->project($server).' && composer server hooks install';
+
         return match ((new PrePushHook($this->project($server)))->state()) {
             PrePushHook::INSTALLED => Result::ok('git push checks the code first, on this computer'),
-            PrePushHook::OTHER => Result::warn('Your pre-push hook doesn\'t run the checks')->withHint('See the line to add: composer server hooks install'),
-            default => Result::warn('git push doesn\'t check the code on this computer')->withHint('Run: composer server hooks install'),
+            PrePushHook::OTHER => Result::warn('Your pre-push hook doesn\'t run the checks')->withHint("See the line to add: {$install}"),
+            default => Result::warn('git push doesn\'t check the code on this computer')->withHint("Run: {$install}"),
         };
     }
 
