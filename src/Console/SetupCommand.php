@@ -416,24 +416,7 @@ class SetupCommand extends Command
             return true;
         }
 
-        $reboot = $ssh->script($server, 'sudo -n systemctl reboot', 30);
-        $reboot->run();   // the connection drops as the server goes down
-        $this->line('  … rebooting, waiting for SSH to come back');
-        sleep(10);
-        $deadline = time() + 300;
-        while (time() < $deadline) {
-            $probe = $ssh->script($server, 'systemctl is-system-running --wait >/dev/null 2>&1; echo up', 150);
-            $probe->run();
-            if (str_contains($probe->getOutput(), 'up')) {
-                $this->line('  <fg=green>✓</> rebooted, and back');
-
-                return true;
-            }
-            sleep(5);
-        }
-        $this->components->error("{$server->name} didn't come back within 5 minutes of the reboot. Try: composer server health --server={$server->name}");
-
-        return false;
+        return $this->rebootAndWait($server, $ssh);
     }
 
     /** A change to the server: --yes says yes; asked, Enter says no and nothing happens. */

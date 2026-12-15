@@ -9,7 +9,10 @@ namespace PaulBonnette\ServerKit\Health;
 final class Fixes
 {
     /** The commands fix runs, in the order they should run: the login first, then the server, then the app. */
-    public const ORDER = ['user', 'setup:base', 'setup:app', 'setup:firewall', 'setup', 'deploy', 'env', 'cache', 'alerts', 'hooks'];
+    public const ORDER = [
+        'user', 'backup-key', 'app-keys', 'setup:base', 'setup:app', 'setup:firewall', 'setup', 'deploy', 'env-set', 'env', 'cache',
+        'env-mode', 'app-key', 'restart', 'alerts', 'hooks', 'updates', 'reboot',   // updates and reboot last
+    ];
 
     /** Which part of setup puts a check right. A check not listed here gets all of setup, which asks about each part. */
     private const SECTIONS = [
@@ -37,6 +40,24 @@ final class Fixes
                     default => $command,
                 };
             }
+        }
+
+        $hint = (string) $result->hint;
+        foreach ([
+            'env-set' => $result->env !== [],
+            'restart' => $result->restart !== [],
+            'updates' => $check === 'updates' && str_contains($hint, 'apt-get'),
+            'reboot' => $check === 'reboot' && $hint !== '',
+            'env-mode' => str_contains($hint, 'sudo chmod 640'),
+            'app-key' => str_contains($hint, 'key:generate'),
+            'app-keys' => $check === 'app-user' && str_contains($hint, 'truncate -s0'),
+            'backup-key' => $check === 'access' && str_contains($hint, 'composer server key'),
+        ] as $fix => $applies) {
+            $applies && $fixes[] = $fix;
+        }
+        // Set for you, so no editor is needed; only an empty password still has to be typed.
+        if ($result->env !== [] && ! str_contains($result->message, 'DB_PASSWORD')) {
+            $fixes = array_diff($fixes, ['env']);
         }
 
         return array_values(array_unique($fixes));

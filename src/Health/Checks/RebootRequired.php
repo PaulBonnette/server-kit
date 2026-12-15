@@ -36,8 +36,9 @@ class RebootRequired extends Check
         $waiting = (int) $p['now'] - (int) $p['since'];
         $details = array_values(array_map(fn ($l) => substr($l, 4), array_filter($output->lines(), fn ($l) => str_starts_with($l, 'pkg='))));
         $limit = self::seconds($server->setting('standards.updates.max_reboot_pending', '7 days'));
-        $message = 'reboot required since '.date('Y-m-d', (int) $p['since'])." (composer server run {$server->name} -- sudo reboot)";
+        $message = 'reboot required since '.date('Y-m-d', (int) $p['since']);
+        $hint = "Reboot (the site is down for a minute or two): composer server run {$server->name} -- sudo reboot";
 
-        return $waiting > $limit ? Result::fail($message, $details) : Result::warn($message, $details);
+        return ($waiting > $limit ? Result::fail($message, $details) : Result::warn($message, $details))->withHint($hint);
     }
 }

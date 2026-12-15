@@ -6,6 +6,7 @@ use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /**
@@ -69,14 +70,21 @@ class PythonUnits extends Check
         $details = [];
         foreach ($units as $label => $u) {
             [$kind, $name] = explode(' ', $label, 2);
-            $results[] = $r = self::unit($kind, $name, $u, $now, $every, $maxAge);
+            $r = self::unit($kind, $name, $u, $now, $every, $maxAge);
+            // Down or failed (not just stale or restarting often): starting it again may put it right.
+            if ($r->status === Status::Fail && ($u['LoadState'] ?? '') === 'loaded' && ! str_contains($r->message, 'last ran')) {
+                $r = $r->withHint("Start it again: composer server fix --server={$server->name} --check=units")->withRestart([$name => 'restart']);
+            } elseif (($u['LoadState'] ?? '') !== 'loaded') {
+                $r = $r->withHint("Run: composer server deploy --server={$server->name}");
+            }
+            $results[] = $r;
             $details[] = $r->status->symbol().' '.$r->message;
         }
 
         $count = count($units);
         $result = Result::worst($results, $count.' unit'.($count === 1 ? '' : 's').' ok: '.implode(', ', array_map(fn ($l) => explode(' ', $l, 2)[1], array_keys($units))));
 
-        return new Result($result->status, $result->message, $details);
+        return new Result($result->status, $result->message, $details, $result->hint, restart: $result->restart);
     }
 
     /** @param  array<string, string>  $u  `systemctl show` values */

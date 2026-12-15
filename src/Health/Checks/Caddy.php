@@ -72,7 +72,8 @@ class Caddy extends Check
         }
         if (($p['state'] ?? '') !== 'active') {
             return Result::fail('Caddy is not running ('.(($p['state'] ?? '') ?: 'unknown').')')
-                ->withHint("Why: composer server run --server={$server->name} -- sudo journalctl -u caddy -n 30");
+                ->withHint("Restart it: composer server fix --server={$server->name} --check=caddy\nWhy: composer server run --server={$server->name} -- sudo journalctl -u caddy -n 30")
+                ->withRestart(['caddy' => 'restart']);
         }
 
         $results = [];

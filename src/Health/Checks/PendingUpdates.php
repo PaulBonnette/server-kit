@@ -64,19 +64,24 @@ class PendingUpdates extends Check
             return $this->security($server, $output, "{$security} security updates pending ({$total} total){$stale}", $details);
         }
         if ($total > $maxTotal) {
-            return Result::warn("{$total} updates pending{$stale}");
+            return Result::warn("{$total} updates pending{$stale}")->withHint(self::install($server));
         }
         if ($stale !== '') {
-            return Result::warn("package lists not refreshed{$stale}");
+            return Result::warn("package lists not refreshed{$stale}")->withHint(self::install($server));
         }
 
         return Result::ok($total === 0 ? 'up to date' : "{$total} pending, none security");
     }
 
+    private static function install(Server $server): string
+    {
+        return "Install them now: composer server run {$server->name} -- 'sudo apt-get update && sudo apt-get -y dist-upgrade'";
+    }
+
     /** Pending security updates: a failure, unless they're new since an automatic run that ended well. */
     private function security(Server $server, Output $output, string $pending, array $details): Result
     {
-        $install = "Install them now: composer server run {$server->name} -- 'sudo apt-get update && sudo apt-get -y dist-upgrade'";
+        $install = self::install($server);
         if (! $server->setting('security.unattended_upgrades', true) || $output->needsSudo()) {
             return Result::fail($pending, $details)->withHint($install);
         }

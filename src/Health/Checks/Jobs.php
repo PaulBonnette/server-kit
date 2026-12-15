@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Health\Checks;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /**
@@ -68,11 +69,14 @@ class Jobs extends Check
                     default => Result::ok("{$unit} ok ".self::ago($age)),
                 };
             }
+            if ($r->status === Status::Fail && str_contains($r->message, 'last run failed')) {
+                $results[array_key_last($results)] = $r->withHint("Run it again: composer server fix --server={$server->name} --check=jobs")->withRestart([$unit => 'start']);
+            }
             $details[] = $r->status->symbol().' '.($r->message ?: $unit);
         }
 
         $result = Result::worst($results, implode(', ', array_map(fn ($r) => $r->message, $results)));
 
-        return new Result($result->status, $result->message, $details);
+        return new Result($result->status, $result->message, $details, $result->hint, restart: $result->restart);
     }
 }

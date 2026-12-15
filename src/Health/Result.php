@@ -11,17 +11,31 @@ final class Result
         public readonly array $details = [],
         public readonly ?string $hint = null,
         public readonly ?string $open = null,   // the firewall check: what the server lets in, in a few words
+        public readonly array $env = [],        // .env values that would put it right: KEY => value (fix sets them)
+        public readonly array $restart = [],    // units that are down: unit => restart|start (fix runs it)
     ) {}
 
     /** The same result with a "how to fix it" line. */
     public function withHint(?string $hint): self
     {
-        return new self($this->status, $this->message, $this->details, $hint, $this->open);
+        return new self($this->status, $this->message, $this->details, $hint, $this->open, $this->env, $this->restart);
     }
 
     public function withOpen(?string $open): self
     {
-        return new self($this->status, $this->message, $this->details, $this->hint, $open);
+        return new self($this->status, $this->message, $this->details, $this->hint, $open, $this->env, $this->restart);
+    }
+
+    /** @param  array<string, string>  $env */
+    public function withEnv(array $env): self
+    {
+        return new self($this->status, $this->message, $this->details, $this->hint, $this->open, $env, $this->restart);
+    }
+
+    /** @param  array<string, string>  $restart */
+    public function withRestart(array $restart): self
+    {
+        return new self($this->status, $this->message, $this->details, $this->hint, $this->open, $this->env, $restart);
     }
 
     public static function ok(string $message = '', array $details = []): self
@@ -51,7 +65,11 @@ final class Result
         $messages = [];
         $details = [];
         $hints = [];
+        $env = [];
+        $restart = [];
         foreach ($results as $result) {
+            $env = [...$env, ...$result->env];
+            $restart = [...$restart, ...$result->restart];
             if ($result->hint !== null && $result->status !== Status::Ok) {
                 $hints[] = $result->hint;
             }
@@ -68,7 +86,7 @@ final class Result
             return self::ok($okMessage, $details);
         }
 
-        return new self($worst, implode('; ', $messages), $details, $hints ? implode("\n", array_unique($hints)) : null);
+        return new self($worst, implode('; ', $messages), $details, $hints ? implode("\n", array_unique($hints)) : null, null, $env, $restart);
     }
 
     public function toArray(): array
