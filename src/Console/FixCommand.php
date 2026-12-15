@@ -20,8 +20,8 @@ use PaulBonnette\ServerKit\Ssh\Ssh;
  */
 class FixCommand extends Command
 {
-    /** Enter means no for these: they take the site down or lock something out for good. */
-    private const ASK_FIRST = ['reboot', 'app-key', 'app-keys', 'user'];
+    /** Enter means no for these: they can't be undone, or can lock something out. */
+    private const ASK_FIRST = ['app-key', 'app-keys', 'user'];
 
     use FirstServer;
     use InItsProject;
