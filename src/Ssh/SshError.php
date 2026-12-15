@@ -22,7 +22,11 @@ final class SshError
         $why = "can't connect: ".(self::firstLine($stderr) ?: 'ssh failed');
         $where = self::firewallMayBlock($server, $stderr) ? self::whereYouAre(self::localIp(), self::publicIp()) : null;
 
-        return ($where ? "{$why} ({$where})" : $why).'. Locked out? '.\PaulBonnette\ServerKit\Setup\Access::LOCKED_OUT;
+        // Nothing answers at that address: far more often switched off or moved than locked out.
+        $gone = preg_match('/No route to host|Could not resolve|Name or service not known|Host is down/i', $stderr) === 1
+            ? ". Is it switched on and on the network? If its address changed: composer server edit {$server->name} --host=NEW-ADDRESS" : '';
+
+        return ($where ? "{$why} ({$where})" : $why).$gone.'. Locked out? '.\PaulBonnette\ServerKit\Setup\Access::LOCKED_OUT;
     }
 
     /**

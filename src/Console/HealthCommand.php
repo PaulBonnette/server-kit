@@ -248,7 +248,11 @@ class HealthCommand extends Command
         $problems = array_merge($failing, $warning);
         if ($problems !== []) {
             $names = implode(',', array_slice($problems, 0, 5)).(count($problems) > 5 ? ',…' : '');
-            $this->line("<fg=gray>The details, and how to fix each problem:</> composer server health --server={$names}");
+            $this->line("<fg=gray>The details, and what to do about each problem:</> composer server health --server={$names}");
+        }
+        $fixable = array_keys(array_filter($reports, fn (ServerReport $r) => $r->server->supported && Fixes::plan($r)['run'] !== []));
+        foreach (array_slice($fixable, 0, 5) as $i => $server) {
+            $this->line(($i === 0 ? '<fg=gray>Fix them, asked one step at a time:</>' : str_repeat(' ', 34))." composer server fix --server={$server}");
         }
     }
 }

@@ -332,4 +332,12 @@ class CommandsTest extends TestCase
         $this->assertStringContainsString('echo "log=yes"', $probe);
         $this->assertStringContainsString('command -v goaccess', $probe);
     }
+
+    public function test_an_address_nothing_answers_at_says_how_to_change_it(): void
+    {
+        $said = \PaulBonnette\ServerKit\Ssh\SshError::explain($this->server(), 'ssh: connect to host 192.0.2.1 port 22: No route to host');
+
+        $this->assertStringContainsString('composer server edit ', $said);
+        $this->assertStringContainsString('--host=NEW-ADDRESS', $said);
+    }
 }
