@@ -424,6 +424,11 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Fail, $result->status);
         $this->assertStringContainsString('backups are off', $result->message);
 
+        // A relative path is inside the app's folder.
+        $inApp = $this->server(['path' => '/var/www/site'], config: ['backups' => ['path' => 'storage/app/backups']]);
+        $this->assertStringContainsString("d='/var/www/site'", $check->command($inApp));
+        $this->assertStringContainsString("p=\"\$d\"/'storage/app/backups'", $check->command($inApp));
+
         // No max_age means 26 hours.
         $server = $this->server(config: ['backups' => ['path' => '/var/backups/app']]);
         $late = time() - 27 * 3600;

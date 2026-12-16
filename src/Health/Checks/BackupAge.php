@@ -30,12 +30,19 @@ class BackupAge extends Check
         if (self::path($server) === '') {
             return null;
         }
-        $path = self::arg(self::path($server));
+        $path = self::path($server);
+        // A path without a leading / is inside the app's folder, so one setting serves every app.
+        if (str_starts_with($path, '/') || $server->path === null) {
+            $find = 'p='.self::arg($path);
+        } else {
+            $find = 'd='.self::arg($server->path).'; [ -d "$d/current" ] && d="$d/current"; p="$d"/'.self::arg($path);
+        }
 
         return <<<SH
+        {$find}
         echo "now=\$(date +%s)"
-        out=\$(asroot find {$path} -type f -printf '%T@ %s %p\\n' 2>/dev/null)
-        [ -z "\$out" ] && out=\$(find {$path} -type f -printf '%T@ %s %p\\n' 2>/dev/null)
+        out=\$(asroot find "\$p" -type f -printf '%T@ %s %p\\n' 2>/dev/null)
+        [ -z "\$out" ] && out=\$(find "\$p" -type f -printf '%T@ %s %p\\n' 2>/dev/null)
         echo "count=\$(printf '%s' "\$out" | grep -c .)"
         printf '%s\\n' "\$out" | sort -n | tail -1 | sed 's/^/newest=/'
         SH;

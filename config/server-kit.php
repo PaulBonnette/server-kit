@@ -369,6 +369,7 @@ return [
     | Newest file under 'path' must be younger than 'max_age' (26 hours if left
     | out). health fails when it is older, and also while this is false: a server
     | with no backup to check doesn't pass. server-kit doesn't make backups.
+    | A path without a leading / is inside each app's folder: 'storage/app/backups'.
     */
     'backups' => false,
     // 'backups' => ['path' => '/var/backups/myapp', 'max_age' => '26 hours'],
