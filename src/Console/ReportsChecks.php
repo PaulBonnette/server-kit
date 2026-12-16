@@ -40,19 +40,25 @@ trait ReportsChecks
             return;
         }
         $where = $home ?? 'that project';
+        $next = match ($then) {
+            'push' => 'git push',
+            'check' => 'composer server check',
+            default => 'git push && composer server deploy',
+        };
+        $commit = 'git commit -am "Format code" && '.$next;
         match ($command) {
-            Standards::PINT => $this->line("  The code isn't formatted. In {$where} run vendor/bin/pint, then commit and {$then} again."),
+            Standards::PINT => $this->line("  The code isn't formatted. To fix it:\n    cd ".($home === null ? '<that project>' : Folder::path($home))." && vendor/bin/pint\n    {$commit}"),
             'PHPStan level' => $this->line("  Then {$then} again."),
             default => $this->line("  Run it in {$where}, fix what it reports, then commit and {$then} again:\n    {$command}"),
         };
         if ($command === Standards::PINT) {
-            $this->offerFormat($home);
+            $this->offerFormat($home, $commit);
         } elseif (! $this->output->isVerbose() && $command !== 'PHPStan level') {
             $this->line('  To see everything it prints as it runs: add -v.');
         }
     }
 
-    private function offerFormat(?string $home): void
+    private function offerFormat(?string $home, string $commit): void
     {
         if ($home === null || ! is_file("{$home}/vendor/bin/pint") || ! $this->input->isInteractive()
             || ($this->hasOption('yes') && $this->option('yes'))
@@ -62,6 +68,8 @@ trait ReportsChecks
         $pint = new Process(['vendor/bin/pint'], $home, \PaulBonnette\ServerKit\Deploy\PreDeployChecks::cleanEnvironment(), null, 600);
         $pint->run();
         $this->output->writeln(trim($pint->getOutput().$pint->getErrorOutput()), OutputInterface::OUTPUT_RAW);
-        $this->line($pint->isSuccessful() ? '  Formatted. Look at the changes (cd '.Folder::path($home).' && git diff), then commit.' : '  Pint failed: see above.');
+        $this->line($pint->isSuccessful()
+            ? "  Formatted, not committed yet. Look at the changes (git diff), then:\n    cd ".Folder::path($home)." && {$commit}"
+            : '  Pint failed: see above.');
     }
 }

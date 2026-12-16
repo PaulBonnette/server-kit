@@ -107,9 +107,15 @@ trait CommitsChanges
         $push = $git(['push', 'origin', $branch], $root);
         if (! $push->isSuccessful()) {
             $this->components->error("The push didn't go through; your commit is kept on this computer. What git said:");
-            $raw(trim($push->getOutput().$push->getErrorOutput()));
-            $this->line('  If origin has commits you lack: git pull --rebase');
-            $this->line('  Then: composer server deploy --commit');
+            $said = trim($push->getOutput().$push->getErrorOutput());
+            $raw($said);
+            // Stopped by our own pre-push check: origin has nothing to do with it.
+            if (str_contains($said, 'nothing was pushed')) {
+                $this->line('  The check above stopped the push. Fix what it says, then: composer server deploy --commit');
+            } else {
+                $this->line('  If origin has commits you lack: git pull --rebase');
+                $this->line('  Then: composer server deploy --commit');
+            }
 
             return false;
         }
