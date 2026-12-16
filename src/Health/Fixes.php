@@ -10,7 +10,7 @@ final class Fixes
 {
     /** The commands fix runs, in the order they should run: the login first, then the server, then the app. */
     public const ORDER = [
-        'user', 'backup-key', 'app-keys', 'setup:base', 'setup:app', 'setup:firewall', 'setup', 'deploy', 'env-set', 'env', 'cache',
+        'user', 'backup-key', 'app-keys', 'setup:base', 'setup:app', 'setup:firewall', 'setup', 'deploy', 'backups', 'env-set', 'env', 'cache',
         'env-mode', 'app-key', 'restart', 'alerts', 'hooks', 'updates', 'reboot',   // updates and reboot last
     ];
 
@@ -30,7 +30,7 @@ final class Fixes
     {
         $fixes = [];
         foreach (explode("\n", (string) $result->hint) as $line) {
-            if (preg_match(self::BY_HAND_FIRST, $line) || ! preg_match_all('/composer server (user|setup|deploy|env|cache|alerts|hooks install)(?![\w-])/', $line, $found)) {
+            if (preg_match(self::BY_HAND_FIRST, $line) || ! preg_match_all('/composer server (user|setup|deploy|backups|env|cache|alerts|hooks install)(?![\w-])/', $line, $found)) {
                 continue;
             }
             foreach ($found[1] as $command) {

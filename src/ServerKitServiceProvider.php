@@ -50,6 +50,7 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\HealthCommand::class,
             Console\FixCommand::class,
             Console\AuditCommand::class,
+            Console\BackupsCommand::class,
             Console\LinksCommand::class,
             Console\UserCommand::class,
             Console\SetupCommand::class,

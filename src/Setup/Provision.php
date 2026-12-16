@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Setup;
 
+use PaulBonnette\ServerKit\Backups;
 use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
@@ -1208,6 +1209,10 @@ final class Provision
         }
         if (($driver = Database::phpPackage($server)) !== null) {
             $packages[] = $driver;
+        }
+        // spatie/laravel-backup zips what it dumps, and dumps SQLite with the sqlite3 program.
+        if (Backups::spatie(Backups::folder($server))) {
+            array_push($packages, 'php-zip', 'sqlite3');   // (php-zip is standard; said again in case a project dropped it)
         }
 
         return array_values(array_unique($packages));

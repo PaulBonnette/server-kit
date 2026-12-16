@@ -352,11 +352,22 @@ composer server health --list
 | `env`, `cache` | edit a server's `.env` (Laravel or Python); rebuild Laravel's config cache |
 | `ssh`, `run` | a shell on a server; one command on several at once |
 | `stats`, `links` | visitors; does every link work |
+| `backups` | set up nightly database backups and make one now |
 | `add`, `edit`, `user`, `setup` | add or change a server and prepare it |
 | `key`, `access`, `alerts` | backup keys; test that you can log in; phone alerts |
 | `config`, `selftest` | change a standard; test server-kit on a brand-new server |
 
 Each is `composer server <command>`. Name a server, a tag, a list (`shop,blog`) or `all`.
+
+## Backups
+
+```bash
+composer server backups
+```
+
+For a Laravel app this installs [spatie/laravel-backup](https://github.com/spatie/laravel-backup) (asking first), schedules a nightly database backup, puts it on the server and makes the first one. `health` then checks that the newest is under 26 hours old. If you already have a backup job, name its folder in `config/server-kit.php` (`'backups' => ['path' => ...]`) and nothing else is changed.
+
+The copies stay on the server: they help with a bad migration or a deleted row, not with losing the server. To keep copies elsewhere, turn on your host's backups, or publish the package's config (`php artisan vendor:publish --tag=backup-config`) and add an S3 or DigitalOcean Spaces disk to its destinations.
 
 ## Your servers live in `.env`
 

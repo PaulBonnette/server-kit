@@ -142,6 +142,7 @@ class FixCommand extends Command
             'user' => $artisan('server:user', ['--server' => $name], "composer server user --server={$name}", 'Changes who can log in over SSH: keep this terminal open until a new login works.'),
             'deploy' => $artisan('server:deploy', ['--server' => $name], "composer server deploy --server={$name}", 'Puts your committed code on the server.'),
             'env' => $artisan('server:env', ['--server' => $name], "composer server env --server={$name}", 'Opens the server\'s .env in an editor: change the value named above.'),
+            'backups' => $artisan('server:backups', ['--server' => $name], "composer server backups --server={$name}", 'Nightly database backups; it asks before changing your project.'),
             'cache' => $artisan('server:cache', ['--server' => $name], "composer server cache --server={$name}"),
             'alerts' => $artisan('server:alerts', ['--server' => $name], "composer server alerts --server={$name}"),
             'hooks' => $artisan('server:hooks', ['action' => 'install'], 'composer server hooks install', 'Changes this computer, not the server.'),
