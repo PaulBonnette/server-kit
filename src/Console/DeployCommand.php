@@ -36,6 +36,7 @@ class DeployCommand extends Command
 {
     use InItsProject;
     use AsksSource;
+    use CommitsChanges;
     use ReportsChecks;
     use FirstServer;
     use RemoteSteps;
@@ -44,6 +45,7 @@ class DeployCommand extends Command
     protected $signature = 'server:deploy
         {server-name? : Shortcut for --server}
         {--server= : Server name}
+        {--commit : First show what isn\'t on origin yet and, once you agree, commit all of it and push}
         {--yes : Don\'t ask: deploy what is on origin even with local changes, and give the server read-only access to the repository}';
 
     protected $description = 'Put this project on a server, once PHPStan, Pint and its tests pass';
@@ -95,6 +97,14 @@ class DeployCommand extends Command
         $external = $source->isGit() && ! $this->isThisProject($source);   // another repository than this project's
         $repo = null;
         $commit = null;
+        if ($this->option('commit') && ($folder !== null || $external)) {
+            $this->components->error("--commit is for this project's own repository, and {$server->name} gets its code from {$source->value}. Commit there, then: composer server deploy {$server->name}");
+
+            return self::FAILURE;
+        }
+        if ($this->option('commit') && ! $this->commitChanges($server->branch)) {
+            return self::FAILURE;
+        }
         if ($folder === null) {
             $repo = $external ? $source->remote() : $this->repository();
             if ($repo === null) {
@@ -111,7 +121,7 @@ class DeployCommand extends Command
 
             return self::FAILURE;
         }
-        if ($folder === null && ! $external && ! $this->localChangesOk($commit)) {
+        if ($folder === null && ! $external && ! $this->localChangesOk($commit, $server->name)) {
             return self::FAILURE;
         }
 
@@ -576,7 +586,7 @@ class DeployCommand extends Command
     }
 
     /** The server gets the branch as it is on origin: say what isn't there yet. */
-    private function localChangesOk(string $commit): bool
+    private function localChangesOk(string $commit, string $name): bool
     {
         $base = \PaulBonnette\ServerKit\Project::path();
         $count = fn (int $n, string $what) => $n === 1 ? "1 {$what}" : "{$n} {$what}s";
@@ -600,6 +610,7 @@ class DeployCommand extends Command
 
         $this->newLine();
         $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.');
+        $this->line("  To see them, then commit and push them: composer server deploy {$name} --commit");
         // With the folder: the command may have been started from another one (SERVER_KIT_PROJECTS).
         $there = 'cd '.Folder::path($base).' && ';
         if ($changed > 0) {

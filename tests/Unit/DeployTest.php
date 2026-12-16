@@ -254,8 +254,50 @@ class DeployTest extends TestCase
         $this->artisan('server:deploy', ['server-name' => 'test'])
             ->expectsOutputToContain('1 unpushed commit and 1 uncommitted change will not be included.')
             ->expectsOutputToContain('To see what changed: cd '.\PaulBonnette\ServerKit\Console\Folder::path($this->dir).' && git status && git diff')
+            ->expectsOutputToContain('commit and push them: composer server deploy test --commit')
             ->expectsConfirmation('Deploy anyway?', 'no')
             ->assertFailed();
+    }
+
+    public function test_deploy_commit_changes_nothing_until_agreed(): void
+    {
+        $this->project();
+        file_put_contents("{$this->dir}/new.txt", "a line to read\n");
+
+        $this->artisan('server:deploy', ['server-name' => 'test', '--commit' => true])
+            ->expectsOutputToContain('Not committed yet')
+            ->expectsOutputToContain('new.txt')
+            ->expectsConfirmation('See the changes line by line?', 'yes')
+            ->expectsOutputToContain('+a line to read')
+            ->expectsConfirmation('Commit all of it and push to origin/main?', 'no')
+            ->expectsOutputToContain('Nothing was committed, pushed or deployed.')
+            ->assertFailed();
+
+        $this->assertSame("?? new.txt\n", (string) shell_exec('git -C '.escapeshellarg($this->dir).' status --porcelain -- new.txt'));
+    }
+
+    public function test_deploy_commit_commits_and_pushes_what_was_agreed_to(): void
+    {
+        $this->project();
+        ($this->gitIn)('config', 'user.name', 't');
+        ($this->gitIn)('config', 'user.email', 't@example.com');
+        file_put_contents("{$this->dir}/new.txt", 'x');
+        // Stops the deploy right after the push, before any server is touched.
+        mkdir("{$this->dir}/config");
+        file_put_contents("{$this->dir}/config/server-kit.php", "<?php return ['servers' => ServerList::fromEnv()];\n");
+        $this->app->useConfigPath("{$this->dir}/config");
+
+        $this->artisan('server:deploy', ['server-name' => 'test', '--commit' => true])
+            ->expectsConfirmation('See the changes line by line?', 'no')
+            ->expectsConfirmation('Commit all of it and push to origin/main?', 'yes')
+            ->expectsQuestion('Commit message', 'the new file')
+            ->expectsOutputToContain('pushed to origin/main')
+            ->doesntExpectOutputToContain('will not be included')
+            ->assertFailed();
+
+        $pushed = (string) shell_exec('git -C '.escapeshellarg("{$this->dir}/origin.git").' log -1 --format=%s --name-only main');
+        $this->assertStringStartsWith("the new file\n", $pushed);
+        $this->assertStringContainsString('new.txt', $pushed);
     }
 
     public function test_branch_shows_and_sets_the_branch(): void

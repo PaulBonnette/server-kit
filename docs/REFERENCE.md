@@ -93,6 +93,10 @@ A **git** source deploys the latest commit of the server's branch, so push first
 
 **A Pi's web page:** a `pi-python-http` source can end in `:PORT` too (`git@github.com:you/greenhouse.git:80`). That port is the one the project is told to listen on (deploy gives its services `PORT`, after the project's own `.env`, so it wins), the firewall opens it (to your `SSH_FROM` addresses) instead of the type's port 80, and a port below 1024 is allowed for its services. A `pi-python` source takes no port: that type opens only SSH.
 
+## Deploying changes you haven't committed
+
+The server gets what is on origin, so deploy says when you have changes or commits that aren't there. `composer server deploy NAME --commit` lists them, shows them line by line if you want, and only when you agree commits everything `.gitignore` doesn't leave out, pushes, and carries on deploying. It points out files that look like they hold passwords or keys. Say no and nothing is committed or pushed.
+
 ## Checks before a push or deploy
 
 A Laravel project must pass three standards before `composer server deploy` touches the server, and before `git push` when the [hook](#the-pre-push-hook) is installed.
