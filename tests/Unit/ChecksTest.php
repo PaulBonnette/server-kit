@@ -416,13 +416,23 @@ class ChecksTest extends TestCase
     public function test_backup_age(): void
     {
         $check = new Checks\BackupAge;
-        $server = $this->server(config: ['backups' => ['path' => '/var/backups/app', 'max_age' => '26 hours']]);
+        // Off (the default) is a failure that says what to add.
+        $off = $this->server(config: ['backups' => false]);
+        $this->assertTrue($check->applies($off));
+        $this->assertNull($check->command($off));
+        $result = $check->evaluate($off, null);
+        $this->assertSame(Status::Fail, $result->status);
+        $this->assertStringContainsString('backups are off', $result->message);
+
+        // No max_age means 26 hours.
+        $server = $this->server(config: ['backups' => ['path' => '/var/backups/app']]);
+        $late = time() - 27 * 3600;
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output('now='.time()."\ncount=1\nnewest={$late} 5242880 /var/backups/app/a.zip"))->status);
         $now = time();
 
         $this->assertSame(Status::Ok, $check->evaluate($server, new Output("now={$now}\ncount=3\nnewest=".($now - 3600).' 5242880 /var/backups/app/2026-12-02.zip'))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("now={$now}\ncount=3\nnewest=".($now - 3 * 86400).' 5242880 /var/backups/app/old.zip'))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("now={$now}\ncount=0"))->status);
-        $this->assertFalse($check->applies($this->server()));
     }
 
     public function test_caddy(): void

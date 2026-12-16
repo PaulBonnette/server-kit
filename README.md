@@ -181,7 +181,8 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 | Latest code | the server is behind your git branch |
 | Python programs | a program stopped or keeps restarting, a timer off or its last run failed |
 | Python settings | a value blank on the server that is filled in on your computer |
-| Jobs and backups (if you set them) | a job failed or is late, the newest backup is old or empty |
+| Backups | not set up in `config/server-kit.php`, or the newest one is over 26 hours old or empty |
+| Jobs (if you set them) | a job failed or is late |
 
 </details>
 

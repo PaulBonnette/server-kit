@@ -7,16 +7,17 @@ use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 
-/** Newest file under backups.path is younger than backups.max_age. */
+/** Newest file under backups.path is younger than backups.max_age (26 hours); a server with backups off fails. */
 class BackupAge extends Check
 {
     public function name(): string { return 'backups'; }
 
     public function category(): string { return 'backup'; }
 
-    public function applies(Server $server): bool
+    /** The folder to look in; empty when backups are off. */
+    private static function path(Server $server): string
     {
-        return is_array($server->setting('backups')) && $server->setting('backups.path');
+        return is_array($server->setting('backups')) ? (string) $server->setting('backups.path') : '';
     }
 
     public function advice(Server $server): ?string
@@ -26,7 +27,10 @@ class BackupAge extends Check
 
     public function command(Server $server): ?string
     {
-        $path = self::arg((string) $server->setting('backups.path'));
+        if (self::path($server) === '') {
+            return null;
+        }
+        $path = self::arg(self::path($server));
 
         return <<<SH
         echo "now=\$(date +%s)"
@@ -39,8 +43,12 @@ class BackupAge extends Check
 
     public function evaluate(Server $server, ?Output $output): Result
     {
+        $path = self::path($server);
+        if ($path === '') {
+            return Result::fail('backups are off: nothing checks that this server is backed up')
+                ->withHint("Add the folder your backups are written to, in config/server-kit.php: 'backups' => ['path' => '/var/backups/myapp'], then: composer server health --server={$server->name}");
+        }
         $p = $output->pairs();
-        $path = $server->setting('backups.path');
 
         if ((int) ($p['count'] ?? 0) === 0 || empty($p['newest'])) {
             return Result::fail("no backups found in {$path} (or not readable)");
@@ -48,7 +56,8 @@ class BackupAge extends Check
 
         [$mtime, $size, $file] = array_pad(explode(' ', $p['newest'], 3), 3, '');
         $age = (int) $p['now'] - (int) $mtime;
-        $limit = self::seconds((string) $server->setting('backups.max_age', '26 hours'));
+        $maxAge = (string) $server->setting('backups.max_age', '26 hours');
+        $limit = self::seconds($maxAge);
         $mb = round(((int) $size) / 1048576, 1);
         $text = 'newest '.self::ago($age)." ({$mb} MB, {$p['count']} files)";
 
@@ -57,7 +66,7 @@ class BackupAge extends Check
         }
 
         return $age > $limit
-            ? Result::fail('newest backup is '.self::ago($age).' old (limit '.$server->setting('backups.max_age').')', [$file])
+            ? Result::fail('newest backup is '.self::ago($age)." old (limit {$maxAge})", [$file])
             : Result::ok($text, [$file]);
     }
 }
