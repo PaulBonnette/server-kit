@@ -181,6 +181,22 @@ class OffsiteTest extends TestCase
         return $path;
     }
 
+    public function test_a_raw_sqlite_backup_is_opened_not_just_found(): void
+    {
+        if (trim((string) shell_exec('command -v python3')) === '') {
+            $this->markTestSkipped('python3 is not installed');
+        }
+        $good = tempnam(sys_get_temp_dir(), 'kit').'.sqlite';
+        shell_exec('python3 -c '.escapeshellarg('import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("create table users(id integer)"); c.commit()').' '.escapeshellarg($good));
+        $this->assertSame('ok', $this->verify($good)['result']);
+        $this->assertMatchesRegularExpression('/1 tables?/', $this->verify($good)['detail']);
+
+        $empty = tempnam(sys_get_temp_dir(), 'kit').'.sqlite';
+        shell_exec('python3 -c '.escapeshellarg('import sqlite3,sys; sqlite3.connect(sys.argv[1]).execute("pragma user_version=1")').' '.escapeshellarg($empty));
+        file_put_contents($empty, str_repeat('x', 4096));
+        $this->assertSame('failed', $this->verify($empty)['result']);
+    }
+
     public function test_the_restore_check_reads_a_real_backup(): void
     {
         if (trim((string) shell_exec('command -v unzip')) === '') {

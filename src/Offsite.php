@@ -288,6 +288,20 @@ final class Offsite
             esac
             verdict ok "the dump lists $tables tables (read, not loaded: only a SQLite dump is loaded)"
             ;;
+          *.sqlite|*.sqlite3|*.db)
+            if command -v sqlite3 >/dev/null; then
+              [ "$(sqlite3 "$f" 'PRAGMA integrity_check;' 2>&1)" = ok ] || verdict failed "the SQLite file is damaged: $(basename "$f")"
+              n=$(sqlite3 "$f" "select count(*) from sqlite_master where type='table' and name not like 'sqlite_%'")
+            elif command -v python3 >/dev/null; then
+              r=$(python3 -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); print(c.execute("pragma integrity_check").fetchone()[0], c.execute("select count(*) from sqlite_master where type=\"table\" and name not like \"sqlite_%\"").fetchone()[0])' "$f" 2>&1) || verdict failed "SQLite couldn't open it: $(printf '%s' "$r" | tail -1 | head -c 200)"
+              [ "${r%% *}" = ok ] || verdict failed "the SQLite file is damaged: $(basename "$f")"
+              n=${r##* }
+            else
+              verdict ok "the file is there and not empty (no sqlite3 or python3 to open it)"
+            fi
+            [ "$n" -gt 0 ] || verdict failed "the SQLite file has no tables: $(basename "$f")"
+            verdict ok "opened as a SQLite database: $n tables"
+            ;;
           *.tar.gz|*.tgz) tar -tzf "$f" >/dev/null 2>&1 || verdict failed "the archive is damaged: $(basename "$f")"; verdict ok "the archive is intact" ;;
           *.gz) gzip -t "$f" 2>/dev/null || verdict failed "the file is damaged: $(basename "$f")"; verdict ok "the file is intact" ;;
           *.sql) grep -qiE 'CREATE TABLE|INSERT INTO' "$f" || verdict failed "the dump has no tables"; verdict ok "the dump has tables" ;;
