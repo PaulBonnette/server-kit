@@ -66,7 +66,7 @@ class BackupsTest extends TestCase
     {
         $code = BackupsCommand::scheduled("<?php\n\nuse Illuminate\\Support\\Facades\\Artisan;\n\nArtisan::command('inspire', fn () => null);\n");
         $this->assertSame(1, substr_count($code, 'use Illuminate\Support\Facades\Schedule;'));
-        $this->assertStringContainsString("Schedule::command('backup:run --only-db --disable-notifications')->dailyAt('03:00');", $code);
+        $this->assertStringContainsString("Schedule::command('backup:run --disable-notifications')->dailyAt('03:00');", $code);
 
         $bare = BackupsCommand::scheduled("<?php\n");
         $this->assertStringStartsWith("<?php\n\nuse Illuminate\\Support\\Facades\\Schedule;\n", $bare);
@@ -79,7 +79,7 @@ class BackupsTest extends TestCase
             'server-kit.backups' => ['path' => 'storage/app/backups'],
         ]);
 
-        $this->artisan('server:backups', ['--server' => 'web'])
+        $this->artisan('server:backups', ['--server' => 'web', '--no-interaction' => true])
             ->expectsOutputToContain('a backup job of its own')
             ->assertSuccessful();
         $this->assertFileDoesNotExist("{$this->project}/routes/console.php");

@@ -40,4 +40,18 @@ final class Backups
             ? ['path' => 'storage/app/private', 'files' => '*.zip']
             : null;
     }
+
+    /**
+     * Shell that sets $p to the folder the backups are in. A path without a leading / is inside the app's
+     * folder (its current release when there is one), so one setting serves every app.
+     */
+    public static function pathScript(Server $server): string
+    {
+        $path = (string) (self::settings($server)['path'] ?? '');
+        if (str_starts_with($path, '/') || $server->path === null) {
+            return 'p='.escapeshellarg($path);
+        }
+
+        return 'd='.escapeshellarg($server->path).'; [ -d "$d/current" ] && d="$d/current"; p="$d"/'.escapeshellarg($path);
+    }
 }

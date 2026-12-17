@@ -377,6 +377,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Offsite copies, and restoring one
+    |--------------------------------------------------------------------------
+    | A backup on the server it protects is lost with that server, so health also
+    | wants a copy somewhere else: an SFTP server or S3-compatible storage (Spaces,
+    | S3, B2...). composer server backups sets it up: the login stays on the server,
+    | never in your project. true = required (health fails until it is); 'host' = your
+    | host's own backups are the copy (health warns, to remind you to try restoring one).
+    |
+    | A backup nobody has restored is a hope: composer server backups --test-restore
+    | restores the newest into a throwaway place and checks it. health warns when that
+    | is older than this many days (0 = never ask), and fails when the last one failed.
+    | Set it for your own computer in .env: SERVER_KIT_RESTORE_TEST_DAYS=30
+    */
+    'offsite' => true,
+    'restore_test_days' => (int) env('SERVER_KIT_RESTORE_TEST_DAYS', 30),
+
+    /*
+    |--------------------------------------------------------------------------
     | Scheduled jobs (systemd)
     |--------------------------------------------------------------------------
     | Oneshot services started by a timer: the last run must have succeeded
@@ -430,6 +448,8 @@ return [
             Checks\QueueWorkers::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
+            Checks\OffsiteAge::class,
+            Checks\RestoreTest::class,
             Checks\Dns::class,
             Checks\Caddy::class,
             Checks\Certificate::class,
@@ -461,6 +481,8 @@ return [
             Checks\EnvValues::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
+            Checks\OffsiteAge::class,
+            Checks\RestoreTest::class,
         ],
     ],
 ];

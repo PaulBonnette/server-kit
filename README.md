@@ -181,7 +181,7 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 | Latest code | the server is behind your git branch |
 | Python programs | a program stopped or keeps restarting, a timer off or its last run failed |
 | Python settings | a value blank on the server that is filled in on your computer |
-| Backups | not set up in `config/server-kit.php`, or the newest one is over 26 hours old or empty |
+| Backups | not set up, or the newest is over 26 hours old or empty; no offsite copy of them; a restore never tested in 30 days (a warning), or the last one failed |
 | Jobs (if you set them) | a job failed or is late |
 
 </details>
@@ -365,9 +365,26 @@ Each is `composer server <command>`. Name a server, a tag, a list (`shop,blog`) 
 composer server backups
 ```
 
-For a Laravel app this installs [spatie/laravel-backup](https://github.com/spatie/laravel-backup) (asking first), schedules a nightly database backup, puts it on the server and makes the first one. `health` then checks that the newest is under 26 hours old. If you already have a backup job, name its folder in `config/server-kit.php` (`'backups' => ['path' => ...]`) and nothing else is changed.
+For a Laravel app this installs [spatie/laravel-backup](https://github.com/spatie/laravel-backup) (asking first), schedules a nightly backup of the database **and the files** (uploads, `.env`, source; not `vendor` or `node_modules`), puts it on the server and makes the first one. If you already have a backup job, name its folder in `config/server-kit.php` (`'backups' => ['path' => ...]`) and nothing else is changed.
 
-The copies stay on the server: they help with a bad migration or a deleted row, not with losing the server. To keep copies elsewhere, turn on your host's backups, or publish the package's config (`php artisan vendor:publish --tag=backup-config`) and add an S3 or DigitalOcean Spaces disk to its destinations.
+Three layers, and `health` wants all three:
+
+| Layer | What it proves | `health` |
+|---|---|---|
+| **Backup on the server** | you have thought about backups; covers a bad migration or a deleted row | fails when missing, empty, or over 26 hours old |
+| **Offsite copy** | losing the server doesn't lose the backups | fails until set up; newest must be under 26 hours old |
+| **Restore test** | the backup can actually be restored | warns when never run or over 30 days old; fails when the last one failed |
+
+```bash
+composer server backups --offsite       # an SFTP server, or S3-compatible storage (Spaces, S3, B2...)
+composer server backups --test-restore  # restore the newest copy into a throwaway place and check it
+```
+
+The offsite copy is made by [rclone](https://rclone.org) on the server, every night at 04:00, after the backup. Its login (an SFTP key made on the server, or S3/Spaces keys) is kept in `/etc/server-kit/` on the server, readable by the app user only, never in your project. Copies older than 35 days are removed, and never the last one. If your host's own backups are the copy, say so with `'offsite' => 'host'` in `config/server-kit.php`: health then warns instead of failing.
+
+A server that can write to your offsite storage can usually delete from it too. Prefer storage with snapshots, or a login that may only add files.
+
+The restore test fetches the newest copy from offsite (or from the server when there is none), then checks it: a zip must be whole, hold the database dump and `.env`, and a SQLite dump is loaded into a throwaway database (other databases: the dump is read for its tables). Nothing of yours is touched. How often it must be run is `SERVER_KIT_RESTORE_TEST_DAYS` in `.env` (30 if left out; 0 = never ask).
 
 ## Your servers live in `.env`
 

@@ -126,3 +126,14 @@ composer server run test -- "cd /var/www/server-kit-testapp && printf %s 'choose
 `vendor/bin/phpunit --testsuite Real` makes a new Laravel app with server-kit in it and tries real PHPStan, Pint, tests and `git push` into a local repository, then a refused deploy. It needs the network and takes a few minutes; CI runs it.
 
 To try a Sail project by hand, give it the two files under [Its own commands](docs/REFERENCE.md#its-own-commands) and deploy it with Docker running. To see a refusal, break a test, commit, push and deploy: the server must be left as it was. The selftest itself switches these checks off.
+
+## Backups: offsite copy and restore test
+
+On a real server (a droplet is enough; the "SFTP server" can be a second droplet or a storage box):
+
+1. `composer server backups --offsite`: answer the prompts, give it the public key, and it sends the first copy.
+2. `composer server health`: `backups`, `offsite` and `restore-test` (a warning until the next step).
+3. `composer server backups --test-restore`: it fetches from offsite and says what it restored; `health` then passes.
+4. Break it: `composer server run -- sudo rm /etc/server-kit/offsite-NAME.key`, then `health` must fail `offsite` and name the fix; `composer server backups --offsite` repairs it.
+
+The unit tests cover the checks, the generated scripts (`bash -n`) and the restore check on real zips; rclone itself is only exercised on a server.

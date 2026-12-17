@@ -45,13 +45,7 @@ class BackupAge extends Check
         if (self::path($server) === '') {
             return null;
         }
-        $path = self::path($server);
-        // A path without a leading / is inside the app's folder, so one setting serves every app.
-        if (str_starts_with($path, '/') || $server->path === null) {
-            $find = 'p='.self::arg($path);
-        } else {
-            $find = 'd='.self::arg($server->path).'; [ -d "$d/current" ] && d="$d/current"; p="$d"/'.self::arg($path);
-        }
+        $find = Backups::pathScript($server);
 
         $files = (string) (Backups::settings($server)['files'] ?? '');
         $files = $files === '' ? '' : ' -name '.self::arg($files);
