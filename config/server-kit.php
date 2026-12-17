@@ -366,14 +366,11 @@ return [
     |--------------------------------------------------------------------------
     | Backups
     |--------------------------------------------------------------------------
-    | Newest file under 'path' must be younger than 'max_age' (26 hours if left
-    | out). health fails when it is older, and also while this is false: a server
-    | with no backup to check doesn't pass. A Laravel project with spatie/laravel-backup
-    | needs no setting here: composer server backups installs and schedules it.
-    | A path without a leading / is inside each app's folder: 'storage/app/backups'.
+    | A Laravel server must have nightly backups, made by spatie/laravel-backup:
+    | composer server backups installs it, schedules it and makes the first one.
+    | health fails when there is none, or the newest is over 26 hours old.
+    | (A Python server keeps nothing worth backing up: its checks skip backups.)
     */
-    'backups' => false,
-    // 'backups' => ['path' => '/var/backups/myapp', 'max_age' => '26 hours'],
 
     /*
     |--------------------------------------------------------------------------
@@ -480,9 +477,6 @@ return [
             Checks\PythonUnits::class,
             Checks\EnvValues::class,
             Checks\Jobs::class,
-            Checks\BackupAge::class,
-            Checks\OffsiteAge::class,
-            Checks\RestoreTest::class,
         ],
     ],
 ];

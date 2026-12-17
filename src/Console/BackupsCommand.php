@@ -20,12 +20,13 @@ use Symfony\Component\Process\Process;
 class BackupsCommand extends Command
 {
     use InItsProject;
+    use RemoteSteps;
     use Targets;
 
     protected $signature = 'server:backups
         {server-name? : Shortcut for --server}
         {--server= : Server name}
-        {--offsite : Only set up the offsite copy (an SFTP server or S3/Spaces)}
+        {--offsite : Only set up the offsite copy (SFTP, S3 or DigitalOcean Spaces)}
         {--test-restore : Restore the newest backup into a throwaway place and check it}';
 
     protected $description = 'Set up nightly database backups (spatie/laravel-backup), keep a copy offsite, and test a restore';
@@ -46,29 +47,23 @@ class BackupsCommand extends Command
         if (($code = $this->inItsProject($server)) !== null) {
             return $code;
         }
+        if ($server->app !== 'laravel' || $server->path === null) {
+            $this->components->error("Backups are for Laravel servers, made by spatie/laravel-backup. {$server->name} is a {$server->type} server: it keeps nothing worth backing up, so it has no backup checks.");
+
+            return self::FAILURE;
+        }
+        if (is_array($server->setting('backups')) || $server->setting('backups') === false) {
+            $this->components->warn("'backups' in config/server-kit.php isn't used any more: spatie/laravel-backup is the only way server-kit makes and checks backups. Delete that line.");
+        }
         if ($this->option('test-restore')) {
             return $this->testRestore($server, $ssh);
         }
-        if (Backups::settings($server) !== null && ($this->option('offsite') || ! str_starts_with($server->type, 'laravel'))) {
+        if ($this->option('offsite')) {
             return $this->offsite($server, $ssh);
-        }
-        if (! str_starts_with($server->type, 'laravel') || $server->path === null) {
-            $this->components->error("server-kit sets up database backups for Laravel apps only. For {$server->name}, name the folder your own backups go to in config/server-kit.php, and then it can keep a copy offsite: 'backups' => ['path' => '/var/backups/myapp']");
-
-            return self::FAILURE;
         }
 
         $folder = Backups::folder($server);
         $installed = Backups::spatie($folder);
-        if (! $installed && is_array($own = $server->setting('backups'))) {
-            $path = (string) ($own['path'] ?? '');
-            $path = str_starts_with($path, '/') ? $path : rtrim($server->path, '/')."/{$path}";
-            $this->line("  {$server->name} has a backup job of its own, so nothing was changed. server-kit looks for its files in {$path}:");
-            $this->line("    composer server run --server={$server->name} -- ls -lt ".escapeshellarg($path));
-
-            return $this->offsite($server, $ssh);
-        }
-
         $changed = false;
         if (! $installed) {
             $this->line('  '.Backups::PACKAGE.' copies your database every night, and can send copies to S3 or DigitalOcean Spaces.');
@@ -142,9 +137,9 @@ class BackupsCommand extends Command
         return $process->isSuccessful();
     }
 
-    private function backupNow(Server $server, Ssh $ssh): int
+    private function backupNow(Server $server, Ssh $ssh, bool $ask = true): int
     {
-        if ($this->input->isInteractive() && ! $this->confirm("Make a backup on {$server->name} now?", true)) {
+        if ($ask && $this->input->isInteractive() && ! $this->confirm("Make a backup on {$server->name} now?", true)) {
             $this->line('  The first one is made at 03:00.');
 
             return self::SUCCESS;
@@ -165,12 +160,15 @@ class BackupsCommand extends Command
 
             return self::FAILURE;
         }
-        $this->components->info("Backed up. These copies stay on {$server->name}: they don't protect against losing the server.");
+        if (! $ask) {
+            return self::SUCCESS;
+        }
+        $this->components->info("Backed up. These copies stay on {$server->name} until they are also copied offsite.");
 
-        return $this->offsite($server, $ssh);
+        return Offsite::mode($server) === 'host' || $this->hasOffsite($server, $ssh) ? self::SUCCESS : $this->offsite($server, $ssh);
     }
 
-    /** Copies of the backups on an SFTP server or S3-compatible storage: ask where, put it on the server, send the first one. */
+    /** A copy of every backup on an SFTP server or S3-compatible storage: spatie sends it, from disks that read the server's .env. */
     private function offsite(Server $server, Ssh $ssh): int
     {
         if (Offsite::mode($server) === 'host') {
@@ -178,122 +176,193 @@ class BackupsCommand extends Command
 
             return self::SUCCESS;
         }
+        $folder = Backups::folder($server);
+        if (! Backups::spatie($folder)) {
+            $this->components->error("The backup package isn't in this project yet: composer server backups --server={$server->name}");
+
+            return self::FAILURE;
+        }
         if (! $this->input->isInteractive()) {
             $this->line("  Backups on {$server->name} also need a copy somewhere else. In a terminal: composer server backups --offsite --server={$server->name}");
 
             return self::SUCCESS;
         }
-        $unit = Offsite::unit($server);
-        $have = $ssh->script($server, 'sudo -n test -f '.escapeshellarg(Offsite::envFile($server)).' && echo yes || echo no', 30);
-        $have->run();
-        $exists = str_contains($have->getOutput(), 'yes');
 
         $this->newLine();
-        if ($exists) {
-            if (! $this->confirm('Offsite copies are already set up. Set them up again, with other storage or a new login?', false)) {
-                return $this->finishOffsite($server, $ssh, null, null);
-            }
-        } else {
-            $this->line('  A backup that is only on the server is lost with the server. Keep a copy somewhere else:');
-        }
-
-        $kind = $this->choice('Where do the copies go?', ['sftp' => 'An SFTP server (your own, or a storage box)', 's3' => 'S3-compatible storage (Amazon S3, DigitalOcean Spaces, Backblaze B2...)'], 'sftp');
-        $kind = in_array($kind, ['sftp', 's3'], true) ? $kind : (str_starts_with($kind, 'S3') ? 's3' : 'sftp');
+        $this->line('  A backup that is only on the server is lost with the server. Keep a copy somewhere else:');
+        $kind = $this->choice('Where do the copies go?', ['sftp' => 'An SFTP server (your own, or a storage box)', 's3' => 'S3-compatible storage (DigitalOcean Spaces, Amazon S3, Backblaze B2...)'], 'sftp');
+        $kind = $kind === 's3' || str_starts_with((string) $kind, 'S3') ? 's3' : 'sftp';
         $ask = function (string $question, ?string $default = null, bool $secret = false): string {
             while (true) {
                 $answer = trim((string) ($secret ? $this->secret($question) : $this->ask($question, $default)));
-                if ($answer !== '' || $default === '') {
-                    $problem = Offsite::valueProblem($answer);
-                    if ($problem === null) {
-                        return $answer;
-                    }
+                if ($answer === '' && $default !== '') {
+                    $this->components->warn('This one is needed.');
+                } elseif (($problem = Offsite::valueProblem($answer)) !== null) {
                     $this->components->warn("{$problem}: try again.");
                 } else {
-                    $this->components->warn('This one is needed.');
+                    return $answer;
                 }
             }
         };
 
-        $sftp = null;
         if ($kind === 'sftp') {
             while (! preg_match('/^[A-Za-z0-9.:-]+$/', $host = $ask('SFTP server address (a name or IP)'))) {
                 $this->components->warn('Just the address, like backup.example.com.');
             }
-            $answers = [
-                'host' => $host,
-                'user' => $ask('Its user'),
-                'port' => $ask('Port', '22'),
-                'path' => $ask('Folder on it for these backups', "backups/{$server->name}"),
-            ];
-            $sftp = ['host' => $answers['host'], 'port' => $answers['port']];
+            $answers = ['host' => $host, 'user' => $ask('Its user'), 'port' => $ask('Port', '22'), 'root' => '/'.trim($ask('Folder on it for these backups', "backups/{$server->name}"), '/')];
         } else {
-            $this->line('  Spaces: endpoint nyc3.digitaloceanspaces.com (your region), region nyc3. Amazon S3: leave the endpoint empty.');
+            $this->line('  Spaces: endpoint https://nyc3.digitaloceanspaces.com (your region), region nyc3. Amazon S3: leave the endpoint empty.');
             $answers = [
                 'endpoint' => $ask('Endpoint (empty for Amazon S3)', ''),
                 'region' => $ask('Region', ''),
+                'bucket' => $ask('Bucket'),
                 'access_key' => $ask('Access key'),
                 'secret_key' => $ask('Secret key (not shown)', null, true),
-                'path' => $ask('Bucket and folder', "my-backups/{$server->name}"),
             ];
         }
 
-        $files = (string) (Backups::settings($server)['files'] ?? '');
-        $env = Offsite::envText(Offsite::settings($server, $kind, $answers, $files === '' ? '*' : $files));
-
-        return $this->finishOffsite($server, $ssh, $env, $sftp);
-    }
-
-    /** @param  ?array{host: string, port: string}  $sftp */
-    private function finishOffsite(Server $server, Ssh $ssh, ?string $env, ?array $sftp): int
-    {
-        $process = $ssh->script($server, Offsite::install($server, $env, $sftp), 180);
-        $process->run();
-        $out = $process->getOutput();
-        foreach (explode("\n", $out) as $line) {
-            if (str_starts_with($line, 'step=')) {
-                $this->line('  <fg=green>✓</> '.substr($line, 5));
-            }
-        }
-        if (! $process->isSuccessful()) {
-            preg_match('/^error=(.*)$/m', $out, $error);
-            $this->components->error(($error[1] ?? trim($process->getErrorOutput()) ?: 'The offsite setup failed.')." Then run again: composer server backups --offsite --server={$server->name}");
-
+        if (! $this->prepareProject($server, $folder, $kind)) {
             return self::FAILURE;
         }
-        if ($sftp !== null && preg_match('/^publickey=(.*)$/m', $out, $key)) {
+
+        if ($kind === 'sftp') {
+            $made = $ssh->script($server, Offsite::sftpKey($server, $answers['host'], $answers['port']), 60);
+            $made->run();
+            $out = $made->getOutput();
+            if (! $made->isSuccessful()) {
+                preg_match('/^error=(.*)$/m', $out, $error);
+                $this->components->error(($error[1] ?? (trim($made->getErrorOutput()) ?: 'The login key could not be made.'))." Then run again: composer server backups --offsite --server={$server->name}");
+
+                return self::FAILURE;
+            }
+            $pairs = (new \PaulBonnette\ServerKit\Health\Output($out))->pairs();
+            $answers['key'] = $pairs['key'];
+            $answers['fingerprint'] = $pairs['fingerprint'];
             $this->newLine();
-            $this->line('  Give this key to the SFTP server (add it to that user\'s authorized_keys, or in your storage\'s control panel):');
+            $this->line("  Give this key to the SFTP server (add it to {$answers['user']}'s authorized_keys, or in your storage's control panel):");
             $this->newLine();
-            $this->line('    '.$key[1]);
+            $this->line('    '.$pairs['publickey']);
             $this->newLine();
-            if (! $this->confirm('Added? Then it can be tested now.', true)) {
+            if (! $this->confirm('Added?', true)) {
                 $this->line("  When it is: composer server backups --offsite --server={$server->name}");
 
                 return self::FAILURE;
             }
         }
 
-        $script = escapeshellarg(Offsite::script($server));
-        $user = escapeshellarg(\PaulBonnette\ServerKit\Setup\Provision::appUser($server));
-        $test = $ssh->script($server, "sudo -n runuser -u {$user} -- {$script} test 2>&1", 90);
-        $test->run();
-        if (! $test->isSuccessful()) {
-            $this->components->error('The storage did not accept the login: '.substr(trim($test->getOutput()), -300)."\n  Fix what it says (a wrong address, key or password), then: composer server backups --offsite --server={$server->name}");
+        $env = Offsite::env($kind, $answers);
+        if ($this->remote($ssh, $server, \PaulBonnette\ServerKit\Setup\ServerFixes::setEnv($server, $env)) === null) {
+            return self::FAILURE;
+        }
+        $this->line('  <fg=green>✓</> the login is in the server\'s .env, not in your project');
+        if ($this->call('server:cache', ['--server' => $server->name]) !== self::SUCCESS) {
+            return self::FAILURE;
+        }
+
+        $this->line('  Making a backup and copying it offsite...');
+        if (($code = $this->backupNow($server, $ssh, false)) !== self::SUCCESS) {
+            return $code;
+        }
+        $check = $ssh->script($server, Offsite::listCommand($server), 120);
+        $check->run();
+        $found = json_decode((new \PaulBonnette\ServerKit\Health\Output($check->getOutput()))->pairs()['offsite'] ?? '', true);
+        if (! is_array($found) || isset($found['error']) || ($found['files'] ?? []) === []) {
+            $this->components->error("The copy didn't arrive: ".($found['error'] ?? trim($check->getOutput()) ?: 'nothing is there').". Fix what it says (a wrong address, key or password), then: composer server backups --offsite --server={$server->name}");
 
             return self::FAILURE;
         }
-        $this->line('  <fg=green>✓</> the storage accepts the login');
-
-        $copy = $ssh->script($server, 'sudo -n systemctl start '.Offsite::unit($server).'.service 2>&1 || sudo -n journalctl -u '.Offsite::unit($server).' -n 15 --no-pager', 900);
-        $copy->run();
-        if (! $copy->isSuccessful()) {
-            $this->components->error("The first copy failed:\n".trim($copy->getOutput())."\n  No backup yet? composer server backups --server={$server->name}, then again: composer server backups --offsite --server={$server->name}");
-
-            return self::FAILURE;
-        }
-        $this->components->info('The newest backup is copied offsite, and again every night at 04:00. Next, prove it restores: composer server backups --test-restore --server='.$server->name);
+        $this->components->info(count($found['files']).' copy'.(count($found['files']) === 1 ? '' : ' copies').' offsite now, and one more every night. Next, prove it restores: composer server backups --test-restore --server='.$server->name);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The project changes the offsite disk needs, shown and agreed first: the Flysystem package, the two disks,
+     * the backup destination, the .env.example lines; then on the server. False when it stops.
+     */
+    private function prepareProject(Server $server, string $folder, string $kind): bool
+    {
+        $package = Offsite::PACKAGES[$kind];
+        $composer = json_decode((string) @file_get_contents("{$folder}/composer.json"), true);
+        $needs = [];
+        if (! isset($composer['require'][$package])) {
+            $needs[] = "composer require {$package}";
+        }
+        $filesystems = (string) @file_get_contents("{$folder}/config/filesystems.php");
+        $patchedFilesystems = Offsite::patchFilesystems($filesystems);
+        if ($patchedFilesystems === null) {
+            $this->components->error("config/filesystems.php isn't shaped like Laravel's, so server-kit can't add the disks. Add the 'backup-sftp' and 'backup-s3' disks yourself (see Backups in server-kit's README), then run again: composer server backups --offsite --server={$server->name}");
+
+            return false;
+        }
+        $backup = (string) @file_get_contents("{$folder}/config/backup.php");
+        $publish = $backup === '';
+        $patchedBackup = null;
+        if (! $publish) {
+            $patchedBackup = Offsite::patchBackupConfig($backup);
+            if ($patchedBackup === null) {
+                $this->components->error("config/backup.php has been changed by hand, so server-kit can't add the offsite disk. In destination.disks, add: ...(env('BACKUP_OFFSITE') ? ['backup-'.env('BACKUP_OFFSITE')] : []), then run again: composer server backups --offsite --server={$server->name}");
+
+                return false;
+            }
+        }
+        $changes = array_filter([
+            $needs[0] ?? null,
+            $patchedFilesystems !== $filesystems ? 'config/filesystems.php: the disks backup-sftp and backup-s3 (they read BACKUP_* from .env)' : null,
+            $publish ? "config/backup.php: published from the package, with the offsite disk in its destination" : ($patchedBackup !== $backup ? 'config/backup.php: the offsite disk in its destination' : null),
+            is_file("{$folder}/.env.example") && ! str_contains((string) file_get_contents("{$folder}/.env.example"), 'BACKUP_OFFSITE') ? '.env.example: the BACKUP_* names' : null,
+        ]);
+        if ($changes === []) {
+            return true;
+        }
+
+        $this->newLine();
+        $this->line('  This changes your project (on this computer):');
+        foreach ($changes as $change) {
+            $this->line("    - {$change}");
+        }
+        if (! $this->confirm('Go ahead?', true)) {
+            $this->line('  Nothing was changed.');
+
+            return false;
+        }
+        if (isset($needs[0]) && ! $this->local(['composer', 'require', $package, '--no-interaction'], $folder)) {
+            $this->components->error("Composer could not install it: see above. Then run again: composer server backups --offsite --server={$server->name}");
+
+            return false;
+        }
+        if ($patchedFilesystems !== $filesystems) {
+            file_put_contents("{$folder}/config/filesystems.php", $patchedFilesystems);
+        }
+        if ($publish) {
+            if (! $this->local(['php', 'artisan', 'vendor:publish', '--tag=backup-config', '--no-interaction'], $folder)
+                || ($patchedBackup = Offsite::patchBackupConfig((string) @file_get_contents("{$folder}/config/backup.php"))) === null) {
+                $this->components->error("The package's config couldn't be published and changed. Run php artisan vendor:publish --tag=backup-config, add ...(env('BACKUP_OFFSITE') ? ['backup-'.env('BACKUP_OFFSITE')] : []), to destination.disks, then run again: composer server backups --offsite --server={$server->name}");
+
+                return false;
+            }
+        }
+        if ($patchedBackup !== null) {
+            file_put_contents("{$folder}/config/backup.php", $patchedBackup);
+        }
+        if (is_file("{$folder}/.env.example") && ! str_contains((string) file_get_contents("{$folder}/.env.example"), 'BACKUP_OFFSITE')) {
+            file_put_contents("{$folder}/.env.example", rtrim((string) file_get_contents("{$folder}/.env.example"))."\n".Offsite::exampleLines());
+        }
+        is_file("{$folder}/vendor/bin/pint") && $this->local(['vendor/bin/pint', 'config/filesystems.php', 'config/backup.php'], $folder);
+
+        $this->newLine();
+        if (! $this->confirm("Put it on {$server->name} now? (deploy, which shows the changes and asks before it commits)", true)) {
+            $this->line("  To finish: composer server deploy {$server->name} --commit, then composer server backups --offsite --server={$server->name}");
+
+            return false;
+        }
+        if ($this->call('server:deploy', ['--server' => $server->name, '--commit' => true]) !== self::SUCCESS) {
+            $this->components->error("Not on {$server->name} yet. Fix what it says above, then: composer server backups --offsite --server={$server->name}");
+
+            return false;
+        }
+
+        return true;
     }
 
     /** Take the newest backup (offsite when there is a copy there), check it restores, and write the result for health. */
@@ -304,27 +373,32 @@ class BackupsCommand extends Command
 
             return self::FAILURE;
         }
-        $exists = $ssh->script($server, 'sudo -n test -f '.escapeshellarg(Offsite::envFile($server)).' && echo yes || echo no', 30);
-        $exists->run();
-        $offsite = str_contains($exists->getOutput(), 'yes');
-        $this->line($offsite
-            ? '  Fetching the newest copy from offsite, and restoring it into a throwaway place (nothing of yours is touched)...'
-            : "  There is no offsite copy, so the newest backup on {$server->name} is restored into a throwaway place (nothing of yours is touched)...");
+        $this->line('  Taking the newest backup (from offsite when there is a copy there) and restoring it into a throwaway place. Nothing of yours is touched...');
 
-        $process = $ssh->script($server, Offsite::restoreTest($server, $offsite), 600);
+        $process = $ssh->script($server, Offsite::restoreTest($server), 600);
         $process->run();
         $pairs = (new \PaulBonnette\ServerKit\Health\Output($process->getOutput()))->pairs();
-        $detail = $pairs['detail'] ?? trim($process->getErrorOutput()) ?: 'no answer from the server';
+        $detail = $pairs['detail'] ?? (trim($process->getErrorOutput()) ?: 'no answer from the server');
         if (($pairs['result'] ?? '') !== 'ok') {
-            $this->components->error("The restore failed: {$detail}\n  An unrestorable backup is no backup: fix this first. Check the nightly job: composer server run --server={$server->name} -- sudo journalctl -u ".Offsite::unit($server).' -n 30');
+            $this->components->error("The restore failed: {$detail}\n  An unrestorable backup is no backup: put that right first. Make a fresh one: composer server backups --server={$server->name}");
 
             return self::FAILURE;
         }
         $this->components->info("Restored ({$pairs['file']}): {$detail}");
-        if (! $offsite) {
+        if (($pairs['where'] ?? '') !== 'offsite') {
             $this->line("  That was the copy on {$server->name}. For the test to count against losing the server: composer server backups --offsite --server={$server->name}");
         }
 
         return self::SUCCESS;
+    }
+
+    /** Whether the app already sends its backups to an offsite disk. */
+    private function hasOffsite(Server $server, Ssh $ssh): bool
+    {
+        $process = $ssh->script($server, Offsite::listCommand($server), 120);
+        $process->run();
+        $found = json_decode((new \PaulBonnette\ServerKit\Health\Output($process->getOutput()))->pairs()['offsite'] ?? '', true);
+
+        return is_array($found) && ($found['disks'] ?? []) !== [];
     }
 }

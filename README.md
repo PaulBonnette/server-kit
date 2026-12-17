@@ -181,7 +181,7 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 | Latest code | the server is behind your git branch |
 | Python programs | a program stopped or keeps restarting, a timer off or its last run failed |
 | Python settings | a value blank on the server that is filled in on your computer |
-| Backups | not set up, or the newest is over 26 hours old or empty; no offsite copy of them; a restore never tested in 30 days (a warning), or the last one failed |
+| Backups | none (a Laravel server), or the newest is over 26 hours old or empty; no offsite copy of them; a restore never tested in 30 days (a warning), or the last one failed |
 | Jobs (if you set them) | a job failed or is late |
 
 </details>
@@ -365,26 +365,38 @@ Each is `composer server <command>`. Name a server, a tag, a list (`shop,blog`) 
 composer server backups
 ```
 
-For a Laravel app this installs [spatie/laravel-backup](https://github.com/spatie/laravel-backup) (asking first), schedules a nightly backup of the database **and the files** (uploads, `.env`, source; not `vendor` or `node_modules`), puts it on the server and makes the first one. If you already have a backup job, name its folder in `config/server-kit.php` (`'backups' => ['path' => ...]`) and nothing else is changed.
+[spatie/laravel-backup](https://github.com/spatie/laravel-backup) is the only way server-kit makes and checks backups. `composer server backups` installs it (asking first), schedules a nightly backup of the database **and the files** (uploads, `.env`, source; not `vendor` or `node_modules`), puts it on the server and makes the first one. If you have a backup job of your own, set spatie up beside it and delete yours when you have seen a restore work. A Python server keeps nothing worth backing up, so it has no backup checks.
 
 Three layers, and `health` wants all three:
 
 | Layer | What it proves | `health` |
 |---|---|---|
 | **Backup on the server** | you have thought about backups; covers a bad migration or a deleted row | fails when missing, empty, or over 26 hours old |
-| **Offsite copy** | losing the server doesn't lose the backups | fails until set up; newest must be under 26 hours old |
+| **Offsite copy** | losing the server doesn't lose the backups | fails until set up; the newest copy must be under 26 hours old |
 | **Restore test** | the backup can actually be restored | warns when never run or over 30 days old; fails when the last one failed |
 
 ```bash
-composer server backups --offsite       # an SFTP server, or S3-compatible storage (Spaces, S3, B2...)
+composer server backups --offsite       # SFTP, S3 or DigitalOcean Spaces
 composer server backups --test-restore  # restore the newest copy into a throwaway place and check it
 ```
 
-The offsite copy is made by [rclone](https://rclone.org) on the server, every night at 04:00, after the backup. Its login (an SFTP key made on the server, or S3/Spaces keys) is kept in `/etc/server-kit/` on the server, readable by the app user only, never in your project. Copies older than 35 days are removed, and never the last one. If your host's own backups are the copy, say so with `'offsite' => 'host'` in `config/server-kit.php`: health then warns instead of failing.
+The offsite copy is spatie's own: its destination gets a second disk, `backup-sftp` or `backup-s3` (Spaces, Amazon S3, B2 and others, with an endpoint), which reads its login from the **server's `.env`**, never from your project:
+
+```dotenv
+BACKUP_OFFSITE=s3                         # or sftp; empty = no offsite copy
+BACKUP_S3_ENDPOINT=https://nyc3.digitaloceanspaces.com   # empty for Amazon S3
+BACKUP_S3_REGION=nyc3
+BACKUP_S3_BUCKET=my-backups
+BACKUP_S3_KEY=...
+BACKUP_S3_SECRET=...
+# sftp: BACKUP_SFTP_HOST, _USERNAME, _PORT, _ROOT, _PRIVATE_KEY (a key server-kit makes on the server), _HOST_FINGERPRINT
+```
+
+`composer server backups --offsite` asks where, shows and asks before it changes your project (the Flysystem package, the two disks in `config/filesystems.php`, the offsite disk in `config/backup.php`, the names in `.env.example`), deploys, puts the values in the server's `.env`, and checks that a copy arrived. spatie's own cleanup keeps the offsite folder tidy too. If your host's own backups are the copy, say so with `'offsite' => 'host'` in `config/server-kit.php`: health then warns instead of failing.
 
 A server that can write to your offsite storage can usually delete from it too. Prefer storage with snapshots, or a login that may only add files.
 
-The restore test fetches the newest copy from offsite (or from the server when there is none), then checks it: a zip must be whole, hold the database dump and `.env`, and a SQLite dump is loaded into a throwaway database (other databases: the dump is read for its tables). Nothing of yours is touched. How often it must be run is `SERVER_KIT_RESTORE_TEST_DAYS` in `.env` (30 if left out; 0 = never ask).
+The restore test fetches the newest copy from offsite (or from the server when there is none) and checks it: the zip must be whole and hold the database dump and `.env` (without `APP_KEY` its encrypted data can't be read), and a SQLite dump is loaded into a throwaway database (other databases: the dump is read for its tables). Nothing of yours is touched. How often it must be run is `SERVER_KIT_RESTORE_TEST_DAYS` in `.env` (30 if left out; 0 = never ask).
 
 ## Your servers live in `.env`
 

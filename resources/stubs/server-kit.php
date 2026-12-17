@@ -82,8 +82,6 @@ return [
     // PHP on the server: the minimum version, and extra packages (database drivers).
     // 'standards' => ['php' => ['version' => '8.4'], 'php_packages' => ['php-sqlite3']],
 
-    // Backups: the newest file under 'path' must be younger than 'max_age'.
-    // 'backups' => ['path' => '/var/backups/myapp', 'max_age' => '26 hours'],
 
     // Offsite copies of the backups (composer server backups sets them up): true = required,
     // 'host' = your host's own backups are the copy. A restore must be tested every

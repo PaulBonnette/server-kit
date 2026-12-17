@@ -129,11 +129,12 @@ To try a Sail project by hand, give it the two files under [Its own commands](do
 
 ## Backups: offsite copy and restore test
 
-On a real server (a droplet is enough; the "SFTP server" can be a second droplet or a storage box):
+On a real Laravel server (a droplet is enough; the offsite storage can be a Spaces bucket or any SFTP login):
 
-1. `composer server backups --offsite`: answer the prompts, give it the public key, and it sends the first copy.
-2. `composer server health`: `backups`, `offsite` and `restore-test` (a warning until the next step).
-3. `composer server backups --test-restore`: it fetches from offsite and says what it restored; `health` then passes.
-4. Break it: `composer server run -- sudo rm /etc/server-kit/offsite-NAME.key`, then `health` must fail `offsite` and name the fix; `composer server backups --offsite` repairs it.
+1. `composer server backups`: installs spatie in the project, schedules the full backup, makes the first one.
+2. `composer server backups --offsite`: answer the prompts (SFTP: give it the public key). It changes the project (asking), deploys, puts `BACKUP_*` in the server's `.env` and checks that a copy arrived.
+3. `composer server health`: `backups` and `offsite` pass; `restore-test` warns until the next step.
+4. `composer server backups --test-restore`: it fetches from offsite and says what it restored; `health` then passes.
+5. Break it: change `BACKUP_S3_SECRET` with `composer server env`, then `health` must fail `offsite` and name the fix; `composer server backups --offsite` puts it right.
 
-The unit tests cover the checks, the generated scripts (`bash -n`) and the restore check on real zips; rclone itself is only exercised on a server.
+The unit tests cover the checks, the generated shell and PHP (linted), the config patches and the restore check on real zips; the Flysystem disks themselves are only exercised on a server.

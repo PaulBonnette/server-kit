@@ -16,7 +16,6 @@ class CommandsTest extends TestCase
             'gone' => ['host' => 'unreachable.invalid', 'tags' => 'old'],
         ]);
         $app['config']->set('server-kit.jobs', ['sensor-upload.service' => '15 minutes']);
-        $app['config']->set('server-kit.backups', ['path' => '/tmp/no-backups-here', 'max_age' => '1 day']);
 
         $app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
     }

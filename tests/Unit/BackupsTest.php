@@ -34,9 +34,9 @@ class BackupsTest extends TestCase
         file_put_contents("{$this->project}/composer.json", '{"require": {"spatie/laravel-backup": "^10.0"}}');
     }
 
-    public function test_a_project_with_spatie_needs_no_setting(): void
+    public function test_spatie_in_the_project_is_what_makes_backups(): void
     {
-        $server = $this->server(['path' => '/var/www/site'], ['backups' => false]);
+        $server = $this->server(['path' => '/var/www/site']);
         $this->assertNull(Backups::settings($server));
         $this->assertNotContains('sqlite3', Provision::phpPackages($server));
 
@@ -51,15 +51,10 @@ class BackupsTest extends TestCase
         $this->assertSame(['backups'], Fixes::of('backups', $result->withHint((new BackupAge)->advice($server))));
     }
 
-    public function test_no_backups_offers_the_setup_and_a_job_of_your_own_is_only_explained(): void
+    public function test_no_backups_offers_the_setup(): void
     {
-        $off = (new BackupAge)->evaluate($this->server(config: ['backups' => false]), null);
+        $off = (new BackupAge)->evaluate($this->server(['path' => '/var/www/site']), null);
         $this->assertSame(['backups'], Fixes::of('backups', $off));
-
-        $own = $this->server(['path' => '/var/www/site'], ['backups' => ['path' => 'storage/app/backups']]);
-        $advice = (new BackupAge)->advice($own);
-        $this->assertStringContainsString("ls -lt '/var/www/site/storage/app/backups'", $advice);
-        $this->assertSame([], Fixes::of('backups', (new BackupAge)->evaluate($own, new Output('now=1'."\ncount=0"))->withHint($advice)));
     }
 
     public function test_the_schedule_is_added_with_its_import(): void
@@ -72,16 +67,25 @@ class BackupsTest extends TestCase
         $this->assertStringStartsWith("<?php\n\nuse Illuminate\\Support\\Facades\\Schedule;\n", $bare);
     }
 
-    public function test_the_command_leaves_a_backup_job_of_your_own_alone(): void
+    public function test_a_python_server_has_no_backups_to_set_up(): void
     {
+        config(['server-kit.servers' => ['pi' => ['host' => '203.0.113.9', 'user' => 'admin', 'type' => 'pi-python']]]);
+
+        $this->artisan('server:backups', ['--server' => 'pi', '--no-interaction' => true])
+            ->expectsOutputToContain('keeps nothing worth backing up')
+            ->assertFailed();
+    }
+
+    public function test_the_old_backups_setting_is_said_to_be_gone(): void
+    {
+        $this->withSpatie();
         config([
             'server-kit.servers' => ['web' => ['host' => '203.0.113.9', 'user' => 'deploy', 'path' => '/var/www/site', 'type' => 'laravel-caddy']],
             'server-kit.backups' => ['path' => 'storage/app/backups'],
         ]);
 
-        $this->artisan('server:backups', ['--server' => 'web', '--no-interaction' => true])
-            ->expectsOutputToContain('a backup job of its own')
+        $this->artisan('server:backups', ['--server' => 'web', '--offsite' => true, '--no-interaction' => true])
+            ->expectsOutputToContain("isn't used any more")
             ->assertSuccessful();
-        $this->assertFileDoesNotExist("{$this->project}/routes/console.php");
     }
 }

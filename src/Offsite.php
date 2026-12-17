@@ -6,16 +6,20 @@ use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\Provision;
 
 /**
- * Copies of a server's backups somewhere else (an SFTP server, or S3-compatible storage such as DigitalOcean
- * Spaces), and the test that restores one. rclone does the copying on the server, as the app user: its settings
- * (and the secrets) are in /etc/server-kit/offsite-NAME.env, readable by that user only, never in your project.
- * A small script, /usr/local/sbin/server-kit-offsite-NAME, is what the nightly timer, health and the restore test all run.
+ * Copies of a server's backups somewhere else, and the test that restores one. spatie/laravel-backup does the
+ * copying: it writes each backup to every disk in its destination, and 'backup-sftp' and 'backup-s3' (S3 and
+ * S3-compatible storage such as DigitalOcean Spaces) are disks that read their settings from the server's .env
+ * (BACKUP_OFFSITE=sftp|s3, BACKUP_SFTP_*, BACKUP_S3_*): the logins live there, never in your project.
  */
 final class Offsite
 {
-    public const DEFAULT_KEEP_DAYS = 35;
-
     public const DEFAULT_RESTORE_DAYS = 30;
+
+    /** kind => the Composer package its disk needs. */
+    public const PACKAGES = [
+        'sftp' => 'league/flysystem-sftp-v3',
+        's3' => 'league/flysystem-aws-s3-v3',
+    ];
 
     /** 'required' (the default: health fails until a copy is set up) or 'host' (the host's own backups are the copy: health warns). */
     public static function mode(Server $server): string
@@ -29,323 +33,235 @@ final class Offsite
         return max(0, (int) $server->setting('restore_test_days', self::DEFAULT_RESTORE_DAYS));
     }
 
-    public static function envFile(Server $server): string
-    {
-        return "/etc/server-kit/offsite-{$server->name}.env";
-    }
-
-    public static function script(Server $server): string
-    {
-        return "/usr/local/sbin/server-kit-offsite-{$server->name}";
-    }
-
-    public static function unit(Server $server): string
-    {
-        return "server-kit-offsite-{$server->name}";
-    }
-
     /** Where the last restore test wrote down how it went. */
     public static function stamp(Server $server): string
     {
         return "/var/lib/server-kit/restore-test-{$server->name}";
     }
 
-    /** Why a value can't go in the settings file, or null. */
+    /** Why a value can't go in the .env, or null. */
     public static function valueProblem(string $value): ?string
     {
-        return preg_match("/['\\\\\\r\\n]/", $value) ? "it can't contain ' or \\ or a line break" : null;
-    }
-
-    /** @param  array<string, string>  $values */
-    public static function envText(array $values): string
-    {
-        $text = '';
-        foreach ($values as $key => $value) {
-            $text .= "{$key}='{$value}'\n";
-        }
-
-        return $text;
+        return preg_match('/[\r\n\0]/', $value) ? "it can't contain a line break" : null;
     }
 
     /**
-     * Settings for rclone's remote called "offsite", from what was asked.
+     * The .env lines for one kind of storage.
      *
-     * @param  array<string, string>  $answers  sftp: host, user, port, path. s3: endpoint, region, access_key, secret_key, path
+     * @param  array<string, string>  $answers  sftp: host, user, port, root, key, fingerprint. s3: endpoint, region, access_key, secret_key, bucket
      * @return array<string, string>
      */
-    public static function settings(Server $server, string $kind, array $answers, string $files): array
+    public static function env(string $kind, array $answers): array
     {
-        $remote = fn (string $key, string $value) => ["RCLONE_CONFIG_OFFSITE_{$key}" => $value];
-        $own = ['OFFSITE_KIND' => $kind, 'OFFSITE_PATH' => trim($answers['path'], '/'), 'OFFSITE_FILES' => $files, 'OFFSITE_KEEP_DAYS' => (string) self::DEFAULT_KEEP_DAYS];
         if ($kind === 'sftp') {
-            return $own + $remote('TYPE', 'sftp') + $remote('HOST', $answers['host']) + $remote('USER', $answers['user'])
-                + $remote('PORT', $answers['port']) + $remote('KEY_FILE', self::keyFile($server))
-                + $remote('KNOWN_HOSTS_FILE', self::knownHosts($server));
+            return [
+                'BACKUP_OFFSITE' => 'sftp',
+                'BACKUP_SFTP_HOST' => $answers['host'],
+                'BACKUP_SFTP_USERNAME' => $answers['user'],
+                'BACKUP_SFTP_PORT' => $answers['port'],
+                'BACKUP_SFTP_ROOT' => $answers['root'],
+                'BACKUP_SFTP_PRIVATE_KEY' => $answers['key'],
+                'BACKUP_SFTP_HOST_FINGERPRINT' => $answers['fingerprint'],
+            ];
         }
-        $endpoint = $answers['endpoint'];
-        $provider = $endpoint === '' ? 'AWS' : (str_contains($endpoint, 'digitaloceanspaces.com') ? 'DigitalOcean' : 'Other');
-
-        return $own + $remote('TYPE', 's3') + $remote('PROVIDER', $provider) + $remote('ENDPOINT', $endpoint)
-            + $remote('REGION', $answers['region']) + $remote('ACCESS_KEY_ID', $answers['access_key'])
-            + $remote('SECRET_ACCESS_KEY', $answers['secret_key']) + $remote('NO_CHECK_BUCKET', 'true');
-    }
-
-    public static function keyFile(Server $server): string
-    {
-        return "/etc/server-kit/offsite-{$server->name}.key";
-    }
-
-    public static function knownHosts(Server $server): string
-    {
-        return "/etc/server-kit/offsite-{$server->name}.known_hosts";
-    }
-
-    /** The script the timer, health and the restore test run: sync, list, fetch DIR, test. */
-    public static function runner(Server $server): string
-    {
-        $env = self::envFile($server);
-        $dir = Backups::pathScript($server);
-
-        return <<<SH
-        #!/bin/sh
-        # Written by server-kit (composer server backups): copies this server's backups offsite. Settings: {$env}
-        set -eu
-        set -a; . {$env}; set +a
-        export RCLONE_CONFIG=/dev/null
-        rc() { rclone --contimeout 30s --retries 3 --low-level-retries 3 "\$@"; }
-        remote="offsite:\$OFFSITE_PATH"
-        case "\${1:-}" in
-          sync)
-            {$dir}
-            [ -d "\$p" ] || { echo "no backup folder yet: \$p"; exit 1; }
-            rc copy "\$p" "\$remote" --include "\$OFFSITE_FILES"
-            # Old copies go, but only while newer ones are arriving: never the last backup.
-            recent=\$(rc lsf "\$remote" -R --files-only --include "\$OFFSITE_FILES" --max-age 3d | wc -l)
-            if [ "\$recent" -gt 0 ]; then rc delete "\$remote" --include "\$OFFSITE_FILES" --min-age "\${OFFSITE_KEEP_DAYS}d"; fi
-            ;;
-          list) rc lsjson "\$remote" -R --files-only --include "\$OFFSITE_FILES" ;;
-          fetch)
-            newest=\$(rc lsf "\$remote" -R --files-only --include "\$OFFSITE_FILES" --format tp --separator ';' | sort | tail -1 | cut -d';' -f2-)
-            [ -n "\$newest" ] || { echo "nothing offsite to fetch"; exit 1; }
-            rc copyto "\$remote/\$newest" "\$2/\$(basename "\$newest")"
-            echo "fetched=\$2/\$(basename "\$newest")"
-            ;;
-          test) rc mkdir "\$remote" && rc lsf "\$remote" >/dev/null && echo "reachable=yes" ;;
-          *) echo "usage: \$0 sync|list|fetch DIR|test" >&2; exit 2 ;;
-        esac
-        SH;
-    }
-
-    /** What systemd runs every night, after the 03:00 backup. */
-    public static function units(Server $server): array
-    {
-        $user = Provision::appUser($server);
-        $script = self::script($server);
-        $name = $server->name;
 
         return [
-            'service' => implode("\n", [
-                '[Unit]',
-                "Description=Copy {$name}'s backups offsite (server-kit)",
-                'After=network-online.target',
-                'Wants=network-online.target',
-                '',
-                '[Service]',
-                'Type=oneshot',
-                "User={$user}",
-                "ExecStart={$script} sync",
-            ])."\n",
-            'timer' => implode("\n", [
-                '[Unit]',
-                "Description=Copy {$name}'s backups offsite every night (server-kit)",
-                '',
-                '[Timer]',
-                'OnCalendar=*-*-* 04:00:00',
-                'Persistent=true',
-                '',
-                '[Install]',
-                'WantedBy=timers.target',
-            ])."\n",
+            'BACKUP_OFFSITE' => 's3',
+            'BACKUP_S3_ENDPOINT' => $answers['endpoint'],
+            'BACKUP_S3_REGION' => $answers['region'],
+            'BACKUP_S3_KEY' => $answers['access_key'],
+            'BACKUP_S3_SECRET' => $answers['secret_key'],
+            'BACKUP_S3_BUCKET' => $answers['bucket'],
         ];
     }
 
-    /**
-     * Put the offsite copy on the server: rclone, the settings (when given), the script, the timer. Safe to run again.
-     * Prints the public key of an SFTP login, for you to give to the storage.
-     *
-     * @param  ?string  $envText  null keeps the settings that are there
-     * @param  ?array{host: string, port: string}  $sftp  make a key and learn the host's identity
-     */
-    public static function install(Server $server, ?string $envText, ?array $sftp): string
+    /** The two disks, to go in config/filesystems.php. */
+    public static function disks(): string
     {
+        return <<<'PHP'
+                // server-kit: where backups are copied offsite (composer server backups --offsite). Values come from .env.
+                'backup-sftp' => [
+                    'driver' => 'sftp',
+                    'host' => env('BACKUP_SFTP_HOST'),
+                    'username' => env('BACKUP_SFTP_USERNAME'),
+                    'privateKey' => env('BACKUP_SFTP_PRIVATE_KEY'),
+                    'port' => (int) env('BACKUP_SFTP_PORT', 22),
+                    'root' => env('BACKUP_SFTP_ROOT', '/'),
+                    'hostFingerprint' => env('BACKUP_SFTP_HOST_FINGERPRINT'),
+                    'timeout' => 30,
+                    'throw' => true,
+                ],
+                'backup-s3' => [   // Amazon S3, or DigitalOcean Spaces and others with BACKUP_S3_ENDPOINT
+                    'driver' => 's3',
+                    'key' => env('BACKUP_S3_KEY'),
+                    'secret' => env('BACKUP_S3_SECRET'),
+                    'region' => env('BACKUP_S3_REGION'),
+                    'bucket' => env('BACKUP_S3_BUCKET'),
+                    'endpoint' => env('BACKUP_S3_ENDPOINT') ?: null,
+                    'throw' => true,
+                ],
+
+        PHP;
+    }
+
+    /** config/filesystems.php with the two disks added, or null when it isn't shaped like Laravel's. */
+    public static function patchFilesystems(string $code): ?string
+    {
+        if (str_contains($code, "'backup-sftp'")) {
+            return $code;
+        }
+        if (! preg_match("/'disks'\\s*=>\\s*\\[[ \\t]*\\n/", $code, $m, PREG_OFFSET_CAPTURE)) {
+            return null;
+        }
+        $at = $m[0][1] + strlen($m[0][0]);
+
+        return substr($code, 0, $at).self::disks()."\n".substr($code, $at);
+    }
+
+    /** What the backup's destination disks become: the server's own, and the offsite one when .env names it. */
+    public const DESTINATION = "'local', ...(env('BACKUP_OFFSITE') ? ['backup-'.env('BACKUP_OFFSITE')] : []),";
+
+    /** config/backup.php with the offsite disk in its destination, or null when that has been changed by hand. */
+    public static function patchBackupConfig(string $code): ?string
+    {
+        if (str_contains($code, 'BACKUP_OFFSITE')) {
+            return $code;
+        }
+        $at = strpos($code, "'destination'");
+        if ($at === false || ! preg_match("/'disks'\\s*=>\\s*\\[([^\\]\\[]*)\\]/", $code, $m, PREG_OFFSET_CAPTURE, $at)) {
+            return null;
+        }
+        // Only the plain list the package ships with: 'local' and nothing else.
+        if (! preg_match("/^\\s*'local',?\\s*\$/", $m[1][0])) {
+            return null;
+        }
+
+        return substr($code, 0, $m[1][1])."\n            ".self::DESTINATION."\n        ".substr($code, $m[1][1] + strlen($m[1][0]));
+    }
+
+    /** The .env.example lines that tell the next person what the offsite values are. */
+    public static function exampleLines(): string
+    {
+        return "\n# Offsite copies of the backups (composer server backups --offsite sets these on the server)\n"
+            ."# BACKUP_OFFSITE=sftp   (BACKUP_SFTP_HOST, _USERNAME, _PORT, _ROOT, _PRIVATE_KEY, _HOST_FINGERPRINT)\n"
+            ."# BACKUP_OFFSITE=s3     (BACKUP_S3_ENDPOINT, _REGION, _KEY, _SECRET, _BUCKET; Spaces: endpoint https://nyc3.digitaloceanspaces.com)\n"
+            ."BACKUP_OFFSITE=\n";
+    }
+
+    /** Shell that sets $a (the app user) and $app (its folder). */
+    private static function inApp(Server $server): string
+    {
+        $path = escapeshellarg((string) $server->path);
         $user = escapeshellarg(Provision::appUser($server));
-        $env = escapeshellarg(self::envFile($server));
-        $key = escapeshellarg(self::keyFile($server));
-        $known = escapeshellarg(self::knownHosts($server));
-        $script = escapeshellarg(self::script($server));
-        $units = self::units($server);
-        $unit = self::unit($server);
-        $service = escapeshellarg($units['service']);
-        $timer = escapeshellarg($units['timer']);
-        $runner = escapeshellarg(self::runner($server));
 
-        $sh = <<<SH
-        set -e
-        asroot() { if [ "\$(id -u)" = 0 ]; then "\$@"; else sudo -n "\$@"; fi; }
-        a={$user}
-        id "\$a" >/dev/null 2>&1 || { echo "error=the app user \$a doesn't exist yet: composer server setup {$server->name}"; exit 1; }
-        g=\$(id -gn "\$a")
-        if ! command -v rclone >/dev/null; then
-          asroot env DEBIAN_FRONTEND=noninteractive apt-get install -y -q rclone >/dev/null
-          echo "step=rclone installed"
-        fi
-        asroot install -d -m 755 /etc/server-kit /var/lib/server-kit
+        return "a={$user}; app={$path}; [ -d \"\$app/current\" ] && app=\"\$app/current\"\n";
+    }
 
-        SH;
+    private const BOOT = <<<'PHP'
+        require 'vendor/autoload.php'; $app = require 'bootstrap/app.php'; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        $disks = array_values(array_diff((array) config('backup.backup.destination.disks', []), ['local']));
+        PHP;
 
-        if ($sftp !== null) {
-            $host = escapeshellarg($sftp['host']);
-            $port = escapeshellarg($sftp['port']);
-            $sh .= <<<SH
-            if ! asroot test -f {$key}; then
-              asroot ssh-keygen -q -t ed25519 -N '' -C "server-kit offsite {$server->name}" -f {$key}
-              asroot chown root:"\$g" {$key}; asroot chmod 640 {$key}
-              echo "step=made a login key for the SFTP server"
-            fi
-            asroot ssh-keyscan -T 10 -p {$port} {$host} 2>/dev/null | asroot tee {$known} >/dev/null
-            if ! asroot test -s {$known}; then echo "error=couldn't reach {$sftp['host']} on port {$sftp['port']}: is the address right, and does it accept connections from this server?"; exit 1; fi
-            echo "step={$sftp['host']} is trusted by the name it answered with now (its host key is saved)"
-            echo "publickey=\$(asroot cat {$key}.pub)"
+    /** @param  string  $code  PHP that runs in the booted app, with $disks as the offsite disks; shell-quoted */
+    private static function php(string $code): string
+    {
+        return escapeshellarg((string) preg_replace('/\s+/', ' ', self::BOOT."\n".$code));
+    }
 
-            SH;
+    /** The offsite disks and the zip files on them, as one line: offsite={"disks":[],"files":[{"path":..,"size":..,"time":..}]} */
+    public static function listCommand(Server $server): string
+    {
+        $code = self::php(<<<'PHP'
+        $out = ['disks' => $disks, 'files' => []];
+        foreach ($disks as $disk) {
+            try {
+                $s = \Illuminate\Support\Facades\Storage::disk($disk);
+                foreach ($s->allFiles() as $f) {
+                    if (str_ends_with($f, '.zip')) { $out['files'][] = ['path' => $f, 'size' => $s->size($f), 'time' => $s->lastModified($f)]; }
+                }
+            } catch (\Throwable $e) { $out['error'] = substr($e->getMessage(), 0, 300); }
         }
-        if ($envText !== null) {
-            $text = escapeshellarg($envText);
-            $sh .= <<<SH
-            printf '%s' {$text} | asroot tee {$env} >/dev/null
-            asroot chown root:"\$g" {$env}; asroot chmod 640 {$env}
-            echo "step=settings saved (readable by \$a only)"
+        echo 'offsite='.json_encode($out).PHP_EOL;
+        PHP);
 
-            SH;
-        }
-        $sh .= <<<SH
-        asroot test -f {$env} || { echo "error=no offsite settings yet: composer server backups --offsite --server={$server->name}"; exit 1; }
-        printf '%s\\n' {$runner} | asroot tee {$script} >/dev/null; asroot chmod 755 {$script}
-        printf '%s' {$service} | asroot tee /etc/systemd/system/{$unit}.service >/dev/null
-        printf '%s' {$timer} | asroot tee /etc/systemd/system/{$unit}.timer >/dev/null
-        asroot systemctl daemon-reload
-        asroot systemctl enable --now {$unit}.timer >/dev/null 2>&1
-        echo "step=copies go offsite every night at 04:00 ({$unit}.timer)"
-        SH;
-
-        return $sh;
+        return 'asroot() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }'."\n".self::inApp($server)
+            ."out=\$(cd \"\$app\" && asroot runuser -u \"\$a\" -- php -r {$code} 2>&1)\n"
+            ."printf '%s\\n' \"\$out\" | grep -m1 '^offsite=' || echo \"failed=\$(printf '%s' \"\$out\" | tail -1 | head -c 200)\"";
     }
 
     /**
-     * Checks one backup file and says how it went: result=ok|failed and detail=... A zip from
-     * spatie/laravel-backup has its database dump loaded into a throwaway SQLite database
-     * (other databases: the dump is read for its tables and its ending). Needs unzip; sqlite3 when SQLite.
-     * $f is the file.
+     * Checks one backup file and says how it went: result=ok|failed and detail=... $f is the file. The zip must
+     * be whole and hold the database dump and .env (without APP_KEY encrypted data can't be read). A SQLite dump
+     * is loaded into a throwaway database; for other databases the dump is read for its tables.
      */
-    public static function verify(bool $full = false): string
+    public static function verify(): string
     {
-        $needEnv = $full ? '1' : '0';
-
-        return "needenv={$needEnv}\n".<<<'SH'
+        return <<<'SH'
         verdict() { echo "result=$1"; echo "detail=$2"; exit 0; }
         [ -s "$f" ] || verdict failed "the backup is empty: $f"
         t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
-        case "$f" in
-          *.zip)
-            command -v unzip >/dev/null || verdict failed "unzip isn't installed: sudo apt-get install unzip"
-            unzip -tqq "$f" >/dev/null 2>&1 || verdict failed "the zip is damaged: $(basename "$f")"
-            files=$(unzip -Z1 "$f" | grep -vc '/$' || true)
-            dump=$(unzip -Z1 "$f" | grep -E '(^|/)db-dumps/[^/]+\.sql(\.gz)?$' | head -1 || true)
-            if [ -z "$dump" ]; then
-              [ "$needenv" = 1 ] && verdict failed "the backup has no database dump inside ($files files): composer server backups"
-              verdict ok "the zip is intact ($files files; no database dump inside)"
-            fi
-            if [ "$needenv" = 1 ] && ! unzip -Z1 "$f" | grep -qE '(^|/)\.env$'; then
-              verdict failed "the backup has the database but not .env: without APP_KEY its encrypted data can't be read. composer server backups"
-            fi
-            case "$dump" in *.gz) unzip -p "$f" "$dump" | gunzip > "$t/dump.sql" 2>/dev/null ;; *) unzip -p "$f" "$dump" > "$t/dump.sql" ;; esac
-            [ -s "$t/dump.sql" ] || verdict failed "the database dump inside is empty: $dump"
-            tables=$(grep -ciE '^[[:space:]]*CREATE TABLE' "$t/dump.sql" || true)
-            [ "$tables" -gt 0 ] || verdict failed "the database dump has no tables: $dump"
-            case "$(basename "$dump")" in
-              sqlite*)
-                if command -v sqlite3 >/dev/null; then
-                  sqlite3 "$t/restored.db" < "$t/dump.sql" 2>"$t/err" || verdict failed "SQLite couldn't load the dump: $(head -c 200 "$t/err")"
-                  [ "$(sqlite3 "$t/restored.db" 'PRAGMA integrity_check;')" = ok ] || verdict failed "the restored SQLite database is damaged"
-                  rows=0
-                  for tb in $(sqlite3 "$t/restored.db" "select name from sqlite_master where type='table' and name not like 'sqlite_%'"); do
-                    rows=$((rows + $(sqlite3 "$t/restored.db" "select count(*) from \"$tb\"")))
-                  done
-                  verdict ok "restored into a new SQLite database: $tables tables, $rows rows"
-                fi
-                verdict ok "the dump lists $tables tables (sqlite3 isn't installed, so it wasn't loaded: composer server setup)"
-                ;;
-            esac
-            verdict ok "the dump lists $tables tables (read, not loaded: only a SQLite dump is loaded)"
-            ;;
-          *.sqlite|*.sqlite3|*.db)
+        command -v unzip >/dev/null || verdict failed "unzip isn't installed: sudo apt-get install unzip"
+        unzip -tqq "$f" >/dev/null 2>&1 || verdict failed "the zip is damaged: $(basename "$f")"
+        files=$(unzip -Z1 "$f" | grep -vc '/$' || true)
+        dump=$(unzip -Z1 "$f" | grep -E '(^|/)db-dumps/[^/]+\.sql(\.gz)?$' | head -1 || true)
+        [ -n "$dump" ] || verdict failed "the backup has no database dump inside ($files files): composer server backups"
+        unzip -Z1 "$f" | grep -qE '(^|/)\.env$' || verdict failed "the backup has the database but not .env: without APP_KEY its encrypted data can't be read. composer server backups"
+        case "$dump" in *.gz) unzip -p "$f" "$dump" | gunzip > "$t/dump.sql" 2>/dev/null ;; *) unzip -p "$f" "$dump" > "$t/dump.sql" ;; esac
+        [ -s "$t/dump.sql" ] || verdict failed "the database dump inside is empty: $dump"
+        tables=$(grep -ciE '^[[:space:]]*CREATE TABLE' "$t/dump.sql" || true)
+        [ "$tables" -gt 0 ] || verdict failed "the database dump has no tables: $dump"
+        case "$(basename "$dump")" in
+          sqlite*)
             if command -v sqlite3 >/dev/null; then
-              [ "$(sqlite3 "$f" 'PRAGMA integrity_check;' 2>&1)" = ok ] || verdict failed "the SQLite file is damaged: $(basename "$f")"
-              n=$(sqlite3 "$f" "select count(*) from sqlite_master where type='table' and name not like 'sqlite_%'")
-            elif command -v python3 >/dev/null; then
-              r=$(python3 -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); print(c.execute("pragma integrity_check").fetchone()[0], c.execute("select count(*) from sqlite_master where type=\"table\" and name not like \"sqlite_%\"").fetchone()[0])' "$f" 2>&1) || verdict failed "SQLite couldn't open it: $(printf '%s' "$r" | tail -1 | head -c 200)"
-              [ "${r%% *}" = ok ] || verdict failed "the SQLite file is damaged: $(basename "$f")"
-              n=${r##* }
-            else
-              verdict ok "the file is there and not empty (no sqlite3 or python3 to open it)"
+              sqlite3 "$t/restored.db" < "$t/dump.sql" 2>"$t/err" || verdict failed "SQLite couldn't load the dump: $(head -c 200 "$t/err")"
+              [ "$(sqlite3 "$t/restored.db" 'PRAGMA integrity_check;')" = ok ] || verdict failed "the restored SQLite database is damaged"
+              rows=0
+              for tb in $(sqlite3 "$t/restored.db" "select name from sqlite_master where type='table' and name not like 'sqlite_%'"); do
+                rows=$((rows + $(sqlite3 "$t/restored.db" "select count(*) from \"$tb\"")))
+              done
+              verdict ok "restored into a new SQLite database: $tables tables, $rows rows, $files files with .env"
             fi
-            [ "$n" -gt 0 ] || verdict failed "the SQLite file has no tables: $(basename "$f")"
-            verdict ok "opened as a SQLite database: $n tables"
+            verdict ok "the dump lists $tables tables, $files files with .env (sqlite3 isn't installed, so it wasn't loaded: composer server setup)"
             ;;
-          *.tar.gz|*.tgz) tar -tzf "$f" >/dev/null 2>&1 || verdict failed "the archive is damaged: $(basename "$f")"; verdict ok "the archive is intact" ;;
-          *.gz) gzip -t "$f" 2>/dev/null || verdict failed "the file is damaged: $(basename "$f")"; verdict ok "the file is intact" ;;
-          *.sql) grep -qiE 'CREATE TABLE|INSERT INTO' "$f" || verdict failed "the dump has no tables"; verdict ok "the dump has tables" ;;
-          *) verdict ok "the file is there and not empty (its kind isn't one server-kit can look inside)" ;;
         esac
+        verdict ok "the dump lists $tables tables, $files files with .env (read, not loaded: only a SQLite dump is loaded)"
         SH;
     }
 
     /**
-     * The restore test on the server: take the newest copy (offsite when it is set up, else on the server),
-     * check it with verify(), and write the result for health.
+     * The restore test on the server: take the newest copy (from offsite when the app has an offsite disk, else
+     * on the server), check it with verify(), and write the result for health.
      */
-    public static function restoreTest(Server $server, bool $offsite): string
+    public static function restoreTest(Server $server): string
     {
-        $user = escapeshellarg(Provision::appUser($server));
-        $script = escapeshellarg(self::script($server));
         $stamp = escapeshellarg(self::stamp($server));
-        // Our own nightly backup holds the database and the files with .env; a job of your own is only checked to be whole.
-        $verify = self::verify(Backups::spatie(Backups::folder($server)));
-        $files = (string) (Backups::settings($server)['files'] ?? '');
-        $name = $files === '' ? '' : ' -name '.escapeshellarg($files);
+        $verify = self::verify();
+        $dir = Backups::pathScript($server);
+        $fetch = self::php(<<<'PHP'
+        if (! $disks) { echo 'where=local'.PHP_EOL; exit; }
+        $s = \Illuminate\Support\Facades\Storage::disk($disks[0]); $best = null; $newest = 0;
+        foreach ($s->allFiles() as $f) { if (str_ends_with($f, '.zip') && $s->lastModified($f) >= $newest) { $best = $f; $newest = $s->lastModified($f); } }
+        if (! $best) { echo 'error=there is nothing offsite yet'.PHP_EOL; exit(1); }
+        $to = $argv[1].'/'.basename($best); $out = fopen($to, 'wb'); stream_copy_to_stream($s->readStream($best), $out); fclose($out);
+        echo 'fetched='.$to.PHP_EOL;
+        PHP);
 
-        if ($offsite) {
-            $get = <<<SH
-            mkdir "\$w/dl"; asroot chown {$user} "\$w/dl"
-            out=\$(asroot runuser -u {$user} -- {$script} fetch "\$w/dl" 2>&1) || { echo "result=failed"; echo "detail=couldn't fetch a copy from offsite: \$(printf '%s' "\$out" | tail -1 | head -c 200)"; exit 0; }
-            f=\$(asroot find "\$w/dl" -type f | head -1)
-            where=offsite
-            SH;
-        } else {
-            $dir = Backups::pathScript($server);
-            $get = <<<SH
-            {$dir}
-            f=\$( (asroot find "\$p" -type f{$name} -printf '%T@ %p\\n' 2>/dev/null) | sort -n | tail -1 | cut -d' ' -f2-)
-            [ -n "\$f" ] || { echo "result=failed"; echo "detail=no backup to restore in \$p"; exit 0; }
-            where=on-the-server
-            SH;
-        }
-
-        return <<<SH
+        return self::inApp($server).<<<SH
         set -u
         asroot() { if [ "\$(id -u)" = 0 ]; then "\$@"; else sudo -n "\$@"; fi; }
         w=\$(mktemp -d); trap 'asroot rm -rf "\$w"' EXIT
-        {$get}
+        mkdir "\$w/dl"; asroot chown "\$a" "\$w/dl"
+        out=\$(cd "\$app" && asroot runuser -u "\$a" -- php -r {$fetch} -- "\$w/dl" 2>&1) || true
+        if printf '%s\\n' "\$out" | grep -q '^where=local'; then
+          where=on-the-server
+          {$dir}
+          f=\$( (asroot find "\$p" -type f -name '*.zip' -printf '%T@ %p\\n' 2>/dev/null) | sort -n | tail -1 | cut -d' ' -f2-)
+          [ -n "\$f" ] || { echo "result=failed"; echo "detail=no backup to restore in \$p"; exit 0; }
+        elif f=\$(printf '%s\\n' "\$out" | sed -n 's/^fetched=//p' | tail -1) && [ -n "\$f" ]; then
+          where=offsite
+        else
+          echo "result=failed"; echo "detail=couldn't fetch a copy from offsite: \$(printf '%s' "\$out" | tail -1 | head -c 200)"; exit 0
+        fi
         # Checked from a copy this user can read: backups are readable by the app user only.
         mkdir "\$w/copy"; asroot cat "\$f" > "\$w/copy/\$(basename "\$f")" && f="\$w/copy/\$(basename "\$f")"
         r=\$( {$verify}
@@ -356,6 +272,35 @@ final class Offsite
         res=\$(printf '%s\\n' "\$r" | sed -n 's/^result=//p' | head -1); det=\$(printf '%s\\n' "\$r" | sed -n 's/^detail=//p' | head -1)
         asroot install -d -m 755 /var/lib/server-kit
         printf 'ts=%s\\nresult=%s\\nwhere=%s\\ndetail=%s\\n' "\$(date +%s)" "\$res" "\$where" "\$det" | asroot tee {$stamp} >/dev/null
+        SH;
+    }
+
+    /**
+     * A login key for an SFTP server, made on the server for the app user (it stays there), and the host's fingerprint.
+     * Prints publickey=, key= and fingerprint=.
+     */
+    public static function sftpKey(Server $server, string $host, string $port): string
+    {
+        $user = escapeshellarg(Provision::appUser($server));
+        $h = escapeshellarg($host);
+        $p = escapeshellarg($port);
+
+        return <<<SH
+        set -e
+        asroot() { if [ "\$(id -u)" = 0 ]; then "\$@"; else sudo -n "\$@"; fi; }
+        a={$user}
+        home=\$(getent passwd "\$a" | cut -d: -f6)
+        k="\$home/.ssh/backup_ed25519"
+        asroot install -d -m 700 -o "\$a" -g "\$(id -gn "\$a")" "\$home/.ssh"
+        if ! asroot test -f "\$k"; then
+          asroot runuser -u "\$a" -- ssh-keygen -q -t ed25519 -N '' -C "server-kit backups" -f "\$k"
+          echo "step=made a login key for the SFTP server, for the app user"
+        fi
+        echo "key=\$k"
+        echo "publickey=\$(asroot cat "\$k.pub")"
+        fp=\$(ssh-keyscan -T 10 -t ed25519 -p {$p} {$h} 2>/dev/null | ssh-keygen -lf - -E md5 2>/dev/null | head -1 | awk '{print \$2}' | sed 's/^MD5://')
+        [ -n "\$fp" ] || { echo "error=couldn't reach {$host} on port {$port}, or it has no ed25519 host key: is the address right, and does it accept connections from this server?"; exit 1; }
+        echo "fingerprint=\$fp"
         SH;
     }
 }

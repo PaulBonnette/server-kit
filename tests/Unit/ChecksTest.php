@@ -416,28 +416,36 @@ class ChecksTest extends TestCase
     public function test_backup_age(): void
     {
         $check = new Checks\BackupAge;
-        // Off (the default) is a failure that says what to add.
-        $off = $this->server(config: ['backups' => false]);
+        // Without spatie/laravel-backup in the project there are no backups: a failure that says what to run.
+        $off = $this->server(['path' => '/var/www/site']);
         $this->assertTrue($check->applies($off));
+        $this->assertFalse($check->applies($this->server(['type' => 'pi-python'])));
         $this->assertNull($check->command($off));
         $result = $check->evaluate($off, null);
         $this->assertSame(Status::Fail, $result->status);
-        $this->assertStringContainsString('backups are off', $result->message);
+        $this->assertStringContainsString('there are no backups', $result->message);
+        $this->assertStringContainsString('composer server backups --server=web', $result->hint);
 
-        // A relative path is inside the app's folder.
-        $inApp = $this->server(['path' => '/var/www/site'], config: ['backups' => ['path' => 'storage/app/backups']]);
-        $this->assertStringContainsString("d='/var/www/site'", $check->command($inApp));
-        $this->assertStringContainsString("p=\"\$d\"/'storage/app/backups'", $check->command($inApp));
+        // With it, the zips in the app's own storage count; the limit is 26 hours.
+        $project = sys_get_temp_dir().'/server-kit-age-'.bin2hex(random_bytes(4));
+        mkdir($project);
+        file_put_contents("{$project}/composer.json", '{"require": {"spatie/laravel-backup": "^10.0"}}');
+        config(['server-kit.project' => $project]);
+        $server = $this->server(['path' => '/var/www/site']);
+        $this->assertStringContainsString("d='/var/www/site'", $check->command($server));
+        $this->assertStringContainsString("p=\"\$d\"/'storage/app/private'", $check->command($server));
+        $this->assertStringContainsString("-name '*.zip'", $check->command($server));
 
-        // No max_age means 26 hours.
-        $server = $this->server(config: ['backups' => ['path' => '/var/backups/app']]);
         $late = time() - 27 * 3600;
-        $this->assertSame(Status::Fail, $check->evaluate($server, new Output('now='.time()."\ncount=1\nnewest={$late} 5242880 /var/backups/app/a.zip"))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output('now='.time()."\ncount=1\nnewest={$late} 5242880 /var/www/site/a.zip"))->status);
         $now = time();
 
-        $this->assertSame(Status::Ok, $check->evaluate($server, new Output("now={$now}\ncount=3\nnewest=".($now - 3600).' 5242880 /var/backups/app/2026-12-02.zip'))->status);
-        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("now={$now}\ncount=3\nnewest=".($now - 3 * 86400).' 5242880 /var/backups/app/old.zip'))->status);
+        $this->assertSame(Status::Ok, $check->evaluate($server, new Output("now={$now}\ncount=3\nnewest=".($now - 3600).' 5242880 /var/www/site/2026-12-02.zip'))->status);
+        $this->assertSame(Status::Fail, $check->evaluate($server, new Output("now={$now}\ncount=3\nnewest=".($now - 3 * 86400).' 5242880 /var/www/site/old.zip'))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("now={$now}\ncount=0"))->status);
+
+        unlink("{$project}/composer.json");
+        rmdir($project);
     }
 
     public function test_caddy(): void

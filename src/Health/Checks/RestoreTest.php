@@ -21,7 +21,7 @@ class RestoreTest extends Check
 
     public function applies(Server $server): bool
     {
-        return Offsite::restoreDays($server) > 0;
+        return $server->app === 'laravel' && Offsite::restoreDays($server) > 0;
     }
 
     public function advice(Server $server): ?string

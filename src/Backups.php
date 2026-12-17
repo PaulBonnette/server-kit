@@ -5,8 +5,7 @@ namespace PaulBonnette\ServerKit;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /**
- * Where a server's backups are. The project says ('backups' in config/server-kit.php); a Laravel project with
- * spatie/laravel-backup needs to say nothing, as that package's own folder is known.
+ * Where a server's backups are: spatie/laravel-backup is the only way server-kit makes and checks them.
  */
 final class Backups
 {
@@ -27,16 +26,15 @@ final class Backups
         return isset($composer['require'][self::PACKAGE]);
     }
 
-    /** @return array{path: string, files?: string, max_age?: string}|null null when backups are off */
+    /**
+     * Where the backups are, or null when this server has none: spatie/laravel-backup writes them (composer server
+     * backups sets it up) into storage/app/private, which also holds uploads, so only its zip files count.
+     *
+     * @return array{path: string, files: string}|null
+     */
     public static function settings(Server $server): ?array
     {
-        $set = $server->setting('backups');
-        if (is_array($set)) {
-            return (string) ($set['path'] ?? '') === '' ? null : $set;
-        }
-
-        // storage/app/private also holds uploads: only the package's zip files count.
-        return str_starts_with($server->type, 'laravel') && self::spatie(self::folder($server))
+        return $server->app === 'laravel' && $server->path !== null && self::spatie(self::folder($server))
             ? ['path' => 'storage/app/private', 'files' => '*.zip']
             : null;
     }
