@@ -90,6 +90,14 @@ return [
             'services' => ['ssh', 'http', 'cron'],
             'check_list' => 'python',
         ],
+        // Receives the backups your other servers push to it, and rotates them. Sources may only add files (SFTP).
+        'sftp-backup' => [
+            'about' => 'A backup vault: other servers push backups to it over SFTP; it keeps them and rotates them, and nothing can delete them from outside',
+            'supported' => true,
+            'app' => 'vault',
+            'services' => ['ssh', 'vault'],
+            'check_list' => 'vault',
+        ],
     ],
 
     /*
@@ -109,6 +117,8 @@ return [
         'nginx' => ['443/tcp' => 'any'],
         // A Pi's browser page: plain HTTP, so only from who may SSH in (SERVER_KIT_SSH_FROM, or SERVER_KIT_n_SSH_FROM).
         'http' => ['80/tcp' => 'admin'],
+        // A backup vault's SFTP port: only the servers that push to it (their SERVER_KIT_n_BACKUP_TO names it). SSH stays 'admin'.
+        'vault' => ['2222/tcp' => 'backup-sources'],
         // 'my-dashboard' => ['8080/tcp' => '192.168.1.0/24'],
     ],
 
@@ -242,6 +252,8 @@ return [
             // by commas, each with an optional label (home=203.0.113.7,lan=192.168.1.0/24). SERVER_KIT_n_SSH_FROM replaces it for one server. Empty = nobody,
             // and `server:setup` offers to add the address you connect from.
             'admin' => class_exists(ServerList::class) ? ServerList::addresses(env('SERVER_KIT_SSH_FROM')) : [],
+            // The servers that push backups to a vault: filled in for each vault from SERVER_KIT_n_BACKUP_TO.
+            'backup-sources' => [],
             // 'office' => ['203.0.113.10'],
             // 'home'   => ['198.51.100.25'],
         ],
@@ -392,6 +404,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Backup vaults (type sftp-backup)
+    |--------------------------------------------------------------------------
+    | A vault takes backups from the servers whose SERVER_KIT_n_BACKUP_TO names it,
+    | over SFTP with a key that can only add files. Backups are kept: the newest of each
+    | of the last N days, weeks, months and years (the rest are removed, never the newest).
+    | 'quota_mb' is per source (0 = no limit); a source silent for 'max_age_hours' sends
+    | a phone message (ntfy, see 'notify').
+    */
+    'vault' => [
+        'retention' => ['daily' => 7, 'weekly' => 4, 'monthly' => 12, 'yearly' => 5],
+        'quota_mb' => 5000,
+        'max_age_hours' => 26,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Scheduled jobs (systemd)
     |--------------------------------------------------------------------------
     | Oneshot services started by a timer: the last run must have succeeded
@@ -417,6 +445,24 @@ return [
     // The lists types choose from ('check_list' => 'laravel'). A check that
     // doesn't fit a server skips itself (Caddy without caddy, ...).
     'check_lists' => [
+        'vault' => [
+            Checks\OperatingSystem::class,
+            Checks\PendingUpdates::class,
+            Checks\RebootRequired::class,
+            Checks\DiskSpace::class,
+            Checks\Memory::class,
+            Checks\Load::class,
+            Checks\TimeSync::class,
+            Checks\Firewall::class,
+            Checks\SshConfig::class,
+            Checks\AdminUser::class,
+            Checks\Access::class,
+            Checks\Fail2ban::class,
+            Checks\LoginAlerts::class,
+            Checks\UnattendedUpgrades::class,
+            Checks\Services::class,
+            Checks\VaultClients::class,
+        ],
         'laravel' => [
             Checks\OperatingSystem::class,
             Checks\PendingUpdates::class,

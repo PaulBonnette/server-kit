@@ -18,7 +18,7 @@ class Services extends Check
     public function category(): string { return 'software'; }
 
     /** Names in a type's services that only open a port and have no systemd unit of their own. */
-    public const PORT_ONLY = ['http'];
+    public const PORT_ONLY = ['http', 'vault'];
 
     /** @return list<string> the units to check */
     public static function units(Server $server): array

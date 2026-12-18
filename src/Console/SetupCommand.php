@@ -84,14 +84,14 @@ class SetupCommand extends Command
         if (($code = $this->inItsProject($server)) !== null) {
             return $code;
         }
-        if (! in_array($server->app, ['laravel', 'python'], true)) {
-            $this->components->error("Type {$server->type} has 'app' => '{$server->app}': setup knows laravel and python.");
+        if (! in_array($server->app, ['laravel', 'python', 'vault'], true)) {
+            $this->components->error("Type {$server->type} has 'app' => '{$server->app}': setup knows laravel, python and vault.");
 
             return self::FAILURE;
         }
 
         // Where its code comes from is written down first: the app's folder on the server follows it.
-        if (($server = $this->ensureSource($server)) === null) {
+        if ($server->app !== 'vault' && ($server = $this->ensureSource($server)) === null) {
             return self::FAILURE;
         }
 
@@ -221,12 +221,16 @@ class SetupCommand extends Command
             }
 
             if ($app) {
-                $role = $server->app === 'laravel' ? Provision::laravel($server) : Provision::python($server);
+                $role = match ($server->app) {
+                    'laravel' => Provision::laravel($server),
+                    'vault' => \PaulBonnette\ServerKit\Setup\Vault::install($server),
+                    default => Provision::python($server),
+                };
                 if ($this->remote($master, $server, $role, timeout: 1800) === null) {
                     return self::FAILURE;
                 }
 
-                if (Provision::hasStats($server) && $this->remote($master, $server, Provision::stats(), timeout: 600) === null) {
+                if ($server->app === 'laravel' && Provision::hasStats($server) && $this->remote($master, $server, Provision::stats(), timeout: 600) === null) {
                     return self::FAILURE;
                 }
             }

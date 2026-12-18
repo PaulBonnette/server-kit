@@ -31,12 +31,14 @@ return [
     |   laravel-nginx   not yet supported  Laravel behind nginx: high-volume websites
     |   pi-python       supported          Python on a Raspberry Pi: sensors that push data out, no port open but SSH
     |   pi-python-http  supported          Python on a Raspberry Pi with a browser page on port 80 (for your SSH_FROM addresses)
+    |   sftp-backup     supported          A backup vault: other servers push backups to it over SFTP; it keeps them and rotates them, and nothing can delete them from outside
     |
     |   service   opens
     |   ssh       22/tcp from 'admin' (SERVER_KIT_SSH_FROM in .env)
     |   caddy     443/tcp from anyone, and 80/tcp only to redirect there (app.http_redirect)
     |   nginx     443/tcp from anyone
     |   http      80/tcp from 'admin' (the same addresses as SSH)
+    |   vault     2222/tcp from the servers that push backups to it (their SERVER_KIT_n_BACKUP_TO)
     |
     | The app's database: add one of postgresql, mysql or mariadb to a type's
     | services. Setup installs it (no port opened: it's reachable from the

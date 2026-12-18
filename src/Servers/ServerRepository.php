@@ -28,7 +28,7 @@ final class ServerRepository
 
         self::sameMachine($servers);
 
-        return self::withSharedPorts($servers);
+        return self::withBackupSources(self::withSharedPorts($servers));
     }
 
     /**
@@ -73,6 +73,43 @@ final class ServerRepository
                 }
             }
         }
+    }
+
+    /**
+     * A vault's SFTP port is open to the servers that push to it: the ones whose BACKUP_TO names it. A BACKUP_TO
+     * that names nothing, or a server that isn't a vault, is said here, so a typo doesn't leave a source locked out.
+     *
+     * @param  array<string, Server>  $servers
+     * @return array<string, Server>
+     */
+    private static function withBackupSources(array $servers): array
+    {
+        $sources = [];
+        foreach ($servers as $server) {
+            $to = (string) $server->setting('backup_to', '');
+            if ($to === '') {
+                continue;
+            }
+            if (! isset($servers[$to]) || $servers[$to]->app !== 'vault') {
+                throw new InvalidArgumentException("Server '{$server->name}' has BACKUP_TO={$to} (SERVER_KIT_n_BACKUP_TO in .env), which isn't a server of type sftp-backup. Name one, or remove the line.");
+            }
+            $sources[$to][] = $server->host;
+        }
+        foreach ($servers as $name => $server) {
+            if ($server->app !== 'vault') {
+                continue;
+            }
+            $addresses = [];
+            foreach ($sources[$name] ?? [] as $host) {
+                $addresses = [...$addresses, ...(\PaulBonnette\ServerKit\Firewall\FirewallPolicy::validAddress($host) ? [$host] : (\PaulBonnette\ServerKit\Servers\Dns::resolve($host) ?? []))];
+            }
+            $config = $server->config;
+            $config['firewall']['sources']['backup-sources'] = array_values(array_unique($addresses));
+            $config['vault']['sources'] = array_keys(array_filter($servers, fn (Server $s) => $s->setting('backup_to') === $name));
+            $servers[$name] = $server->withConfig($config);
+        }
+
+        return $servers;
     }
 
     /**
@@ -228,6 +265,9 @@ final class ServerRepository
         $interfaces = [...(in_array('gpio', $words('apt_install'), true) ? ['i2c', 'spi'] : []), ...$words('interfaces')];
         if ($interfaces !== []) {
             $config['pi']['interfaces'] = array_values(array_unique([...(array) ($config['pi']['interfaces'] ?? []), ...$interfaces]));
+        }
+        if (isset($entry['backup_to'])) {   // SERVER_KIT_n_BACKUP_TO: the vault (a server of type sftp-backup) it pushes backups to
+            $config['backup_to'] = strtolower(trim((string) $entry['backup_to']));
         }
         if (isset($entry['home'])) {   // its lines are in another folder's .env (SERVER_KIT_PROJECTS)
             $config['home'] = (string) $entry['home'];

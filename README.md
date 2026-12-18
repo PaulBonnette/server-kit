@@ -352,7 +352,8 @@ composer server health --list
 | `env`, `cache` | edit a server's `.env` (Laravel or Python); rebuild Laravel's config cache |
 | `ssh`, `run` | a shell on a server; one command on several at once |
 | `stats`, `links` | visitors; does every link work |
-| `backups` | set up nightly database backups and make one now |
+| `backups` | set up nightly backups, keep a copy offsite, test a restore |
+| `vault` | what a backup vault holds; let a source in or lock it out; restore-check it |
 | `add`, `edit`, `user`, `setup` | add or change a server and prepare it |
 | `key`, `access`, `alerts` | backup keys; test that you can log in; phone alerts |
 | `config`, `selftest` | change a standard; test server-kit on a brand-new server |
@@ -397,6 +398,36 @@ BACKUP_S3_SECRET=...
 A server that can write to your offsite storage can usually delete from it too. Prefer storage with snapshots, or a login that may only add files.
 
 The restore test fetches the newest copy from offsite (or from the server when there is none) and checks it: the zip must be whole and hold the database dump and `.env` (without `APP_KEY` its encrypted data can't be read), and a SQLite dump is loaded into a throwaway database (other databases: the dump is read for its tables). Nothing of yours is touched. How often it must be run is `SERVER_KIT_RESTORE_TEST_DAYS` in `.env` (30 if left out; 0 = never ask).
+
+## A backup vault
+
+A dedicated server whose only job is to keep your backups. Make it with `SERVER_KIT_n_TYPE=sftp-backup` and `composer server setup`, then name it in each server that pushes to it:
+
+```dotenv
+SERVER_KIT_1_ALIAS=vault
+SERVER_KIT_1_TYPE=sftp-backup
+SERVER_KIT_1_HOST=198.51.100.7
+
+SERVER_KIT_2_ALIAS=website
+SERVER_KIT_2_BACKUP_TO=vault
+```
+
+- **Add only.** Each source gets its own key, in its own folder, on SFTP port 2222: it can add files, but not list, read, delete, rename or link. A hacked source can't delete its backups, or anyone else's.
+- **Firewall.** Port 2222 is open only to the servers that name the vault in `BACKUP_TO`. SSH (port 22) stays open to your own computers only (`SERVER_KIT_SSH_FROM`), so only your ops project manages it.
+- **Sealed.** Every minute each upload is checked (a whole zip), moved to a store the sources can't reach, and removed from the upload folder.
+- **Rotation.** The newest backup of each of the last 7 days, 4 weeks, 12 months and 5 years is kept; the rest are removed, and never the newest. Change it with `'vault' => ['retention' => [...], 'quota_mb' => 5000]` in `config/server-kit.php`.
+- **Restore check.** Each source's newest backup is opened every `SERVER_KIT_RESTORE_TEST_DAYS` days (30): the zip, the database dump and `.env`, and a SQLite dump is loaded into a throwaway database (MySQL and PostgreSQL dumps are read for now). A dump is a source's own SQL, so it can't reach outside its database.
+- **A phone message** (ntfy, the same topic as your login alerts) when a source has sent nothing for 26 hours, and when it is back.
+- **Health.** `composer server health --server=vault` shows each source: newest backup, how many are kept, the last restore check, quota.
+
+```bash
+composer server vault --server=vault                                   # what it holds
+composer server vault --server=vault --add=website --key=website.pub   # let a source in
+composer server vault --server=vault --remove=website                  # lock it out (its backups stay)
+composer server vault --server=vault --restore=website                 # restore-check now
+```
+
+Put the vault on another provider or account than the servers it protects, or one outage or one stolen login takes both.
 
 ## Your servers live in `.env`
 

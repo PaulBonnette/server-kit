@@ -58,7 +58,7 @@ class TypesTest extends TestCase
 
         $this->assertIsString($def['about'] ?? null, 'about');
         $this->assertIsBool($def['supported'] ?? null, 'supported');
-        $this->assertContains($def['app'] ?? null, ['laravel', 'python', null], 'app');
+        $this->assertContains($def['app'] ?? null, ['laravel', 'python', 'vault', null], 'app');
         $this->assertContains('ssh', $def['services'], 'every server is reached over SSH');
         $this->assertArrayHasKey($def['check_list'], $standard['check_lists'], 'check_list');
         foreach ($standard['check_lists'][$def['check_list']] as $class) {

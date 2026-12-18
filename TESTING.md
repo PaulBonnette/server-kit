@@ -138,3 +138,16 @@ On a real Laravel server (a droplet is enough; the offsite storage can be a Spac
 5. Break it: change `BACKUP_S3_SECRET` with `composer server env`, then `health` must fail `offsite` and name the fix; `composer server backups --offsite` puts it right.
 
 The unit tests cover the checks, the generated shell and PHP (linted), the config patches and the restore check on real zips; the Flysystem disks themselves are only exercised on a server.
+
+## A backup vault
+
+Two droplets (the vault, and a source), your computer's address in `SERVER_KIT_SSH_FROM`:
+
+1. `.env`: the vault as `SERVER_KIT_n_TYPE=sftp-backup`, and `SERVER_KIT_m_BACKUP_TO=vault` on the source.
+2. `composer server setup --server=vault`: installs the script, four timers, SFTP on 2222, the firewall. `composer server health --server=vault` then says "no source is let in yet" (a warning).
+3. On the source, make a key (`sudo -u deploy ssh-keygen -t ed25519 -f ~/.ssh/backup_ed25519`), fetch its `.pub`, then `composer server vault --server=vault --add=SOURCE --key=FILE.pub`.
+4. On the source, from the app's folder, with `BACKUP_SFTP_*` pointing at the vault port 2222, folder `/`: `php artisan backup:run`. (`composer server backups --offsite` will do this for you in the next phase.)
+5. After a minute `composer server vault --server=vault` shows the backup; `--restore=SOURCE` checks it; `health` passes.
+6. Try to break in: from the source, `sftp -P 2222 bk-SOURCE@vault` then `ls` (nothing), `rm`, `rename`: all refused. From anywhere else, port 2222 doesn't answer.
+
+The unit tests run the vault script on temporary folders (ingest, rotation, status, alerts, restore, the hostile dump) and check the generated sshd settings, units and setup script (`bash -n`); sshd, systemd, the chroot and the firewall are only exercised on a real server.

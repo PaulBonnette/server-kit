@@ -282,6 +282,9 @@ final class Provision
         $own = array_diff(\PaulBonnette\ServerKit\Health\Checks\Services::units($server), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd', ...array_keys(Database::SERVICES)]);
         $yours = $own !== [] ? 'not installed by setup, only checked by health: '.implode(', ', $own) : null;
 
+        if ($server->app === 'vault') {
+            return Vault::summary($server);
+        }
         if ($server->app !== 'laravel') {
             return array_values(array_filter([
                 'python3 with venv and pip, git',
