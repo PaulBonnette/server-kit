@@ -458,4 +458,95 @@ class VaultTest extends TestCase
         $this->assertSame(Status::Warn, $result->status);
         $this->assertStringContainsString("web pushes here (BACKUP_TO) but isn't let in yet", $result->message);
     }
+
+    public function test_the_platform_is_told_from_the_servers_firmware(): void
+    {
+        $detect = fn (string $vendor, string $product = '', string $tag = '', string $model = '') => \PaulBonnette\ServerKit\Setup\Platform::detect(compact('vendor', 'product', 'tag', 'model'));
+
+        $this->assertSame('digitalocean', $detect('DigitalOcean', 'Droplet'));
+        $this->assertSame('hetzner', $detect('Hetzner', 'vServer'));
+        $this->assertSame('aws', $detect('Amazon EC2', 'm5.large'));
+        $this->assertSame('gcp', $detect('Google', 'Google Compute Engine'));
+        $this->assertSame('azure', $detect('Microsoft Corporation', 'Virtual Machine', '7783-7084-3265-9085-8269-3286-77'));
+        $this->assertSame('own-hardware', $detect('', '', '', 'Raspberry Pi 3 Model B Rev 1.2'));
+        $this->assertNull($detect('QEMU', 'Standard PC (Q35 + ICH9, 2009)'), 'a generic guest says nothing');
+        $this->assertNull($detect('Microsoft Corporation', 'Virtual Machine'), 'Hyper-V without Azure\'s tag is not Azure');
+    }
+
+    private function repo(array $providers): ServerRepository
+    {
+        $base = require __DIR__.'/../../config/server-kit.php';
+        $base['servers'] = [
+            'vault' => ['host' => '198.51.100.7', 'user' => 'admin', 'type' => 'sftp-backup'] + (isset($providers['vault']) ? ['provider' => $providers['vault']] : []),
+            'web' => ['host' => '203.0.113.9', 'user' => 'deploy', 'backup_to' => 'vault'] + (isset($providers['web']) ? ['provider' => $providers['web']] : []),
+            'shop' => ['host' => '203.0.113.10', 'user' => 'deploy', 'backup_to' => 'vault'] + (isset($providers['shop']) ? ['provider' => $providers['shop']] : []),
+        ];
+
+        return new ServerRepository($base);
+    }
+
+    private function platform(\PaulBonnette\ServerKit\Servers\Server $server, string $vendor = 'DigitalOcean', string $product = 'Droplet'): \PaulBonnette\ServerKit\Health\Result
+    {
+        return (new \PaulBonnette\ServerKit\Health\Checks\Platform)->evaluate($server, new Output("vendor={$vendor}\nproduct={$product}\ntag=\nmodel="));
+    }
+
+    public function test_a_vault_on_the_platform_of_its_sources_fails(): void
+    {
+        $repo = $this->repo(['vault' => 'digitalocean', 'web' => 'digitalocean', 'shop' => 'hetzner']);
+
+        $web = $this->platform($repo->find('web'));
+        $this->assertSame(Status::Fail, $web->status);
+        $this->assertStringContainsString('the same platform as its vault vault', $web->message);
+
+        $vault = $this->platform($repo->find('vault'));
+        $this->assertSame(Status::Fail, $vault->status);
+        $this->assertStringContainsString('web push here', $vault->message);
+        $this->assertStringNotContainsString('shop', $vault->message);
+
+        $shop = $this->platform($repo->find('shop'), 'Hetzner', 'vServer');
+        $this->assertSame(Status::Ok, $shop->status);
+        $this->assertStringContainsString('on hetzner, not the platform of vault', $shop->message);
+    }
+
+    public function test_the_platform_is_read_when_env_does_not_say_and_compared_when_it_does(): void
+    {
+        // Nothing in .env for the vault: the source can't be compared, and is told what to add.
+        $repo = $this->repo(['web' => 'digitalocean']);
+        $web = $this->platform($repo->find('web'));
+        $this->assertSame(Status::Warn, $web->status);
+        $this->assertStringContainsString("can't compare with vault", $web->message);
+
+        // The firmware beats nothing, but not .env: a line that is wrong is said.
+        $wrong = $this->platform($this->repo(['web' => 'hetzner', 'vault' => 'aws'])->find('web'));
+        $this->assertSame(Status::Warn, $wrong->status);
+        $this->assertStringContainsString('says hetzner, but this server is on digitalocean', $wrong->message);
+
+        // A guest that doesn't say who made it, and no line: asked for.
+        $unknown = $this->platform($this->repo([])->find('vault'), 'QEMU', 'Standard PC');
+        $this->assertSame(Status::Warn, $unknown->status);
+        $this->assertStringContainsString("can't tell which hosting platform", $unknown->message);
+        $this->assertStringContainsString('SERVER_KIT_n_PROVIDER=NAME', $unknown->hint);
+    }
+
+    public function test_only_vaults_and_their_sources_are_asked_where_they_are(): void
+    {
+        $check = new \PaulBonnette\ServerKit\Health\Checks\Platform;
+        $repo = $this->repo([]);
+
+        $this->assertTrue($check->applies($repo->find('web')));
+        $this->assertTrue($check->applies($repo->find('vault')));
+        $this->assertFalse($check->applies($this->server()), 'a server that pushes nowhere');
+    }
+
+    public function test_a_source_is_not_let_in_to_a_vault_on_its_own_platform(): void
+    {
+        config(['server-kit.servers' => [
+            'vault' => ['host' => '198.51.100.7', 'user' => 'admin', 'type' => 'sftp-backup', 'provider' => 'hetzner'],
+            'web' => ['host' => '203.0.113.9', 'user' => 'deploy', 'backup_to' => 'vault', 'provider' => 'Hetzner'],
+        ]]);
+
+        $this->artisan('server:vault', ['--server' => 'vault', '--add' => 'web', '--key' => '/nonexistent.pub', '--no-interaction' => true])
+            ->expectsOutputToContain('both on hetzner')
+            ->assertFailed();
+    }
 }

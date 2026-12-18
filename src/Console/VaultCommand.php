@@ -98,6 +98,12 @@ class VaultCommand extends Command
 
     private function add(ServerRepository $servers, Ssh $ssh, \PaulBonnette\ServerKit\Servers\Server $vault, string $source): int
     {
+        $pushing = $servers->find($source);
+        if ($pushing !== null && ($platform = \PaulBonnette\ServerKit\Setup\Platform::declared($vault)) !== null && $platform === \PaulBonnette\ServerKit\Setup\Platform::declared($pushing)) {
+            $this->components->error("{$source} and the vault {$vault->name} are both on {$platform}: one outage or one lost account would take the backups with the server. Put the vault on another hosting platform, then try again. (If a PROVIDER line in .env is wrong, correct it.)");
+
+            return self::FAILURE;
+        }
         if (($file = (string) $this->option('key')) === '') {
             $this->components->error('Which key? The one made on the source for these backups: --key=FILE.pub');
 

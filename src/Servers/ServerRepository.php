@@ -94,6 +94,9 @@ final class ServerRepository
                 throw new InvalidArgumentException("Server '{$server->name}' has BACKUP_TO={$to} (SERVER_KIT_n_BACKUP_TO in .env), which isn't a server of type sftp-backup. Name one, or remove the line.");
             }
             $sources[$to][] = $server->host;
+            $config = $server->config;
+            $config['backup_vault'] = ['name' => $to, 'provider' => $servers[$to]->setting('provider')];
+            $servers[$server->name] = $server->withConfig($config);
         }
         foreach ($servers as $name => $server) {
             if ($server->app !== 'vault') {
@@ -106,6 +109,7 @@ final class ServerRepository
             $config = $server->config;
             $config['firewall']['sources']['backup-sources'] = array_values(array_unique($addresses));
             $config['vault']['sources'] = array_keys(array_filter($servers, fn (Server $s) => $s->setting('backup_to') === $name));
+            $config['vault']['source_providers'] = array_map(fn (string $source) => $servers[$source]->setting('provider'), array_combine($config['vault']['sources'], $config['vault']['sources']));
             $servers[$name] = $server->withConfig($config);
         }
 
@@ -265,6 +269,9 @@ final class ServerRepository
         $interfaces = [...(in_array('gpio', $words('apt_install'), true) ? ['i2c', 'spi'] : []), ...$words('interfaces')];
         if ($interfaces !== []) {
             $config['pi']['interfaces'] = array_values(array_unique([...(array) ($config['pi']['interfaces'] ?? []), ...$interfaces]));
+        }
+        if (isset($entry['provider'])) {   // SERVER_KIT_n_PROVIDER: the hosting platform it is on (digitalocean, hetzner...)
+            $config['provider'] = strtolower(trim((string) $entry['provider']));
         }
         if (isset($entry['backup_to'])) {   // SERVER_KIT_n_BACKUP_TO: the vault (a server of type sftp-backup) it pushes backups to
             $config['backup_to'] = strtolower(trim((string) $entry['backup_to']));

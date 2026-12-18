@@ -462,6 +462,7 @@ return [
             Checks\UnattendedUpgrades::class,
             Checks\Services::class,
             Checks\VaultClients::class,
+            Checks\Platform::class,
         ],
         'laravel' => [
             Checks\OperatingSystem::class,
@@ -493,6 +494,7 @@ return [
             Checks\BackupAge::class,
             Checks\OffsiteAge::class,
             Checks\RestoreTest::class,
+            Checks\Platform::class,
             Checks\Dns::class,
             Checks\Caddy::class,
             Checks\Certificate::class,

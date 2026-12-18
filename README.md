@@ -427,7 +427,7 @@ composer server vault --server=vault --remove=website                  # lock it
 composer server vault --server=vault --restore=website                 # restore-check now
 ```
 
-Put the vault on another provider or account than the servers it protects, or one outage or one stolen login takes both.
+**Another platform.** Put the vault on another hosting platform than the servers it protects, or one outage or one lost account takes both. `health` checks it: it reads who made the server from its firmware (DigitalOcean, Hetzner, AWS, Google, Azure, Vultr and a few more; nothing is looked up elsewhere), or you say it with `SERVER_KIT_n_PROVIDER=hetzner` in .env, which you need for a host it can't tell. A vault on the same platform as a source fails the `platform` check, and `composer server vault --add` refuses it. Another account on the same platform doesn't count: one outage still takes both.
 
 ## Your servers live in `.env`
 
