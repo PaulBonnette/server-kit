@@ -127,6 +127,10 @@ composer server run test -- "cd /var/www/server-kit-testapp && printf %s 'choose
 
 To try a Sail project by hand, give it the two files under [Its own commands](docs/REFERENCE.md#its-own-commands) and deploy it with Docker running. To see a refusal, break a test, commit, push and deploy: the server must be left as it was. The selftest itself switches these checks off.
 
+## Certificates through the DNS provider
+
+Not covered by the selftest: it needs a real domain on Cloudflare and an API token. By hand, on a droplet: put `SERVER_KIT_n_DNS=cloudflare` and `SERVER_KIT_n_DNS_TOKEN` in `.env`, deploy, then check that the site opens with no warning, that `health` passes `caddy` and `dns-token`, that port 80 is closed, and that a wrong token is refused with a clear message. Then `composer server edit NAME --dns=-`, deploy, and Caddy is back on port 443 certificates.
+
 ## Backups: offsite copy and restore test
 
 On a real Laravel server (a droplet is enough; the offsite storage can be a Spaces bucket or any SFTP login):

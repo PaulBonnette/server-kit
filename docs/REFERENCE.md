@@ -251,6 +251,39 @@ Setup gives each app its own Caddy file (`/etc/caddy/sites/<alias>.caddy`), its 
 
 **One entry per machine:** entries with the same `HOST` and SSH port are one machine, so they must agree about it. If their `USER`, `TYPE`, `IDENTITY` or `SSH_FROM` differ, every command stops when `.env` loads, naming the entries and the line to make the same. Leaving a setting out in one of them is fine. `composer server user` updates every entry for the machine when it switches the login.
 
+## Certificates behind a firewall
+
+Normally Let's Encrypt checks your domain by connecting to the server on port 443, so the server must be reachable from the internet. A server on your own network, or behind a firewall you don't want to open, can't pass that. It can still get a certificate every browser trusts, with no warning, through your domain's DNS: Caddy proves it owns the domain by adding a record there, so nothing connects in.
+
+You need:
+
+- A domain whose DNS is on **Cloudflare** (the free plan is enough). If it is registered elsewhere (Namecheap, Network Solutions...), keep it there and change its nameservers to the two Cloudflare gives you. Only Cloudflare is supported for now.
+- A Cloudflare API token limited to that one zone: My Profile → API Tokens → Create Token → Custom, with **Zone → Zone → Read** and **Zone → DNS → Edit**, for the zone of your domain.
+
+```bash
+composer server edit shop --dns=cloudflare --dns-token=THE_TOKEN
+composer server deploy shop
+```
+
+In `.env` that is two lines (the token is never shown by server-kit):
+
+```
+SERVER_KIT_1_DNS=cloudflare
+SERVER_KIT_1_DNS_TOKEN=...
+```
+
+The domain can point at a private address such as `192.168.1.50`: the certificate doesn't depend on where it points. Make its record **DNS only** (the grey cloud) so people reach your server, not Cloudflare's proxy. Anyone who should open the site needs to reach that address: your network, or a VPN.
+
+**What deploy does on the server:**
+
+- Replaces Debian's Caddy, which has no DNS plugins, with one built by Caddy's own download service that has the Cloudflare plugin. Debian's is kept beside it, so `apt upgrade` doesn't put it back. When Debian's Caddy later becomes newer, the next `setup` or `deploy` builds the plugin version again, and `health` warns until then. (amd64 and arm64.)
+- Keeps the token in `/etc/caddy/dns.env`, readable only by root and Caddy, and gives it to Caddy as an environment variable. It is removed again when no app on the server uses it.
+- Writes the site with `tls` through Cloudflare, asking Cloudflare's own DNS to confirm the record. Port 80 stays closed. The first certificate takes a minute or two, so deploy waits up to three.
+
+**What health checks:** `caddy` (the plugin is there, the token file is private, Debian's Caddy isn't newer) and `dns-token` (Cloudflare still accepts the token, and it reaches your domain's zone). A token that was revoked or too narrow is found now, not when a renewal fails.
+
+All the apps on one server share one token, so give each the same token (one that can edit all their zones). To go back to Let's Encrypt over port 443: `composer server edit shop --dns=-` and deploy.
+
 ## Types and config
 
 A server's type says what it is. server-kit grows one type at a time:

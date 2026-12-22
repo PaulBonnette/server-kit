@@ -40,12 +40,21 @@ class Caddy extends Check
     {
         $names = implode(' ', array_map([self::class, 'arg'], self::names($server)));
         $home = self::arg(self::HOME);
+        $provider = Provision::dnsChallenge($server);
+        $dns = $provider === null ? '' : <<<DNS
+        echo "dns_module=\$(caddy list-modules 2>/dev/null | grep -cx '".Provision::DNS_PROVIDERS[$provider]['module']."' || true)"
+        echo "dns_token=\$(asroot grep -c '^".Provision::DNS_PROVIDERS[$provider]['variable']."=.' ".Provision::DNS_TOKEN_FILE." 2>/dev/null || true)"
+        echo "dns_mode=\$(asroot stat -c '%a %U:%G' ".Provision::DNS_TOKEN_FILE." 2>/dev/null)"
+        echo "caddy_version=\$(caddy version 2>/dev/null | awk '{print \$1}' | sed 's/^v//')"
+        echo "default_version=\$([ -x /usr/bin/caddy.default ] && /usr/bin/caddy.default version 2>/dev/null | awk '{print \$1}' | sed 's/^v//')"
+        DNS;
 
         return <<<SH
         command -v caddy >/dev/null || { echo "installed=no"; exit 0; }
         echo "state=\$(bus systemctl is-active caddy 2>/dev/null)"
         echo "restart=\$(bus systemctl show -p Restart --value caddy 2>/dev/null)"
         echo "now=\$(date +%s)"
+        {$dns}
         [ -n "{$names}" ] || exit 0
         echo "access_log=\$(cat /etc/caddy/Caddyfile /etc/caddy/sites/*.caddy 2>/dev/null | grep -c 'output file /var/log/caddy/access.log' || true)"
         log=\$(asroot journalctl -u caddy --since '-24h' --no-pager -o cat 2>&1 || true)
@@ -86,6 +95,24 @@ class Caddy extends Check
             $results[] = Result::warn("systemd won't restart Caddy if it stops")->withHint($hint);
         }
 
+        $provider = Provision::dnsChallenge($server);
+        if ($provider !== null && ! $output->needsSudo()) {
+            $label = Provision::DNS_PROVIDERS[$provider]['name'];
+            if ((int) ($p['dns_module'] ?? 0) === 0) {
+                $results[] = Result::fail("Caddy has no {$label} plugin, so it can't get certificates through {$label}'s DNS")->withHint($hint);
+            }
+            if ((int) ($p['dns_token'] ?? 0) === 0) {
+                $results[] = Result::fail("the {$label} token is missing on the server (".Provision::DNS_TOKEN_FILE.')')->withHint($hint);
+            } elseif (($p['dns_mode'] ?? '640 root:caddy') !== '640 root:caddy') {
+                $results[] = Result::warn(Provision::DNS_TOKEN_FILE." is {$p['dns_mode']}: only root and Caddy may read the {$label} token (640 root:caddy)")->withHint($hint);
+            }
+            $have = (string) ($p['caddy_version'] ?? '');
+            $debian = (string) ($p['default_version'] ?? '');
+            if ($have !== '' && $debian !== '' && version_compare($have, $debian, '<')) {
+                $results[] = Result::warn("Caddy with the {$label} plugin is {$have}, but Debian's Caddy is {$debian}: it misses that update's fixes")->withHint($hint);
+            }
+        }
+
         $names = self::names($server);
         if ($names === []) {
             $results[] = Result::ok();
@@ -115,7 +142,7 @@ class Caddy extends Check
 
                 continue;   // the www. counterpart is only there when its DNS was ready
             }
-            $results[] = $result = self::certificate($name, $p, $now, $min);
+            $results[] = $result = self::certificate($name, $p, $now, $min, $provider);
             if ($result->status === Status::Ok) {
                 $texts[] = $result->message;
             }
@@ -125,7 +152,7 @@ class Caddy extends Check
     }
 
     /** One name's certificate: days left, and failed attempts to get or renew it. */
-    private static function certificate(string $name, array $p, int $now, int $min): Result
+    private static function certificate(string $name, array $p, int $now, int $min, ?string $provider = null): Result
     {
         $expires = (int) ($p["expires_{$name}"] ?? 0);
         $errors = (int) ($p["errors_{$name}"] ?? 0);
@@ -133,7 +160,9 @@ class Caddy extends Check
         $failing = $errors > 0
             ? " {$errors} failed attempt".($errors === 1 ? '' : 's').' to get or renew it in the last 24h'.($lastError !== '' ? ": {$lastError}" : '')
             : '';
-        $why = "Let's Encrypt must reach this server on port 443 directly, and {$name} must point here.";
+        $why = $provider !== null
+            ? "The certificate is made through ".Provision::DNS_PROVIDERS[$provider]['name']."'s DNS: its token must be valid and allowed to edit {$name}'s zone (see the dns-token check). Why: composer server run -- sudo journalctl -u caddy -n 30"
+            : "Let's Encrypt must reach this server on port 443 directly, and {$name} must point here.";
 
         if ($expires === 0) {
             return Result::warn("no certificate for {$name} yet.".$failing)->withHint($why);

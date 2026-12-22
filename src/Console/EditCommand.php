@@ -32,6 +32,8 @@ class EditCommand extends Command
         {--identity= : SSH key file to log in with ("-" to clear)}
         {--database= : Its database: postgresql, mysql, mariadb or sqlite ("-" for its type\'s)}
         {--db-password= : The app\'s database password ("-" to clear; with no options, asked without echo)}
+        {--dns= : Get its certificate through a DNS provider, so no inbound port is needed: cloudflare ("-" for Let\'s Encrypt over port 443)}
+        {--dns-token= : The DNS provider\'s API token ("-" to clear; never shown)}
         {--forget-key : Forget the saved SSH host key (after rebuilding the server)}';
 
     protected $description = 'Change a server\'s settings in .env (address, user, domain, ...)';
@@ -49,7 +51,12 @@ class EditCommand extends Command
         'identity' => ['IDENTITY', 'SSH key file ("-" for your usual keys)'],
         'database' => ['DATABASE', 'Database: postgresql, mysql, mariadb or sqlite ("-" for its type\'s)'],
         'db-password' => ['DB_PASSWORD', 'Database password'],
+        'dns' => ['DNS', 'DNS provider for its certificate: cloudflare ("-" for none)'],
+        'dns-token' => ['DNS_TOKEN', 'DNS provider API token'],
     ];
+
+    /** Values that are never shown. */
+    private const SECRET = ['db-password', 'dns-token'];
 
     /** Asked in a terminal when no option is given (the rest stay option-only). */
     private const ASKED = ['host', 'user', 'port', 'url', 'db-password', 'type', 'tags', 'branch'];
@@ -131,13 +138,16 @@ class EditCommand extends Command
         self::loadServersFrom($content, (string) $server->setting('home', ''));
 
         foreach ($new as $field => $value) {
-            if ($field === 'db-password') {   // never shown
+            if (in_array($field, self::SECRET, true)) {   // never shown
                 $this->components->task('.env: db-password '.($value === '' ? 'cleared' : 'changed'), fn () => true);
 
                 continue;
             }
             $was = $current[$field] === '' ? '(none)' : $current[$field];
             $this->components->task(".env: {$field} {$was} → ".($value === '' ? '(none)' : $value), fn () => true);
+        }
+        if (isset($new['dns']) || isset($new['dns-token'])) {
+            $this->line("  Deploy to put it on the server: composer server deploy {$name}");
         }
         if (isset($new['alias']) || isset($new['db-password'])) {
             $this->line("<fg=yellow>!</> The database name ({$name}), user ({$name}_user) and password are used only when deploy makes the app's .env. If {$name} already has one, it keeps the old ones.");
@@ -181,6 +191,8 @@ class EditCommand extends Command
             'branch' => $server->branch,
             'identity' => (string) $server->identity,
             'db-password' => (string) $server->setting('app.database_password'),
+            'dns' => (string) $server->setting('app.dns'),
+            'dns-token' => (string) $server->setting('app.dns_token'),
         ];
     }
 
@@ -206,12 +218,12 @@ class EditCommand extends Command
 
     private static function normalize(string $field, string $value): string
     {
-        if ($value === '-' && in_array($field, ['url', 'tags', 'identity', 'db-password', 'database'], true)) {
+        if ($value === '-' && in_array($field, ['url', 'tags', 'identity', 'db-password', 'database', 'dns', 'dns-token'], true)) {
             return '';
         }
 
         return match ($field) {
-            'alias', 'type', 'host', 'database' => strtolower($value),
+            'alias', 'type', 'host', 'database', 'dns' => strtolower($value),
             'url' => $value === '' ? '' : strtolower((string) preg_replace('#^https?://#i', '', rtrim($value, '/'))),
             'tags' => implode(',', array_filter(array_map('trim', explode(',', strtolower($value))))),
             default => $value,
@@ -235,6 +247,8 @@ class EditCommand extends Command
             'db-password' => $value === '' ? null : self::passwordProblem($value),
             'database' => $value === '' || in_array($value, [...array_keys(\PaulBonnette\ServerKit\Setup\Database::SERVICES), 'sqlite'], true)
                 ? null : "{$value} isn't a database: postgresql, mysql, mariadb or sqlite.",
+            'dns' => $value === '' || isset(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS[$value]) ? null : "{$value} isn't a DNS provider server-kit can use: ".implode(', ', array_keys(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS)).'.',
+            'dns-token' => $value === '' || preg_match('/^[A-Za-z0-9_-]{20,100}$/', $value) ? null : "That doesn't look like an API token (letters, digits, - and _ only, no spaces or quotes). Copy it again from the DNS provider.",
             'identity' => $value === '' || ! preg_match('/[\x00-\x1f]/', $value) ? null : 'That isn\'t a file path.',
             default => null,
         };

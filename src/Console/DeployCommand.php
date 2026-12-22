@@ -406,7 +406,7 @@ class DeployCommand extends Command
             $log = $this->remote($ssh, $server, SiteCheck::caddyLog($host), quiet: true);
             $lines = array_map(fn (string $l) => substr($l, 6), preg_grep('/^caddy=/', preg_split('/\R/', (string) $log)));
             [$state, $why] = SiteCheck::certificate($lines);
-            if ($state === 'failed' || $waited >= 60) {
+            if ($state === 'failed' || $waited >= (\PaulBonnette\ServerKit\Setup\Provision::dnsChallenge($server) !== null ? 180 : 60)) {
                 $this->line("<fg=red>✗</> <options=bold>{$server->url}</> doesn't work: {$what}.");
                 $this->line('  '.($state === 'failed' ? $why : 'Caddy is still getting it: look again in a few minutes with composer server info'));
 

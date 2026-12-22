@@ -31,6 +31,17 @@ final class Provision
         'pdo_sqlite' => 'sqlite3', 'sqlite3' => 'sqlite3',
     ];
 
+    /**
+     * DNS providers Caddy can get certificates through (SERVER_KIT_n_DNS): the plugin to build in, and the
+     * variable its token is given to Caddy in.
+     */
+    public const DNS_PROVIDERS = [
+        'cloudflare' => ['name' => 'Cloudflare', 'module' => 'dns.providers.cloudflare', 'package' => 'github.com/caddy-dns/cloudflare', 'variable' => 'CLOUDFLARE_API_TOKEN'],
+    ];
+
+    /** Where the token is kept on the server: readable only by root and Caddy. */
+    public const DNS_TOKEN_FILE = '/etc/caddy/dns.env';
+
     private const PRELUDE = <<<'SH'
     set -e
     asroot() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
@@ -298,7 +309,7 @@ final class Provision
         $web = match (self::webServer($server)) {
             'caddy' => $host !== '' && $server->path !== null
                 ? 'Caddy serving '.self::siteUrl($server).' once its DNS points here'.(self::alias($host) !== null && self::sitePort($server) === 443 ? ' (and '.self::alias($host).' too, if it does)' : '')
-                    .(self::sitePort($server) === 80 ? ': plain http, no certificate' : ': certificate over port 443, renews itself'.($server->setting('app.http_redirect', true) && self::sitePort($server) === 443 ? '; port 80 only redirects to https' : ''))
+                    .(self::sitePort($server) === 80 ? ': plain http, no certificate' : (self::dnsChallenge($server) !== null ? ": certificate through ".self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS, renews itself" : ': certificate over port 443, renews itself').($server->setting('app.http_redirect', true) && self::sitePort($server) === 443 ? '; port 80 only redirects to https' : ''))
                 : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder",
             'nginx' => 'nginx with its default site (no HTTPS: that comes with caddy in the services of its type)',
             default => 'no web server (neither caddy nor nginx is in the services of its type)',
@@ -408,6 +419,7 @@ final class Provision
         $address = $port === 443 ? '' : ":{$port}";   // appended to the domain
         $plain = $port === 80;
 
+        $challenge = self::dnsChallenge($server);
         $site = '';
         $wwwStep = '';
         $dnsStep = '';
@@ -423,7 +435,12 @@ final class Provision
             }
             [$dns, $found] = Dns::check($host, $server);
             $dnsStep = 'step='.Dns::describe($dns, $host, $found, $server);
-            if (in_array($dns, [Dns::ELSEWHERE, Dns::NONE, Dns::PROXIED], true) && $server->setting('app.dns_check', true)) {
+            if ($challenge !== null) {
+                // The certificate is made through the DNS provider, so where the domain points doesn't matter to it (a LAN address is fine).
+                $dnsStep = 'step='.($found === []
+                    ? "{$host} has no DNS record yet: add an A record for it ({$server->host}, or the address people reach it at). The certificate doesn't need one"
+                    : "{$host} → ".implode(', ', $found).' (its certificate comes through '.self::DNS_PROVIDERS[$challenge]['name']."'s DNS: where it points doesn't matter to that)");
+            } elseif (in_array($dns, [Dns::ELSEWHERE, Dns::NONE, Dns::PROXIED], true) && $server->setting('app.dns_check', true)) {
                 $dnsStep = 'step=! '.Dns::describe($dns, $host, $found, $server);
                 $idle = "step=! {$host} is left out of Caddy until it points here, so no certificate attempts fail. Deploy again once it does";
                 $host = '';
@@ -441,7 +458,8 @@ final class Provision
             CADDY;
         $scheme = $plain ? 'http://' : '';
         $portPart = $port === 443 || $plain ? '' : $address;
-        $tlsLine = $plain ? '' : "\n\timport tls-443";
+        $tlsImport = $challenge !== null ? "tls-{$challenge}" : 'tls-443';
+        $tlsLine = $plain ? '' : "\n\timport {$tlsImport}";
         // Only for a site on the default port: http://domain then has one obvious place to go.
         $redirect = $port === 443 && $server->setting('app.http_redirect', true);
         $hsts = $redirect ? "\n\theader ?Strict-Transport-Security \"max-age=31536000\"" : '';
@@ -481,7 +499,7 @@ final class Provision
 
                     {$alias} {
                     \tredir https://{$host}{uri} permanent{$hsts}
-                    \timport tls-443
+                    \timport {$tlsImport}
                     }
 
                     CADDY;
@@ -495,10 +513,16 @@ final class Provision
             }
         }
 
+        // The same for every app on the server, so each way to get a certificate is here, and a site file picks its own.
+        $dnsSnippets = '';
+        foreach (self::DNS_PROVIDERS as $key => $provider) {
+            $dnsSnippets .= "\n(tls-{$key}) {\n\ttls {\n\t\tdns {$key} {env.{$provider['variable']}}\n\t\tresolvers 1.1.1.1 1.0.0.1\n\t}\n}\n";
+        }
         $caddyfile = escapeshellarg(<<<CADDY
         # Written by server-kit (setup and deploy): changes here are replaced.
         # One file a site in /etc/caddy/sites, one for each app server-kit sets up on this server.
-        # Certificates come from Let's Encrypt over port 443 (TLS-ALPN). Port 80 is only in a site file that says so.
+        # Certificates come from Let's Encrypt over port 443 (TLS-ALPN), or through a DNS provider (SERVER_KIT_n_DNS):
+        # each site file says which. Port 80 is only in a site file that says so.
         {
         \tauto_https disable_redirects
         }
@@ -510,6 +534,7 @@ final class Provision
         \t\t}
         \t}
         }
+        {$dnsSnippets}
 
         import /etc/caddy/sites/*.caddy
 
@@ -524,20 +549,33 @@ final class Provision
         $conflict = $site !== '' ? self::siteConflictScript($server) : '';
         $shownScheme = $plain ? 'http' : 'https';
         $shownPort = $port === 443 ? '' : ":{$port}";
-        $shownCert = $plain ? 'plain http, no certificate' : "certificate from Let's Encrypt over port 443, renews itself";
+        $shownCert = match (true) {
+            $plain => 'plain http, no certificate',
+            $challenge !== null => "certificate from Let's Encrypt through ".self::DNS_PROVIDERS[$challenge]['name']."'s DNS, no inbound port needed, renews itself",
+            default => "certificate from Let's Encrypt over port 443, renews itself",
+        };
+        $plugin = $challenge !== null ? str_replace('$SERVER', $server->name, self::caddyPlugin($challenge))."\n".self::dnsToken($server, $challenge) : '';
+        // No app on this server uses the token any more: it goes.
+        $tokenCleanup = $challenge !== null ? '' : <<<'SH'
+        if [ -f /etc/caddy/dns.env ] && ! asroot grep -qs 'import tls-cloudflare' /etc/caddy/sites/*.caddy; then
+          asroot rm -f /etc/caddy/dns.env; restart=yes
+          echo "step=no app here uses a DNS token any more: /etc/caddy/dns.env removed"
+        fi
+        SH;
         $logSetup = $keep === null ? '' : self::accessLogSetup($keep);
 
         return self::PRELUDE.<<<SH
         command -v caddy >/dev/null || apt_get install --no-install-recommends caddy >/dev/null
         restart=no
         reload=no
+        {$plugin}
 
         # Caddy reaches PHP-FPM's socket and the app's files through the www-data group.
         if ! id -nG caddy | grep -qw www-data; then asroot usermod -aG www-data caddy; restart=yes; fi
 
         # systemd starts Caddy again if it stops.
         dropin=/etc/systemd/system/caddy.service.d/server-kit.conf
-        want=\$(printf '[Service]\nRestart=on-failure\nRestartSec=5s')
+        want=\$(printf '[Service]\nRestart=on-failure\nRestartSec=5s\nEnvironmentFile=-/etc/caddy/dns.env')
         if [ "\$(cat \$dropin 2>/dev/null)" != "\$want" ]; then
           asroot install -d /etc/systemd/system/caddy.service.d
           printf '%s\n' "\$want" | asroot tee \$dropin >/dev/null
@@ -577,6 +615,7 @@ final class Provision
           reload=yes
         fi
         rm -f "\$newmain" "\$newsite" "\$oldmain" "\$oldsite"
+        {$tokenCleanup}
 
         # No certificate for the domain yet: a restart makes Caddy try again now, not
         # after its back-off (up to hours after failed tries). The site isn't working
@@ -1150,10 +1189,16 @@ final class Provision
         if ($server->app !== 'laravel') {
             return null;
         }
+        if (($problem = self::dnsProblem($server)) !== null) {
+            return $problem;
+        }
         $port = self::sitePort($server);
         $mine = ['host' => self::siteHost($server)];
         $same = array_filter($all, fn (Server $o) => $o->name !== $server->name && $o->host === $server->host && $o->app === 'laravel');
         foreach ($same as $other) {
+            if (self::dnsChallenge($other) !== null && self::dnsChallenge($server) !== null && $other->setting('app.dns_token') !== $server->setting('app.dns_token')) {
+                return "{$server->name} and {$other->name} are both on {$server->host} but have different DNS tokens, and Caddy there has one. Give both the same token (one that can edit the zones of both domains): composer server edit {$server->name} --dns-token=THE_TOKEN";
+            }
             if ($other->path !== null && $other->path === $server->path) {
                 return "{$server->name} and {$other->name} would both put their app in {$server->path}: their sources have the same name. Rename one project, or use a different folder name for the copy.";
             }
@@ -1164,7 +1209,7 @@ final class Provision
         if (self::webServer($server) === 'nginx' && $port !== 443) {
             return "{$server->name} is a nginx server: it serves port 443 only for now. Remove :{$port} from its SERVER_KIT_n_SOURCE.";
         }
-        if ($port !== 443 && $port !== 80 && self::siteHost($server) !== '') {
+        if ($port !== 443 && $port !== 80 && self::siteHost($server) !== '' && self::dnsChallenge($server) === null) {
             foreach ([$server, ...$same] as $o) {
                 if (self::sitePort($o) === 443) {
                     return null;
@@ -1175,6 +1220,101 @@ final class Provision
         }
 
         return null;
+    }
+
+    /** The DNS provider this app's certificate is got through (a key of DNS_PROVIDERS), or null: Let's Encrypt over port 443. */
+    public static function dnsChallenge(Server $server): ?string
+    {
+        $provider = strtolower(trim((string) $server->setting('app.dns', '')));
+
+        return isset(self::DNS_PROVIDERS[$provider]) ? $provider : null;
+    }
+
+    /** What is wrong with SERVER_KIT_n_DNS and its token, in plain words, or null. */
+    public static function dnsProblem(Server $server): ?string
+    {
+        $provider = strtolower(trim((string) $server->setting('app.dns', '')));
+        $token = (string) $server->setting('app.dns_token', '');
+        $name = $server->name;
+        if ($provider === '' && $token === '') {
+            return null;
+        }
+        if ($provider === '') {
+            return "{$name} has a DNS token in .env but no SERVER_KIT_n_DNS saying which provider it is for. Run: composer server edit {$name} --dns=cloudflare";
+        }
+        if (! isset(self::DNS_PROVIDERS[$provider])) {
+            return "{$name}: the DNS provider '{$provider}' isn't supported (cloudflare is). To go back to certificates over port 443, run: composer server edit {$name} --dns=-";
+        }
+        $label = self::DNS_PROVIDERS[$provider]['name'];
+        if ($token === '') {
+            return "{$name} gets its certificate through {$label}'s DNS but has no token. In {$label}: My Profile → API Tokens → Create Token, with Zone → Zone → Read and Zone → DNS → Edit for the domain's zone. Then run: composer server edit {$name} --dns-token=THE_TOKEN";
+        }
+        if (! preg_match('/^[A-Za-z0-9_-]{20,100}$/', $token)) {
+            return "The {$label} token for {$name} doesn't look like one (letters, digits, - and _ only, no spaces or quotes). Copy it again from {$label}, then run: composer server edit {$name} --dns-token=THE_TOKEN";
+        }
+
+        return null;
+    }
+
+    /**
+     * Caddy with the DNS provider's plugin. Debian's Caddy has none, so Caddy's own build service makes one
+     * with it, kept beside Debian's (dpkg-divert and update-alternatives, as Caddy's documentation says), so
+     * `apt upgrade` doesn't put the plain one back. Made again when Debian's Caddy gets newer than it.
+     */
+    private static function caddyPlugin(string $provider): string
+    {
+        return strtr(<<<'SH'
+        command -v curl >/dev/null || apt_get install --no-install-recommends curl >/dev/null
+        caddy_version() { "$1" version 2>/dev/null | awk '{print $1}' | sed 's/^v//'; }
+        need=no
+        if ! caddy list-modules 2>/dev/null | grep -qx '__MODULE__'; then need=yes
+        elif [ -x /usr/bin/caddy.default ] && dpkg --compare-versions "$(caddy_version /usr/bin/caddy)" lt "$(caddy_version /usr/bin/caddy.default)"; then need=yes
+        fi
+        if [ "$need" = yes ]; then
+          arch=$(dpkg --print-architecture)
+          case "$arch" in amd64|arm64) ;; *) echo "error=no Caddy with the __NAME__ plugin is built for $arch: use certificates over port 443 instead (composer server edit __ME__ --dns=-)"; exit 1 ;; esac
+          tmp=$(mktemp)
+          if ! curl -fsSL -m 300 -o "$tmp" "https://caddyserver.com/api/download?os=linux&arch=$arch&p=__PACKAGE__"; then
+            rm -f "$tmp"; echo "error=couldn't download Caddy with the __NAME__ plugin from caddyserver.com: check that the server can reach it, then run this again"; exit 1
+          fi
+          chmod 755 "$tmp"
+          if ! "$tmp" list-modules 2>/dev/null | grep -qx '__MODULE__'; then rm -f "$tmp"; echo "error=the Caddy downloaded has no __NAME__ plugin"; exit 1; fi
+          if [ ! -e /usr/bin/caddy.default ]; then asroot dpkg-divert --divert /usr/bin/caddy.default --rename /usr/bin/caddy >/dev/null; fi
+          asroot install -m 755 "$tmp" /usr/bin/caddy.custom; rm -f "$tmp"
+          asroot update-alternatives --install /usr/bin/caddy caddy /usr/bin/caddy.default 10 >/dev/null
+          asroot update-alternatives --install /usr/bin/caddy caddy /usr/bin/caddy.custom 50 >/dev/null
+          restart=yes
+          echo "step=Caddy with the __NAME__ plugin installed (Debian's own Caddy is kept beside it)"
+        else
+          echo "step=Caddy has the __NAME__ plugin"
+        fi
+        SH, [
+            '__MODULE__' => self::DNS_PROVIDERS[$provider]['module'],
+            '__PACKAGE__' => self::DNS_PROVIDERS[$provider]['package'],
+            '__NAME__' => self::DNS_PROVIDERS[$provider]['name'],
+            '__ME__' => '$SERVER',
+        ]);
+    }
+
+    /** The token in a file only root and Caddy can read; systemd gives it to Caddy as a variable. */
+    private static function dnsToken(Server $server, string $provider): string
+    {
+        $variable = escapeshellarg(self::DNS_PROVIDERS[$provider]['variable']);
+        $token = escapeshellarg((string) $server->setting('app.dns_token'));
+        $file = self::DNS_TOKEN_FILE;
+        $name = self::DNS_PROVIDERS[$provider]['name'];
+
+        return <<<SH
+        newtoken=\$(mktemp)
+        printf '%s=%s\n' {$variable} {$token} > "\$newtoken"
+        if ! asroot cmp -s "\$newtoken" {$file} 2>/dev/null || [ "\$(asroot stat -c '%a %U:%G' {$file} 2>/dev/null)" != "640 root:caddy" ]; then
+          asroot install -d -m 755 /etc/caddy
+          asroot install -m 640 -o root -g caddy "\$newtoken" {$file}
+          restart=yes
+          echo "step=the {$name} token is in {$file} (only root and Caddy can read it)"
+        fi
+        rm -f "\$newtoken"
+        SH;
     }
 
     /** The domain Caddy serves, from SERVER_KIT_n_URL ('' when none). */

@@ -497,6 +497,7 @@ return [
             Checks\Platform::class,
             Checks\Dns::class,
             Checks\Caddy::class,
+            Checks\DnsToken::class,
             Checks\Certificate::class,
             Checks\HttpOk::class,
             Checks\Exposed::class,

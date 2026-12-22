@@ -114,7 +114,7 @@ For example:
 
 ### The website
 
-- **HTTPS certificates:** requested, installed and renewed by themselves. The certificate's private key is made on your server and stays there.
+- **HTTPS certificates:** requested, installed and renewed by themselves. The certificate's private key is made on your server and stays there. Behind a firewall, or on your own network, they come through Cloudflare's DNS instead, so no port needs to be open to the internet and browsers still show no warning. See [Certificates behind a firewall](docs/REFERENCE.md#certificates-behind-a-firewall).
 - **Rights kept apart:** the app user owns your code, and the web server can write only the folders Laravel needs.
 - **Only `index.php` runs,** so an uploaded `.php` file never does.
 - **Database:** installed to answer only its own server, and your app is pointed at it.
