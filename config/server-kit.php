@@ -340,6 +340,324 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Software recipes
+    |--------------------------------------------------------------------------
+    | Vendor software that isn't in Ubuntu, or that you want newer. A server picks recipes by name in .env:
+    |     SERVER_KIT_1_SOFTWARE=ibm-i-odbc,ffmpeg          (or: composer server edit shop --software=ibm-i-odbc,ffmpeg)
+    | `setup` installs them (run it again to upgrade a repository's packages), and `health` checks each one:
+    | packages installed, pinned file unchanged, files and commands working, services running, nothing newer.
+    | Taking a name out of the list doesn't uninstall it.
+    |
+    | A recipe has ONE source:
+    |   'packages' only   Ubuntu's own repository
+    |   'apt_repo'        a vendor's signed repository: ['key' => https address, 'line' => 'deb [arch=...] https://... suite component']
+    |                     ({codename}, {release} and {arch} become noble, 24.04, amd64). The key is kept for that repository
+    |                     alone. A line with trusted=yes is refused: use 'deb' for a vendor with no signature.
+    |                     Optional 'fingerprint' pins the key itself. A list of repositories works too.
+    |   'deb'             ['url' => ..., 'sha256' => ...]: one file, installed only if it is the file that was tested
+    |   'zip'             ['url' => ..., 'sha256' => ..., 'to' => '/opt/...']
+    | A pinned file doesn't update by itself: change the url and sha256 together when you have tested the new one.
+    | Also: 'packages' (Ubuntu packages, installed first), 'arch' and 'os' (where it works: setup refuses elsewhere),
+    | 'php' (PHP extensions to install and check), 'services' (enabled and checked), 'env' (variables for apt, such as
+    | ACCEPT_EULA), 'touch' (files made before installing), 'after' (commands run as root after a pinned file is
+    | installed), 'auto_update' (let the automatic security updates take this repository too), 'odbc_driver'
+    | (registered in odbcinst.ini when the package didn't), 'ldconfig' (libraries folder).
+    |
+    | 'checks': 'files' (must exist; * and ? allowed), 'run' (command => text its output must contain),
+    | 'tcp' (setting => port: the server must reach it; the address is that setting in .env, for example
+    | SERVER_KIT_1_IBMI_HOST). Your own recipes go here too; `composer server config` copies this section.
+    | Every address and checksum below was checked in December 2026 (see TESTING.md); vendors move things, so check
+    | the vendor's own instructions again before relying on one.
+    */
+    'software' => [
+
+        // ---- Databases and their drivers
+        'ibm-i-odbc' => [   // IBM i / Db2 for i from PHP (pdo_odbc) or Python (pyodbc). IBM's repository is unsigned: the file is pinned.
+            'arch' => ['amd64'],
+            'packages' => ['unixodbc'],
+            'deb' => [
+                'package' => 'ibm-iaccess',
+                'url' => 'https://public.dhe.ibm.com/software/ibmi/products/odbc/debs/dists/1.1.0/main/binary-amd64/ibm-iaccess-1.1.0.29-1.0.amd64.deb',
+                'sha256' => 'e60e968d2cee96b2851964456f5b31ab990b1aa47d8f2399607809f7d4514f58',
+            ],
+            'odbc_driver' => ['name' => 'IBM i Access ODBC Driver', 'library' => '/opt/ibm/iaccess/lib64/libcwbodbc.so'],
+            'php' => ['pdo_odbc'],
+            'checks' => [
+                'files' => ['/opt/ibm/iaccess/lib64/libcwbodbc.so'],
+                'run' => ['odbcinst -q -d' => 'IBM i Access ODBC Driver'],
+                'tcp' => ['ibmi_host' => 8471],   // optional: SERVER_KIT_n_IBMI_HOST is where your IBM i is
+            ],
+        ],
+        'microsoft-odbc' => [   // SQL Server from PHP (pdo_odbc) or Python (pyodbc). Naming it accepts Microsoft's licence terms.
+            'os' => ['ubuntu'],
+            'arch' => ['amd64', 'arm64'],
+            'apt_repo' => [
+                'key' => 'https://packages.microsoft.com/keys/microsoft.asc',
+                'line' => 'deb [arch=amd64,arm64] https://packages.microsoft.com/ubuntu/{release}/prod {codename} main',
+            ],
+            'packages' => ['unixodbc', 'msodbcsql18'],
+            'env' => ['ACCEPT_EULA' => 'Y'],
+            'php' => ['pdo_odbc'],
+            'checks' => ['run' => ['odbcinst -q -d' => 'ODBC Driver 18 for SQL Server']],
+        ],
+        'oracle-instantclient' => [   // Oracle from PHP (oci8) or Python. Oracle's licence applies. The file is pinned: Oracle replaces it at the same address, so a new one is refused until you check it and change the sha256.
+            'arch' => ['amd64'],
+            'packages' => ['libaio1t64', 'unzip'],
+            'zip' => [
+                'url' => 'https://download.oracle.com/otn_software/linux/instantclient/instantclient-basiclite-linuxx64.zip',
+                'sha256' => 'c36bd3c341cf194fed0a1b71cbd66bfcd37a9d12e1bcfb2c841def272bc9446a',
+                'to' => '/opt/oracle',
+            ],
+            'ldconfig' => '/opt/oracle/instantclient_*',
+            'checks' => ['files' => ['/opt/oracle/instantclient_*/libclntsh.so']],
+        ],
+        'postgresql-client' => [   // a newer psql, pg_dump and friends than Ubuntu ships (for the server itself, list postgresql-17)
+            'apt_repo' => [
+                'key' => 'https://www.postgresql.org/media/keys/ACCC4CF8.asc',
+                'line' => 'deb https://apt.postgresql.org/pub/repos/apt {codename}-pgdg main',
+            ],
+            'packages' => ['postgresql-client-17'],
+            'auto_update' => true,
+            'checks' => ['run' => ['psql --version' => 'psql (PostgreSQL) 17']],
+        ],
+        'mysql-client' => [   // a current MySQL 8.4 LTS client
+            'os' => ['ubuntu'],
+            'apt_repo' => [
+                'key' => 'https://repo.mysql.com/RPM-GPG-KEY-mysql-2023',
+                'line' => 'deb https://repo.mysql.com/apt/ubuntu {codename} mysql-8.4-lts mysql-tools',
+            ],
+            'packages' => ['mysql-client'],
+            'auto_update' => true,
+            'checks' => ['run' => ['mysql --version' => 'Ver 8.4']],
+        ],
+        'mongodb' => [   // MongoDB 8.0 server. Add your own users and bindings: it listens on localhost only until you change that.
+            'os' => ['ubuntu'],
+            'arch' => ['amd64', 'arm64'],
+            'apt_repo' => [
+                'key' => 'https://www.mongodb.org/static/pgp/server-8.0.asc',
+                'line' => 'deb [arch=amd64,arm64] https://repo.mongodb.org/apt/ubuntu {codename}/mongodb-org/8.0 multiverse',
+            ],
+            'packages' => ['mongodb-org'],
+            'services' => ['mongod'],
+            'checks' => ['run' => ['mongod --version' => 'db version v8.0']],
+        ],
+        'redis' => [   // a current Redis, newer than Ubuntu's
+            'apt_repo' => [
+                'key' => 'https://packages.redis.io/gpg',
+                'line' => 'deb https://packages.redis.io/deb {codename} main',
+            ],
+            'packages' => ['redis'],
+            'services' => ['redis-server'],
+            'checks' => ['run' => ['redis-server --version' => 'Redis server']],
+        ],
+        'influxdb' => [   // time-series storage, for example a Pi's sensor readings
+            'apt_repo' => [
+                'key' => 'https://repos.influxdata.com/influxdata-archive.key',
+                'line' => 'deb https://repos.influxdata.com/debian stable main',
+            ],
+            'packages' => ['influxdb2'],
+            'services' => ['influxdb'],
+            'checks' => ['run' => ['influxd version' => 'InfluxDB']],
+        ],
+        'elasticsearch' => [   // search for Laravel Scout. Elastic's licence applies. It makes its own password on install: read it, then configure it before relying on it.
+            'arch' => ['amd64', 'arm64'],
+            'apt_repo' => [
+                'key' => 'https://artifacts.elastic.co/GPG-KEY-elasticsearch',
+                'line' => 'deb https://artifacts.elastic.co/packages/8.x/apt stable main',
+            ],
+            'packages' => ['elasticsearch'],
+            'checks' => ['files' => ['/usr/share/elasticsearch/bin/elasticsearch']],
+        ],
+        'meilisearch' => [   // search for Laravel Scout. Its apt repository is unsigned, so the release .deb is pinned. It needs its own configuration before it runs.
+            'arch' => ['amd64'],
+            'deb' => [
+                'package' => 'meilisearch',
+                'url' => 'https://github.com/meilisearch/meilisearch/releases/download/v1.60.2/meilisearch.deb',
+                'sha256' => '1c6e565cfad712853667ca466d6bde086047a1c958105b9e7701c3d1b3e886b6',
+            ],
+            'checks' => ['run' => ['meilisearch --version' => 'meilisearch']],
+        ],
+        'rabbitmq' => [   // message queues: Erlang and the server, both from RabbitMQ's own repositories
+            'os' => ['ubuntu'],
+            'apt_repo' => [
+                [
+                    'key' => 'https://github.com/rabbitmq/signing-keys/releases/download/3.0/cloudsmith.rabbitmq-erlang.E495BB49CC4BBE5B.key',
+                    'line' => 'deb https://deb1.rabbitmq.com/rabbitmq-erlang/ubuntu/{codename} {codename} main',
+                ],
+                [
+                    'key' => 'https://github.com/rabbitmq/signing-keys/releases/download/3.0/cloudsmith.rabbitmq-server.9F4587F226208342.key',
+                    'line' => 'deb https://deb1.rabbitmq.com/rabbitmq-server/ubuntu/{codename} {codename} main',
+                ],
+            ],
+            'packages' => [
+                'erlang-base', 'erlang-asn1', 'erlang-crypto', 'erlang-eldap', 'erlang-ftp', 'erlang-inets', 'erlang-mnesia',
+                'erlang-os-mon', 'erlang-parsetools', 'erlang-public-key', 'erlang-runtime-tools', 'erlang-snmp', 'erlang-ssl',
+                'erlang-syntax-tools', 'erlang-tftp', 'erlang-tools', 'erlang-xmerl', 'rabbitmq-server',
+            ],
+            'services' => ['rabbitmq-server'],
+            'checks' => ['run' => ['rabbitmqctl version' => '.']],
+        ],
+
+        // ---- Documents, images and media (Ubuntu's own packages)
+        'ffmpeg' => [
+            'packages' => ['ffmpeg'],
+            'checks' => ['run' => ['ffmpeg -version' => 'ffmpeg version']],
+        ],
+        'imagemagick' => [   // image and PDF processing (PHP imagick). Ubuntu's ImageMagick blocks PDFs in /etc/ImageMagick-6/policy.xml until you allow them.
+            'packages' => ['imagemagick', 'ghostscript'],
+            'php' => ['imagick'],
+            'checks' => ['run' => ['convert -version' => 'ImageMagick', 'gs --version' => '.']],
+        ],
+        'libreoffice' => [   // Word and Excel to PDF, headless
+            'packages' => ['libreoffice-writer', 'libreoffice-calc'],
+            'checks' => ['run' => ['soffice --headless --version' => 'LibreOffice']],
+        ],
+        'tesseract' => [   // reading text from scans and PDFs
+            'packages' => ['tesseract-ocr', 'poppler-utils'],
+            'checks' => ['run' => ['tesseract --version' => 'tesseract', 'pdftotext -v' => 'pdftotext']],
+        ],
+        'google-chrome' => [   // PDFs and screenshots (Browsershot, Puppeteer). Google's terms apply.
+            'arch' => ['amd64'],
+            'touch' => ['/etc/default/google-chrome'],   // keeps Chrome from adding its own copy of this repository
+            'apt_repo' => [
+                'key' => 'https://dl.google.com/linux/linux_signing_key.pub',
+                'line' => 'deb [arch=amd64] https://dl.google.com/linux/chrome/deb/ stable main',
+            ],
+            'packages' => ['google-chrome-stable'],
+            'auto_update' => true,
+            'checks' => ['run' => ['google-chrome --version' => 'Google Chrome']],
+        ],
+        'wkhtmltopdf' => [   // PDFs from HTML (Snappy). The project is no longer developed: keep it away from untrusted HTML.
+            'arch' => ['amd64'],
+            'deb' => [
+                'package' => 'wkhtmltox',
+                'url' => 'https://github.com/wkhtmltopdf/packaging/releases/download/0.12.6.1-3/wkhtmltox_0.12.6.1-3.jammy_amd64.deb',
+                'sha256' => '4f723b2691ad8638a9df960e0421d346d7315083e3583a334f33362280ddba15',
+            ],
+            'checks' => ['run' => ['wkhtmltopdf --version' => 'wkhtmltopdf 0.12.6']],
+        ],
+        'clamav' => [   // virus-scanning uploads (it downloads its signatures after install)
+            'packages' => ['clamav', 'clamav-freshclam'],
+            'services' => ['clamav-freshclam'],
+            'checks' => ['run' => ['clamscan --version' => 'ClamAV']],
+        ],
+
+        // ---- Reaching and running things
+        'docker' => [   // Docker Engine. Careful: a published container port bypasses the ufw firewall rules.
+            'os' => ['ubuntu'],
+            'arch' => ['amd64', 'arm64'],
+            'apt_repo' => [
+                'key' => 'https://download.docker.com/linux/ubuntu/gpg',
+                'line' => 'deb [arch={arch}] https://download.docker.com/linux/ubuntu {codename} stable',
+            ],
+            'packages' => ['docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-buildx-plugin', 'docker-compose-plugin'],
+            'services' => ['docker'],
+            'checks' => ['run' => ['docker --version' => 'Docker version']],
+        ],
+        'tailscale' => [   // private access to a server behind a firewall. Then, once: sudo tailscale up
+            'os' => ['ubuntu'],
+            'apt_repo' => [
+                'key' => 'https://pkgs.tailscale.com/stable/ubuntu/{codename}.noarmor.gpg',
+                'line' => 'deb https://pkgs.tailscale.com/stable/ubuntu {codename} main',
+            ],
+            'packages' => ['tailscale'],
+            'services' => ['tailscaled'],
+            'auto_update' => true,
+            'checks' => ['run' => ['tailscale version' => '.']],
+        ],
+        'cloudflared' => [   // Cloudflare Tunnel: a site from behind a firewall with no open port. Then: cloudflared service install TOKEN
+            'apt_repo' => [
+                'key' => 'https://pkg.cloudflare.com/cloudflare-main.gpg',
+                'line' => 'deb https://pkg.cloudflare.com/cloudflared any main',
+            ],
+            'packages' => ['cloudflared'],
+            'auto_update' => true,
+            'checks' => ['run' => ['cloudflared --version' => 'cloudflared version']],
+        ],
+        'nginx-mainline' => [   // a newer nginx than Ubuntu's. Not beside Caddy: both want port 443.
+            'os' => ['ubuntu'],
+            'apt_repo' => [
+                'key' => 'https://nginx.org/keys/nginx_signing.key',
+                'line' => 'deb https://nginx.org/packages/mainline/ubuntu {codename} nginx',
+            ],
+            'packages' => ['nginx'],
+            'auto_update' => true,
+            'checks' => ['run' => ['nginx -v' => 'nginx/']],
+        ],
+        'python-deadsnakes' => [   // a Python newer or older than Ubuntu's, from the deadsnakes archive
+            'os' => ['ubuntu'],
+            'apt_repo' => [
+                'key' => 'https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xF23C5A6CF475977595C89F51BA6932366A755776',
+                'line' => 'deb https://ppa.launchpadcontent.net/deadsnakes/ppa/ubuntu {codename} main',
+            ],
+            'packages' => ['python3.13', 'python3.13-venv'],
+            'checks' => ['run' => ['python3.13 --version' => 'Python 3.13']],
+        ],
+        'mosquitto' => [   // MQTT: messages between sensors and servers
+            'packages' => ['mosquitto', 'mosquitto-clients'],
+            'services' => ['mosquitto'],
+            'checks' => ['run' => ['mosquitto -h' => 'mosquitto version']],
+        ],
+
+        // ---- Monitoring
+        'node-exporter' => [   // server metrics for Prometheus. Port 9100 stays closed unless you open it.
+            'packages' => ['prometheus-node-exporter'],
+            'services' => ['prometheus-node-exporter'],
+            'checks' => ['run' => ['curl -s http://127.0.0.1:9100/metrics' => 'node_cpu_seconds_total']],
+        ],
+        'grafana' => [   // dashboards
+            'apt_repo' => [
+                'key' => 'https://apt.grafana.com/gpg.key',
+                'line' => 'deb https://apt.grafana.com stable main',
+            ],
+            'packages' => ['grafana'],
+            'services' => ['grafana-server'],
+            'checks' => ['files' => ['/usr/sbin/grafana-server']],
+        ],
+        'datadog-agent' => [   // hosted monitoring. It runs only after you give it your key in /etc/datadog-agent/datadog.yaml.
+            'arch' => ['amd64', 'arm64'],
+            'apt_repo' => [
+                'key' => 'https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public',
+                'line' => 'deb https://apt.datadoghq.com/ stable 7',
+            ],
+            'packages' => ['datadog-agent'],
+            'checks' => ['files' => ['/opt/datadog-agent/bin/agent/agent']],
+        ],
+
+        // ---- Tools for scripts and backups
+        'aws-cli' => [   // S3 and other AWS tools. The zip is replaced at the same address on every release: a newer one is refused until you check it and change the sha256.
+            'arch' => ['amd64'],
+            'packages' => ['unzip'],
+            'zip' => [
+                'url' => 'https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip',
+                'sha256' => '814ff4b326b77832924082ce5b23a562795d56972db977a6fe0a64ff683c7129',
+                'to' => '/opt/awscli',
+            ],
+            'after' => ['/opt/awscli/aws/install --update'],
+            'checks' => ['run' => ['aws --version' => 'aws-cli/2']],
+        ],
+        'rclone' => [   // syncing files to cloud storage
+            'arch' => ['amd64'],
+            'deb' => [
+                'package' => 'rclone',
+                'url' => 'https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-linux-amd64.deb',
+                'sha256' => '4518e2fe43af85d241153f03e85e0fc16f52d89c07425fc500cfa23b8b59d108',
+            ],
+            'checks' => ['run' => ['rclone version' => 'rclone v1.76']],
+        ],
+        'litestream' => [   // continuous backup of SQLite databases to cloud storage. Configure /etc/litestream.yml, then enable its service.
+            'arch' => ['amd64'],
+            'deb' => [
+                'package' => 'litestream',
+                'url' => 'https://github.com/benbjohnson/litestream/releases/download/v0.5.21/litestream-0.5.21-linux-x86_64.deb',
+                'sha256' => 'af7f16bf7d5783e464c4d52375c46081ad0b91dd69430f2defeae30fb96c26fd',
+            ],
+            'checks' => ['run' => ['litestream version' => 'v0.5']],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Python application (types with 'app' => 'python')
     |--------------------------------------------------------------------------
     | The project folder is /srv/apps/ plus the name of SERVER_KIT_n_SOURCE; its virtualenv is '{path}/{venv}'.
@@ -484,6 +802,7 @@ return [
             Checks\Php::class,
             Checks\Composer::class,
             Checks\Node::class,
+            Checks\Software::class,
             Checks\AppEnvironment::class,
             Checks\PushHook::class,
             Checks\Deployed::class,
@@ -523,6 +842,7 @@ return [
             Checks\Services::class,
             Checks\RaspberryPi::class,
             Checks\Python::class,
+            Checks\Software::class,
             Checks\PythonUnits::class,
             Checks\EnvValues::class,
             Checks\Jobs::class,

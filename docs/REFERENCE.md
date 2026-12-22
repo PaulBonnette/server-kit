@@ -284,6 +284,34 @@ The domain can point at a private address such as `192.168.1.50`: the certificat
 
 All the apps on one server share one token, so give each the same token (one that can edit all their zones). To go back to Let's Encrypt over port 443: `composer server edit shop --dns=-` and deploy.
 
+## Software recipes
+
+Vendor software that isn't in Ubuntu (or that you want newer): an ODBC driver, Chrome for PDFs, Docker, Tailscale, a newer PostgreSQL client. Pick it per server in `.env`, and `setup` installs it and `health` checks it:
+
+```
+SERVER_KIT_1_SOFTWARE=ibm-i-odbc,ffmpeg
+SERVER_KIT_1_IBMI_HOST=192.168.1.50      # optional: where your IBM i is, so health can check it is reachable
+```
+
+```bash
+composer server setup shop
+composer server edit shop --software=ibm-i-odbc,ffmpeg     # the same thing, from the command line
+```
+
+Thirty recipes ship as examples under `software` in `config/server-kit.php` (read the comment above them for every setting): IBM i and Microsoft ODBC drivers, Oracle Instant Client, PostgreSQL and MySQL clients, MongoDB, Redis, InfluxDB, Elasticsearch, Meilisearch, RabbitMQ, FFmpeg, ImageMagick, LibreOffice, Tesseract, Chrome, wkhtmltopdf, ClamAV, Docker, Tailscale, cloudflared, nginx, Python from deadsnakes, Mosquitto, node exporter, Grafana, Datadog, AWS CLI, rclone and Litestream. Your own go in the same section.
+
+How it stays safe:
+
+- A recipe has one source: Ubuntu's packages, a vendor's **signed** apt repository (its key is kept for that repository alone, `signed-by`), or a **pinned file** (`url` and `sha256`). A file whose checksum isn't the one you tested is refused and nothing is installed.
+- A repository with `trusted=yes` is refused. IBM's, for one, has no signature, so its `.deb` is pinned instead.
+- Nothing is piped into a shell. Names, paths and addresses in a recipe are checked before they reach a script.
+- A pinned file doesn't update by itself. To move to a newer one, test it, then change `url` and `sha256` together.
+- Taking a name out of the list doesn't uninstall anything.
+
+`health` shows one `software` line per server: packages installed, the pinned file is the one installed, the files and commands the recipe names work (`checks`), services run, the addresses it needs are reachable from the server, and a **warning** when the vendor's repository has a newer version (fix: `composer server setup NAME`).
+
+A recipe is only as current as its addresses: vendors move files and rotate keys. When `setup` says it can't download something, it says which address, and the recipe is the place to change it.
+
 ## Types and config
 
 A server's type says what it is. server-kit grows one type at a time:

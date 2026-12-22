@@ -272,6 +272,20 @@ final class ServerRepository
         if ($interfaces !== []) {
             $config['pi']['interfaces'] = array_values(array_unique([...(array) ($config['pi']['interfaces'] ?? []), ...$interfaces]));
         }
+        if (($software = \PaulBonnette\ServerKit\Setup\Software::names($entry['software'] ?? null)) !== []) {
+            // SERVER_KIT_n_SOFTWARE: recipes under 'software' in the config. Their PHP extensions (php-odbc...) join the app's.
+            $config['software_use'] = $software;
+            if ($app === 'laravel') {
+                $recipes = array_filter(array_map(fn ($n) => $config['software'][$n] ?? null, $software), 'is_array');
+                $config['standards']['php']['extensions'] = array_values(array_unique([
+                    ...(array) ($config['standards']['php']['extensions'] ?? []),
+                    ...\PaulBonnette\ServerKit\Setup\Software::phpExtensions($recipes),
+                ]));
+            }
+        }
+        if (isset($entry['ibmi_host'])) {   // SERVER_KIT_n_IBMI_HOST: the IBM i the ODBC driver talks to, which health tries to reach
+            $config['software_env']['ibmi_host'] = trim((string) $entry['ibmi_host']);
+        }
         if (isset($entry['provider'])) {   // SERVER_KIT_n_PROVIDER: the hosting platform it is on (digitalocean, hetzner...)
             $config['provider'] = strtolower(trim((string) $entry['provider']));
         }

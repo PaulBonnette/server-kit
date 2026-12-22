@@ -26,7 +26,7 @@ final class Provision
     /** Extension => Debian/Ubuntu package suffix (php-<suffix>) where the names differ. */
     private const EXTENSION_PACKAGES = [
         'dom' => 'xml', 'simplexml' => 'xml', 'xml' => 'xml', 'xmlreader' => 'xml', 'xmlwriter' => 'xml', 'xsl' => 'xml',
-        'pdo_mysql' => 'mysql', 'mysqli' => 'mysql', 'mysqlnd' => 'mysql',
+        'pdo_mysql' => 'mysql', 'mysqli' => 'mysql', 'mysqlnd' => 'mysql', 'pdo_odbc' => 'odbc',
         'pdo_pgsql' => 'pgsql', 'pgsql' => 'pgsql',
         'pdo_sqlite' => 'sqlite3', 'sqlite3' => 'sqlite3',
     ];
@@ -51,6 +51,12 @@ final class Provision
     }
 
     SH;
+
+    /** The start every setup script has: stop on an error, `asroot` and `apt_get`. */
+    public static function prelude(): string
+    {
+        return self::PRELUDE;
+    }
 
     /** Who and where: os id/version, user, sudo, and the address this connection comes from. */
     public static function inspect(): string
@@ -1175,6 +1181,10 @@ final class Provision
      */
     public static function hostProblem(Server $server, array $all): ?string
     {
+        if (($problem = Software::problem($server)) !== null) {
+            return $problem;
+        }
+
         // One Python project per machine, so that separate projects can't interfere with each other over the GPIO pins
         // and buses. Programs that share the hardware go in one project, which has to coordinate them itself.
         if ($server->app === 'python') {

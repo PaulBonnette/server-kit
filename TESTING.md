@@ -155,3 +155,16 @@ Two droplets (the vault, and a source), your computer's address in `SERVER_KIT_S
 6. Try to break in: from the source, `sftp -P 2222 bk-SOURCE@vault` then `ls` (nothing), `rm`, `rename`: all refused. From anywhere else, port 2222 doesn't answer.
 
 The unit tests run the vault script on temporary folders (ingest, rotation, status, alerts, restore, the hostile dump) and check the generated sshd settings, units and setup script (`bash -n`); sshd, systemd, the chroot and the firewall are only exercised on a real server.
+
+## Software recipes
+
+The unit tests check every example recipe (`tests/Unit/SoftwareTest.php`): it is valid, its script passes `bash -n`, and a recipe with an unsigned repository, a missing checksum or shell characters is refused.
+
+The scripts were also run, as root, in a fresh Ubuntu 26.04 container (`sk-fresh-ubuntu`): ibm-i-odbc (twice, the second changes nothing), ffmpeg, rclone, wkhtmltopdf, tailscale, docker, postgresql-client, google-chrome and mosquitto installed; the `software` health command read ibm-i-odbc, rclone, tailscale and ffmpeg correctly. Not run for real: the other recipes, and anything with systemd services (a container has none).
+
+By hand on a droplet:
+
+1. `SERVER_KIT_n_SOFTWARE=ibm-i-odbc,tailscale` in `.env`, then `composer server setup NAME`. Every recipe says `step=NAME installed`. Run it again: nothing is downloaded again.
+2. `composer server health NAME`: the `software` line is Pass. Set `SERVER_KIT_n_IBMI_HOST` to an address that doesn't answer: Fail, saying so.
+3. A pinned file with the wrong `sha256` in `config/server-kit.php`: setup stops with "the file downloaded is not the one pinned" and installs nothing.
+4. Addresses in the recipes were checked in December 2026. Check again before relying on a recipe: the Redis key answered 403 to a script once (a browser may be fine), MySQL's `mysql-8.4-lts` suite and Datadog's key are as the vendors document them but were not installed here.

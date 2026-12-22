@@ -17,7 +17,7 @@ final class Fixes
     /** Which part of setup puts a check right. A check not listed here gets all of setup, which asks about each part. */
     private const SECTIONS = [
         'fail2ban' => 'base', 'auto-updates' => 'base', 'time' => 'base',
-        'admin' => 'app', 'app-user' => 'app', 'caddy' => 'app', 'dns-token' => 'app', 'composer' => 'app', 'node' => 'app', 'php' => 'app',
+        'admin' => 'app', 'app-user' => 'app', 'caddy' => 'app', 'dns-token' => 'app', 'software' => 'app', 'composer' => 'app', 'node' => 'app', 'php' => 'app',
         'python' => 'app', 'queue' => 'app', 'storage' => 'app',
         'firewall' => 'firewall',
     ];

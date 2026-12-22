@@ -32,6 +32,7 @@ class EditCommand extends Command
         {--identity= : SSH key file to log in with ("-" to clear)}
         {--database= : Its database: postgresql, mysql, mariadb or sqlite ("-" for its type\'s)}
         {--db-password= : The app\'s database password ("-" to clear; with no options, asked without echo)}
+        {--software= : Software recipes to install (comma separated, "-" for none): see software in config/server-kit.php}
         {--dns= : Get its certificate through a DNS provider, so no inbound port is needed: cloudflare ("-" for Let\'s Encrypt over port 443)}
         {--dns-token= : The DNS provider\'s API token ("-" to clear; never shown)}
         {--forget-key : Forget the saved SSH host key (after rebuilding the server)}';
@@ -51,6 +52,7 @@ class EditCommand extends Command
         'identity' => ['IDENTITY', 'SSH key file ("-" for your usual keys)'],
         'database' => ['DATABASE', 'Database: postgresql, mysql, mariadb or sqlite ("-" for its type\'s)'],
         'db-password' => ['DB_PASSWORD', 'Database password'],
+        'software' => ['SOFTWARE', 'Software recipes, comma separated ("-" for none)'],
         'dns' => ['DNS', 'DNS provider for its certificate: cloudflare ("-" for none)'],
         'dns-token' => ['DNS_TOKEN', 'DNS provider API token'],
     ];
@@ -146,6 +148,9 @@ class EditCommand extends Command
             $was = $current[$field] === '' ? '(none)' : $current[$field];
             $this->components->task(".env: {$field} {$was} → ".($value === '' ? '(none)' : $value), fn () => true);
         }
+        if (isset($new['software'])) {
+            $this->line("  Setup installs it: composer server setup {$name}. (Software taken out of this list stays installed.)");
+        }
         if (isset($new['dns']) || isset($new['dns-token'])) {
             $this->line("  Deploy to put it on the server: composer server deploy {$name}");
         }
@@ -191,6 +196,7 @@ class EditCommand extends Command
             'branch' => $server->branch,
             'identity' => (string) $server->identity,
             'db-password' => (string) $server->setting('app.database_password'),
+            'software' => implode(',', (array) $server->setting('software_use', [])),
             'dns' => (string) $server->setting('app.dns'),
             'dns-token' => (string) $server->setting('app.dns_token'),
         ];
@@ -218,12 +224,13 @@ class EditCommand extends Command
 
     private static function normalize(string $field, string $value): string
     {
-        if ($value === '-' && in_array($field, ['url', 'tags', 'identity', 'db-password', 'database', 'dns', 'dns-token'], true)) {
+        if ($value === '-' && in_array($field, ['url', 'tags', 'identity', 'db-password', 'database', 'dns', 'dns-token', 'software'], true)) {
             return '';
         }
 
         return match ($field) {
             'alias', 'type', 'host', 'database', 'dns' => strtolower($value),
+            'software' => implode(',', \PaulBonnette\ServerKit\Setup\Software::names($value)),
             'url' => $value === '' ? '' : strtolower((string) preg_replace('#^https?://#i', '', rtrim($value, '/'))),
             'tags' => implode(',', array_filter(array_map('trim', explode(',', strtolower($value))))),
             default => $value,
@@ -247,6 +254,8 @@ class EditCommand extends Command
             'db-password' => $value === '' ? null : self::passwordProblem($value),
             'database' => $value === '' || in_array($value, [...array_keys(\PaulBonnette\ServerKit\Setup\Database::SERVICES), 'sqlite'], true)
                 ? null : "{$value} isn't a database: postgresql, mysql, mariadb or sqlite.",
+            'software' => ($unknown = array_diff(\PaulBonnette\ServerKit\Setup\Software::names($value), array_keys((array) config('server-kit.software', [])))) === []
+                ? null : "No software recipe called ".implode(', ', $unknown).". The recipes are: ".implode(', ', array_keys((array) config('server-kit.software', []))).'.',
             'dns' => $value === '' || isset(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS[$value]) ? null : "{$value} isn't a DNS provider server-kit can use: ".implode(', ', array_keys(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS)).'.',
             'dns-token' => $value === '' || preg_match('/^[A-Za-z0-9_-]{20,100}$/', $value) ? null : "That doesn't look like an API token (letters, digits, - and _ only, no spaces or quotes). Copy it again from the DNS provider.",
             'identity' => $value === '' || ! preg_match('/[\x00-\x1f]/', $value) ? null : 'That isn\'t a file path.',

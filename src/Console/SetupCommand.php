@@ -14,6 +14,7 @@ use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Access;
 use PaulBonnette\ServerKit\Setup\LoginAlerts;
 use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Setup\Software;
 use PaulBonnette\ServerKit\Setup\SupportedOs;
 use PaulBonnette\ServerKit\Setup\UserSetup;
 use PaulBonnette\ServerKit\Ssh\Ssh;
@@ -231,6 +232,18 @@ class SetupCommand extends Command
                 }
 
                 if ($server->app === 'laravel' && Provision::hasStats($server) && $this->remote($master, $server, Provision::stats(), timeout: 600) === null) {
+                    return self::FAILURE;
+                }
+            }
+
+            // Software recipes (SERVER_KIT_n_SOFTWARE): after PHP and the app, so their extensions are there.
+            if (($recipes = Software::install($server)) !== '') {
+                if (($problem = Software::problem($server)) !== null) {
+                    $this->components->error($problem);
+
+                    return self::FAILURE;
+                }
+                if ($this->remote($master, $server, $recipes, timeout: 3600) === null) {
                     return self::FAILURE;
                 }
             }
