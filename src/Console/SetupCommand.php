@@ -515,9 +515,20 @@ class SetupCommand extends Command
         if ($this->option('yes')) {
             return $default;
         }
-        $answer = $this->choice($title, array_values($labels), array_search($default, array_keys($labels), true));
-
-        return (string) array_search($answer, $labels, true);
+        // The list, then "Choose [0]:": only the number is shown as the default, since the labels are long.
+        $ids = array_keys($labels);
+        $fallback = (int) array_search($default, $ids, true);
+        $this->line("<options=bold>{$title}</>");
+        foreach (array_values($labels) as $i => $label) {
+            $this->line("  [{$i}] {$label}");
+        }
+        while (true) {
+            $answer = trim((string) $this->ask('Choose', (string) $fallback));
+            if (ctype_digit($answer) && isset($ids[(int) $answer])) {
+                return (string) $ids[(int) $answer];
+            }
+            $this->line('  <fg=red>✗</> Type a number from 0 to '.(count($ids) - 1).', or press Enter for '.$fallback.'.');
+        }
     }
 
     /** The project's alert settings for the chosen mode: failed logins always, root and the admin user on every login for "anytime". */
