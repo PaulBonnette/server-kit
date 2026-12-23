@@ -486,6 +486,11 @@ class DeployCommand extends Command
             if ($state === 'failed' || $waited >= (\PaulBonnette\ServerKit\Setup\Provision::dnsChallenge($server) !== null ? 180 : 60)) {
                 $this->line("<fg=red>✗</> <options=bold>{$server->url}</> doesn't work: {$what}.");
                 $this->line('  '.($state === 'failed' ? $why : 'Caddy is still getting it: look again in a few minutes with composer server info'));
+                if (Provision::dnsChallenge($server) === null) {
+                    foreach (\PaulBonnette\ServerKit\Setup\Reach::behindFirewallHint($server->name) as $hint) {
+                        $this->line('  '.$hint);
+                    }
+                }
 
                 return false;
             }

@@ -99,6 +99,14 @@ final class Dns
         return array_values(array_unique(array_filter(array_map(fn ($r) => $r['ip'] ?? $r['ipv6'] ?? null, $records))));
     }
 
+    /** Does the domain point only at private addresses (LAN, VPN)? Then nobody on the internet can reach the server by it. */
+    public static function onlyPrivate(array $ips): bool
+    {
+        $ips = array_values($ips);
+
+        return $ips !== [] && count(array_filter($ips, fn (string $ip) => self::any([$ip], self::PRIVATE))) === count($ips);
+    }
+
     /** @param  list<string>  $ips */
     private static function any(array $ips, array $ranges): bool
     {
