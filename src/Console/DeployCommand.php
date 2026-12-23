@@ -453,7 +453,7 @@ class DeployCommand extends Command
                 // A plain http site (port 80) that sends visitors to https: something else is doing it, and the site is not what was set up.
                 $to = (string) $response->header('Location');
                 if ($ok && $code >= 300 && str_starts_with((string) $server->url, 'http://') && str_starts_with(strtolower($to), 'https://')) {
-                    $this->line("  <fg=red>✗</> <options=bold>{$server->url}</> answers {$code} and sends visitors to {$to}, but this site is plain http.");
+                    $this->line("  <fg=red>✗</> <options=bold>{$server->url}</> answers {$code} and sends visitors to {$to}, even though this site is plain http.");
                     $this->redirectCauses($ssh, $server, $host);
 
                     return false;
