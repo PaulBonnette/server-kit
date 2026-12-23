@@ -37,6 +37,10 @@ final class Source
     public static function parse(string $value, ?string $base = null): self
     {
         $value = trim($value);
+        // The old way, a site's port at the end of the source: not read at all. The port belongs on the URL.
+        if (preg_match('/:(\d{1,5})$/', $value, $m)) {
+            throw new InvalidArgumentException("'{$value}' ends with a port (:{$m[1]}). A source has none: remove :{$m[1]} from SERVER_KIT_n_SOURCE. The port a site answers on goes at the end of SERVER_KIT_n_URL (example.com:{$m[1]}).");
+        }
         if (self::looksLikeFolder($value)) {
             return new self('folder', $value, null, $base);
         }

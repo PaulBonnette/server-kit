@@ -127,6 +127,26 @@ class SourceTest extends TestCase
         $this->assertFalse(method_exists(Source::class, 'port'), 'where the site answers is the URL, not the source');
     }
 
+    public function test_a_port_at_the_end_of_a_source_is_an_error_that_says_what_to_edit(): void
+    {
+        foreach (['git@github.com:you/shop.git:80', 'git@github.com:you/shop.git:4430', '~/shop:80', 'https://github.com/you/shop.git:8443'] as $value) {
+            try {
+                Source::parse($value);
+                $this->fail("{$value} was accepted");
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('remove :', $e->getMessage());
+                $this->assertStringContainsString('SERVER_KIT_n_URL', $e->getMessage());
+            }
+        }
+        $this->assertSame('shop', Source::parse('ssh://git@github.com:2222/you/shop.git')->project(), 'a port inside an address is fine');
+
+        // and a server entry with one stops everything that reads servers, naming the server
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("Server 'x'");
+        config(['server-kit.servers' => ['x' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com:80', 'source' => 'git@github.com:you/shop.git:80']]]);
+        (new ServerRepository((array) config('server-kit')))->find('x');
+    }
+
     public function test_the_port_is_read_from_the_end_of_the_url(): void
     {
         $port = [\PaulBonnette\ServerKit\Setup\Provision::class, 'urlPort'];
