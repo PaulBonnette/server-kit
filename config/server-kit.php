@@ -803,6 +803,7 @@ return [
             Checks\UnattendedUpgrades::class,
             Checks\Services::class,
             Checks\Php::class,
+            Checks\PhpFpm::class,
             Checks\Composer::class,
             Checks\Preflight::class,
             Checks\Node::class,

@@ -188,3 +188,7 @@ Not run for real: certbot against Cloudflare, certbot's renewal timer and deploy
 ## Rollback
 
 `tests/Unit/RollbackTest.php` runs the real scripts against a real git repository on this computer (ssh stands in as a local shell): deploys are noted with their migrations, the target is the deploy before the current one, rolling back twice goes further back, changes made on the server stop it, a vanished commit is said so, and the command lists, refuses with migrations in the way (`--auto`), asks, and rolls back. Not run on a real server: the sudo steps (storage owners, PHP-FPM reload) and the automatic rollback after a failed deploy (a 5xx from the site). To try it by hand: deploy, then push a commit that breaks the site (a `throw` in `routes/web.php`), deploy again: it should say the site fails and go back by itself; `composer server rollback NAME --list` shows both.
+
+## PHP-FPM pressure
+
+`tests/Unit/PhpFpmTest.php` judges what the check reads. Its shell command was run in an Ubuntu container against a real running PHP-FPM (worker count, `pm.max_children` from the pool file, worker memory), with stand-ins for `systemctl` and `journalctl` that gave it a log of three "reached pm.max_children" lines and one timed-out request. Not run with real systemd and a real log: reading the journal as root. To see it on a droplet, run a load test (for example `ab -n 2000 -c 50 https://your-site/`) with the default of 5 workers, then `composer server health NAME`.
