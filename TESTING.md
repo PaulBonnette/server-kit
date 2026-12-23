@@ -232,3 +232,5 @@ Setup questions are option lists (notifications, base, application, firewall) wi
 Failures never show an "ERROR" badge: every components->error() comes through src/Console/Components.php (bound in the service provider) and prints a red ✗ then the message. FailureLookTest checks it, and the full suite passed (486 tests). Messages that gave no way out now say what to run.
 
 The SSH-address question is a list: keep what the server allows now (when that covers this computer), only this computer, or leave the firewall. Checked on a pseudo-terminal against a stand-in server that allows a /24 range which includes this computer.
+
+Every setup list has "Leave as is" as 0. The SSH list: 1 is the existing networks (default; a warning when they leave this computer out), and "Add IP" is offered only when they do (then it is the default).

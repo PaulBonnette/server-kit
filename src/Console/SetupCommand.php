@@ -174,7 +174,7 @@ class SetupCommand extends Command
             $current = ($state['pam'] ?? 'no') === 'yes' ? 'anytime' : (($state['failed'] ?? 'no') === 'yes' ? 'failed' : 'off');
             $wanted = LoginAlerts::users($server) !== [] ? 'anytime' : (LoginAlerts::failedLogins($server) ? 'failed' : 'off');
             $mode = $this->pick('Authorization Notifications:', [
-                'leave' => $present('base') ? 'Leave as is' : null,
+                'leave' => 'Leave as is',
                 'off' => 'Disabled',
                 'failed' => 'On failed root or admin log in only',
                 'anytime' => 'Anytime root or admin log in (health checks will trigger)',
@@ -193,7 +193,7 @@ class SetupCommand extends Command
         if ($only === null) {
             $upgrade = $this->option('no-upgrade') ? 'no updates' : 'updates';
             $base = $this->pick('Set up the base:', [
-                'leave' => $present('base') ? 'Leave as is' : null,
+                'leave' => 'Leave as is',
                 'run' => ($present('base') ? 'Refresh' : 'Install').' '.$upgrade.', automatic security updates, fail2ban, time sync, cron, ufw',
             ], 'run') === 'run';
         }
@@ -201,7 +201,7 @@ class SetupCommand extends Command
         $app = $only === null || $only === 'app';
         if ($only === null) {
             $app = $this->pick('Set up the application requirements:', [
-                'leave' => $present('app') ? 'Leave as is' : null,
+                'leave' => 'Leave as is',
                 'run' => ($present('app') ? 'Refresh ' : '').$this->appPieces($server),
             ], 'run') === 'run';
         }
@@ -230,7 +230,7 @@ class SetupCommand extends Command
         $fwAnswers = null;
         if ($firewall && $only === null) {
             $firewall = $this->pick('Set up the firewall:', [
-                'leave' => $present('firewall') ? 'Leave as is' : null,
+                'leave' => 'Leave as is',
                 'run' => ($present('firewall') ? 'Update' : 'Switch on').' the rules in config',
             ], $this->firewallInSync($server, $ssh, $present('firewall')) ? 'leave' : 'run') === 'run';
         }
@@ -444,19 +444,25 @@ class SetupCommand extends Command
     private function allowSshFrom(Server $server, string $client, array $now): Server|false|null
     {
         $admin = ServerList::addresses($server->setting('firewall.sources.admin', []));
-        $keep = array_values(array_filter($now, fn ($range) => $range !== 'any' && FirewallPolicy::validAddress($range) && FirewallPolicy::inRange($client, $range)));
+        $existing = array_values(array_filter($now, fn ($range) => $range !== 'any' && FirewallPolicy::validAddress($range)));
+        $covers = array_filter($existing, fn ($range) => FirewallPolicy::inRange($client, $range)) !== [];
 
         $this->newLine();
-        $this->line("<options=bold>Who may SSH in?</> This computer is <options=bold>{$client}</>, and SERVER_KIT_SSH_FROM in .env ".($admin === [] ? 'is empty' : "lists only ".implode(', ', $admin)).', so the firewall would lock it out.');
-        $mine = $this->pick('Allow SSH from:', [
-            'keep' => $keep !== [] ? 'What the server allows now: '.implode(', ', $keep) : null,
-            'mine' => ($admin === [] ? 'Only this computer: ' : 'The .env list and this computer: ').$client,
-            'skip' => 'Nobody new: leave the firewall as it is',
-        ], $keep !== [] ? 'keep' : 'mine');
-        if ($mine === 'skip') {
+        $this->line('<options=bold>Who may SSH in?</> SERVER_KIT_SSH_FROM in .env '.($admin === [] ? 'is empty' : 'lists only '.implode(', ', $admin)).", and the firewall allows only what that lists. This computer is <options=bold>{$client}</>.");
+        $options = ['leave' => 'Leave as is: the firewall is not changed'];
+        if ($existing !== []) {
+            $options['keep'] = 'Existing networks: '.implode(', ', $existing).($covers ? '' : "  <fg=yellow>! does not include this computer ({$client})</>");
+        }
+        if ($existing === [] || ! $covers) {
+            $options['add'] = "Add {$client}".($existing !== [] ? ' to them' : ' (this computer)');
+        }
+        // Existing networks that leave this computer out would lock it out: adding it is the default then.
+        $choice = $this->pick('Allow SSH from:', $options, $existing !== [] && $covers ? 'keep' : (isset($options['add']) ? 'add' : 'keep'));
+        if ($choice === 'leave') {
             return false;
         }
-        $add = $mine === 'keep' ? $keep : [$client];
+        $add = $choice === 'keep' ? $existing : [...$existing, $client];
+        $add = array_values(array_unique($add));
 
         $env = EnvFile::pathFor($this->laravel, $server);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
