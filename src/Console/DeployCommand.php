@@ -45,6 +45,7 @@ class DeployCommand extends Command
     protected $signature = 'server:deploy
         {server-name? : Shortcut for --server}
         {--server= : Server name}
+        {--skip-ci : When the project asks for CI to have passed (before_deploy: ci), deploy without waiting for it}
         {--commit : First show what isn\'t on origin yet and, once you agree, commit all of it and push}
         {--yes : Don\'t ask: deploy what is on origin even with local changes, and give the server read-only access to the repository}';
 
@@ -221,7 +222,7 @@ class DeployCommand extends Command
         if ($server->app === 'laravel') {
             $this->newLine();
             $this->line('Installing it:');
-            if ($this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::install((string) $server->path)), timeout: 1200) === null) {
+            if ($this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::install((string) $server->path, 'deploy', $server->name)), timeout: 1200) === null) {
                 return self::FAILURE;
             }
             // Compiled views and caches made just now are the app user's: hand storage to PHP-FPM.
@@ -284,6 +285,7 @@ class DeployCommand extends Command
         try {
             $failure = (new PreDeployChecks(\PaulBonnette\ServerKit\Project::path()))
                 ->onProgress($this->checkProgress())
+                ->skipCi((bool) $this->option('skip-ci'))
                 ->run($source, $setting, is_array($assets) ? $assets : null, $this->checkStep(), $this->checkOutput(), $repo, $standards, $home);
         } catch (\RuntimeException $e) {
             $this->components->error("Couldn't check the code, so nothing was deployed: {$e->getMessage()}");

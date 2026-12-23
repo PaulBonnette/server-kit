@@ -15,6 +15,7 @@ abstract class TestCase extends Orchestra
     {
         parent::setUp();
         Dns::$resolver = fn () => ['203.0.113.9'];
+        putenv('XDG_CACHE_HOME='.sys_get_temp_dir().'/server-kit-test-cache-'.getmypid());   // check timings never land in the real ~/.cache
     }
 
     protected function tearDown(): void

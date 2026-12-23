@@ -16,16 +16,31 @@ use Symfony\Component\Process\Process;
  */
 final class PreDeployChecks
 {
-    public function __construct(private readonly string $project) {}
+    public function __construct(private readonly string $project, private readonly ?CheckTimings $timings = null) {}
 
-    /** @var (callable(string, string, int, string): void)|null event ('tick' or 'done'), the command, seconds so far, the last line it printed */
+    private function timings(): CheckTimings
+    {
+        return $this->timings ?? new CheckTimings();
+    }
+
+    /** @var (callable(string, string, int, string, ?int): void)|null event ('tick' or 'done'), the command, seconds so far, the last line it printed, how long it usually takes */
     private $progress = null;
+
+    private bool $skipCi = false;
+
+    /** Deploy without waiting for CI (before_deploy 'ci'): the standards still run, the tests are not shown to have passed. */
+    public function skipCi(bool $skip = true): self
+    {
+        $this->skipCi = $skip;
+
+        return $this;
+    }
 
     /**
      * Told while a command runs (every second: 'tick', with the last line it printed) and when it finishes ('done').
      * A long step then shows that it is working, instead of a silent minute.
      *
-     * @param  callable(string, string, int, string): void  $progress
+     * @param  callable(string, string, int, string, ?int): void  $progress
      */
     public function onProgress(callable $progress): self
     {
@@ -136,6 +151,10 @@ final class PreDeployChecks
 
             $required = self::ciRequired($setting);
             $commands = $required === null ? self::commands($setting, $dir) : [];
+            if ($required !== null && $this->skipCi) {
+                $step("!CI skipped (--skip-ci): nothing shows that this commit's tests passed");
+                $required = null;
+            }
             if ($setting === 'auto') {
                 $commands = array_values(array_filter($commands, fn (string $c) => ! ($standards->phpstan && $laravel && $c === Standards::PHPSTAN)
                     && ! (! $standards->tests && $c === 'php artisan test')));
@@ -174,6 +193,13 @@ final class PreDeployChecks
                 $phpstan || $pint => $this->setup($dir, null, ' --ignore-platform-reqs'),
                 default => [],
             };
+            $planned = [...$setup, ...($pint ? [Standards::PINT] : []), ...($phpstan ? [Standards::PHPSTAN] : []), ...$commands];
+            if ($planned !== []) {
+                $known = array_filter(array_map(fn (string $c) => $this->timings()->estimate($this->project, $c), $planned), fn ($t) => $t !== null);
+                $step($known === []
+                    ? 'first time checking this project here, so no time to expect yet: this run is timed, and the next one says how long it takes'
+                    : 'these checks usually take '.CheckTimings::say((int) array_sum($known)).' here'.(count($known) < count($planned) ? ' (some steps are new)' : ''));
+            }
             foreach ($setup as $command) {
                 if (($failure = $this->step($command, $dir, $env, $step, $live)) !== null) {
                     return $failure;
@@ -223,11 +249,19 @@ final class PreDeployChecks
     /** @return array{command: string, output: string}|null */
     private function step(string $command, string $dir, array $env, callable $step, ?callable $live): ?array
     {
-        $step($command);
+        $usually = $this->timings()->estimate($this->project, $command);
+        $step($command.($usually !== null ? ' (usually '.CheckTimings::say($usually).')' : ''));
         $began = microtime(true);
-        $output = $this->failed($command, $dir, $env, $live, $command);
-        if ($output === null && $this->progress !== null) {
-            ($this->progress)('done', $command, (int) round(microtime(true) - $began), '');
+        $output = $this->failed($command, $dir, $env, $live, $command, $usually);
+        if ($output === null) {
+            $took = (int) round(microtime(true) - $began);
+            $this->timings()->record($this->project, $command, $took);   // only a pass counts: a failure stops early
+            $this->progress !== null && ($this->progress)('done', $command, $took, '', $usually);
+        }
+
+        if ($output !== null && str_starts_with($command, 'composer install') && preg_match_all("/PHP's ([a-z0-9_]+) extension/", $output, $m) && $m[1] !== []) {
+            $names = array_values(array_unique($m[1]));
+            $output .= "\n\nThis computer's PHP lacks: ".implode(', ', $names).'. The checks run the project here, so install '.(count($names) === 1 ? 'it' : 'them').' (Ubuntu: sudo apt install '.implode(' ', array_map(fn ($n) => "php-{$n}", $names)).') and run this again.';
         }
 
         return $output === null ? null : ['command' => $command, 'output' => $output];
@@ -364,7 +398,7 @@ final class PreDeployChecks
     }
 
     /** Null when the command succeeds, else the last lines it printed. */
-    private function failed(string $command, string $dir, array $env, ?callable $live = null, ?string $announce = null): ?string
+    private function failed(string $command, string $dir, array $env, ?callable $live = null, ?string $announce = null, ?int $usually = null): ?string
     {
         $process = new Process(['sh', '-c', "exec 2>&1\n{$command}"], $dir, $env, null, self::TIMEOUT);
         $last = '';
@@ -385,7 +419,7 @@ final class PreDeployChecks
                 $seconds = (int) (microtime(true) - $started);
                 if ($announce !== null && $this->progress !== null && $seconds > $tick) {
                     $tick = $seconds;
-                    ($this->progress)('tick', $announce, $seconds, $last);
+                    ($this->progress)('tick', $announce, $seconds, $last, $usually);
                 }
             }
         } catch (ProcessTimedOutException) {

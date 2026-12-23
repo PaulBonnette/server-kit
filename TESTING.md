@@ -213,4 +213,8 @@ Not run for real: certbot against Cloudflare, certbot's renewal timer and deploy
 
 `tests/Unit/AptInstallTest.php`: a Laravel server installs its packages after PHP (script checked with `bash -n`), a Pi still takes the GPIO group, odd names and the GPIO group on a Laravel server are refused with the fix, the `apt-packages` check names what is missing, `server:edit --apt-install` and `--basic-auth` write and clear their `.env` lines (the edit option for basic auth was missing until now), and software recipes on a Pi say when one is built for another machine. Not run: apt installs on a real Laravel server or a real Pi.
 
-The skill file's "Putting code on a server" section and the refused copy tools (`scp`, `rsync`, `sftp`, `ssh`) are checked in `tests/Unit/SkillTest.php`. Not tested: an agent actually keeping to it.
+The skill file's deploy recommendation (and that nothing is forbidden) is checked in `tests/Unit/SkillTest.php`.
+
+## Check timings, --skip-ci, missing extensions
+
+`tests/Unit/PreDeployChecksTest.php`: the middle of five runs, per project; the first run says it has nothing to expect yet and the second says "usually"; `--skip-ci` lets a project that asks for CI deploy and says what was skipped. `tests/Unit/MissingExtensionTest.php` uses a real Composer project that needs an extension nobody has: the deploy script stops with the extension's name and `composer server setup NAME`, and the checks here say which extension this computer lacks. Not seen: the real server that failed on zip (it couldn't be reached from here, so why it lacked zip is not known; the standard list has always had zip).

@@ -152,7 +152,7 @@ With a `phpunit.xml` or `phpunit.xml.dist`, `php artisan test` runs. The clean c
 
 ### Its own commands
 
-Each command runs with `sh` in the clean copy, in order, and must exit 0. When the list comes from `composer.json`, the commands install what they need. (For PHPStan and Pint, server-kit installs the packages in the clean copy with your computer's Composer, ignoring missing PHP extensions.) (A list in `config/server-kit.php` gets the setup above first.) A command is stopped after 60 minutes. While a command runs you see that it is working: on a terminal one line that changes (seconds so far and the last thing it printed), otherwise a line every 30 seconds; each finished step says how long it took. Add `-v` to `deploy` or `check` to watch the output as it comes; without it you see the end of the output when something fails.
+Each command runs with `sh` in the clean copy, in order, and must exit 0. When the list comes from `composer.json`, the commands install what they need. (For PHPStan and Pint, server-kit installs the packages in the clean copy with your computer's Composer, ignoring missing PHP extensions.) (A list in `config/server-kit.php` gets the setup above first.) A command is stopped after 60 minutes. While a command runs you see that it is working: on a terminal one line that changes (seconds so far and the last thing it printed), otherwise a line every 30 seconds; each finished step says how long it took. Each command's time is kept on this computer (in `~/.cache/server-kit`, never in the project or on a server), and the middle of the last five runs is what you are told to expect: "these checks usually take about 2 minutes here" before they start, "usually 45 seconds" at each step, and "still running, 40s of 45 seconds" while it runs. The first time there is nothing to say yet, and it says so. Add `-v` to `deploy` or `check` to watch the output as it comes; without it you see the end of the output when something fails.
 
 The commands get:
 
@@ -233,6 +233,12 @@ Paths that other services call and can't type a password (a payment webhook, the
 
 Certificates are not affected: Caddy and certbot get them below the level where the password is asked.
 
+## Deploying without CI, and missing PHP extensions
+
+`before_deploy: "ci"` makes deploy wait for the commit's CI to have passed. When CI isn't running (it is off for this repository unless you start it) or you need the code on the server now: `composer server deploy NAME --skip-ci`. PHPStan and Pint still run; the tests are not shown to have passed, and it says so.
+
+If the app needs a PHP extension the server lacks, deploy stops before Composer's long message and says which one: `PHP on this server lacks what the app needs: zip`. Standard extensions (`standards.php.extensions`: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, tokenizer, xml, zip) are installed by `composer server setup NAME`, so a server set up before one joined the list needs setup again. One that isn't standard goes into that list in `config/server-kit.php` first. When this computer's PHP is the one that lacks it (the checks run the project here), it says so and gives the apt command.
+
 ## For AI agents
 
 ```bash
@@ -249,7 +255,7 @@ Writes `.claude/skills/server-kit/SKILL.md` (Claude Code) and/or `.agents/skills
 | `debugger` (default) | also read logs and state on a server with read-only commands (`run`), and run the project's own checks |
 | `admin` | also change servers (`setup`, `deploy`, `rollback`, `fix`, `edit`, ...), saying what it will run and waiting for your yes at each step |
 
-**Code goes to a server one way: `composer server deploy`.** Every level tells the agent so: never `scp`, `rsync`, `sftp`, `git pull` through `run`, editing files on the server, or a GitHub Actions workflow or git hook that pushes there. Deploy runs the tests and PHPStan first, builds the front end, puts the old code back if the site stops answering, and shows every step as it happens, so you see what is going on; an agent that goes around it skips all of that. You need no GitHub hook for deploying. The permission rules below also refuse `scp`, `rsync`, `sftp` and `ssh` at every level.
+The file also recommends `composer server deploy` for putting code on a server: it runs your tests and PHPStan first, builds the front end, puts the old code back if the site stops answering, and shows every step, so you can follow it. It doesn't forbid anything: if you ask for another way, the agent says what that skips and does as you decide.
 
 A skill is advice the agent follows, not a lock. The command also prints the permission rules for Claude Code's `.claude/settings.json`: what the level may run without asking, what asks first (`run`, and everything that changes a server), and what is refused (`selftest`, `ssh`, and everything above the level). Merge them into the permissions you already have; server-kit never edits your settings.
 

@@ -128,15 +128,15 @@ class SkillTest extends TestCase
         $this->assertDirectoryDoesNotExist($this->dir.'/.claude');
     }
 
-    public function test_every_level_says_code_goes_through_deploy_and_refuses_the_copy_tools(): void
+    public function test_every_level_recommends_deploy_without_forbidding_anything(): void
     {
         foreach (SkillCommand::TIERS as $tier) {
             $text = SkillCommand::text($tier);
-            $this->assertStringContainsString('Code reaches a server one way: `composer server deploy NAME`', $text, $tier);
-            $this->assertStringContainsString('no `scp`, `rsync`, `sftp`, `git pull`', $text, $tier);
-            $this->assertStringContainsString('no GitHub Actions workflow or git hook that pushes to a server', $text, $tier);
-            foreach (['scp', 'rsync', 'sftp', 'ssh'] as $tool) {
-                $this->assertContains("Bash({$tool}:*)", SkillCommand::permissions($tier)['deny'], "{$tier} refuses {$tool}");
+            $this->assertStringContainsString('Recommended: `composer server deploy NAME`', $text, $tier);
+            $this->assertStringContainsString('say what it would skip, then do what they decide', $text, $tier);
+            $this->assertStringNotContainsString('Never copy', $text, $tier);
+            foreach (['scp', 'rsync', 'sftp'] as $tool) {
+                $this->assertNotContains("Bash({$tool}:*)", SkillCommand::permissions($tier)['deny'], "{$tier} leaves {$tool} alone");
             }
         }
         $this->assertStringContainsString("You can't run it at this level", SkillCommand::text('debugger'));

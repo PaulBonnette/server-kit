@@ -19,9 +19,6 @@ class SkillCommand extends Command
     public const TIERS = ['observer', 'debugger', 'admin'];
 
     /** Commands each level may run (everything below it, too). */
-    /** Programs that copy files to a server by hand: refused at every level, because deploy is how code gets there. */
-    public const COPY_TOOLS = ['scp', 'rsync', 'sftp', 'ssh'];
-
     private const OBSERVER = [
         'list' => 'the servers this project knows (add --ping to see which answer)',
         'info NAME' => "what a server is: site, code and commit, services, firewall",
@@ -164,11 +161,6 @@ class SkillCommand extends Command
             }
         }
 
-        // Code reaches a server one way: composer server deploy. These put files there behind its back, so no level may.
-        foreach (self::COPY_TOOLS as $tool) {
-            $deny[] = "Bash({$tool}:*)";
-        }
-
         return ['allow' => array_values(array_unique($allow)), 'ask' => array_values(array_unique($ask)), 'deny' => $deny];
     }
 
@@ -252,7 +244,7 @@ class SkillCommand extends Command
 
         ## Putting code on a server
 
-        **Code reaches a server one way: `composer server deploy NAME`.** Never copy it there yourself: no `scp`, `rsync`, `sftp`, `git pull` or `git clone` through `run` or `ssh`, no editing files on the server, no GitHub Actions workflow or git hook that pushes to a server. Those skip what deploy does: the project's tests and PHPStan first, the front end built, the new code put in place only if the site still answers, the old code put back if it doesn't, and every step shown to the user as it happens. If deploy refuses, that is the answer: fix what it says, don't go around it. {$deployWho}
+        Recommended: `composer server deploy NAME`. It runs the project's tests and PHPStan first, builds the front end, puts the new code in place, puts the old code back if the site stops answering, and shows each step as it happens, so the user can follow it. Copying files there by hand (`scp`, `rsync`, `git pull` on the server) skips all of that. If the user asks for something else, say what it would skip, then do what they decide. {$deployWho}
 
         ## Rules for everything
 

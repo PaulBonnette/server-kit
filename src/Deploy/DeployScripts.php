@@ -337,15 +337,21 @@ final class DeployScripts
      * group-writable storage, the storage link, migrations, Laravel's caches, and
      * a signal to queue workers to restart with the new code.
      */
-    public static function install(string $path, string $kind = 'deploy'): string
+    public static function install(string $path, string $kind = 'deploy', string $name = 'NAME'): string
     {
         $dir = escapeshellarg($path);
+        $setup = preg_match('/^[A-Za-z0-9._-]+$/', $name) ? $name : 'NAME';
         $kind = $kind === 'rollback' ? 'rollback' : 'deploy';
 
         return self::PRELUDE.<<<SH
         cd {$dir}; [ -d current ] && cd current
         run() { what=\$1; shift; if ! out=\$("\$@" 2>&1); then echo "error=\$what failed: \$(printf '%s' "\$out" | grep -v '^\s*\$' | tail -3 | tr '\\n' ' ' | cut -c1-400)"; exit 1; fi; }
         if [ -f composer.json ]; then
+          # A PHP extension the app needs and this server lacks: said plainly, with what to do, before Composer's long message.
+          missing=\$(composer check-platform-reqs --no-dev 2>/dev/null | awk '\$1 ~ /^ext-/ && \$NF == "missing" {sub(/^ext-/, "", \$1); printf "%s ", \$1}' || true)
+          if [ -n "\$missing" ]; then
+            echo "error=PHP on this server lacks what the app needs: \${missing% }. Standard extensions are installed by setup: composer server setup {$setup}. One that isn't standard goes into standards.php.extensions in config/server-kit.php first (name without ext-, like gd), then run setup"; exit 1
+          fi
           run 'composer install' composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress
           echo "step=composer install (no dev packages)"
         fi

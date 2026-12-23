@@ -27,7 +27,7 @@ trait ReportsChecks
         $shown = false;
         $width = $tty ? max(40, (int) @exec('tput cols 2>/dev/null') ?: 100) - 8 : 100;
 
-        return function (string $event, string $command, int $seconds, string $last) use ($live, $tty, $width, &$shown): void {
+        return function (string $event, string $command, int $seconds, string $last, ?int $usually = null) use ($live, $tty, $width, &$shown): void {
             $time = $seconds >= 60 ? intdiv($seconds, 60).'m '.str_pad((string) ($seconds % 60), 2, '0', STR_PAD_LEFT).'s' : "{$seconds}s";
             if ($event === 'done') {
                 $tty && $shown && $this->output->write("\r\033[K", false, OutputInterface::OUTPUT_RAW);
@@ -40,11 +40,11 @@ trait ReportsChecks
                 return;   // -v shows all of its output instead
             }
             if ($tty) {
-                $text = mb_substr("still running, {$time}".($last !== '' ? ' · '.$last : ''), 0, $width);
+                $text = mb_substr("still running, {$time}".($usually !== null ? ' of '.\PaulBonnette\ServerKit\Deploy\CheckTimings::say($usually) : '').($last !== '' ? ' · '.$last : ''), 0, $width);
                 $this->output->write("\r\033[K  \033[90m… {$text}\033[0m", false, OutputInterface::OUTPUT_RAW);
                 $shown = true;
             } elseif ($seconds % 30 === 0) {
-                $this->line("  <fg=gray>… still running ({$time})".($last !== '' ? ': '.mb_substr($last, 0, 90) : '').'</>');
+                $this->line("  <fg=gray>… still running ({$time}".($usually !== null ? ', usually '.\PaulBonnette\ServerKit\Deploy\CheckTimings::say($usually) : '').')'.($last !== '' ? ': '.mb_substr($last, 0, 90) : '').'</>');
             }
         };
     }
@@ -69,6 +69,7 @@ trait ReportsChecks
 
         if (str_starts_with($command, 'CI for ')) {
             $this->line("  Fix what CI reports, or wait for it to finish, then {$then} again.");
+            $then === 'deploy' && $this->line('  To deploy without CI: composer server deploy --skip-ci');
 
             return;
         }
