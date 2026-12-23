@@ -145,7 +145,7 @@ return [
         'php' => [
             'version' => '8.4',          // minimum major.minor
             'extensions' => [
-                'bcmath', 'ctype', 'curl', 'dom', 'fileinfo', 'intl', 'mbstring',
+                'bcmath', 'ctype', 'curl', 'dom', 'fileinfo', 'gd', 'intl', 'mbstring',
                 'openssl', 'pdo', 'tokenizer', 'xml', 'zip',
             ],
             // The largest upload PHP accepts: one file, and one whole request (every

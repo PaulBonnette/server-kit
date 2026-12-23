@@ -522,4 +522,12 @@ class ProvisionTest extends TestCase
 
         return Provision::caddy($server);
     }
+
+    public function test_gd_is_a_standard_php_extension(): void
+    {
+        $server = $this->server();
+        $this->assertContains('gd', (array) $server->setting('standards.php.extensions'));
+        $this->assertContains('php-gd', Provision::phpPackages($server));
+        $this->assertStringContainsString("'php-gd'", Provision::laravel($server));
+    }
 }
