@@ -322,7 +322,7 @@ final class Provision
 
         return [
             'worker_mb' => $int('worker_mb', 40, 10, 1024),
-            'share' => $int('memory_share', 50, 10, 90),
+            'share' => $int('memory_share', 25, 10, 90),
             'fixed' => $fixed,
             'max_requests' => $int('max_requests', 500, 0, 100000),
         ];

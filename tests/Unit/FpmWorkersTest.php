@@ -69,7 +69,7 @@ class FpmWorkersTest extends TestCase
     }
 
     /** What the sizing is meant to give: the share of the RAM for PHP over what a busy worker takes, 5 to 200. */
-    private static function expected(int $mb, int $share = 50, int $worker = 40): array
+    private static function expected(int $mb, int $share = 25, int $worker = 40): array
     {
         $max = max(5, min(200, intdiv($mb * $share, 100 * $worker)));
         $start = max(1, min($max, (int) ceil($max / 4)));
@@ -81,7 +81,7 @@ class FpmWorkersTest extends TestCase
 
     public function test_the_workers_follow_the_ram(): void
     {
-        foreach ([256 => 5, 512 => 6, 1024 => 12, 2048 => 25, 4096 => 51, 16384 => 200, 65536 => 200] as $mb => $workers) {
+        foreach ([256 => 5, 512 => 5, 1024 => 6, 2048 => 12, 4096 => 25, 16384 => 102, 65536 => 200] as $mb => $workers) {
             file_put_contents($this->dir.'/etc/php/8.3/fpm/pool.d/www.conf', self::UBUNTU_POOL."\n");
             $p = $this->run_($mb);
             $this->assertSame(0, $p->getExitCode(), $p->getOutput().$p->getErrorOutput());
@@ -96,11 +96,11 @@ class FpmWorkersTest extends TestCase
         $this->run_(2048);
         $before = file_get_contents($this->dir.'/etc/php/8.3/fpm/pool.d/www.conf');
         $second = $this->run_(2048);
-        $this->assertStringContainsString('PHP 8.3 already runs up to 25 workers', $second->getOutput());
+        $this->assertStringContainsString('PHP 8.3 already runs up to 12 workers', $second->getOutput());
         $this->assertSame($before, file_get_contents($this->dir.'/etc/php/8.3/fpm/pool.d/www.conf'));
 
         $this->run_(4096);
-        $this->assertSame('51', $this->pool()['pm.max_children']);
+        $this->assertSame('25', $this->pool()['pm.max_children']);
         $this->assertSame(1, substr_count($before, 'pm.max_children'), 'one line a setting, none added twice');
         $this->assertSame(1, substr_count((string) file_get_contents($this->dir.'/etc/php/8.3/fpm/pool.d/www.conf'), 'pm.max_requests'));
     }

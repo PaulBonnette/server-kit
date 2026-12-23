@@ -152,11 +152,12 @@ return [
             // file and field in it). nginx's client_max_body_size follows post_max_size.
             'upload_max_filesize' => '64M',
             'post_max_size' => '80M',
-            // PHP-FPM's workers (Ubuntu's own is 5, which a busy site outgrows first). Setup sizes them from the server's RAM:
+            // PHP-FPM's workers (Ubuntu's own is 5, which a busy site outgrows first). Setup sizes them from the server's RAM, leaving most of it
+            // for a database, Redis and the rest (a quarter for PHP; raise it on a server that only runs PHP):
             // 'memory_share' per cent of it for PHP, divided by what one busy worker takes ('worker_mb'), between 5 and 200,
             // and pm.max_requests recycles a worker after that many requests. 'max_children' => 20 fixes the number instead.
             // 'manage' => false (or 'fpm' => false) leaves the pool alone. Run setup again after resizing a server.
-            'fpm' => ['manage' => true, 'memory_share' => 50, 'worker_mb' => 40, 'max_children' => null, 'max_requests' => 500],
+            'fpm' => ['manage' => true, 'memory_share' => 25, 'worker_mb' => 40, 'max_children' => null, 'max_requests' => 500],
         ],
 
         // Extra apt packages for Laravel servers (database drivers etc.), e.g. 'php-mysql', 'php-pgsql'.
