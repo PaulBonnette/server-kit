@@ -18,6 +18,22 @@ final class PreDeployChecks
 {
     public function __construct(private readonly string $project) {}
 
+    /** @var (callable(string, string, int, string): void)|null event ('tick' or 'done'), the command, seconds so far, the last line it printed */
+    private $progress = null;
+
+    /**
+     * Told while a command runs (every second: 'tick', with the last line it printed) and when it finishes ('done').
+     * A long step then shows that it is working, instead of a silent minute.
+     *
+     * @param  callable(string, string, int, string): void  $progress
+     */
+    public function onProgress(callable $progress): self
+    {
+        $this->progress = $progress;
+
+        return $this;
+    }
+
     /** Seconds one command may take. */
     private const TIMEOUT = 3600;
 
@@ -103,6 +119,7 @@ final class PreDeployChecks
         $compose = false;
 
         try {
+            $step(isset($source['repository']) ? 'cloning '.$source['repository'] : 'making a clean copy of the code');
             $this->checkout($source, $dir, $worktree);
             $declared = self::declared($dir);
             if ($declared !== false) {
@@ -207,7 +224,11 @@ final class PreDeployChecks
     private function step(string $command, string $dir, array $env, callable $step, ?callable $live): ?array
     {
         $step($command);
-        $output = $this->failed($command, $dir, $env, $live);
+        $began = microtime(true);
+        $output = $this->failed($command, $dir, $env, $live, $command);
+        if ($output === null && $this->progress !== null) {
+            ($this->progress)('done', $command, (int) round(microtime(true) - $began), '');
+        }
 
         return $output === null ? null : ['command' => $command, 'output' => $output];
     }
@@ -343,11 +364,30 @@ final class PreDeployChecks
     }
 
     /** Null when the command succeeds, else the last lines it printed. */
-    private function failed(string $command, string $dir, array $env, ?callable $live = null): ?string
+    private function failed(string $command, string $dir, array $env, ?callable $live = null, ?string $announce = null): ?string
     {
         $process = new Process(['sh', '-c', "exec 2>&1\n{$command}"], $dir, $env, null, self::TIMEOUT);
+        $last = '';
+        $started = microtime(true);
         try {
-            $process->run($live === null ? null : fn (string $type, string $data) => $live($data));
+            $process->start(function (string $type, string $data) use ($live, &$last) {
+                $live !== null && $live($data);
+                // What it printed last, without colours: shows that it is getting somewhere.
+                $lines = preg_split('/\R/', trim((string) preg_replace('/\e\[[0-9;?]*[A-Za-z]/', '', $data))) ?: [];
+                if (($line = trim((string) end($lines))) !== '') {
+                    $last = $line;
+                }
+            });
+            $tick = 0;
+            while ($process->isRunning()) {
+                $process->checkTimeout();
+                usleep(200000);
+                $seconds = (int) (microtime(true) - $started);
+                if ($announce !== null && $this->progress !== null && $seconds > $tick) {
+                    $tick = $seconds;
+                    ($this->progress)('tick', $announce, $seconds, $last);
+                }
+            }
         } catch (ProcessTimedOutException) {
             return trim($process->getOutput())."\nStopped after ".(self::TIMEOUT / 60).' minutes.';
         }

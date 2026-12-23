@@ -283,6 +283,7 @@ class DeployCommand extends Command
         $this->line('Checking it here first ('.($folder !== null ? 'a copy of the folder' : 'a clean checkout of '.substr((string) $commit, 0, 7)).'):');
         try {
             $failure = (new PreDeployChecks(\PaulBonnette\ServerKit\Project::path()))
+                ->onProgress($this->checkProgress())
                 ->run($source, $setting, is_array($assets) ? $assets : null, $this->checkStep(), $this->checkOutput(), $repo, $standards, $home);
         } catch (\RuntimeException $e) {
             $this->components->error("Couldn't check the code, so nothing was deployed: {$e->getMessage()}");

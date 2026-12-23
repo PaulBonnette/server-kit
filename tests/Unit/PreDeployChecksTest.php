@@ -75,4 +75,44 @@ class PreDeployChecksTest extends TestCase
         $this->assertStringContainsString('did not run phpstan', CiStatus::problem([$job('tests', 'success')], ['phpstan']));
         $this->assertStringContainsString('skipped', CiStatus::problem([$job('tests', 'skipped')]));
     }
+
+    public function test_a_slow_command_reports_progress_with_what_it_printed_last_and_when_it_ended(): void
+    {
+        $dir = $this->folder(['composer.json' => json_encode(['extra' => ['server-kit' => ['before_deploy' => ['echo starting; sleep 2; echo halfway-there; sleep 2; echo finished']]]])]);
+        $events = [];
+        $steps = [];
+
+        $failure = (new PreDeployChecks(sys_get_temp_dir()))
+            ->onProgress(function (string $event, string $command, int $seconds, string $last) use (&$events) {
+                $events[] = [$event, $command, $seconds, $last];
+            })
+            ->run(['folder' => $dir], 'auto', null, function (string $step) use (&$steps) {
+                $steps[] = $step;
+            });
+
+        $this->assertNull($failure);
+        $ticks = array_values(array_filter($events, fn ($e) => $e[0] === 'tick'));
+        $this->assertGreaterThanOrEqual(3, count($ticks), 'a line of life every second or so');
+        $this->assertSame('echo starting; sleep 2; echo halfway-there; sleep 2; echo finished', $ticks[0][1]);
+        $this->assertContains('halfway-there', array_column($ticks, 3), 'shows the last thing it printed');
+        $done = array_values(array_filter($events, fn ($e) => $e[0] === 'done'));
+        $this->assertCount(1, $done);
+        $this->assertGreaterThanOrEqual(3, $done[0][2]);
+        $this->assertContains('making a clean copy of the code', $steps, 'even getting the code is announced');
+    }
+
+    public function test_a_failing_command_still_returns_its_output_and_no_done_event(): void
+    {
+        $dir = $this->folder(['composer.json' => json_encode(['extra' => ['server-kit' => ['before_deploy' => ['echo oops; exit 3']]]])]);
+        $events = [];
+        $failure = (new PreDeployChecks(sys_get_temp_dir()))
+            ->onProgress(function (string $event) use (&$events) {
+                $events[] = $event;
+            })
+            ->run(['folder' => $dir], 'auto', null, fn () => null);
+
+        $this->assertSame('echo oops; exit 3', $failure['command']);
+        $this->assertStringContainsString('oops', $failure['output']);
+        $this->assertNotContains('done', $events);
+    }
 }

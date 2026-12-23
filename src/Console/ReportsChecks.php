@@ -16,6 +16,39 @@ trait ReportsChecks
             : $this->line("  <fg=gray>…</> {$step}");
     }
 
+    /**
+     * Shows that a long step is working: on a terminal one line that changes (seconds, and the last thing it printed),
+     * otherwise a line every 30 seconds. When it ends, how long it took.
+     */
+    private function checkProgress(): \Closure
+    {
+        $live = ! $this->output->isVerbose();
+        $tty = $this->output->isDecorated() && function_exists('stream_isatty') && @stream_isatty(STDOUT);
+        $shown = false;
+        $width = $tty ? max(40, (int) @exec('tput cols 2>/dev/null') ?: 100) - 8 : 100;
+
+        return function (string $event, string $command, int $seconds, string $last) use ($live, $tty, $width, &$shown): void {
+            $time = $seconds >= 60 ? intdiv($seconds, 60).'m '.str_pad((string) ($seconds % 60), 2, '0', STR_PAD_LEFT).'s' : "{$seconds}s";
+            if ($event === 'done') {
+                $tty && $shown && $this->output->write("\r\033[K", false, OutputInterface::OUTPUT_RAW);
+                $shown = false;
+                $this->line("  <fg=green>✓</> {$command} <fg=gray>({$time})</>");
+
+                return;
+            }
+            if (! $live) {
+                return;   // -v shows all of its output instead
+            }
+            if ($tty) {
+                $text = mb_substr("still running, {$time}".($last !== '' ? ' · '.$last : ''), 0, $width);
+                $this->output->write("\r\033[K  \033[90m… {$text}\033[0m", false, OutputInterface::OUTPUT_RAW);
+                $shown = true;
+            } elseif ($seconds % 30 === 0) {
+                $this->line("  <fg=gray>… still running ({$time})".($last !== '' ? ': '.mb_substr($last, 0, 90) : '').'</>');
+            }
+        };
+    }
+
     private function checkOutput(): ?\Closure
     {
         return $this->output->isVerbose() ? fn (string $data) => $this->output->write($data, false, OutputInterface::OUTPUT_RAW) : null;
