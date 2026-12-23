@@ -65,6 +65,7 @@ class CheckCommand extends Command
                 $failure = (new PreDeployChecks($project))->onProgress($this->checkProgress())->run(['commit' => $commit], $setting, is_array($assets) ? $assets : null,
                     $this->checkStep(), $this->checkOutput(), null, $standards, $project, $tests);
             } catch (\RuntimeException $e) {
+                $this->closeCheckLine();
                 $this->components->error("Couldn't check the code".($this->option('push') ? ', so nothing was pushed' : '').": {$e->getMessage()}");
 
                 return self::FAILURE;

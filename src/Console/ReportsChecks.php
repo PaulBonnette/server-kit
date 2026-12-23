@@ -9,42 +9,86 @@ use Symfony\Component\Process\Process;
 /** How `deploy` and `check` show the checks, say what failed and offer to fix it. */
 trait ReportsChecks
 {
+    /** The step line that is still open (no newline yet), so its result can be written over it. */
+    private ?string $openCheckLine = null;
+
+    /** On a terminal one line changes in place; with -v (its output is on screen) or without a terminal, lines follow each other. */
+    private function checkInPlace(): bool
+    {
+        return ! $this->output->isVerbose() && $this->output->isDecorated() && function_exists('stream_isatty') && @stream_isatty(STDOUT);
+    }
+
+    /** A line that never wraps (a wrapped one can't be written over). */
+    private function checkFit(string $text): string
+    {
+        static $columns = null;
+        $columns ??= max(40, (int) @exec('tput cols 2>/dev/null') ?: 100);
+
+        return mb_strimwidth($text, 0, $columns - 6, '…');
+    }
+
+    private function closeCheckLine(): void
+    {
+        if ($this->openCheckLine !== null) {
+            $this->output->write("\n", false, OutputInterface::OUTPUT_RAW);
+            $this->openCheckLine = null;
+        }
+    }
+
     private function checkStep(): \Closure
     {
-        return fn (string $step) => str_starts_with($step, '!')
-            ? $this->line('  <fg=yellow>!</> '.substr($step, 1))
-            : $this->line("  <fg=gray>…</> {$step}");
+        return function (string $step): void {
+            $this->closeCheckLine();
+            str_starts_with($step, '!')
+                ? $this->line('  <fg=yellow>!</> '.substr($step, 1))
+                : $this->line("  <fg=gray>…</> {$step}");
+        };
     }
 
     /**
-     * Shows that a long step is working: on a terminal one line that changes (seconds, and the last thing it printed),
-     * otherwise a line every 30 seconds. When it ends, how long it took.
+     * One line a step: "… command" while it runs (on a terminal with the seconds so far and the last thing it printed),
+     * then "✓ command (3s)" in its place. Without a terminal there is no rewriting: a line when it starts, one when it
+     * ends, and a line every 30 seconds in between.
      */
     private function checkProgress(): \Closure
     {
         $live = ! $this->output->isVerbose();
-        $tty = $this->output->isDecorated() && function_exists('stream_isatty') && @stream_isatty(STDOUT);
-        $shown = false;
-        $width = $tty ? max(40, (int) @exec('tput cols 2>/dev/null') ?: 100) - 8 : 100;
+        $inPlace = $this->checkInPlace();
+        $say = fn (?int $s) => $s === null ? '' : \PaulBonnette\ServerKit\Deploy\CheckTimings::say($s);
 
-        return function (string $event, string $command, int $seconds, string $last, ?int $usually = null) use ($live, $tty, $width, &$shown): void {
+        return function (string $event, string $command, int $seconds, string $last, ?int $usually = null) use ($live, $inPlace, $say): void {
             $time = $seconds >= 60 ? intdiv($seconds, 60).'m '.str_pad((string) ($seconds % 60), 2, '0', STR_PAD_LEFT).'s' : "{$seconds}s";
-            if ($event === 'done') {
-                $tty && $shown && $this->output->write("\r\033[K", false, OutputInterface::OUTPUT_RAW);
-                $shown = false;
-                $this->line("  <fg=green>✓</> {$command} <fg=gray>({$time})</>");
+            $begin = "\r\033[K";
+            if ($event === 'start') {
+                $this->closeCheckLine();
+                $label = $command.($usually !== null ? ' (usually '.$say($usually).')' : '');
+                if ($inPlace) {
+                    $this->output->write('  '.$this->checkFit("… {$label}"), false, OutputInterface::OUTPUT_RAW);
+                    $this->openCheckLine = $command;
+                } else {
+                    $this->line("  <fg=gray>…</> {$label}");
+                }
+
+                return;
+            }
+            if ($event === 'done' || $event === 'failed') {
+                $mark = $event === 'done' ? '<fg=green>✓</>' : '<fg=red>✗</>';
+                if ($this->openCheckLine !== null) {
+                    $this->output->write($begin, false, OutputInterface::OUTPUT_RAW);
+                    $this->openCheckLine = null;
+                }
+                $this->line("  {$mark} ".($inPlace ? $this->checkFit("{$command} ({$time})") : "{$command} ({$time})"));
 
                 return;
             }
             if (! $live) {
                 return;   // -v shows all of its output instead
             }
-            if ($tty) {
-                $text = mb_substr("still running, {$time}".($usually !== null ? ' of '.\PaulBonnette\ServerKit\Deploy\CheckTimings::say($usually) : '').($last !== '' ? ' · '.$last : ''), 0, $width);
-                $this->output->write("\r\033[K  \033[90m… {$text}\033[0m", false, OutputInterface::OUTPUT_RAW);
-                $shown = true;
-            } elseif ($seconds % 30 === 0) {
-                $this->line("  <fg=gray>… still running ({$time}".($usually !== null ? ', usually '.\PaulBonnette\ServerKit\Deploy\CheckTimings::say($usually) : '').')'.($last !== '' ? ': '.mb_substr($last, 0, 90) : '').'</>');
+            if ($inPlace && $this->openCheckLine !== null) {
+                $text = "… {$command}  still running, {$time}".($usually !== null ? ' of '.$say($usually) : '').($last !== '' ? ' · '.$last : '');
+                $this->output->write($begin."  \033[90m".$this->checkFit($text)."\033[0m", false, OutputInterface::OUTPUT_RAW);
+            } elseif (! $inPlace && $seconds % 30 === 0) {
+                $this->line("  <fg=gray>… still running ({$time}".($usually !== null ? ', usually '.$say($usually) : '').')'.($last !== '' ? ': '.mb_substr($last, 0, 90) : '').'</>');
             }
         };
     }
@@ -63,6 +107,7 @@ trait ReportsChecks
     private function reportFailure(array $failure, string $result, string $then, ?string $home): void
     {
         ['command' => $command, 'output' => $output] = $failure;
+        $this->closeCheckLine();
         $this->newLine();
         $this->output->writeln($output, OutputInterface::OUTPUT_RAW);
         $this->components->error("{$command} failed, so {$result}.");

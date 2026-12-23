@@ -23,7 +23,7 @@ final class PreDeployChecks
         return $this->timings ?? new CheckTimings();
     }
 
-    /** @var (callable(string, string, int, string, ?int): void)|null event ('tick' or 'done'), the command, seconds so far, the last line it printed, how long it usually takes */
+    /** @var (callable(string, string, int, string, ?int): void)|null event ('start', 'tick', 'done' or 'failed'), the command, seconds so far, the last line it printed, how long it usually takes */
     private $progress = null;
 
     private bool $skipTests = false;
@@ -266,14 +266,17 @@ final class PreDeployChecks
     private function step(string $command, string $dir, array $env, callable $step, ?callable $live): ?array
     {
         $usually = $this->timings()->estimate($this->project, $command);
-        $step($command.($usually !== null ? ' (usually '.CheckTimings::say($usually).')' : ''));
+        // A step is one line: it starts as "… command", and "✓ command (3s)" takes its place when it ends.
+        $this->progress !== null
+            ? ($this->progress)('start', $command, 0, '', $usually)
+            : $step($command.($usually !== null ? ' (usually '.CheckTimings::say($usually).')' : ''));
         $began = microtime(true);
         $output = $this->failed($command, $dir, $env, $live, $command, $usually);
+        $took = (int) round(microtime(true) - $began);
         if ($output === null) {
-            $took = (int) round(microtime(true) - $began);
             $this->timings()->record($this->project, $command, $took);   // only a pass counts: a failure stops early
-            $this->progress !== null && ($this->progress)('done', $command, $took, '', $usually);
         }
+        $this->progress !== null && ($this->progress)($output === null ? 'done' : 'failed', $command, $took, '', $usually);
 
         if ($output !== null && str_starts_with($command, 'composer install') && preg_match_all("/PHP's ([a-z0-9_]+) extension/", $output, $m) && $m[1] !== []) {
             $names = array_values(array_unique($m[1]));

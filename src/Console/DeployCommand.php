@@ -297,6 +297,7 @@ class DeployCommand extends Command
                 ->skipTests((bool) $this->option('skip-tests'))
                 ->run($source, $setting, is_array($assets) ? $assets : null, $this->checkStep(), $this->checkOutput(), $repo, $standards, $home);
         } catch (\RuntimeException $e) {
+            $this->closeCheckLine();
             $this->components->error("Couldn't check the code, so nothing was deployed: {$e->getMessage()}");
 
             return false;
