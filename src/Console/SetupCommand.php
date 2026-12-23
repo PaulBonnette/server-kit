@@ -259,6 +259,12 @@ class SetupCommand extends Command
         // Everything is asked: from here it runs on its own.
         $parts = array_keys(array_filter(['base' => $base, 'app' => $app, 'firewall' => $firewall, 'notifications' => $topic !== null || $alertsOff]));
         $this->newLine();
+        if (! $this->ask_('Ready to start installing?', true)) {
+            $this->line('  Nothing was changed on the server. Run setup again when you are ready.');
+
+            return self::FAILURE;
+        }
+        $this->newLine(2);
         $this->line('Starting now on <options=bold>'.$server->name.'</>: '.implode(', ', $parts).'.');
         $this->newLine();
 
