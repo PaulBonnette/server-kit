@@ -245,18 +245,47 @@ class DeployTest extends TestCase
             ->assertFailed();
     }
 
-    public function test_deploy_counts_what_the_server_will_not_get(): void
+    public function test_deploy_offers_what_the_server_will_not_get_as_a_menu(): void
     {
         $this->project();
         ($this->gitIn)('commit', '-q', '--allow-empty', '-m', 'two');
         file_put_contents("{$this->dir}/new.txt", 'x');
 
+        // 2 = deploy without them: the default. Here it goes on to fail later (no server to reach), so only the menu is checked.
         $this->artisan('server:deploy', ['server-name' => 'test'])
-            ->expectsOutputToContain('1 unpushed commit and 1 uncommitted change will not be included.')
-            ->expectsOutputToContain('To see what changed: cd '.\PaulBonnette\ServerKit\Console\Folder::path($this->dir).' && git status && git diff')
-            ->expectsOutputToContain('commit and push them: composer server deploy test --commit-and-push')
-            ->expectsConfirmation('Deploy anyway?', 'no')
-            ->assertFailed();
+            ->expectsOutputToContain('Deploy test:')
+            ->expectsOutputToContain('[0] Show me the 1 unpushed commit and 1 uncommitted change')
+            ->expectsOutputToContain('[1] Commit and push all of it, then deploy')
+            ->expectsOutputToContain('[2] Deploy without them (default)')
+            ->expectsQuestion('Choose', '0')
+            ->expectsOutputToContain('Committed, not pushed yet')
+            ->expectsOutputToContain('Not committed yet')
+            ->expectsOutputToContain('new.txt')
+            ->expectsQuestion('Choose', '2')
+            ->run();
+    }
+
+    public function test_the_menu_for_one_unpushed_commit_says_so(): void
+    {
+        $this->project();
+        ($this->gitIn)('commit', '-q', '--allow-empty', '-m', 'two');
+
+        $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsOutputToContain('[0] Show me the 1 unpushed commit')
+            ->expectsOutputToContain('[1] Push 1 unpushed commit and deploy')
+            ->expectsOutputToContain('[2] Deploy without it (default)')
+            ->expectsQuestion('Choose', '2')
+            ->run();
+    }
+
+    public function test_with_yes_the_extras_are_left_out_and_it_says_how_to_include_them(): void
+    {
+        $this->project();
+        ($this->gitIn)('commit', '-q', '--allow-empty', '-m', 'two');
+
+        $this->artisan('server:deploy', ['server-name' => 'test', '--yes' => true])
+            ->expectsOutputToContain('1 unpushed commit will not be included. To include it: composer server deploy test --commit-and-push')
+            ->run();
     }
 
     public function test_deploy_commit_changes_nothing_until_agreed(): void

@@ -238,3 +238,5 @@ Every setup list has "Leave as is" as 0. The SSH list: 1 is the existing network
 On a first install "Leave as is" is not offered (nothing to leave), and the other numbers stay where they are: the list starts at [1]. Checked on a pseudo-terminal with a stand-in server that has nothing installed.
 
 A firewall that already matches the config (and allows this computer) is not asked about: "✓ Firewall unchanged: SSH from …". The reboot question is a 0/1 list right after the base answer. The .env line is said only when .env really changed. Checked on a pseudo-terminal with a stand-in server.
+
+Deploy with commits or changes not on origin shows a 0/1/2 menu (show, push and deploy, deploy without). The yes/no questions in deploy are 0 No / 1 Yes lists. Checked by tests (DeployTest) and not yet on a real terminal.

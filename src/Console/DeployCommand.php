@@ -19,6 +19,7 @@ use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Database;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
 
 /**
@@ -37,6 +38,7 @@ class DeployCommand extends Command
     use InItsProject;
     use AsksSource;
     use CommitsChanges;
+    use PicksFromLists;
     use ReportsChecks;
     use FirstServer;
     use RemoteSteps;
@@ -118,16 +120,16 @@ class DeployCommand extends Command
                 return self::FAILURE;
             }
         }
+        // This project's own code: what isn't on origin yet is offered, not left out silently.
+        if ($folder === null && ! $external && ($commit = $this->deployMenu($commit, $server)) === null) {
+            return self::FAILURE;
+        }
         $this->say($repo, $server, $commit, $external, $folder);
         if (($problem = self::configProblem($this->laravel->configPath('server-kit.php'))) !== null) {
             $this->components->error($problem);
 
             return self::FAILURE;
         }
-        if ($folder === null && ! $external && ! $this->localChangesOk($commit, $server->name)) {
-            return self::FAILURE;
-        }
-
         // The project's tests and PHPStan must pass for what is about to go there.
         if ($server->app === 'laravel' && ! $this->checks($server, $commit, $external, $folder, $repo)) {
             return self::FAILURE;
@@ -147,7 +149,7 @@ class DeployCommand extends Command
         if ($probe['root'] === 'yes' || $missing) {
             $this->newLine();
             $this->line("<options=bold>{$server->name}</> isn't set up yet".($probe['root'] === 'yes' ? ' (logged in as root)' : '').'.');
-            if (! $this->confirm('Set it up now?', false)) {
+            if (! $this->yesNo('Set it up now?')) {
                 return self::FAILURE;
             }
             if ($this->call('server:setup', ['--server' => $server->name]) !== self::SUCCESS) {
@@ -321,7 +323,7 @@ class DeployCommand extends Command
         }
         $this->newLine();
         $this->line('<fg=yellow>!</> git push doesn\'t check your code yet. deploy still does.');
-        if ($this->input->isInteractive() && ! $this->option('yes') && $this->confirm('Also run PHPStan, Pint and the tests before every git push on this computer?', true)) {
+        if ($this->input->isInteractive() && ! $this->option('yes') && $this->yesNo('Also run PHPStan, Pint and the tests before every git push on this computer?')) {
             $problem = $hook->install();
             $problem === null ? $this->line('  <fg=green>✓</> installed: git push now checks first') : $this->components->warn($problem);
         } else {
@@ -614,39 +616,77 @@ class DeployCommand extends Command
         return $commit;
     }
 
-    /** The server gets the branch as it is on origin: say what isn't there yet. */
-    private function localChangesOk(string $commit, string $name): bool
+    /**
+     * The server gets the branch as it is on origin. When this computer has more than that, a menu: look at it,
+     * push it and deploy, or deploy without it. Returns the commit to deploy (a new one after a push), null to stop.
+     */
+    private function deployMenu(string $commit, Server $server): ?string
     {
         $base = \PaulBonnette\ServerKit\Project::path();
         $count = fn (int $n, string $what) => $n === 1 ? "1 {$what}" : "{$n} {$what}s";
-        $notThere = [];
 
         $ahead = new Process(['git', 'rev-list', '--count', 'HEAD', '--not', $commit], $base);
         $ahead->run();   // fails when origin has commits this copy hasn't fetched: nothing of ours is missing then
-        if ($ahead->isSuccessful() && (int) $ahead->getOutput() > 0) {
-            $notThere[] = $count((int) $ahead->getOutput(), 'unpushed commit');
-        }
-
+        $unpushed = $ahead->isSuccessful() ? (int) $ahead->getOutput() : 0;
         $status = new Process(['git', 'status', '--porcelain'], $base);
         $status->run();
         $changed = count(array_filter(preg_split('/\R/', $status->getOutput())));
-        if ($changed > 0) {
-            $notThere[] = $count($changed, 'uncommitted change');
-        }
-        if ($notThere === []) {
-            return true;
+        if ($unpushed === 0 && $changed === 0) {
+            return $commit;
         }
 
+        $parts = array_values(array_filter([
+            $unpushed > 0 ? $count($unpushed, 'unpushed commit') : null,
+            $changed > 0 ? $count($changed, 'uncommitted change') : null,
+        ]));
+        $what = implode(' and ', $parts);
+        $them = count($parts) > 1 || $unpushed + $changed > 1 ? 'them' : 'it';
+        if ($this->option('yes') || ! $this->input->isInteractive()) {
+            $this->newLine();
+            $this->line("<fg=yellow>!</> {$what} will not be included. To include ".($them === 'it' ? 'it' : 'them').": composer server deploy {$server->name} --commit-and-push");
+
+            return $commit;
+        }
+
+        while (true) {
+            $choice = $this->pick("Deploy {$server->name}:", [
+                'show' => "Show me the {$what}",
+                'push' => $changed > 0 ? 'Commit and push all of it, then deploy' : 'Push '.$count($unpushed, 'unpushed commit').' and deploy',
+                'deploy' => "Deploy without {$them}",
+            ], 'deploy');
+            if ($choice === 'show') {
+                $this->showNotOnOrigin($commit, $base, $unpushed > 0, $changed > 0);
+
+                continue;
+            }
+            if ($choice === 'deploy') {
+                return $commit;
+            }
+
+            return $this->commitChanges($server->branch, agreed: true) ? $this->branchOnOrigin($server) : null;
+        }
+    }
+
+    private function showNotOnOrigin(string $commit, string $base, bool $unpushed, bool $changed): void
+    {
+        $raw = fn (string $text) => $this->output->writeln($text, OutputInterface::OUTPUT_RAW);
+        $git = function (array $args) use ($base): string {
+            $p = new Process(['git', ...$args], $base);
+            $p->run();
+
+            return rtrim($p->getOutput());
+        };
         $this->newLine();
-        $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.');
-        $this->line("  To see them, then commit and push them: composer server deploy {$name} --commit-and-push");
-        // With the folder: the command may have been started from another one (SERVER_KIT_PROJECTS).
-        $there = 'cd '.Folder::path($base).' && ';
-        if ($changed > 0) {
-            $this->line("  <fg=gray>To see what changed: {$there}git status && git diff</>");
+        if ($unpushed) {
+            $this->line('<options=bold>Committed, not pushed yet</>');
+            $raw($git(['log', '--stat', '--format=  %h %s', 'HEAD', '--not', $commit]));
         }
-
-        return $this->option('yes') || $this->confirm('Deploy anyway?', false);
+        if ($changed) {
+            $this->line('<options=bold>Not committed yet</>');
+            $raw($git(['status', '--short']));
+        }
+        $there = 'cd '.Folder::path($base).' && ';
+        $changed && $this->line("  <fg=gray>Line by line: {$there}git diff</>");
     }
 
     /** @return array<string, string>|null */
@@ -669,7 +709,7 @@ class DeployCommand extends Command
 
         $this->line("  <fg=red>✗</> {$server->name} can't read {$repo->name()}: the repository is private.");
         $this->explainDeployKey($server, $repo);
-        if (! $this->option('yes') && ! $this->confirm("Give {$server->name} read-only access to it?", true)) {
+        if (! $this->option('yes') && ! $this->yesNo("Give {$server->name} read-only access to it?")) {
             return null;
         }
 

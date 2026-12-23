@@ -36,6 +36,8 @@ use Symfony\Component\Process\Process;
  */
 class SetupCommand extends Command
 {
+    use PicksFromLists;
+
     use InItsProject;
     use AsksSource;
     use FirstServer;
@@ -509,46 +511,6 @@ class SetupCommand extends Command
         $this->remote($master, $server, Provision::firewallOff());
 
         return false;
-    }
-
-    /**
-     * One question with its options listed, the answer being what to do. A null label is not offered; with one option
-     * left (the first run has nothing to leave as it is) it is stated, not asked. The default and the current
-     * state are marked in the list; --yes takes the default.
-     *
-     * @param  array<string, ?string>  $options  id => label
-     */
-    private function pick(string $title, array $options, string $default, ?string $current = null): string
-    {
-        $slots = array_keys($options);   // a number per option, whether it is offered or not: 0 is always "Leave as is"
-        $options = array_filter($options, fn ($label) => $label !== null);
-        $this->newLine();
-        if (count($options) === 1) {
-            $this->line("<options=bold>{$title}</> ".reset($options));
-
-            return (string) array_key_first($options);
-        }
-        $labels = [];
-        foreach ($options as $id => $label) {
-            $labels[$id] = $label.($id === $default ? ' (default)' : '').($id === $current ? ' (currently)' : '');
-        }
-        if ($this->option('yes')) {
-            return $default;
-        }
-        // The list, then "Choose [1]:": only the number is shown as the default, since the labels are long.
-        $fallback = (int) array_search($default, $slots, true);
-        $this->line("<options=bold>{$title}</>");
-        foreach ($labels as $id => $label) {
-            $this->line('  ['.array_search($id, $slots, true)."] {$label}");
-        }
-        $offered = array_map(fn ($id) => (int) array_search($id, $slots, true), array_keys($labels));
-        while (true) {
-            $answer = trim((string) $this->ask('Choose', (string) $fallback));
-            if (ctype_digit($answer) && in_array((int) $answer, $offered, true)) {
-                return (string) $slots[(int) $answer];
-            }
-            $this->line('  <fg=red>✗</> Type one of the numbers shown ('.implode(', ', $offered).'), or press Enter for '.$fallback.'.');
-        }
     }
 
     /** The project's alert settings for the chosen mode: failed logins always, root and the admin user on every login for "anytime". */

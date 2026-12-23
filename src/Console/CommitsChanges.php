@@ -13,7 +13,7 @@ use Symfony\Component\Process\Process;
 trait CommitsChanges
 {
     /** False when deploy should stop: not agreed to, or git refused. */
-    private function commitChanges(string $branch): bool
+    private function commitChanges(string $branch, bool $agreed = false): bool
     {
         $git = function (array $args, ?string $cwd = null): Process {
             $process = new Process(['git', ...$args], $cwd ?? Project::path());
@@ -70,7 +70,7 @@ trait CommitsChanges
             }
         }
 
-        if ($this->confirm('See the changes line by line?', true)) {
+        if (! $agreed && $this->confirm('See the changes line by line?', true)) {
             if ($unpushed > 0) {
                 $raw(rtrim($git(['diff', "origin/{$branch}...HEAD"], $root)->getOutput()));
             }
@@ -83,7 +83,7 @@ trait CommitsChanges
         }
 
         $what = $changes === [] ? 'Push these commits' : 'Commit all of it and push';
-        if (! $this->confirm("{$what} to origin/{$branch}?", false)) {
+        if (! $agreed && ! $this->confirm("{$what} to origin/{$branch}?", false)) {
             $this->line('Nothing was committed, pushed or deployed.');
 
             return false;
