@@ -454,8 +454,10 @@ class DeployCommand extends Command
                 $to = (string) $response->header('Location');
                 if ($ok && $code >= 300 && str_starts_with((string) $server->url, 'http://') && str_starts_with(strtolower($to), 'https://')) {
                     $this->line("  <fg=red>✗</> <options=bold>{$server->url}</> answers {$code} and sends visitors to {$to}, but this site is plain http.");
-                    $this->line("    Something else sends them: a leftover Caddy or nginx file for {$host}, or the app (APP_URL, a forced https). Look: composer server ssh {$server->name}, then: grep -rn {$host} /etc/caddy /etc/nginx");
-                    $this->line('    A browser that once saw the site over https keeps going there by itself: clear it (Chrome: chrome://net-internals/#hsts, delete the domain).');
+                    $this->line('  <fg=yellow>!</> May be caused by:');
+                    $this->line('    1) the application forwarding: APP_URL in its .env, or a forced https in its code (grep -rn "forceScheme\|forceHttps" app bootstrap)');
+                    $this->line("    2) a left over Caddy or nginx file: composer server ssh {$server->name}, then: grep -rn {$host} /etc/caddy /etc/nginx");
+                    $this->line('    3) browser caching: Chrome remembers https for a site that used it (chrome://net-internals/#hsts, delete the domain)');
 
                     return false;
                 }
