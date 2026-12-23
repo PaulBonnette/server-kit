@@ -38,7 +38,7 @@ class EnvCommand extends Command
         }
         $python = $server->app === 'python';
         if (! in_array($server->app, ['laravel', 'python'], true) || $server->path === null) {
-            $this->components->error("{$server->name} is a {$server->type} server without an app.");
+            $this->components->error("{$server->name} is a {$server->type} server without an app, so there is nothing for this to do. To look at it: composer server health {$server->name}");
 
             return self::FAILURE;
         }

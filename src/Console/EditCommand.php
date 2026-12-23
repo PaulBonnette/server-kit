@@ -138,7 +138,7 @@ class EditCommand extends Command
             }
         }
         if ($new !== [] && @file_put_contents($env, $content) === false) {
-            $this->components->error("Couldn't write .env.");
+            $this->components->error("Couldn't write .env. Check it is writable: ls -l .env");
 
             return self::FAILURE;
         }

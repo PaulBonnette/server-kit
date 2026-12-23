@@ -19,6 +19,9 @@ class ServerKitServiceProvider extends ServiceProvider
             ));
         }
 
+        // A failure is shown as a red ✗ and what to do, never as an "ERROR" badge.
+        $this->app->bind(\Illuminate\Console\View\Components\Factory::class, \PaulBonnette\ServerKit\Console\Components::class);
+
         $this->app->bind(ServerRepository::class, fn ($app) => new ServerRepository($app['config']->get('server-kit', [])));
         $this->app->bind(Ssh::class, fn ($app) => new Ssh(
             (array) $app['config']->get('server-kit.ssh.options', []),

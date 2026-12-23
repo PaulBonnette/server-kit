@@ -27,6 +27,7 @@ class DeployRefusedTest extends TestCase
         $output = new BufferedOutput;
         $style = new OutputStyle(new ArrayInput([]), $output);
         $command->setOutput($style);
+        (new \ReflectionProperty($command, 'input'))->setValue($command, new ArrayInput([], $command->getDefinition()));   // the options (--skip-ci, --skip-tests) read from it
         (new \ReflectionProperty($command, 'components'))->setValue($command, new \Illuminate\Console\View\Components\Factory($style));
 
         $this->assertFalse((new \ReflectionMethod($command, 'checks'))->invoke($command, $server, null, false, $folder));

@@ -98,7 +98,7 @@ class SkillCommand extends Command
                 continue;
             }
             if (! is_dir(dirname($file)) && ! @mkdir(dirname($file), 0755, true)) {
-                $this->components->error("Couldn't make the folder ".dirname($file).'.');
+                $this->components->error("Couldn't make the folder ".dirname($file).'. Check you may write there, or pick another place with --for.');
 
                 return self::FAILURE;
             }

@@ -58,7 +58,7 @@ class KeyCommand extends Command
 
         $out = $this->remote($ssh, $server, Access::listKeys(), quiet: true);
         if ($out === null) {
-            $this->components->error("Can't read the keys on {$server->destination()}.");
+            $this->components->error("Can't read the keys on {$server->destination()}. Check you can log in: composer server ssh {$server->name}");
 
             return self::FAILURE;
         }

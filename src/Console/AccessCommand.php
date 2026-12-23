@@ -74,7 +74,7 @@ class AccessCommand extends Command
             $this->components->warn('Only your usual login was tested. List your backup private keys in security.backup_keys (or pass --key=) to test them too.');
         }
         if ($failed) {
-            $this->components->error("Some logins failed. Fix them while you still have a way in.");
+            $this->components->error("Some logins failed. Fix them while you still have a way in: composer server health shows which, composer server ssh NAME tests one.");
 
             return self::FAILURE;
         }

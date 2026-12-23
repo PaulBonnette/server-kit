@@ -364,7 +364,7 @@ class DeployCommand extends Command
             }
         }
         if ($commit === '' && $folder === null) {
-            $this->components->error("Couldn't tell which commit {$server->path} on {$server->name} is at.");
+            $this->components->error("Couldn't tell which commit {$server->path} on {$server->name} is at. Check the server answers: composer server health --server={$server->name}");
 
             return false;
         }
