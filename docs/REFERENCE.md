@@ -392,7 +392,7 @@ Setup gives each app its own Caddy file (`/etc/caddy/sites/<alias>.caddy`), its 
 
 Normally Let's Encrypt checks your domain by connecting to the server on port 443, so the server must be reachable from the internet. A server on your own network, or behind a firewall you don't want to open, can't pass that. It can still get a certificate every browser trusts, with no warning, through your domain's DNS: Caddy proves it owns the domain by adding a record there, so nothing connects in.
 
-Setup asks for it: for a Caddy site with a domain and no DNS provider it asks `How is example.com reached? [1] From the internet [2] Only inside a private network`, starting on 2 when the domain points at a private address. Choosing 2 shows what to set where in Cloudflare, asks for the token (hidden) and adds `SERVER_KIT_n_DNS=cloudflare` and `SERVER_KIT_n_DNS_TOKEN` to `.env`. When a certificate doesn't arrive, deploy says the server may be behind a firewall and what to run.
+Setup asks for it: for a Caddy site with a domain and no DNS provider it asks `How is example.com reached? [1] From the internet [2] Only inside a private network`, starting on 2 when the domain points at a private address. Choosing 2 shows what to set where in Cloudflare, asks for the token (hidden) and adds `SERVER_KIT_n_DNS=cloudflare` and `SERVER_KIT_n_DNS_TOKEN` to `.env`. Deploy (and setup with `--yes`) stop before doing anything when the domain points only at private addresses and no DNS provider is set, and say to run setup and choose 2. When a certificate doesn't arrive anyway, deploy says the server may be behind a firewall and what to run.
 
 You need:
 

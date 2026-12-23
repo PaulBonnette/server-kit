@@ -85,6 +85,11 @@ class DeployCommand extends Command
 
             return self::FAILURE;
         }
+        if (($problem = Provision::reachProblem($server)) !== null) {
+            $this->components->error($problem);
+
+            return self::FAILURE;
+        }
         if ($server->app === 'laravel' && ($problem = Server::aliasProblem($server->name)) !== null) {
             // The alias names the app's database and its user.
             $this->components->error("{$problem} Rename the server first: composer server edit {$server->name} --alias=NEW");

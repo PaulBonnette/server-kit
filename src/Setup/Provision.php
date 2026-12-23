@@ -1788,6 +1788,25 @@ final class Provision
         return isset(self::DNS_PROVIDERS[$provider]) ? $provider : null;
     }
 
+    /**
+     * A Caddy site whose domain points only at private addresses, with no DNS provider for its certificate: Let's
+     * Encrypt can't reach the server, so no certificate would ever come. Said before anything runs, with the fix.
+     */
+    public static function reachProblem(Server $server): ?string
+    {
+        if ($server->app !== 'laravel' || self::webServer($server) !== 'caddy' || self::isPlain($server) || self::dnsChallenge($server) !== null
+            || ! $server->setting('app.dns_check', true) || ($host = self::siteHost($server)) === '') {
+            return null;
+        }
+        $addresses = Dns::resolve($host);
+        if ($addresses === null || ! Dns::onlyPrivate($addresses)) {
+            return null;
+        }
+
+        return "{$host} points at a private address (".implode(', ', $addresses)."), so Let's Encrypt can't reach {$server->name} to give it a certificate. "
+            ."Run: composer server setup {$server->name} and choose 2 (only inside a private network), or serve it as plain http: composer server edit {$server->name} --url=http://{$host}:80";
+    }
+
     /** What is wrong with SERVER_KIT_n_DNS and its token, in plain words, or null. */
     public static function dnsProblem(Server $server): ?string
     {

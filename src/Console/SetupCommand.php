@@ -240,6 +240,13 @@ class SetupCommand extends Command
             return self::FAILURE;
         }
 
+        // The question above was skipped (--yes, no terminal): the same mistake is still stopped here.
+        if ($app && ($this->option('yes') || ! $this->input->isInteractive()) && ($problem = Provision::reachProblem($server)) !== null) {
+            $this->components->error($problem);
+
+            return self::FAILURE;
+        }
+
         $firewall = ! $this->option('no-firewall') && in_array($only, [null, 'firewall'], true);
         $fwAnswers = null;
         if ($firewall && $only === null) {
