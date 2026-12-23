@@ -43,10 +43,19 @@ class MissingExtensionTest extends TestCase
         $run = new Process(['bash'], input: "asroot() { \"\$@\"; }\n".$script);
         $run->run();
         $this->assertSame(1, $run->getExitCode());
-        $this->assertStringContainsString('error=PHP on this server lacks what the app needs: nonexistentzip.', $run->getOutput());
-        $this->assertStringContainsString('composer server setup website', $run->getOutput());
-        $this->assertStringContainsString('standards.php.extensions', $run->getOutput());
+        $this->assertStringContainsString('error=nonexistentzip extension not installed. Have you run: composer server setup website', $run->getOutput());
+        $this->assertStringContainsString('standards.php.extensions in config/server-kit.php', $run->getOutput());
+        $this->assertLessThan(200, strlen(trim($run->getOutput())), 'short enough to read at a glance');
         $this->assertStringNotContainsString('composer install (no dev', $run->getOutput(), 'stopped before installing');
+    }
+
+    public function test_several_missing_extensions_are_in_the_plural(): void
+    {
+        file_put_contents("{$this->dir}/composer.json", json_encode(['require' => ['ext-nonexistentzip' => '*', 'ext-nonexistentgd' => '*']]));
+        (new Process(['composer', 'update', '--no-install', '--ignore-platform-reqs', '--no-interaction', '-q'], $this->dir))->run();
+        $run = new Process(['bash'], input: "asroot() { \"\$@\"; }\n".DeployScripts::install($this->dir, 'deploy', 'website'));
+        $run->run();
+        $this->assertMatchesRegularExpression('/^error=nonexistent\w+ nonexistent\w+ extensions not installed\./m', $run->getOutput());
     }
 
     public function test_the_checks_here_say_which_extension_this_computer_lacks(): void

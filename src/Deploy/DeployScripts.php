@@ -350,7 +350,8 @@ final class DeployScripts
           # A PHP extension the app needs and this server lacks: said plainly, with what to do, before Composer's long message.
           missing=\$(composer check-platform-reqs --no-dev 2>/dev/null | awk '\$1 ~ /^ext-/ && \$NF == "missing" {sub(/^ext-/, "", \$1); printf "%s ", \$1}' || true)
           if [ -n "\$missing" ]; then
-            echo "error=PHP on this server lacks what the app needs: \${missing% }. Standard extensions are installed by setup: composer server setup {$setup}. One that isn't standard goes into standards.php.extensions in config/server-kit.php first (name without ext-, like gd), then run setup"; exit 1
+            missing=\${missing% }; word=extension; case "\$missing" in *" "*) word=extensions ;; esac
+            echo "error=\$missing \$word not installed. Have you run: composer server setup {$setup}  (adding one that isn't standard: see standards.php.extensions in config/server-kit.php)"; exit 1
           fi
           run 'composer install' composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress
           echo "step=composer install (no dev packages)"
