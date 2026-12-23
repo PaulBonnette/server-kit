@@ -172,8 +172,9 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 
 | Checked | A problem is |
 |---|---|
-| Services | one the server needs (SSH, Caddy, PHP, cron, your database) isn't running |
-| Web server | Caddy stopped, wouldn't restart by itself, or can't get a certificate |
+| Services | one the server needs (SSH, Caddy or nginx, PHP, cron, your database) isn't running |
+| Web server | Caddy or nginx stopped, wouldn't restart by itself, has a config that fails its test, can't get or renew a certificate, or the other web server is running beside it |
+| Software | a recipe's package is missing, its pinned file changed, its commands or files don't work, its service is down, or the vendor has a newer version |
 | Domain and certificate | the domain points elsewhere, or the certificate is running out |
 | Website | it doesn't answer |
 | Sitemap and links | no sitemap, search engines shut out, or broken links on your own pages |
@@ -288,6 +289,8 @@ The numbers come from your site's own log on your server. Nothing is added to yo
 | Remote work | `ssh`, `run` | a shell in the app's folder, or one command on many servers at once |
 | Phone alerts | `alerts` | a message when someone logs in or fails to |
 | Keys | `key`, `access` | add a backup key, and test that every key still works |
+| Web servers | `edit --type`, `setup` | Caddy or nginx, and switching between them: the new one is tested while the old keeps serving, and the old one's settings are kept |
+| Software recipes | `edit --software`, `setup` | vendor software such as the IBM i ODBC driver, Docker or Chrome, installed safely and health-checked (thirty ready examples) |
 | Several apps | | more than one Laravel app on one server |
 | Several projects | | one folder that manages the servers of all your projects |
 | Your own rules | `config` | change a standard, or add your own health check |
@@ -443,7 +446,10 @@ SERVER_KIT_1_USER=admin
 SERVER_KIT_1_SOURCE=git@github.com:you/shop.git
 SERVER_KIT_1_URL=https://shop.example.com
 SERVER_KIT_1_TAGS=web,production
+SERVER_KIT_1_SOFTWARE=ibm-i-odbc,docker   # optional: software recipes, installed by setup and checked by health
 ```
+
+For nginx, use `SERVER_KIT_1_TYPE=laravel-nginx` with `SERVER_KIT_1_DNS=cloudflare` and `SERVER_KIT_1_DNS_TOKEN=...` (nginx serves HTTPS only, with certificates through DNS). Changing the type of a running server and running `composer server setup shop` swaps its web server.
 
 Keep `.env` out of git. **Several projects?** Let one folder see them all, with each server still written in one place:
 
@@ -463,10 +469,10 @@ You see all their servers there. To `deploy` or `setup` a Laravel project's serv
 
 ## More
 
-- [Reference](docs/REFERENCE.md): every `.env` setting, the Raspberry Pi, several apps on one server, types and config, what health checks, safety.
+- [Reference](docs/REFERENCE.md): every `.env` setting, the Raspberry Pi, several apps on one server, nginx and switching web servers, software recipes, types and config, what health checks, safety.
 - [Testing](TESTING.md): the unit tests and the selftest on a real server.
 
-Planned: `laravel-nginx`, deploy rollback, and a central project that checks every server on a schedule.
+Planned: deploy rollback, and a central project that checks every server on a schedule.
 
 ## License
 
