@@ -333,6 +333,30 @@ final class DeployScripts
     }
 
     /**
+     * Read-only, as the login user: why a plain http site (port 80) answers with a redirect to https. One
+     * cause=KIND|DETAIL line for each thing found: app-url (APP_URL in the app's .env is https), app-code
+     * (the app forces https), web (a Caddy or nginx file that names the domain and sends it to https).
+     */
+    public static function redirectCause(string $path, string $host): string
+    {
+        $dir = escapeshellarg($path);
+        $host = escapeshellarg($host);
+
+        return self::PRELUDE.<<<SH
+        host={$host}
+        cd {$dir} 2>/dev/null && { [ -d current ] && cd current || true; }
+        url=\$(asroot sed -n 's/^APP_URL=//p' .env 2>/dev/null | tail -1 | tr -d '"\r ' || true)
+        case "\$url" in https://*) echo "cause=app-url|\$url" ;; esac
+        asroot grep -rnE 'forceScheme\(|forceHttps\(' app bootstrap routes 2>/dev/null | head -3 | while IFS= read -r l; do echo "cause=app-code|\$l"; done || true
+        for f in /etc/caddy/sites/*.caddy /etc/caddy/Caddyfile /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+          [ -f "\$f" ] || continue
+          if asroot grep -qF "\$host" "\$f" 2>/dev/null && asroot grep -qE 'redir https|return (301|302|307|308) https|rewrite .* https://' "\$f" 2>/dev/null; then echo "cause=web|\$f"; fi
+        done
+        exit 0
+        SH;
+    }
+
+    /**
      * Run as the login user (the app user has no sudo), before install(). When the app's database runs on this server (pgsql, mysql or mariadb on 127.0.0.1):
      * log in the way the app will. If that fails, set the database user up again from the .env (start the service
      * if it is stopped, create the user and database if missing, set the password the .env has, grant the app its

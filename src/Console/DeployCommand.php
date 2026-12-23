@@ -454,10 +454,7 @@ class DeployCommand extends Command
                 $to = (string) $response->header('Location');
                 if ($ok && $code >= 300 && str_starts_with((string) $server->url, 'http://') && str_starts_with(strtolower($to), 'https://')) {
                     $this->line("  <fg=red>✗</> <options=bold>{$server->url}</> answers {$code} and sends visitors to {$to}, but this site is plain http.");
-                    $this->line('  <fg=yellow>!</> May be caused by:');
-                    $this->line('    1) the application forwarding: APP_URL in its .env, or a forced https in its code (grep -rn "forceScheme\|forceHttps" app bootstrap)');
-                    $this->line("    2) a left over Caddy or nginx file: composer server ssh {$server->name}, then: grep -rn {$host} /etc/caddy /etc/nginx");
-                    $this->line('    3) browser caching: Chrome remembers https for a site that used it (chrome://net-internals/#hsts, delete the domain)');
+                    $this->redirectCauses($ssh, $server, $host);
 
                     return false;
                 }
@@ -489,6 +486,35 @@ class DeployCommand extends Command
             sleep(5);
             $waited += 5;
         }
+    }
+
+    /** Look on the server for what sends a plain http site to https, and say what was found (else what it may be). */
+    private function redirectCauses(Ssh $ssh, Server $server, string $host): void
+    {
+        $out = (string) $this->remote($ssh, $server, DeployScripts::redirectCause((string) $server->path, $host), quiet: true);
+        $found = [];
+        foreach (preg_grep('/^cause=/', preg_split('/\R/', $out) ?: []) as $line) {
+            [$kind, $detail] = array_pad(explode('|', substr($line, 6), 2), 2, '');
+            $found[] = match ($kind) {
+                'app-url' => "the application: APP_URL in {$server->path}/.env is {$detail}. Change it to http://{$host}, then deploy again",
+                'app-code' => 'the application forces https in its code: '.trim($detail).'. Remove it, or make it only for a site that has https; commit, push, deploy',
+                'web' => "a web server file sends {$host} to https: {$detail}. On the server, remove that part (or the file), then: sudo systemctl reload caddy (or nginx)",
+                default => null,
+            };
+        }
+        $found = array_values(array_filter($found));
+        if ($found !== []) {
+            $this->line('  <fg=yellow>!</> Found:');
+            foreach ($found as $i => $text) {
+                $this->line('    '.($i + 1).') '.$text);
+            }
+
+            return;
+        }
+        $this->line('  <fg=yellow>!</> May be caused by:');
+        $this->line('    1) the application forwarding (nothing found in its APP_URL or its code)');
+        $this->line("    2) a left over Caddy or nginx file (none names {$host} with a redirect)");
+        $this->line('    3) browser caching: Chrome remembers https for a site that used it (chrome://net-internals/#hsts, delete the domain)');
     }
 
     /** Say plainly whether the app's .env was made just now, and what went in it. */
