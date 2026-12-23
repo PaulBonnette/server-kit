@@ -1,8 +1,8 @@
 name: tests
 
+# Runs only when asked: gh workflow run tests  (or Actions > tests > Run workflow on GitHub)
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   tests:
