@@ -47,6 +47,7 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\EnvCommand::class,
             Console\CacheCommand::class,
             Console\RollbackCommand::class,
+            Console\SkillCommand::class,
             Console\RunCommand::class,
             Console\HealthCommand::class,
             Console\FixCommand::class,

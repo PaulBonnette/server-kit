@@ -116,6 +116,7 @@ For example:
 
 - **Caddy or nginx:** `laravel-caddy` or `laravel-nginx`. A wrong choice is a one-line change: set the type and run setup, which tests the new web server while the old one keeps serving, then swaps them and keeps the old one's settings. See [nginx, and switching web servers](docs/REFERENCE.md#nginx-and-switching-web-servers).
 - **PHP workers sized from the RAM:** setup replaces Ubuntu's 5 PHP workers with as many as the server's memory holds, and health tells you when visitors still waited. See [PHP workers](docs/REFERENCE.md#php-workers).
+- **Ready for AI agents:** `composer server skill` writes a skill file that teaches Claude Code, Codex or Cursor how to check and debug your servers, at three levels (look, investigate, change), with the matching permission rules. See [For AI agents](docs/REFERENCE.md#for-ai-agents).
 - **Software recipes:** `SERVER_KIT_1_SOFTWARE=ibm-i-odbc,docker` installs vendor software (signed repositories or checksum-pinned files, never `curl | sh`), and health checks it. Thirty ready examples, and your own. See [Software recipes](docs/REFERENCE.md#software-recipes).
 - **HTTPS certificates:** requested, installed and renewed by themselves. The certificate's private key is made on your server and stays there. Behind a firewall, or on your own network, they come through Cloudflare's DNS instead, so no port needs to be open to the internet and browsers still show no warning. See [Certificates behind a firewall](docs/REFERENCE.md#certificates-behind-a-firewall).
 - **Rights kept apart:** the app user owns your code, and the web server can write only the folders Laravel needs.
@@ -289,6 +290,7 @@ The numbers come from your site's own log on your server. Nothing is added to yo
 | Link checker | `links` | visits every page of your site and reports what's broken |
 | What's on it | `list`, `info` | your servers, and each one's site, code version, services and firewall |
 | Settings | `env`, `cache` | edit a server's `.env` safely, and make the app use it |
+| AI agents | `skill` | a skill file for Claude Code, Codex and Cursor: what they may run on your servers, at three levels |
 | Rollback | `rollback` | puts a server back at its previous deploy (and does it by itself when a deploy makes the site fail); migrations are listed, never undone |
 | Remote work | `ssh`, `run` | a shell in the app's folder, or one command on many servers at once |
 | Phone alerts | `alerts` | a message when someone logs in or fails to |

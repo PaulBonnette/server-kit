@@ -196,3 +196,7 @@ Not run for real: certbot against Cloudflare, certbot's renewal timer and deploy
 ## PHP worker sizing
 
 `tests/Unit/FpmWorkersTest.php` runs setup's real script on a pretend `/etc/php` and `/proc/meminfo`: the numbers for 256 MB to 64 GB, no change on a second run, a change after a resize, a fixed number, a pool that fails `php-fpm -t` put back, and switching it off. It was also run in an Ubuntu container against a real `php-fpm` (5 workers became 94 on 7.5 GB; a second run changed nothing; `php-fpm -t` passed). Not run: under systemd (the reload), and under real load. On a droplet: setup, then `grep ^pm /etc/php/*/fpm/pool.d/www.conf`, then a load test and `composer server health NAME`.
+
+## The AI skill file
+
+`tests/Unit/SkillTest.php` checks each level names only what it may run, the file is a valid skill with no addresses or keys, the permission rules never allow and deny the same command, and where it writes (and that it leaves an existing file alone). Not tested: an agent actually following it. Try it: `composer server skill --tier=observer`, then ask Claude Code in the project to fix a server (it should explain and hand you the command, not run it), and `--tier=debugger` to see it read a log with `run`.

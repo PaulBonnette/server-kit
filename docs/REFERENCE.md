@@ -219,6 +219,24 @@ Nothing runs on your computer. Deploy asks GitHub about exactly the commit it is
 
 This needs a git source on GitHub, and the [GitHub CLI](https://cli.github.com) logged in on your computer (`gh auth login`). CI has to run the tests itself; server-kit only reads the result. PHPStan and Pint still run on your computer.
 
+## For AI agents
+
+```bash
+composer server skill                    # the middle level, written where your agent looks
+composer server skill --tier=observer    # or admin
+composer server skill --for=both --force
+```
+
+Writes `.claude/skills/server-kit/SKILL.md` (Claude Code) and/or `.agents/skills/server-kit/SKILL.md` (Codex, Cursor, OpenCode): the folders that exist, or `--for=claude|agents|both`. It teaches an agent to start with `health --list`, to read the first ✗ first, to quote the fix command a check gives, and to keep secrets out of the conversation. The file holds no addresses, names or keys, so it can be committed.
+
+| Level | The agent may |
+|---|---|
+| `observer` | look: `list`, `info`, `health`, `audit`, `access`, `links`, `stats`, `config --all` |
+| `debugger` (default) | also read logs and state on a server with read-only commands (`run`), and run the project's own checks |
+| `admin` | also change servers (`setup`, `deploy`, `rollback`, `fix`, `edit`, ...), saying what it will run and waiting for your yes at each step |
+
+A skill is advice the agent follows, not a lock. The command also prints the permission rules for Claude Code's `.claude/settings.json`: what the level may run without asking, what asks first (`run`, and everything that changes a server), and what is refused (`selftest`, `ssh`, and everything above the level). Merge them into the permissions you already have; server-kit never edits your settings.
+
 ## PHP workers
 
 Ubuntu starts PHP-FPM with 5 workers, which is the first limit a busy site hits: the sixth visitor at the same moment waits. Setup sizes the pool from the server's RAM instead: **50% of the RAM for PHP, divided by 40 MB a busy worker**, between 5 and 200 (a 1 GB server gets 12, 2 GB gets 25, 4 GB gets 51). It writes only the `pm.*` lines of `www.conf` (dynamic: a quarter ready at the start, up to a third idle, `pm.max_requests = 500` so a leaking worker is recycled), only when they differ, and only keeps them if `php-fpm -t` passes. Run setup again after resizing a server. Change the rules in `config/server-kit.php`:
