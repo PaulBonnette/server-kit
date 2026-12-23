@@ -68,6 +68,7 @@ class EditCommand extends Command
     {
         Warning::show($this);
 
+        $servers->withoutUserCheck();   // this is where a missing user is put right
         $server = $this->oneServer($servers, 'server-name');
         if ($server === null) {
             return self::FAILURE;

@@ -43,7 +43,7 @@ class StatsTest extends TestCase
         $dir = sys_get_temp_dir().'/server-kit-stats-'.getmypid();
         @mkdir($dir);
         $entry = fn (float $ts, string $ip, string $ua, string $uri, int $status = 200, string $type = 'text/html', string $ref = '') => json_encode([
-            'ts' => $ts, 'request' => ['remote_ip' => $ip, 'method' => 'GET', 'host' => 'example.com', 'uri' => $uri,
+            'ts' => $ts, 'request' => ['remote_ip' => $ip, 'method' => 'GET', 'host' => 'example.com', 'user' => 'deploy', 'uri' => $uri,
                 'headers' => array_filter(['User-Agent' => [$ua], 'Referer' => $ref !== '' ? [$ref] : null])],
             'status' => $status, 'size' => 100, 'resp_headers' => ['Content-Type' => [$type]]]);
         $yesterday = time() - 86400;

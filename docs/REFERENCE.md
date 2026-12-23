@@ -33,7 +33,7 @@ SERVER_KIT_SSH_FROM=198.51.100.25         # who may SSH in: IPs or subnets, comm
 SERVER_KIT_1_ALIAS=production             # lowercase; also names the database and its user
 SERVER_KIT_1_TYPE=laravel-caddy
 SERVER_KIT_1_HOST=203.0.113.9
-SERVER_KIT_1_USER=admin
+SERVER_KIT_1_USER=admin                   # required: a server with an alias and a host but no user is refused, and the message gives the fix (composer server edit NAME --user=root)
 SERVER_KIT_1_SOURCE=git@github.com:you/example.git   # where the code comes from; the app lives in /var/www/example
 SERVER_KIT_1_URL=https://example.com
 SERVER_KIT_1_TAGS=web,production          # production: selftest never touches it

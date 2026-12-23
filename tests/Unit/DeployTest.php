@@ -195,8 +195,8 @@ class DeployTest extends TestCase
         $this->gitIn = $git;
 
         $this->app->setBasePath($this->dir);
-        file_put_contents("{$this->dir}/.env", "SERVER_KIT_3_ALIAS=test\nSERVER_KIT_3_HOST=203.0.113.9\nSERVER_KIT_3_URL=\nSERVER_KIT_3_SOURCE=https://github.com/Owner/app.git\n".($branch !== '' ? "SERVER_KIT_3_BRANCH={$branch}\n" : ''));
-        config(['server-kit.servers' => ['test' => ['host' => '203.0.113.9', 'path' => '/var/www/app', 'url' => '', 'branch' => $branch, 'source' => 'https://github.com/Owner/app.git']]]);
+        file_put_contents("{$this->dir}/.env", "SERVER_KIT_3_ALIAS=test\nSERVER_KIT_3_HOST=203.0.113.9\nSERVER_KIT_3_USER=deploy\nSERVER_KIT_3_URL=\nSERVER_KIT_3_SOURCE=https://github.com/Owner/app.git\n".($branch !== '' ? "SERVER_KIT_3_BRANCH={$branch}\n" : ''));
+        config(['server-kit.servers' => ['test' => ['host' => '203.0.113.9', 'user' => 'deploy', 'path' => '/var/www/app', 'url' => '', 'branch' => $branch, 'source' => 'https://github.com/Owner/app.git']]]);
     }
 
     private ?\Closure $gitIn = null;
@@ -205,7 +205,7 @@ class DeployTest extends TestCase
     {
         $this->project();
         file_put_contents("{$this->dir}/.env", str_replace("SERVER_KIT_3_SOURCE=https://github.com/Owner/app.git\n", '', file_get_contents("{$this->dir}/.env")));
-        config(['server-kit.servers' => ['test' => ['host' => '203.0.113.9', 'url' => '']]]);
+        config(['server-kit.servers' => ['test' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => '']]]);
 
         // Without a terminal nothing is assumed, not even this project's origin.
         $this->artisan('server:deploy', ['server-name' => 'test', '--yes' => true])
@@ -394,7 +394,7 @@ class DeployTest extends TestCase
                 ->expectsQuestion('Tags, comma separated ("-" for none)', '')
                 ->expectsQuestion('Branch deploy puts on it', 'main')
                 ->expectsConfirmation('Was test rebuilt (a fresh install at the same address)? Then forget its old SSH host key', 'yes')
-                ->expectsOutputToContain('user (none) → root')
+                ->expectsOutputToContain('user deploy → root')
                 ->assertSuccessful();
 
             $env = file_get_contents("{$this->dir}/.env");
@@ -516,7 +516,7 @@ class DeployTest extends TestCase
     {
         $this->app->setBasePath($this->dir);
         file_put_contents("{$this->dir}/.env", '');
-        config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9']]]);
+        config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9', 'user' => 'deploy',]]]);
 
         $this->artisan('server:add')
             ->expectsQuestion("Server's IP address or domain", '203.0.113.9')
@@ -529,7 +529,7 @@ class DeployTest extends TestCase
     {
         $this->app->setBasePath($this->dir);
         file_put_contents("{$this->dir}/.env", '');
-        config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9']]]);
+        config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9', 'user' => 'deploy',]]]);
 
         $this->artisan('server:add', ['name' => 'web2', '--no-interaction' => true])->assertFailed();
         $this->artisan('server:add', ['name' => 'web-2', '--host' => '198.51.100.2', '--user' => 'root', '--no-interaction' => true])

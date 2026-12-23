@@ -18,7 +18,7 @@ class DatabaseTest extends TestCase
     {
         $config = ConfigFile::standard();
         $config['types']['laravel-caddy']['services'] = $services;
-        $config['servers'] = ['web' => ['host' => '203.0.113.9', 'path' => '/var/www/app', 'url' => 'https://example.com']];
+        $config['servers'] = ['web' => ['host' => '203.0.113.9', 'user' => 'deploy', 'path' => '/var/www/app', 'url' => 'https://example.com']];
 
         return (new ServerRepository($config))->find('web');
     }
@@ -80,9 +80,9 @@ class DatabaseTest extends TestCase
         $config = ConfigFile::standard();
         $config['types']['laravel-caddy']['services'][] = 'mysql';
         $config['servers'] = \PaulBonnette\ServerKit\Servers\ServerList::fromEnv([
-            'SERVER_KIT_1_ALIAS' => 'test', 'SERVER_KIT_1_HOST' => '203.0.113.9', 'SERVER_KIT_1_DATABASE' => 'PostgreSQL',
-            'SERVER_KIT_2_ALIAS' => 'lite', 'SERVER_KIT_2_HOST' => '203.0.113.8', 'SERVER_KIT_2_DATABASE' => 'sqlite',
-            'SERVER_KIT_3_ALIAS' => 'web', 'SERVER_KIT_3_HOST' => '203.0.113.7',
+            'SERVER_KIT_1_ALIAS' => 'test', 'SERVER_KIT_1_HOST' => '203.0.113.9', 'SERVER_KIT_1_USER' => 'deploy', 'SERVER_KIT_1_DATABASE' => 'PostgreSQL',
+            'SERVER_KIT_2_ALIAS' => 'lite', 'SERVER_KIT_2_HOST' => '203.0.113.8', 'SERVER_KIT_2_USER' => 'deploy', 'SERVER_KIT_2_DATABASE' => 'sqlite',
+            'SERVER_KIT_3_ALIAS' => 'web', 'SERVER_KIT_3_HOST' => '203.0.113.7', 'SERVER_KIT_3_USER' => 'deploy',
         ]);
         $repo = new ServerRepository($config);
 
@@ -92,7 +92,7 @@ class DatabaseTest extends TestCase
         $this->assertNull(Database::of($repo->find('lite')), 'sqlite: no database server');
         $this->assertSame('mysql', Database::of($repo->find('web')), "its type's");
 
-        $config['servers'] = ['odd' => ['host' => '203.0.113.6', 'database' => 'oracle']];
+        $config['servers'] = ['odd' => ['host' => '203.0.113.6', 'user' => 'deploy', 'database' => 'oracle']];
         $this->expectExceptionMessage("Server 'odd' has database 'oracle' (SERVER_KIT_n_DATABASE in .env): use postgresql, mysql, mariadb, sqlite.");
         (new ServerRepository($config))->find('odd');
     }

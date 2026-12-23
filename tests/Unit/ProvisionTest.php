@@ -456,7 +456,7 @@ class ProvisionTest extends TestCase
 
         // Can't tell (lookup failed, or the server is reached over the LAN or a VPN): serve it anyway.
         $this->assertStringContainsString("\nexample.com {", $this->caddy($server, fn () => null));
-        $lan = $this->server(['host' => '192.168.1.40', 'path' => '/var/www/app', 'url' => 'https://example.com']);
+        $lan = $this->server(['host' => '192.168.1.40', 'user' => 'deploy', 'path' => '/var/www/app', 'url' => 'https://example.com']);
         $this->assertStringContainsString("\nexample.com {", $this->caddy($lan, fn () => ['198.51.100.4']));
 
         // A Reserved IP or load balancer in front: the check can be switched off.
@@ -473,7 +473,7 @@ class ProvisionTest extends TestCase
         $this->assertSame('box-1', Provision::hostnameFor($this->server(config: ['hostname' => 'Box-1'])));
         $this->assertNull(Provision::hostnameFor($this->server(config: ['hostname' => false])));
         $this->assertNull(Provision::hostnameFor($this->server(config: ['hostname' => 'not_valid'])));
-        $this->assertNull(Provision::hostnameFor($this->server(['host' => 'garden-pi.local'])), '.local names come from the hostname');
+        $this->assertNull(Provision::hostnameFor($this->server(['host' => 'garden-pi.local', 'user' => 'deploy',])), '.local names come from the hostname');
 
         $script = Provision::hostname($this->server());
         $this->assertStringContainsString("want='web'", $script);
@@ -507,8 +507,8 @@ class ProvisionTest extends TestCase
     {
         $config = require __DIR__.'/../../config/server-kit.php';
         $config['servers'] = [
-            'shop' => ['host' => '203.0.113.9', 'url' => 'https://example.com', 'source' => '~/shop'],
-            'old' => ['host' => '203.0.113.9', 'url' => 'http://example.com', 'source' => '~/old:80'],
+            'shop' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => 'https://example.com', 'source' => '~/shop'],
+            'old' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => 'http://example.com', 'source' => '~/old:80'],
         ];
         $all = (new \PaulBonnette\ServerKit\Servers\ServerRepository($config))->all();
 

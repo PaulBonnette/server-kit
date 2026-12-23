@@ -13,7 +13,7 @@ class CommandsTest extends TestCase
         $app['config']->set('server-kit.servers', [
             'web' => ['host' => 'localhost', 'user' => 'deploy', 'path' => '/tmp/no-such-app', 'tags' => 'web'],
             'pi' => ['host' => 'localhost', 'user' => 'pi', 'type' => 'pi-python', 'path' => '/tmp/no-such-project'],
-            'gone' => ['host' => 'unreachable.invalid', 'tags' => 'old'],
+            'gone' => ['host' => 'unreachable.invalid', 'user' => 'deploy', 'tags' => 'old'],
         ]);
         $app['config']->set('server-kit.jobs', ['sensor-upload.service' => '15 minutes']);
 

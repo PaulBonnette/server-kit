@@ -14,10 +14,10 @@ class ServerListTest extends TestCase
     {
         $servers = ServerList::fromEnv([
             'SERVER_KIT_2_ALIAS' => 'pi',
-            'SERVER_KIT_2_HOST' => '192.168.1.40',
+            'SERVER_KIT_2_HOST' => '192.168.1.40', 'SERVER_KIT_2_USER' => 'deploy',
             'SERVER_KIT_2_TYPE' => 'pi-python',
             'SERVER_KIT_1_ALIAS' => 'production',
-            'SERVER_KIT_1_HOST' => '"203.0.113.9"',
+            'SERVER_KIT_1_HOST' => '"203.0.113.9"', 'SERVER_KIT_1_USER' => 'deploy',
             'SERVER_KIT_1_USER' => 'deploy',
             'SERVER_KIT_1_TAGS' => 'web, production',
             'SERVER_KIT_3_ALIAS' => 'nohostisignored',
@@ -34,8 +34,8 @@ class ServerListTest extends TestCase
     public function test_the_old_name_key_still_names_the_server(): void
     {
         $env = [
-            'SERVER_KIT_1_NAME' => 'production', 'SERVER_KIT_1_HOST' => '203.0.113.9',
-            'SERVER_KIT_2_NAME' => 'old', 'SERVER_KIT_2_ALIAS' => 'test', 'SERVER_KIT_2_HOST' => '203.0.113.10', 'SERVER_KIT_2_TYPE' => 'laravel-caddy',
+            'SERVER_KIT_1_NAME' => 'production', 'SERVER_KIT_1_HOST' => '203.0.113.9', 'SERVER_KIT_1_USER' => 'deploy',
+            'SERVER_KIT_2_NAME' => 'old', 'SERVER_KIT_2_ALIAS' => 'test', 'SERVER_KIT_2_HOST' => '203.0.113.10', 'SERVER_KIT_2_USER' => 'deploy', 'SERVER_KIT_2_TYPE' => 'laravel-caddy',
         ];
         $servers = ServerList::fromEnv($env);
 
@@ -65,7 +65,7 @@ class ServerListTest extends TestCase
         $this->assertSame('web', $server->database());
         $this->assertSame('web_user', $server->databaseUser());
         $this->assertNull($server->setting('app.database_password'));
-        $withPassword = ($this->repo(['servers' => ['web' => ['host' => 'a', 'db_password' => 'correct-horse-battery']]]))->find('web');
+        $withPassword = ($this->repo(['servers' => ['web' => ['host' => 'a', 'user' => 'deploy', 'db_password' => 'correct-horse-battery']]]))->find('web');
         $this->assertSame('correct-horse-battery', $withPassword->setting('app.database_password'));
     }
 
@@ -84,9 +84,9 @@ class ServerListTest extends TestCase
     {
         $repo = $this->repo([
             'servers' => [
-                'web-1' => ['host' => 'a', 'tags' => 'web,production'],
-                'web-2' => ['host' => 'b', 'tags' => ['web', 'staging']],
-                'pi' => ['host' => 'c', 'type' => 'pi-python'],
+                'web-1' => ['host' => 'a', 'user' => 'deploy', 'tags' => 'web,production'],
+                'web-2' => ['host' => 'b', 'user' => 'deploy', 'tags' => ['web', 'staging']],
+                'pi' => ['host' => 'c', 'user' => 'deploy', 'type' => 'pi-python'],
             ],
         ]);
 
@@ -104,9 +104,9 @@ class ServerListTest extends TestCase
     {
         $repo = $this->repo([
             'servers' => [
-                'web' => ['host' => 'a'],
-                'pi' => ['host' => 'b', 'type' => 'pi-python'],
-                'sensor' => ['host' => 'c', 'type' => 'office'],
+                'web' => ['host' => 'a', 'user' => 'deploy',],
+                'pi' => ['host' => 'b', 'user' => 'deploy', 'type' => 'pi-python'],
+                'sensor' => ['host' => 'c', 'user' => 'deploy', 'type' => 'office'],
             ],
             'firewall' => ['sources' => ['lan' => ['192.168.1.0/24']]],
             'types' => ['office' => ['app' => 'python', 'services' => ['ssh', 'dashboard', 'other'], 'user' => 'pi', 'jobs' => ['push.service' => '15 minutes']]],
@@ -140,8 +140,8 @@ class ServerListTest extends TestCase
 
         // SERVER_KIT_n_SSH_FROM replaces the admin source for that server only.
         $servers = ServerList::fromEnv([
-            'SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_1_SSH_FROM' => '198.51.100.1, 198.51.100.2',
-            'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b',
+            'SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_1_USER' => 'deploy', 'SERVER_KIT_1_SSH_FROM' => '198.51.100.1, 198.51.100.2',
+            'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b', 'SERVER_KIT_2_USER' => 'deploy',
         ]);
         $this->assertSame('198.51.100.1, 198.51.100.2', $servers['web']['ssh_from']);
 
@@ -153,8 +153,8 @@ class ServerListTest extends TestCase
     public function test_queue_workers_and_queues_per_server_from_env(): void
     {
         $servers = ServerList::fromEnv([
-            'SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_1_QUEUE_WORKERS' => '2', 'SERVER_KIT_1_QUEUES' => ' high, default ,emails',
-            'SERVER_KIT_2_ALIAS' => 'test', 'SERVER_KIT_2_HOST' => 'b',
+            'SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_1_USER' => 'deploy', 'SERVER_KIT_1_QUEUE_WORKERS' => '2', 'SERVER_KIT_1_QUEUES' => ' high, default ,emails',
+            'SERVER_KIT_2_ALIAS' => 'test', 'SERVER_KIT_2_HOST' => 'b', 'SERVER_KIT_2_USER' => 'deploy',
         ]);
         $repo = $this->repo(['servers' => $servers, 'app' => ['queue_workers' => 0, 'queues' => null]]);
         $web = $repo->find('web');
@@ -163,12 +163,12 @@ class ServerListTest extends TestCase
         $this->assertSame(0, (int) $repo->find('test')->setting('app.queue_workers'), 'only for that server');
         $this->assertNull($repo->find('test')->setting('app.queues'));
 
-        $zero = $this->repo(['servers' => ['w' => ['host' => 'a', 'queue_workers' => '0']], 'app' => ['queue_workers' => 3]]);
+        $zero = $this->repo(['servers' => ['w' => ['host' => 'a', 'user' => 'deploy', 'queue_workers' => '0']], 'app' => ['queue_workers' => 3]]);
         $this->assertSame(0, (int) $zero->find('w')->setting('app.queue_workers'), '0 turns them off for that server');
 
         foreach ([['queue_workers' => 'two'], ['queue_workers' => '-1'], ['queues' => 'high;rm -rf /']] as $bad) {
             try {
-                $this->repo(['servers' => ['w' => ['host' => 'a'] + $bad]])->find('w');
+                $this->repo(['servers' => ['w' => ['host' => 'a', 'user' => 'deploy',] + $bad]])->find('w');
                 $this->fail('accepted '.json_encode($bad));
             } catch (\InvalidArgumentException $e) {
                 $this->assertStringContainsString("Server 'w'", $e->getMessage());
@@ -178,13 +178,13 @@ class ServerListTest extends TestCase
 
     public function test_the_type_says_the_app_and_defaults_to_laravel_website(): void
     {
-        $repo = $this->repo(['servers' => ['sensor' => ['host' => 'a', 'type' => 'pi-python'], 'web' => ['host' => 'b']]]);
+        $repo = $this->repo(['servers' => ['sensor' => ['host' => 'a', 'user' => 'deploy', 'type' => 'pi-python'], 'web' => ['host' => 'b', 'user' => 'deploy']]]);
 
         $this->assertSame('python', $repo->find('sensor')->app);
         $this->assertSame('laravel-caddy', $repo->find('web')->type);
         $this->assertSame('laravel', $repo->find('web')->app);
         $this->expectExceptionMessage("type 'pi', which isn't a type");
-        $this->repo(['servers' => ['old' => ['host' => 'c', 'type' => 'pi']]])->find('old');
+        $this->repo(['servers' => ['old' => ['host' => 'c', 'user' => 'deploy', 'type' => 'pi']]])->find('old');
     }
 
     /** A repository with the package's standard types and services, like a real project. */

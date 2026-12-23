@@ -260,7 +260,7 @@ class PythonDeployTest extends TestCase
     {
         $config = require __DIR__.'/../../config/server-kit.php';
         $config['servers'] = ServerList::fromEnv([
-            'SERVER_KIT_1_ALIAS' => 'sensors', 'SERVER_KIT_1_HOST' => 'pi.local', 'SERVER_KIT_1_TYPE' => 'pi-python',
+            'SERVER_KIT_1_ALIAS' => 'sensors', 'SERVER_KIT_1_HOST' => 'pi.local', 'SERVER_KIT_1_USER' => 'deploy', 'SERVER_KIT_1_TYPE' => 'pi-python',
             'SERVER_KIT_1_REPO' => 'git@github.com:owner/pi-sensors.git', 'SERVER_KIT_1_RUN_EVERY' => '5',
             'SERVER_KIT_1_COMMAND' => 'poster.py', 'SERVER_KIT_1_SITE_PACKAGES' => 'yes',
         ]);
@@ -273,7 +273,7 @@ class PythonDeployTest extends TestCase
         $this->assertNull(PythonDeploy::runEvery($this->project()), 'unset: the project says');
 
         foreach ([['RUN_EVERY' => 'soon'], ['COMMAND' => 'x; reboot'], ['COMMAND' => '../x.py'], ['REPO' => 'nope'], ['SITE_PACKAGES' => 'maybe']] as $bad) {
-            $config['servers'] = ServerList::fromEnv(['SERVER_KIT_1_ALIAS' => 'sensors', 'SERVER_KIT_1_HOST' => 'pi.local', 'SERVER_KIT_1_TYPE' => 'pi-python'] + array_combine(array_map(fn ($k) => "SERVER_KIT_1_{$k}", array_keys($bad)), $bad));
+            $config['servers'] = ServerList::fromEnv(['SERVER_KIT_1_ALIAS' => 'sensors', 'SERVER_KIT_1_HOST' => 'pi.local', 'SERVER_KIT_1_USER' => 'deploy', 'SERVER_KIT_1_TYPE' => 'pi-python'] + array_combine(array_map(fn ($k) => "SERVER_KIT_1_{$k}", array_keys($bad)), $bad));
             try {
                 (new ServerRepository($config))->find('sensors');
                 $this->fail(json_encode($bad).' should be refused');

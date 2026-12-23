@@ -116,7 +116,7 @@ class WebChecksTest extends TestCase
         $browser = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/140.0';
         $entry = fn (int $status, string $uri, ?string $ref = null, int $age = 60, string $ua = '', string $ip = '198.51.100.7') => json_encode([
             'ts' => $now - $age, 'status' => $status,
-            'request' => ['client_ip' => $ip, 'host' => 'example.com', 'uri' => $uri, 'headers' => ($ref ? ['Referer' => [$ref]] : []) + ['User-Agent' => [$ua ?: $browser]]],
+            'request' => ['client_ip' => $ip, 'host' => 'example.com', 'user' => 'deploy', 'uri' => $uri, 'headers' => ($ref ? ['Referer' => [$ref]] : []) + ['User-Agent' => [$ua ?: $browser]]],
         ]);
         $log = tempnam(sys_get_temp_dir(), 'caddy');
         file_put_contents($log, implode("\n", [

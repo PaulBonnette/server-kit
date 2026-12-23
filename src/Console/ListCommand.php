@@ -22,7 +22,7 @@ class ListCommand extends Command
     {
         Warning::show($this);
 
-        $all = $servers->all();
+        $all = $servers->withoutUserCheck()->all();
         if ($all === []) {
             $this->components->warn('No servers configured. Add SERVER_KIT_1_ALIAS, SERVER_KIT_1_HOST and SERVER_KIT_1_USER to .env.');
 
@@ -34,6 +34,11 @@ class ListCommand extends Command
         if ($this->option('ping')) {
             $processes = [];
             foreach ($all as $name => $server) {
+                if ($server->user === null) {
+                    $reachable[$name] = '<fg=red>✗ no user</>';
+
+                    continue;
+                }
                 $processes[$name] = new Process($ssh->command($server, ['true']));
                 $processes[$name]->setTimeout(20);
                 $processes[$name]->start();
@@ -85,6 +90,9 @@ class ListCommand extends Command
         }
         $this->newLine();
 
+        foreach ($servers->withoutUser() as $name) {
+            $this->components->warn("{$name} has no user to log in as (its SERVER_KIT_n_USER line is missing or empty in .env), so no command can connect to it. Run: composer server edit {$name} --user=root (root for a new cloud server, or the user you log in as).");
+        }
         foreach ($refusedNames as $name) {
             $this->components->warn("{$name} refuses your SSH key: this computer's key is not on the server. To install it: composer server setup --server={$name}");
         }

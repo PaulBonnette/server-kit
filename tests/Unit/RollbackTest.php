@@ -167,7 +167,7 @@ class RollbackTest extends TestCase
 
     public function test_the_command_refuses_what_it_cannot_do(): void
     {
-        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'source' => '~/x']]]);
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python', 'source' => '~/x']]]);
         $this->artisan('server:rollback', ['--server' => 'pi'])->expectsOutputToContain('rollback is for Laravel servers')->assertFailed();
     }
 

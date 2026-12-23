@@ -20,12 +20,12 @@ class SelftestTest extends TestCase
     protected function defineEnvironment($app): void
     {
         $app['config']->set('server-kit.servers', [
-            'production' => ['host' => '203.0.113.1'],
-            'web' => ['host' => '203.0.113.2', 'tags' => 'web,production'],
-            'used' => ['host' => 'localhost', 'path' => sys_get_temp_dir()],
-            'locked' => ['host' => 'unreachable.invalid'],
-            'new' => ['host' => '203.0.113.3', 'path' => '/var/www/app'],
-            'pi' => ['host' => '203.0.113.4', 'type' => 'pi-python'],
+            'production' => ['host' => '203.0.113.1', 'user' => 'deploy',],
+            'web' => ['host' => '203.0.113.2', 'user' => 'deploy', 'tags' => 'web,production'],
+            'used' => ['host' => 'localhost', 'user' => 'deploy', 'path' => sys_get_temp_dir()],
+            'locked' => ['host' => 'unreachable.invalid', 'user' => 'deploy',],
+            'new' => ['host' => '203.0.113.3', 'user' => 'deploy', 'path' => '/var/www/app'],
+            'pi' => ['host' => '203.0.113.4', 'user' => 'deploy', 'type' => 'pi-python'],
         ]);
         $app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
     }
@@ -142,7 +142,7 @@ class SelftestTest extends TestCase
         $this->app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], '/bin/false'));
         $dir = sys_get_temp_dir().'/sk-selftest-env-'.bin2hex(random_bytes(4));
         mkdir($dir);
-        $env = SelftestCommand::testEnv($this->server(['host' => '203.0.113.3']), [], 'test.example.com', SelftestCommand::TEST_APP);
+        $env = SelftestCommand::testEnv($this->server(['host' => '203.0.113.3', 'user' => 'deploy',]), [], 'test.example.com', SelftestCommand::TEST_APP);
         file_put_contents("{$dir}/.env", $env);
         $this->app->useEnvironmentPath($dir);
         config(['server-kit.servers' => \PaulBonnette\ServerKit\Servers\ServerList::fromEnv(\Dotenv\Dotenv::parse($env))]);

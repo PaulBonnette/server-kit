@@ -142,7 +142,7 @@ class TypesTest extends TestCase
     {
         $config = ConfigFile::standard();
         $config['types']['worker'] = ['like' => 'laravel-caddy', 'about' => 'queue workers', 'services' => ['ssh', 'cron']];
-        $config['servers'] = ['w' => ['host' => '203.0.113.9', 'type' => 'worker']];
+        $config['servers'] = ['w' => ['host' => '203.0.113.9', 'user' => 'deploy', 'type' => 'worker']];
         $repo = new ServerRepository($config);
         $server = $repo->find('w');
 
@@ -163,7 +163,7 @@ class TypesTest extends TestCase
         $config['checks'] = ['skip' => ['sitemap', 'disk'], 'add' => [ProjectCheck::class]];
         $config['servers'] = [];
         foreach (array_keys(self::types()) as $i => $type) {
-            $config['servers'][$type] = ['host' => '203.0.113.'.(10 + $i), 'type' => $type];   // each its own machine
+            $config['servers'][$type] = ['host' => '203.0.113.'.(10 + $i), 'user' => 'deploy', 'type' => $type];   // each its own machine
         }
         $repo = new ServerRepository($config);
         $runner = $this->app->make(HealthRunner::class);
@@ -179,7 +179,7 @@ class TypesTest extends TestCase
     public function test_an_old_type_name_in_env_says_its_new_one(): void
     {
         $config = ConfigFile::standard();
-        $config['servers'] = ['web' => ['host' => '203.0.113.9', 'type' => 'laravel-website']];
+        $config['servers'] = ['web' => ['host' => '203.0.113.9', 'user' => 'deploy', 'type' => 'laravel-website']];
 
         $this->expectExceptionMessage("type 'laravel-website', which is now called 'laravel-caddy': change it in .env.");
         (new ServerRepository($config))->find('web');

@@ -40,8 +40,8 @@ class DnsChallengeTest extends TestCase
 
     public function test_env_lines_set_the_provider_and_its_token(): void
     {
-        $found = ServerList::fromEnv(['SERVER_KIT_1_HOST' => '203.0.113.9', 'SERVER_KIT_1_DNS' => 'Cloudflare', 'SERVER_KIT_1_DNS_TOKEN' => self::TOKEN]);
-        $this->assertSame(['host' => '203.0.113.9', 'dns' => 'Cloudflare', 'dns_token' => self::TOKEN], $found['server1']);
+        $found = ServerList::fromEnv(['SERVER_KIT_1_HOST' => '203.0.113.9', 'SERVER_KIT_1_USER' => 'deploy', 'SERVER_KIT_1_DNS' => 'Cloudflare', 'SERVER_KIT_1_DNS_TOKEN' => self::TOKEN]);
+        $this->assertSame(['host' => '203.0.113.9', 'user' => 'deploy', 'dns' => 'Cloudflare', 'dns_token' => self::TOKEN], $found['server1']);
 
         $server = $this->cloudflare();
         $this->assertSame('cloudflare', Provision::dnsChallenge($server));

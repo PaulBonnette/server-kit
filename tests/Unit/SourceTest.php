@@ -102,7 +102,7 @@ class SourceTest extends TestCase
     public function test_server_kit_n_path_in_env_is_refused_and_says_what_to_do(): void
     {
         $servers = \PaulBonnette\ServerKit\Servers\ServerList::fromEnv([
-            'SERVER_KIT_1_ALIAS' => 'pi', 'SERVER_KIT_1_HOST' => '192.0.2.1', 'SERVER_KIT_1_TYPE' => 'pi-python', 'SERVER_KIT_1_PATH' => '/home/x/app',
+            'SERVER_KIT_1_ALIAS' => 'pi', 'SERVER_KIT_1_HOST' => '192.0.2.1', 'SERVER_KIT_1_USER' => 'deploy', 'SERVER_KIT_1_TYPE' => 'pi-python', 'SERVER_KIT_1_PATH' => '/home/x/app',
         ]);
         $this->assertSame('/home/x/app', $servers['pi']['env_path']);
 
@@ -115,7 +115,7 @@ class SourceTest extends TestCase
     /** @param  array<string, mixed>  $entry */
     private function folder(array $entry, string $name = 'x'): ?string
     {
-        config(['server-kit.servers' => [$name => ['host' => '192.0.2.1'] + $entry]]);
+        config(['server-kit.servers' => [$name => ['host' => '192.0.2.1', 'user' => 'deploy',] + $entry]]);
 
         return (new ServerRepository((array) config('server-kit')))->find($name)->path;
     }
@@ -145,7 +145,7 @@ class SourceTest extends TestCase
             [['type' => 'pi-python', 'source' => '~/pi:8080'], 'opens no port but SSH'],
             [['source' => 'git@github.com:you/shop.git:4430', 'url' => 'example.com:4430'], 'remove it from the URL'],
         ] as [$entry, $message]) {
-            config(['server-kit.servers' => ['x' => ['host' => '192.0.2.1'] + $entry]]);
+            config(['server-kit.servers' => ['x' => ['host' => '192.0.2.1', 'user' => 'deploy',] + $entry]]);
             try {
                 (new ServerRepository((array) config('server-kit')))->find('x');
                 $this->fail('refused');
@@ -158,9 +158,9 @@ class SourceTest extends TestCase
     public function test_apps_on_one_host_each_get_a_site_file_and_the_firewall_opens_every_port(): void
     {
         config(['server-kit.servers' => [
-            'shop' => ['host' => '192.0.2.1', 'url' => 'example.com', 'source' => 'git@github.com:you/shop.git'],
-            'blog' => ['host' => '192.0.2.1', 'url' => 'example.com', 'source' => 'git@github.com:you/blog.git:4430'],
-            'docs' => ['host' => '192.0.2.1', 'url' => 'example.com', 'source' => '~/docs:80'],
+            'shop' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com', 'source' => 'git@github.com:you/shop.git'],
+            'blog' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com', 'source' => 'git@github.com:you/blog.git:4430'],
+            'docs' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com', 'source' => '~/docs:80'],
         ]]);
         $all = (new ServerRepository((array) config('server-kit')))->all();
 
@@ -189,7 +189,7 @@ class SourceTest extends TestCase
     public function test_apps_on_one_host_that_would_clash_are_refused_with_what_to_change(): void
     {
         $problem = function (array $servers, string $name): ?string {
-            config(['server-kit.servers' => array_map(fn ($e) => ['host' => '192.0.2.1'] + $e, $servers)]);
+            config(['server-kit.servers' => array_map(fn ($e) => $e + ['host' => '192.0.2.1', 'user' => 'deploy'], $servers)]);
             $all = (new ServerRepository((array) config('server-kit')))->all();
 
             return \PaulBonnette\ServerKit\Setup\Provision::hostProblem($all[$name], $all);
@@ -211,9 +211,9 @@ class SourceTest extends TestCase
     public function test_a_pi_runs_one_python_app(): void
     {
         config(['server-kit.servers' => [
-            'a' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'source' => '~/a'],
-            'b' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'source' => '~/b'],
-            'c' => ['host' => '192.0.2.6', 'type' => 'pi-python', 'source' => '~/c'],
+            'a' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python', 'source' => '~/a'],
+            'b' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python', 'source' => '~/b'],
+            'c' => ['host' => '192.0.2.6', 'user' => 'deploy', 'type' => 'pi-python', 'source' => '~/c'],
         ]]);
         $all = (new ServerRepository((array) config('server-kit')))->all();
 
@@ -224,7 +224,7 @@ class SourceTest extends TestCase
     /** The script that reads the server's Caddy and nginx files, run for real against a pretend /etc. */
     public function test_another_site_on_the_same_domain_and_port_stops_deploy(): void
     {
-        config(['server-kit.servers' => ['blog' => ['host' => '192.0.2.1', 'url' => 'https://example.com', 'source' => 'git@github.com:you/blog.git:4430']]]);
+        config(['server-kit.servers' => ['blog' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'https://example.com', 'source' => 'git@github.com:you/blog.git:4430']]]);
         $server = (new ServerRepository((array) config('server-kit')))->find('blog');
         $script = \PaulBonnette\ServerKit\Setup\Provision::siteCheck($server);
 
@@ -271,7 +271,7 @@ class SourceTest extends TestCase
 
     public function test_a_port_on_a_pi_sources_is_the_projects_port(): void
     {
-        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python-http', 'source' => 'git@github.com:you/pi-sensor.git:80']]]);
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python-http', 'source' => 'git@github.com:you/pi-sensor.git:80']]]);
         $pi = (new ServerRepository((array) config('server-kit')))->find('pi');
 
         $this->assertSame(80, $pi->setting('python.port'));
@@ -281,7 +281,7 @@ class SourceTest extends TestCase
         $this->assertStringContainsString('PORT=%s', $units);
         $this->assertStringContainsString('AmbientCapabilities=CAP_NET_BIND_SERVICE', $units, 'a plain user may listen below 1024');
 
-        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python-http', 'source' => '~/pi-sensor:8080']]]);
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python-http', 'source' => '~/pi-sensor:8080']]]);
         $high = (new ServerRepository((array) config('server-kit')))->find('pi');
         $ports = array_map(fn ($r) => $r['port'].'/'.implode(',', $r['from']), $high->setting('firewall.rules'));
         $this->assertContains('8080/admin', $ports, 'the type\'s port 80 becomes this port, for the SSH_FROM addresses');
@@ -291,12 +291,11 @@ class SourceTest extends TestCase
     public function test_entries_for_one_machine_must_agree_about_it(): void
     {
         $load = function (array $servers): void {
-            config(['server-kit.servers' => array_map(fn ($e) => ['host' => '192.0.2.1'] + $e, $servers)]);
+            config(['server-kit.servers' => array_map(fn ($e) => $e + ['host' => '192.0.2.1', 'user' => 'deploy'], $servers)]);
             (new ServerRepository((array) config('server-kit')))->all();
         };
 
         $load(['a' => ['user' => 'admin', 'source' => '~/a'], 'b' => ['user' => 'admin', 'source' => '~/b:4430', 'url' => 'https://b.example.com']]);
-        $load(['a' => ['user' => 'admin', 'source' => '~/a'], 'b' => ['source' => '~/b:4430']]);   // one leaves it out: fine
 
         foreach ([
             [['user' => 'admin'], ['user' => 'root'], 'disagree about its USER (a say admin; b say root)'],
@@ -316,7 +315,7 @@ class SourceTest extends TestCase
 
     public function test_apt_install_lists_the_projects_packages_and_lets_it_use_them(): void
     {
-        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'apt_install' => 'python3-smbus, python3-rpi.gpio i2c-tools']]]);
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python', 'apt_install' => 'python3-smbus, python3-rpi.gpio i2c-tools']]]);
         $pi = (new ServerRepository((array) config('server-kit')))->find('pi');
 
         $this->assertSame(['python3-smbus', 'python3-rpi.gpio', 'i2c-tools'], $pi->setting('python.apt_install'));
@@ -324,7 +323,7 @@ class SourceTest extends TestCase
         $this->assertSame(['python3-smbus', 'python3-rpi.gpio', 'i2c-tools'], \PaulBonnette\ServerKit\Setup\Provision::piPackages($pi));
         $this->assertStringContainsString('--system-site-packages', PythonDeploy::install($pi));
 
-        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'apt_install' => 'python3-smbus; rm -rf /']]]);
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python', 'apt_install' => 'python3-smbus; rm -rf /']]]);
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage("isn't an apt package name");
         (new ServerRepository((array) config('server-kit')))->find('pi');
@@ -332,7 +331,7 @@ class SourceTest extends TestCase
 
     public function test_gpio_stands_for_the_usual_hardware_packages(): void
     {
-        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'apt_install' => 'GPIO, python3-picamera2']]]);
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python', 'apt_install' => 'GPIO, python3-picamera2']]]);
         $pi = (new ServerRepository((array) config('server-kit')))->find('pi');
 
         $this->assertSame(['python3-smbus', 'python3-serial', 'python3-rpi.gpio', 'python3-spidev', 'python3-picamera2'], $pi->setting('python.apt_install'));
@@ -342,7 +341,7 @@ class SourceTest extends TestCase
 
     public function test_interfaces_in_env_switch_the_buses_on(): void
     {
-        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'type' => 'pi-python', 'interfaces' => 'i2c, SPI']]]);
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python', 'interfaces' => 'i2c, SPI']]]);
         $pi = (new ServerRepository((array) config('server-kit')))->find('pi');
 
         $this->assertSame(['i2c', 'spi'], \PaulBonnette\ServerKit\Setup\Provision::piInterfaces($pi));
@@ -373,8 +372,8 @@ class SourceTest extends TestCase
         @mkdir("{$root}/sensor", 0777, true);
         touch("{$root}/shop/artisan");
         file_put_contents("{$root}/ops/.env", "SERVER_KIT_PROJECTS=shop, sensor   # beside this one\n");
-        file_put_contents("{$root}/shop/.env", "SERVER_KIT_SSH_FROM=office=198.51.100.9\nSERVER_KIT_1_ALIAS=website\nSERVER_KIT_1_HOST=203.0.113.7\n");
-        file_put_contents("{$root}/sensor/.env", "SERVER_KIT_1_ALIAS=pi\nSERVER_KIT_1_TYPE=pi-python\nSERVER_KIT_1_HOST=192.168.1.20   # at home\n");
+        file_put_contents("{$root}/shop/.env", "SERVER_KIT_SSH_FROM=office=198.51.100.9\nSERVER_KIT_1_ALIAS=website\nSERVER_KIT_1_HOST=203.0.113.7\nSERVER_KIT_1_USER=deploy\n");
+        file_put_contents("{$root}/sensor/.env", "SERVER_KIT_1_ALIAS=pi\nSERVER_KIT_1_TYPE=pi-python\nSERVER_KIT_1_HOST=192.168.1.20   # at home\nSERVER_KIT_1_USER=deploy\n");
 
         config(['server-kit.servers' => \PaulBonnette\ServerKit\Console\MergeProjects::into([], "{$root}/ops")]);
         $all = (new ServerRepository((array) config('server-kit')))->all();
@@ -388,7 +387,7 @@ class SourceTest extends TestCase
         \PaulBonnette\ServerKit\Project::use($all['pi']);
         $this->assertNotSame("{$root}/sensor", \PaulBonnette\ServerKit\Project::path(), 'not a Laravel project');
 
-        file_put_contents("{$root}/sensor/.env", "SERVER_KIT_1_ALIAS=website\nSERVER_KIT_1_HOST=192.0.2.9\n");
+        file_put_contents("{$root}/sensor/.env", "SERVER_KIT_1_ALIAS=website\nSERVER_KIT_1_HOST=192.0.2.9\nSERVER_KIT_1_USER=deploy\n");
         try {
             \PaulBonnette\ServerKit\Console\MergeProjects::into([], "{$root}/ops");
             $this->fail('two files with one alias');

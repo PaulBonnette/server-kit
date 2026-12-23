@@ -15,6 +15,26 @@ final class ServerRepository
     /** @param  array<string, mixed>  $config  the whole server-kit config */
     public function __construct(private readonly array $config) {}
 
+    /** Whether a server with no SERVER_KIT_n_USER is refused (every command that connects) or let through (edit and list, which fix and show it). */
+    private bool $requireUser = true;
+
+    /** For the commands that mend or show a server with no user: edit and list. */
+    public function withoutUserCheck(): self
+    {
+        $this->requireUser = false;
+
+        return $this;
+    }
+
+    /** Names of the servers that have an alias and a host but no SERVER_KIT_n_USER. @return list<string> */
+    public function withoutUser(): array
+    {
+        return array_values(array_map(
+            fn ($name) => (string) $name,
+            array_keys(array_filter((array) ($this->config['servers'] ?? []), fn ($entry) => trim((string) (((array) $entry)['user'] ?? '')) === '')),
+        ));
+    }
+
     /** @return array<string, Server> keyed by name */
     public function all(): array
     {
@@ -239,6 +259,10 @@ final class ServerRepository
     {
         if (empty($entry['host'])) {
             throw new InvalidArgumentException("Server '{$name}' has no host.");
+        }
+
+        if ($this->requireUser && trim((string) ($entry['user'] ?? '')) === '') {
+            throw new InvalidArgumentException("Server '{$name}' has no user to log in as: its SERVER_KIT_n_USER line is missing or empty in .env. Run: composer server edit {$name} --user=root (root for a new cloud server, or the user you log in as).");
         }
 
         $type = strtolower(trim((string) ($entry['type'] ?? ''))) ?: self::DEFAULT_TYPE;
