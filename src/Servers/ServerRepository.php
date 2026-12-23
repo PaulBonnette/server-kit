@@ -308,6 +308,9 @@ final class ServerRepository
                 ]));
             }
         }
+        if (isset($entry['apt_install'])) {   // SERVER_KIT_n_APT_INSTALL: Ubuntu or Debian packages, on a Laravel server or a Python one
+            $config['apt_install'] = self::aptPackages($name, (string) $entry['apt_install'], $app);
+        }
         if (isset($entry['ibmi_host'])) {   // SERVER_KIT_n_IBMI_HOST: the IBM i the ODBC driver talks to, which health tries to reach
             $config['software_env']['ibmi_host'] = trim((string) $entry['ibmi_host']);
         }
@@ -350,6 +353,38 @@ final class ServerRepository
             type: $type,
             supported: (bool) ($def['supported'] ?? true),
         );
+    }
+
+    /**
+     * SERVER_KIT_n_APT_INSTALL: apt packages for this server, comma separated. GPIO stands for what a Raspberry Pi project
+     * that reads pins needs (a Python project only). A vault installs nothing but its own software.
+     *
+     * @return list<string>
+     */
+    private static function aptPackages(string $name, string $value, string $app): array
+    {
+        if (! in_array($app, ['laravel', 'python'], true)) {
+            throw new InvalidArgumentException("Server '{$name}' has SERVER_KIT_n_APT_INSTALL in .env, but setup installs no extra packages on this type of server. Remove it: composer server edit {$name} --apt-install=-");
+        }
+        $packages = array_values(array_filter(array_map('trim', preg_split('/[\s,]+/', $value) ?: [])));
+        $bundles = \PaulBonnette\ServerKit\Setup\Provision::APT_BUNDLES;
+        foreach ($packages as $package) {
+            if ($app !== 'python' && isset($bundles[strtoupper($package)])) {
+                throw new InvalidArgumentException("Server '{$name}' has '{$package}' in SERVER_KIT_n_APT_INSTALL (.env): that group of packages is for a Raspberry Pi Python project. On this server list the packages by name, like ffmpeg or imagemagick.");
+            }
+        }
+        $expanded = [];
+        foreach ($packages as $package) {
+            array_push($expanded, ...($bundles[strtoupper($package)] ?? [$package]));   // GPIO = its packages
+        }
+        $packages = $expanded;
+        foreach ($packages as $package) {
+            if (! preg_match('/^[a-z0-9][a-z0-9+.-]*$/', $package)) {
+                throw new InvalidArgumentException("Server '{$name}' has '{$package}' in SERVER_KIT_n_APT_INSTALL (.env): that isn't an apt package name. Use names like python3-smbus or ffmpeg, separated by commas.");
+            }
+        }
+
+        return array_values(array_unique($packages));
     }
 
     /**

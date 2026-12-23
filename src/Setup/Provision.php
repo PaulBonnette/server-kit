@@ -223,6 +223,7 @@ final class Provision
         }
 
         $database = Database::install($server);
+        $aptInstall = self::aptInstall($server);
         [$upload, $post] = self::uploadLimits($server);
         $workers = self::fpmWorkers($server);
 
@@ -232,6 +233,7 @@ final class Provision
         for unit in \$(asroot systemctl list-unit-files --no-legend 'php*-fpm.service' | awk '{print \$1}'); do asroot systemctl enable --now "\$unit" >/dev/null 2>&1; done
         if ! asroot systemctl list-units --no-legend --plain --state=active 'php*-fpm.service' | grep -q .; then echo "error=PHP-FPM did not start"; exit 1; fi
         echo "step=PHP \$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')-FPM installed (with: \$(echo {$packageList} | tr -d "'"))"
+        {$aptInstall}
 
         # Files PHP creates (logs, cache, sessions, compiled views) are group-writable, so the
         # app user (scheduler, deploy) can write them too; setgid folders keep the group www-data.
@@ -1232,10 +1234,27 @@ final class Provision
         'GPIO' => ['python3-smbus', 'python3-serial', 'python3-rpi.gpio', 'python3-spidev'],
     ];
 
+    /** This server's own apt packages (SERVER_KIT_n_APT_INSTALL), on a Laravel server: installed after PHP. */
+    public static function aptInstall(Server $server): string
+    {
+        $packages = array_values(array_unique(array_map('strval', (array) $server->setting('apt_install', []))));
+        if ($packages === []) {
+            return '# no extra apt packages (SERVER_KIT_n_APT_INSTALL)';
+        }
+        foreach ($packages as $package) {
+            if (! preg_match('/^[a-z0-9][a-z0-9+.-]*$/', $package)) {
+                throw new \InvalidArgumentException("'{$package}' in SERVER_KIT_n_APT_INSTALL is not an apt package name.");
+            }
+        }
+        $list = implode(' ', array_map('escapeshellarg', $packages));
+
+        return "apt_get install --no-install-recommends {$list} >/dev/null\necho ".escapeshellarg('step=apt packages installed: '.implode(', ', $packages));
+    }
+
     /** @return list<string> pi.packages: apt packages for the project's hardware (python3-smbus, i2c-tools...) */
     public static function piPackages(Server $server): array
     {
-        $packages = array_map('strval', [...(array) $server->setting('pi.packages', []), ...(array) $server->setting('python.apt_install', [])]);   // pi.packages: every Pi of the project; APT_INSTALL: this server's
+        $packages = array_map('strval', [...(array) $server->setting('pi.packages', []), ...(array) $server->setting('python.apt_install', []), ...(array) $server->setting('apt_install', [])]);   // pi.packages: every Pi of the project; APT_INSTALL: this server's
         foreach ($packages as $package) {
             if (! preg_match('/^[a-z0-9][a-z0-9+.-]*$/', $package)) {
                 throw new \InvalidArgumentException("pi.packages: '{$package}' is not an apt package name.");

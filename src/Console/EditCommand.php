@@ -33,8 +33,10 @@ class EditCommand extends Command
         {--database= : Its database: postgresql, mysql, mariadb or sqlite ("-" for its type\'s)}
         {--db-password= : The app\'s database password ("-" to clear; with no options, asked without echo)}
         {--software= : Software recipes to install (comma separated, "-" for none): see software in config/server-kit.php}
+        {--apt-install= : Extra apt packages to install (comma separated, "-" for none)}
         {--dns= : Get its certificate through a DNS provider, so no inbound port is needed: cloudflare ("-" for Let\'s Encrypt over port 443)}
         {--dns-token= : The DNS provider\'s API token ("-" to clear; never shown)}
+        {--basic-auth= : A user name and password in front of the whole site, as user:password ("-" to clear; never shown)}
         {--forget-key : Forget the saved SSH host key (after rebuilding the server)}';
 
     protected $description = 'Change a server\'s settings in .env (address, user, domain, ...)';
@@ -53,6 +55,7 @@ class EditCommand extends Command
         'database' => ['DATABASE', 'Database: postgresql, mysql, mariadb or sqlite ("-" for its type\'s)'],
         'db-password' => ['DB_PASSWORD', 'Database password'],
         'software' => ['SOFTWARE', 'Software recipes, comma separated ("-" for none)'],
+        'apt-install' => ['APT_INSTALL', 'Extra apt packages, comma separated ("-" for none)'],
         'dns' => ['DNS', 'DNS provider for its certificate: cloudflare ("-" for none)'],
         'dns-token' => ['DNS_TOKEN', 'DNS provider API token'],
         'basic-auth' => ['BASIC_AUTH', 'A user name and password in front of the whole site, as user:password ("-" for none)'],
@@ -153,6 +156,12 @@ class EditCommand extends Command
         if (isset($new['type']) && str_starts_with((string) $new['type'], 'laravel-') && $server->type !== $new['type'] && str_starts_with($server->type, 'laravel-')) {
             $this->line("  The web server changes with the type: composer server setup {$name} asks first, tests the new config while the old web server keeps serving, then swaps them. The old one's settings stay on the server.");
         }
+        if (isset($new['apt-install'])) {
+            $this->line("  Setup installs it: composer server setup {$name}. (Packages taken out of this list stay installed.)");
+        }
+        if (isset($new['basic-auth'])) {
+            $this->line("  Setup puts it on the server: composer server setup {$name}");
+        }
         if (isset($new['software'])) {
             $this->line("  Setup installs it: composer server setup {$name}. (Software taken out of this list stays installed.)");
         }
@@ -204,6 +213,8 @@ class EditCommand extends Command
             'software' => implode(',', (array) $server->setting('software_use', [])),
             'dns' => (string) $server->setting('app.dns'),
             'dns-token' => (string) $server->setting('app.dns_token'),
+            'basic-auth' => (string) $server->setting('app.basic_auth'),
+            'apt-install' => implode(',', (array) $server->setting('apt_install', [])),
         ];
     }
 
@@ -229,13 +240,14 @@ class EditCommand extends Command
 
     private static function normalize(string $field, string $value): string
     {
-        if ($value === '-' && in_array($field, ['url', 'tags', 'identity', 'db-password', 'database', 'dns', 'dns-token', 'software'], true)) {
+        if ($value === '-' && in_array($field, ['url', 'tags', 'identity', 'db-password', 'database', 'dns', 'dns-token', 'software', 'apt-install', 'basic-auth'], true)) {
             return '';
         }
 
         return match ($field) {
             'alias', 'type', 'host', 'database', 'dns' => strtolower($value),
             'software' => implode(',', \PaulBonnette\ServerKit\Setup\Software::names($value)),
+            'apt-install' => implode(',', array_filter(preg_split('/[\s,]+/', strtolower($value)) ?: [])),
             'url' => $value === '' ? '' : strtolower((string) preg_replace('#^https?://#i', '', rtrim($value, '/'))),
             'tags' => implode(',', array_filter(array_map('trim', explode(',', strtolower($value))))),
             default => $value,
@@ -261,6 +273,8 @@ class EditCommand extends Command
                 ? null : "{$value} isn't a database: postgresql, mysql, mariadb or sqlite.",
             'software' => ($unknown = array_diff(\PaulBonnette\ServerKit\Setup\Software::names($value), array_keys((array) config('server-kit.software', [])))) === []
                 ? null : "No software recipe called ".implode(', ', $unknown).". The recipes are: ".implode(', ', array_keys((array) config('server-kit.software', []))).'.',
+            'apt-install' => array_reduce(array_filter(preg_split('/[\s,]+/', $value) ?: []), fn ($found, $p) => $found ?? (preg_match('/^[A-Za-z0-9][A-Za-z0-9+.-]*$/', $p) ? null : "{$p} isn't an apt package name (like ffmpeg or python3-smbus)."), null),
+            'basic-auth' => $value === '' || (str_contains($value, ':') && preg_match('/^[A-Za-z0-9._-]{1,32}$/', explode(':', $value, 2)[0]) && strlen(explode(':', $value, 2)[1]) >= 8) ? null : 'Use user:password, with a user name of letters, digits, dots and dashes, and a password of at least 8 characters.',
             'dns' => $value === '' || isset(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS[$value]) ? null : "{$value} isn't a DNS provider server-kit can use: ".implode(', ', array_keys(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS)).'.',
             'dns-token' => $value === '' || preg_match('/^[A-Za-z0-9_-]{20,100}$/', $value) ? null : "That doesn't look like an API token (letters, digits, - and _ only, no spaces or quotes). Copy it again from the DNS provider.",
             'identity' => $value === '' || ! preg_match('/[\x00-\x1f]/', $value) ? null : 'That isn\'t a file path.',

@@ -204,3 +204,11 @@ Not run for real: certbot against Cloudflare, certbot's renewal timer and deploy
 ## Basic auth
 
 `tests/Unit/BasicAuthTest.php` checks the hash (bcrypt, the same every time, matches the password), that the password itself never reaches a script, the open paths, bad settings explained with their fix, the requests that carry the password (and the crawler sending it to the site's own host only), and the health check's three outcomes. The generated config was also run for real in an Ubuntu container, on real Caddy and real nginx: without the password 401, with it 200, a wrong one 401, `/up` and `/webhooks/x` 200 for anyone, a second run changing nothing, and taking the password out putting the site back open (nginx's password file removed). Not run: under systemd on a droplet, with a real certificate, or behind Cloudflare's proxy.
+
+## Progress while the checks run
+
+`tests/Unit/PreDeployChecksTest.php` runs a slow command (4 seconds, printing as it goes) and checks the progress reports: a tick about every second carrying the last line it printed, one report when it ends with its time, none for a command that fails, and that getting the code is announced. The real run was on a portfolio project through `server:check`, with its eight steps each ending with their time. Not seen: the one line that changes on a real terminal during a minutes-long test run (it is the same code path, with a carriage return).
+
+## APT_INSTALL on every server type
+
+`tests/Unit/AptInstallTest.php`: a Laravel server installs its packages after PHP (script checked with `bash -n`), a Pi still takes the GPIO group, odd names and the GPIO group on a Laravel server are refused with the fix, the `apt-packages` check names what is missing, `server:edit --apt-install` and `--basic-auth` write and clear their `.env` lines (the edit option for basic auth was missing until now), and software recipes on a Pi say when one is built for another machine. Not run: apt installs on a real Laravel server or a real Pi.

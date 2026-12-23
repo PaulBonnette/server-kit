@@ -67,7 +67,7 @@ SERVER_KIT_2_TYPE=pi-python
 SERVER_KIT_2_HOST=pi.local
 SERVER_KIT_2_USER=pi                       # the Imager user: setup replaces it with the admin user
 SERVER_KIT_2_SOURCE=git@github.com:you/greenhouse.git   # or a folder on this computer: ~/greenhouse
-SERVER_KIT_2_APT_INSTALL=GPIO              # apt packages for its hardware (GPIO: pins, I2C, SPI, serial, and switches I2C and SPI on; or names like python3-smbus)
+SERVER_KIT_2_APT_INSTALL=GPIO              # extra apt packages, on a Laravel server too (ffmpeg,imagemagick). On a Pi: GPIO = pins, I2C, SPI, serial, and switches I2C and SPI on; or names like python3-smbus
 ```
 
 `composer server setup sensors` treats the Pi's first login like root: it makes the admin user (key-only SSH), checks that it works, then locks the first user out (no password, no sudo, no SSH; the account stays). It also keeps the logs on the SD card but capped, sets up zram swap, and adds the Raspberry Pi archive to the automatic updates. Hardware: `SERVER_KIT_n_APT_INSTALL` lists the apt packages this project needs (setup installs them, and its virtualenv can use them). `GPIO` also switches on I2C and SPI, so it needs no other line. To switch on just one bus, or 1-Wire, use `SERVER_KIT_n_INTERFACES=i2c` (or `spi`, `1wire`, comma separated) with package names instead of `GPIO`.
@@ -152,7 +152,7 @@ With a `phpunit.xml` or `phpunit.xml.dist`, `php artisan test` runs. The clean c
 
 ### Its own commands
 
-Each command runs with `sh` in the clean copy, in order, and must exit 0. When the list comes from `composer.json`, the commands install what they need. (For PHPStan and Pint, server-kit installs the packages in the clean copy with your computer's Composer, ignoring missing PHP extensions.) (A list in `config/server-kit.php` gets the setup above first.) A command is stopped after 60 minutes. Add `-v` to `deploy` to watch the output as it comes; without it you see the end of the output when something fails.
+Each command runs with `sh` in the clean copy, in order, and must exit 0. When the list comes from `composer.json`, the commands install what they need. (For PHPStan and Pint, server-kit installs the packages in the clean copy with your computer's Composer, ignoring missing PHP extensions.) (A list in `config/server-kit.php` gets the setup above first.) A command is stopped after 60 minutes. While a command runs you see that it is working: on a terminal one line that changes (seconds so far and the last thing it printed), otherwise a line every 30 seconds; each finished step says how long it took. Add `-v` to `deploy` or `check` to watch the output as it comes; without it you see the end of the output when something fails.
 
 The commands get:
 
