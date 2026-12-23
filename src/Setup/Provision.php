@@ -1804,7 +1804,7 @@ final class Provision
         }
 
         return "{$host} points at a private address (".implode(', ', $addresses)."), so Let's Encrypt can't reach {$server->name} to give it a certificate. "
-            ."Run: composer server setup {$server->name} and choose 2 (only inside a private network), or serve it as plain http: composer server edit {$server->name} --url=http://{$host}:80";
+            ."Run: composer server setup {$server->name}: its first question is \"How is {$host} reached?\", answer 2 (only inside a private network). Or serve it as plain http: composer server edit {$server->name} --url=http://{$host}:80";
     }
 
     /** What is wrong with SERVER_KIT_n_DNS and its token, in plain words, or null. */

@@ -40,7 +40,7 @@ final class Reach
     public static function behindFirewallHint(string $name): array
     {
         return [
-            "If this server is behind a firewall, Let's Encrypt can't reach it: composer server setup {$name} and choose 2 (only inside a private network),",
+            "If this server is behind a firewall, Let's Encrypt can't reach it: composer server setup {$name}. Its first question is 'How is the site reached?': answer 2 (only inside a private network),",
             'or by hand in .env: SERVER_KIT_n_DNS=cloudflare and SERVER_KIT_n_DNS_TOKEN=… then setup and deploy.',
         ];
     }

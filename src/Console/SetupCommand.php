@@ -171,6 +171,11 @@ class SetupCommand extends Command
         $state = self::pairs((string) $this->remote($ssh, $server, Provision::state($server)."\n".LoginAlerts::status(), quiet: true));
         $present = fn (string $part) => ($state[$part] ?? 'no') === 'yes';
 
+        // The first question, whatever sections are chosen below: the answer is kept in .env and deploy uses it.
+        if (($only === null || $only === 'app') && ($server = $this->askReach($server)) === null) {
+            return self::FAILURE;
+        }
+
         // Each section is asked on its own: leave one as it is and still change another.
         $topic = null;
         $alertsOff = false;
@@ -236,12 +241,8 @@ class SetupCommand extends Command
             }
         }
 
-        if ($app && ($server = $this->askReach($server)) === null) {
-            return self::FAILURE;
-        }
-
         // The question above was skipped (--yes, no terminal): the same mistake is still stopped here.
-        if ($app && ($this->option('yes') || ! $this->input->isInteractive()) && ($problem = Provision::reachProblem($server)) !== null) {
+        if (($only === null || $only === 'app') && ($this->option('yes') || ! $this->input->isInteractive()) && ($problem = Provision::reachProblem($server)) !== null) {
             $this->components->error($problem);
 
             return self::FAILURE;
@@ -612,7 +613,7 @@ class SetupCommand extends Command
      * Behind a firewall Let's Encrypt can't reach the server, so its certificate has to come through the DNS provider.
      * Asked once, for a Caddy site with a domain and no DNS provider yet. Null: stop (the .env couldn't be written).
      */
-    private function askReach(Server $server): ?Server
+    protected function askReach(Server $server): ?Server
     {
         if ($server->app !== 'laravel' || $server->url === null || Provision::isPlain($server) || Provision::dnsChallenge($server) !== null
             || Provision::webServer($server) !== 'caddy' || $this->option('yes') || ! $this->input->isInteractive()) {
