@@ -32,6 +32,33 @@ final class EnvFile
         return method_exists($app, 'environmentFilePath') ? $app->environmentFilePath() : $app->basePath('.env');
     }
 
+    /**
+     * What is wrong with the names in a .env, or null: a name used twice (whatever its case) or not written in
+     * capitals. Only names and line numbers are told, never a value (a line may hold a password).
+     */
+    public static function keyProblems(string $content): ?string
+    {
+        $lines = [];
+        $problems = [];
+        foreach (preg_split('/\R/', $content) ?: [] as $i => $line) {
+            if (! preg_match('/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=/', $line, $m)) {
+                continue;
+            }
+            $lines[strtoupper($m[1])][] = $i + 1;
+            if ($m[1] !== strtoupper($m[1])) {
+                $problems[] = "{$m[1]} (line ".($i + 1).') is not in capitals: write it as '.strtoupper($m[1]).'.';
+            }
+        }
+        foreach ($lines as $key => $at) {
+            if (count($at) > 1) {
+                $last = array_pop($at);
+                $problems[] = "{$key} is on lines ".implode(', ', $at)." and {$last}: only one counts, so remove the one you don't want.";
+            }
+        }
+
+        return $problems === [] ? null : ".env has names that need fixing (edit the file, then run this again):\n  ".implode("\n  ", $problems);
+    }
+
     /** The .env a server's lines are in: its own folder's when SERVER_KIT_PROJECTS listed it, else this one's. */
     public static function pathFor(\Illuminate\Contracts\Container\Container $app, \PaulBonnette\ServerKit\Servers\Server $server): string
     {

@@ -41,6 +41,9 @@ final class ServerRepository
         if (isset($this->config['projects_problem'])) {
             throw new InvalidArgumentException($this->config['projects_problem']);
         }
+        if (isset($this->config['env_problem'])) {
+            throw new InvalidArgumentException($this->config['env_problem']);
+        }
         $servers = [];
         foreach ($this->config['servers'] ?? [] as $name => $entry) {
             $servers[$name] = $this->make((string) $name, (array) $entry);

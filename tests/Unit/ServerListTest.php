@@ -272,6 +272,27 @@ class ServerListTest extends TestCase
         }
     }
 
+    public function test_a_name_used_twice_or_not_in_capitals_is_told_with_its_lines_and_no_value(): void
+    {
+        $env = "APP_NAME=Ops\nSERVER_KIT_2_URL=shop.example.com\n# SERVER_KIT_2_URL=old\nSERVER_KIT_1_HOST=203.0.113.9\nserver_kit_1_user=admin\nSERVER_KIT_2_URL=shop.example.com:80\nDB_PASSWORD=hunter2\nDB_PASSWORD=hunter3\n";
+        $message = (string) \PaulBonnette\ServerKit\Console\EnvFile::keyProblems($env);
+
+        $this->assertStringContainsString('SERVER_KIT_2_URL is on lines 2 and 6', $message);
+        $this->assertStringContainsString('DB_PASSWORD is on lines 7 and 8', $message);
+        $this->assertStringContainsString('server_kit_1_user (line 5) is not in capitals: write it as SERVER_KIT_1_USER', $message);
+        $this->assertStringNotContainsString('hunter', $message);
+        $this->assertStringNotContainsString('# SERVER_KIT_2_URL', $message, 'a commented line is not a second one');
+
+        $this->assertNull(\PaulBonnette\ServerKit\Console\EnvFile::keyProblems("A=1\n# note\n\nB=2\nexport C=3\n"));
+        // the same name in another case counts as the same
+        $this->assertStringContainsString('SERVER_KIT_1_URL is on lines 1 and 2', (string) \PaulBonnette\ServerKit\Console\EnvFile::keyProblems("SERVER_KIT_1_URL=a\nServer_Kit_1_Url=b\n"));
+
+        // and every command that reads servers stops with it
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('SERVER_KIT_2_URL is on lines 2 and 6');
+        (new \PaulBonnette\ServerKit\Servers\ServerRepository(['env_problem' => $message]))->all();
+    }
+
     /** A Laravel app's own .env is read by Laravel itself. */
     public function test_laravel_reads_commented_values_right(): void
     {
