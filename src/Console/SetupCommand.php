@@ -132,6 +132,11 @@ class SetupCommand extends Command
         $name = (string) ($this->option('name') ?: $server->setting('security.user', 'admin'));
         $piLogin = UserSetup::isPi((string) ($info['model'] ?? '')) && ! in_array($info['user'] ?? '', ['root', $name], true);
 
+        if ($only === null && ! $this->option('yes')) {
+            $this->newLine();
+            $this->line('<options=bold>Questions first.</> Everything is asked now (login alerts, base, app, firewall, reboot). Nothing changes until the last answer, then it runs on its own.');
+        }
+
         // A new Pi finishes its first-boot setup on its first login: ask before anything depends on it.
         if ($piLogin && ! $this->ask_("Raspberry Pi: have you logged in on the Pi itself once, via keyboard and screen (to ensure installation is complete)?", true)) {
             $this->line("Do that, then run: composer server setup --server={$server->name}");
@@ -178,9 +183,6 @@ class SetupCommand extends Command
         $this->newLine();
         $this->line("Setting up <options=bold>{$server->name}</> as <options=bold>{$server->destination()}</> as a <options=bold>{$server->type}</>.");
 
-        if ($only === null && ! $this->option('yes')) {
-            $this->line('A few questions first (base, app, firewall). Nothing changes on the server until you have answered them all.');
-        }
         $this->newLine();
         $this->line('<options=bold>Base</>');
         $this->line('  • '.($this->option('no-upgrade') ? 'no updates' : 'install pending updates').', automatic security updates, fail2ban, time sync, cron, ufw');
@@ -196,11 +198,42 @@ class SetupCommand extends Command
         }
         $app = $only === null ? $this->ask_('Set up the app?', true) : $only === 'app';
 
+        // The other web server is on this server (the type was changed, or it was the wrong one): say what happens, and ask.
+        $switch = false;
+        if ($app && $server->app === 'laravel' && ($web = Provision::webServer($server)) !== null) {
+            $other = $web === 'caddy' ? 'nginx' : 'caddy';
+            $have = self::pairs((string) $this->remote($ssh, $server, Provision::webServers(), quiet: true));
+            if (($have[$other] ?? 'no') !== 'no') {
+                $label = ['caddy' => 'Caddy', 'nginx' => 'nginx'];
+                $this->newLine();
+                $this->line("<options=bold>Web server</>: this server runs {$label[$other]} ({$have[$other]}), but its type ({$server->type}) uses {$label[$web]}.");
+                $this->line("  The new config for {$label[$web]} is made and tested first, while {$label[$other]} keeps serving. Then {$label[$other]} is stopped and removed and {$label[$web]} starts: a few seconds.");
+                $this->line("  {$label[$other]}'s settings (and certificates) stay on the server, so a mistake can be undone: set the type back and run setup again.");
+                if (! $this->go("Replace {$label[$other]} with {$label[$web]}?")) {
+                    $this->components->warn("Left as it is. To keep {$label[$other]}, run: composer server edit {$server->name} --type=".($other === 'caddy' ? 'laravel-caddy' : 'laravel-nginx'));
+
+                    return self::FAILURE;
+                }
+                $switch = true;
+            }
+        }
+
         $firewall = ! $this->option('no-firewall') && in_array($only, [null, 'firewall'], true);
-        if ($firewall && $only === null) {
+        $fwAnswers = null;
+        if ($firewall) {
             $this->newLine();
-            $this->line('<options=bold>Firewall</> (ufw): exactly the rules in config, shown before switching on');
-            $firewall = $this->ask_('Update the firewall?', true);
+            $this->line('<options=bold>Firewall</> (ufw): exactly the rules in config');
+            if (($fwAnswers = $this->askFirewall($server, $ssh)) === null) {
+                return self::FAILURE;
+            }
+            $firewall = $fwAnswers['switch'];
+        }
+
+        // Whether to reboot at the end is asked now too (only when updates are installed, which is what needs one).
+        $reboot = null;
+        if ($only === null && $base && ! $this->option('no-reboot') && ! $this->option('no-upgrade')) {
+            $this->newLine();
+            $reboot = $this->ask_('If the updates need a reboot (a new kernel), reboot at the end?', true);
         }
 
         if (! $base && ! $app && ! $firewall && $topic === null) {
@@ -230,26 +263,6 @@ class SetupCommand extends Command
                 $this->components->error($problem);
 
                 return self::FAILURE;
-            }
-
-            // The other web server is on this server (the type was changed, or it was the wrong one): say what happens, and ask.
-            $switch = false;
-            if ($app && $server->app === 'laravel' && ($web = Provision::webServer($server)) !== null) {
-                $other = $web === 'caddy' ? 'nginx' : 'caddy';
-                $have = self::pairs((string) $this->remote($master, $server, Provision::webServers(), quiet: true));
-                if (($have[$other] ?? 'no') !== 'no') {
-                    $label = ['caddy' => 'Caddy', 'nginx' => 'nginx'];
-                    $this->newLine();
-                    $this->line("<options=bold>Web server</>: this server runs {$label[$other]} ({$have[$other]}), but its type ({$server->type}) uses {$label[$web]}.");
-                    $this->line("  The new config for {$label[$web]} is made and tested first, while {$label[$other]} keeps serving. Then {$label[$other]} is stopped and removed and {$label[$web]} starts: a few seconds.");
-                    $this->line("  {$label[$other]}'s settings (and certificates) stay on the server, so a mistake can be undone: set the type back and run setup again.");
-                    if (! $this->go("Replace {$label[$other]} with {$label[$web]}?")) {
-                        $this->components->warn("Left as it is. To keep {$label[$other]}, run: composer server edit {$server->name} --type=".($other === 'caddy' ? 'laravel-caddy' : 'laravel-nginx'));
-
-                        return self::FAILURE;
-                    }
-                    $switch = true;
-                }
             }
 
             if ($app) {
@@ -288,7 +301,7 @@ class SetupCommand extends Command
             if ($firewall && ! $base && $this->remote($master, $server, Provision::ufw(), timeout: 600) === null) {
                 return self::FAILURE;
             }
-            if ($firewall && ! $this->firewall($server, $master, $fresh)) {
+            if ($firewall && ! $this->firewall($server, $master, $fresh, (array) $fwAnswers)) {
                 return self::FAILURE;
             }
         } finally {
@@ -297,7 +310,7 @@ class SetupCommand extends Command
             (new Process($close))->run();
         }
 
-        if (! $this->rebootIfNeeded($server, $fresh)) {
+        if (! $this->rebootIfNeeded($server, $fresh, $reboot)) {
             return self::FAILURE;
         }
 
@@ -305,18 +318,21 @@ class SetupCommand extends Command
     }
 
     /**
-     * Switch the firewall to the configured rules without cutting off this connection.
+     * The firewall questions, asked before anything runs: add this connection's address if the rules would lock it out,
+     * show what changes, then one question each for switching it on and for removing rules that aren't in the config.
      * $server is updated when this connection's address is added to the SSH sources.
+     *
+     * @return array{switch: bool, remove: bool}|null null: the rules would lock this connection out (said)
      */
-    private function firewall(Server &$server, Ssh $master, Ssh $fresh): bool
+    private function askFirewall(Server &$server, Ssh $ssh): ?array
     {
         $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
-        $info = self::pairs((string) $this->remote($master, $server, Provision::inspect(), quiet: true));
+        $info = self::pairs((string) $this->remote($ssh, $server, Provision::inspect(), quiet: true));
         $client = $info['client'] ?? '';
         $port = (int) ($info['sshport'] ?? 22);
 
         if ($client !== '' && ! $policy->allows($client, $port) && FirewallPolicy::validAddress($client)) {
-            $now = UfwStatus::reachableFrom((string) $this->remote($master, $server, Provision::firewallStatus(), quiet: true), $port);
+            $now = UfwStatus::reachableFrom((string) $this->remote($ssh, $server, Provision::firewallStatus(), quiet: true), $port);
             $server = $this->allowSshFrom($server, $client, $now) ?? $server;
             $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
         }
@@ -328,22 +344,42 @@ class SetupCommand extends Command
                 ."Add {$client} (or its network) to SERVER_KIT_SSH_FROM in .env, then run setup again."
             );
 
-            return false;
+            return null;
         }
 
-        $status = (string) $this->remote($master, $server, Provision::firewallStatus(), quiet: true);
+        $status = (string) $this->remote($ssh, $server, Provision::firewallStatus(), quiet: true);
         $add = FirewallPlan::additions($policy, $status);
 
-        $this->newLine();
         $this->line('Firewall (default incoming: '.$policy->defaultIncoming.'):'.($add->summary === [] ? ' no change' : ''));
         foreach (FirewallPlan::overview($policy, $status, $client, $port) as $line) {
             $this->line('  '.(str_starts_with($line, '✓') ? '<fg=green>✓</>'.substr($line, strlen('✓')) : $line));
         }
         $page = in_array('http', (array) $server->setting('standards.services', []), true) ? " (and open this Pi's web page)" : '';
         $this->line("  Who may SSH in{$page} is set by SERVER_KIT_SSH_FROM in .env, or this server's SERVER_KIT_n_SSH_FROM. After a change: composer server setup --server={$server->name} --no-upgrade");
-        if (! $this->go('Switch the firewall on with these rules?', true)) {
-            return false;
+        $switch = $this->ask_('Switch the firewall on with these rules?', true);
+
+        $remove = false;
+        $removals = FirewallPlan::removals($policy, $status);
+        if ($switch && $removals->commands !== []) {
+            foreach ($removals->summary as $line) {
+                $this->line("  - {$line}");
+            }
+            $remove = $this->ask_('Remove these rules, which are not in the config?', true);
         }
+
+        return ['switch' => $switch, 'remove' => $remove];
+    }
+
+    /**
+     * Switch the firewall to the configured rules without cutting off this connection (already asked: askFirewall).
+     *
+     * @param  array{switch?: bool, remove?: bool}  $answers
+     */
+    private function firewall(Server &$server, Ssh $master, Ssh $fresh, array $answers): bool
+    {
+        $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
+        $status = (string) $this->remote($master, $server, Provision::firewallStatus(), quiet: true);
+        $add = FirewallPlan::additions($policy, $status);
 
         if ($this->remote($master, $server, Provision::commands($add->commands, 'firewall on')) === null) {
             return false;
@@ -353,17 +389,15 @@ class SetupCommand extends Command
         }
 
         $removals = FirewallPlan::removals($policy, (string) $this->remote($master, $server, Provision::firewallStatus(), quiet: true));
-        if ($removals->commands !== []) {
+        if ($removals->commands !== [] && ($answers['remove'] ?? false)) {
             foreach ($removals->summary as $line) {
                 $this->line("  - {$line}");
             }
-            if ($this->go('Remove these rules, which are not in the config?', true)) {
-                if ($this->remote($master, $server, Provision::commands($removals->commands, 'rules not in the config removed')) === null) {
-                    return false;
-                }
-                if (! $this->stillReachable($server, $master, $fresh)) {
-                    return false;
-                }
+            if ($this->remote($master, $server, Provision::commands($removals->commands, 'rules not in the config removed')) === null) {
+                return false;
+            }
+            if (! $this->stillReachable($server, $master, $fresh)) {
+                return false;
             }
         }
 
@@ -450,7 +484,7 @@ class SetupCommand extends Command
      * reboot now, wait for SSH to come back, and let the health check see the result.
      * Asked (Enter = yes); --yes reboots, --no-reboot leaves it to you.
      */
-    private function rebootIfNeeded(Server $server, Ssh $ssh): bool
+    private function rebootIfNeeded(Server $server, Ssh $ssh, ?bool $decided = null): bool
     {
         $check = $ssh->script($server, '[ -f /var/run/reboot-required ] && echo reboot=yes || echo reboot=no', 30);
         $check->run();
@@ -458,7 +492,7 @@ class SetupCommand extends Command
             return true;
         }
         $this->newLine();
-        if ($this->option('no-reboot') || ! $this->ask_('The updates need a reboot to take effect (a new kernel). Reboot now?', true)) {
+        if ($this->option('no-reboot') || ! ($decided ?? $this->ask_('The updates need a reboot to take effect (a new kernel). Reboot now?', true))) {
             $this->line("  <fg=yellow>!</> Reboot later: composer server run {$server->name} -- sudo reboot");
 
             return true;
