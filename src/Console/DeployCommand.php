@@ -810,7 +810,7 @@ class DeployCommand extends Command
                 'show' => $left ? 'Show me the '.implode(' and ', $parts) : null,
                 'push' => $left ? ($changed > 0 ? (count($parts) > 1 ? 'Commit and push all of it' : 'Commit and push '.$parts[0]) : 'Push '.$parts[0]) : null,
                 'deploy' => 'Deploy'.($left ? " without {$them}" : ''),
-            ], 'deploy');
+            ], $left ? 'push' : 'deploy');   // what the server would miss is offered first
             if ($choice === 'show') {
                 $this->showNotOnOrigin($commit, $base, $unpushed > 0, $changed > 0);
 

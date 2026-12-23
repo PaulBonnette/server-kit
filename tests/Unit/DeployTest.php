@@ -344,8 +344,8 @@ class DeployTest extends TestCase
             ->expectsQuestion('Choose', '2')   // Testing
             ->expectsOutputToContain('Deploy test:')
             ->expectsOutputToContain('[0] Show me the 1 unpushed commit and 1 uncommitted change')
-            ->expectsOutputToContain('[1] Commit and push all of it')
-            ->expectsOutputToContain('[2] Deploy without them (default)')
+            ->expectsOutputToContain('[1] Commit and push all of it (default)')
+            ->expectsOutputToContain('[2] Deploy without them')
             ->doesntExpectOutputToContain('Deploy without the tests')
             ->expectsQuestion('Choose', '0')
             ->expectsOutputToContain('Committed, not pushed yet')
@@ -363,8 +363,8 @@ class DeployTest extends TestCase
         $this->artisan('server:deploy', ['server-name' => 'test'])
             ->expectsQuestion('Choose', '2')   // Testing
             ->expectsOutputToContain('[0] Show me the 1 unpushed commit')
-            ->expectsOutputToContain('[1] Push 1 unpushed commit')
-            ->expectsOutputToContain('[2] Deploy without it (default)')
+            ->expectsOutputToContain('[1] Push 1 unpushed commit (default)')
+            ->expectsOutputToContain('[2] Deploy without it')
             ->expectsQuestion('Choose', '2')
             ->run();
     }
