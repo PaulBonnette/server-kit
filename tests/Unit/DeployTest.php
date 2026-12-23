@@ -794,6 +794,16 @@ class DeployTest extends TestCase
         $this->assertSame('no package.json', AssetBuild::nothingToBuild($this->dir));
     }
 
+    public function test_a_gateway_error_right_after_a_reload_is_asked_again_and_other_answers_are_not(): void
+    {
+        foreach ([502, 503, 504] as $code) {
+            $this->assertTrue(SiteCheck::worthAnotherTry($code), (string) $code);
+        }
+        foreach ([200, 301, 404, 500] as $code) {
+            $this->assertFalse(SiteCheck::worthAnotherTry($code), (string) $code);
+        }
+    }
+
     public function test_a_plain_http_site_never_waits_for_a_certificate_and_names_its_own_port(): void
     {
         $tls = 'cURL error 35: alert internal error';

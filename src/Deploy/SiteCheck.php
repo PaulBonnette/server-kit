@@ -83,6 +83,12 @@ final class SiteCheck
         };
     }
 
+    /** PHP-FPM or Caddy was just reloaded and may need a moment: 502, 503 and 504 are worth asking again. */
+    public static function worthAnotherTry(int $code): bool
+    {
+        return in_array($code, [502, 503, 504], true);
+    }
+
     /** What an HTTP status means for a just-deployed app. */
     public static function status(int $code): string
     {

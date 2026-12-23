@@ -444,10 +444,19 @@ class DeployCommand extends Command
 
         $host = Provision::siteHost($server);
         $waited = 0;
+        $again = 0;
         while (true) {
             try {
                 $response = \PaulBonnette\ServerKit\Setup\BasicAuth::apply(\Illuminate\Support\Facades\Http::timeout(15), $server)->withoutRedirecting()->get($server->url);
                 $code = $response->status();
+                // PHP-FPM and Caddy were just reloaded: give them a moment before calling it a failure.
+                if (SiteCheck::worthAnotherTry($code) && $again < 5) {
+                    $again++;
+                    $again === 1 && $this->line("  <fg=gray>…</> answered {$code}: PHP may still be starting, asking again");
+                    sleep(2);
+
+                    continue;
+                }
                 $this->siteCode = $code;
                 $ok = $code >= 200 && $code < 400;
                 // A plain http site (port 80) that sends visitors to https: something else is doing it, and the site is not what was set up.
