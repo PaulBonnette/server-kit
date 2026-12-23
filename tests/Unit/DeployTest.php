@@ -255,8 +255,9 @@ class DeployTest extends TestCase
         $this->artisan('server:deploy', ['server-name' => 'test'])
             ->expectsOutputToContain('Deploy test:')
             ->expectsOutputToContain('[0] Show me the 1 unpushed commit and 1 uncommitted change')
-            ->expectsOutputToContain('[1] Commit and push all of it, then deploy')
+            ->expectsOutputToContain('[1] Commit and push all of it')
             ->expectsOutputToContain('[2] Deploy without them (default)')
+            ->expectsOutputToContain('[3] Deploy without the tests (PHPStan and Pint still run)')
             ->expectsQuestion('Choose', '0')
             ->expectsOutputToContain('Committed, not pushed yet')
             ->expectsOutputToContain('Not committed yet')
@@ -272,8 +273,9 @@ class DeployTest extends TestCase
 
         $this->artisan('server:deploy', ['server-name' => 'test'])
             ->expectsOutputToContain('[0] Show me the 1 unpushed commit')
-            ->expectsOutputToContain('[1] Push 1 unpushed commit and deploy')
+            ->expectsOutputToContain('[1] Push 1 unpushed commit')
             ->expectsOutputToContain('[2] Deploy without it (default)')
+            ->expectsOutputToContain('[3] Deploy without the tests (PHPStan and Pint still run)')
             ->expectsQuestion('Choose', '2')
             ->run();
     }
@@ -328,6 +330,45 @@ class DeployTest extends TestCase
         $pushed = (string) shell_exec('git -C '.escapeshellarg("{$this->dir}/origin.git").' log -1 --format=%s --name-only main');
         $this->assertStringStartsWith("the new file\n", $pushed);
         $this->assertStringContainsString('new.txt', $pushed);
+    }
+
+    public function test_menu_option_1_commits_and_pushes_then_the_menu_comes_back_to_pick_how_to_deploy(): void
+    {
+        $this->project();
+        ($this->gitIn)('config', 'user.name', 't');
+        ($this->gitIn)('config', 'user.email', 't@example.com');
+        file_put_contents("{$this->dir}/new.txt", 'x');
+        file_put_contents("{$this->dir}/.git/info/exclude", "config/\n");   // the config below is not one of the changes
+        // Stops the deploy right after the menu, before any server is touched.
+        mkdir("{$this->dir}/config");
+        file_put_contents("{$this->dir}/config/server-kit.php", "<?php return ['servers' => ServerList::fromEnv()];\n");
+        $this->app->useConfigPath("{$this->dir}/config");
+
+        $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsOutputToContain('[1] Commit and push 1 uncommitted change')
+            ->expectsQuestion('Choose', '1')
+            ->expectsQuestion('Commit message', 'the new file')
+            ->expectsOutputToContain('pushed to origin/main')
+            // nothing is left: no show or push, the numbers of the others stay put
+            ->expectsOutputToContain('[2] Deploy (default)')
+            ->expectsOutputToContain('[3] Deploy without the tests (PHPStan and Pint still run)')
+            ->expectsQuestion('Choose', '3')
+            ->assertFailed();
+
+        $this->assertStringStartsWith("the new file\n", (string) shell_exec('git -C '.escapeshellarg("{$this->dir}/origin.git").' log -1 --format=%s --name-only main'));
+    }
+
+    public function test_no_menu_when_everything_is_on_origin(): void
+    {
+        $this->project();
+        file_put_contents("{$this->dir}/.git/info/exclude", "config/\n");
+        mkdir("{$this->dir}/config");
+        file_put_contents("{$this->dir}/config/server-kit.php", "<?php return ['servers' => ServerList::fromEnv()];\n");
+        $this->app->useConfigPath("{$this->dir}/config");
+
+        $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->doesntExpectOutputToContain('Deploy without the tests')
+            ->assertFailed();
     }
 
     public function test_branch_shows_and_sets_the_branch(): void

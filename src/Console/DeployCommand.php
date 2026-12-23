@@ -296,7 +296,7 @@ class DeployCommand extends Command
             $failure = (new PreDeployChecks(\PaulBonnette\ServerKit\Project::path()))
                 ->onProgress($this->checkProgress())
                 ->skipCi((bool) $this->option('skip-ci'))
-                ->skipTests((bool) $this->option('skip-tests'))
+                ->skipTests((bool) $this->option('skip-tests') || $this->skipTestsHere)
                 ->run($source, $setting, is_array($assets) ? $assets : null, $this->checkStep(), $this->checkOutput(), $repo, $standards, $home);
         } catch (\RuntimeException $e) {
             $this->closeCheckLine();
@@ -616,54 +616,66 @@ class DeployCommand extends Command
         return $commit;
     }
 
+    /** Chosen in the menu: this deploy leaves out the tests (PHPStan and Pint still run), like --skip-tests. */
+    private bool $skipTestsHere = false;
+
     /**
      * The server gets the branch as it is on origin. When this computer has more than that, a menu: look at it,
-     * push it and deploy, or deploy without it. Returns the commit to deploy (a new one after a push), null to stop.
+     * commit and push it, deploy as it is, or deploy without the tests. After a push the menu comes back, with what
+     * is left, to pick how to deploy. Returns the commit to deploy (a new one after a push), null to stop.
      */
     private function deployMenu(string $commit, Server $server): ?string
     {
         $base = \PaulBonnette\ServerKit\Project::path();
         $count = fn (int $n, string $what) => $n === 1 ? "1 {$what}" : "{$n} {$what}s";
+        $measure = function () use ($base, &$commit): array {
+            $ahead = new Process(['git', 'rev-list', '--count', 'HEAD', '--not', $commit], $base);
+            $ahead->run();   // fails when origin has commits this copy hasn't fetched: nothing of ours is missing then
+            $status = new Process(['git', 'status', '--porcelain'], $base);
+            $status->run();
 
-        $ahead = new Process(['git', 'rev-list', '--count', 'HEAD', '--not', $commit], $base);
-        $ahead->run();   // fails when origin has commits this copy hasn't fetched: nothing of ours is missing then
-        $unpushed = $ahead->isSuccessful() ? (int) $ahead->getOutput() : 0;
-        $status = new Process(['git', 'status', '--porcelain'], $base);
-        $status->run();
-        $changed = count(array_filter(preg_split('/\R/', $status->getOutput())));
+            return [$ahead->isSuccessful() ? (int) $ahead->getOutput() : 0, count(array_filter(preg_split('/\R/', $status->getOutput())))];
+        };
+
+        [$unpushed, $changed] = $measure();
         if ($unpushed === 0 && $changed === 0) {
-            return $commit;
+            return $commit;   // nothing to choose: no menu
         }
-
-        $parts = array_values(array_filter([
-            $unpushed > 0 ? $count($unpushed, 'unpushed commit') : null,
-            $changed > 0 ? $count($changed, 'uncommitted change') : null,
-        ]));
-        $what = implode(' and ', $parts);
-        $them = count($parts) > 1 || $unpushed + $changed > 1 ? 'them' : 'it';
         if ($this->option('yes') || ! $this->input->isInteractive()) {
+            $what = implode(' and ', array_filter([$unpushed > 0 ? $count($unpushed, 'unpushed commit') : null, $changed > 0 ? $count($changed, 'uncommitted change') : null]));
             $this->newLine();
-            $this->line("<fg=yellow>!</> {$what} will not be included. To include ".($them === 'it' ? 'it' : 'them').": composer server deploy {$server->name} --commit-and-push");
+            $this->line("<fg=yellow>!</> {$what} will not be included. To include ".($unpushed + $changed > 1 ? 'them' : 'it').": composer server deploy {$server->name} --commit-and-push");
 
             return $commit;
         }
 
         while (true) {
+            $parts = array_values(array_filter([$unpushed > 0 ? $count($unpushed, 'unpushed commit') : null, $changed > 0 ? $count($changed, 'uncommitted change') : null]));
+            $left = $parts !== [];
+            $them = count($parts) > 1 || $unpushed + $changed > 1 ? 'them' : 'it';
+            // 0 and 1 are only there while something isn't on origin; the numbers of the others stay put.
             $choice = $this->pick("Deploy {$server->name}:", [
-                'show' => "Show me the {$what}",
-                'push' => $changed > 0 ? 'Commit and push all of it, then deploy' : 'Push '.$count($unpushed, 'unpushed commit').' and deploy',
-                'deploy' => "Deploy without {$them}",
+                'show' => $left ? 'Show me the '.implode(' and ', $parts) : null,
+                'push' => $left ? ($changed > 0 ? (count($parts) > 1 ? 'Commit and push all of it' : 'Commit and push '.$parts[0]) : 'Push '.$parts[0]) : null,
+                'deploy' => 'Deploy'.($left ? " without {$them}" : ''),
+                'notests' => 'Deploy without the tests (PHPStan and Pint still run)',
             ], 'deploy');
             if ($choice === 'show') {
                 $this->showNotOnOrigin($commit, $base, $unpushed > 0, $changed > 0);
 
                 continue;
             }
-            if ($choice === 'deploy') {
-                return $commit;
-            }
+            if ($choice === 'push') {
+                if (! $this->commitChanges($server->branch, agreed: true) || ($commit = $this->branchOnOrigin($server)) === null) {
+                    return null;
+                }
+                [$unpushed, $changed] = $measure();   // what is left: the menu comes back to pick how to deploy
 
-            return $this->commitChanges($server->branch, agreed: true) ? $this->branchOnOrigin($server) : null;
+                continue;
+            }
+            $this->skipTestsHere = $choice === 'notests';
+
+            return $commit;
         }
     }
 
