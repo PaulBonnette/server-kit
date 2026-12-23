@@ -980,6 +980,7 @@ final class Provision
         $siteName = escapeshellarg("/etc/caddy/sites/{$server->name}.caddy");
         $app = escapeshellarg($path);
         $hostArg = escapeshellarg($site !== '' ? $host : '');   // empty: no site to serve
+        $certHost = escapeshellarg($site !== '' && ! $plain ? $host : '');   // plain http has no certificate to wait for
         $wwwStep = $wwwStep !== '' ? 'echo '.escapeshellarg($wwwStep) : '';
         $dnsStep = $dnsStep !== '' ? 'echo '.escapeshellarg($dnsStep) : '';
         $idle = escapeshellarg($idle);
@@ -1061,10 +1062,10 @@ final class Provision
         # No certificate for the domain yet: a restart makes Caddy try again now, not
         # after its back-off (up to hours after failed tries). The site isn't working
         # without one, so the restart costs nothing.
-        if [ -n {$hostArg} ] && systemctl is-active -q caddy \
-          && ! asroot find /var/lib/caddy/.local/share/caddy/certificates -name {$hostArg}.crt 2>/dev/null | grep -q .; then
+        if [ -n {$certHost} ] && systemctl is-active -q caddy \
+          && ! asroot find /var/lib/caddy/.local/share/caddy/certificates -name {$certHost}.crt 2>/dev/null | grep -q .; then
           restart=yes
-          echo "step=no certificate for "{$hostArg}" yet: Caddy restarted so it asks Let's Encrypt now"
+          echo "step=no certificate for "{$certHost}" yet: Caddy restarted so it asks Let's Encrypt now"
         fi
 
         {$handover}

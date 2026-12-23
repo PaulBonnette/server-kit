@@ -144,6 +144,20 @@ class SourceTest extends TestCase
         $this->assertSame(80, $site('shop.example.com:80'));
     }
 
+    public function test_port_80_is_plain_http_whatever_scheme_was_typed_and_waits_for_no_certificate(): void
+    {
+        $url = fn (string $value) => $this->server(['url' => $value, 'source' => 'git@github.com:you/shop.git'])->url;
+        $this->assertSame('http://example.com:80', $url('https://example.com:80'), 'https on port 80 would only fail the handshake');
+        $this->assertSame('http://example.com:80', $url('example.com:80'));
+        $this->assertSame('https://example.com', $url('https://example.com'));
+
+        $script = fn (string $value) => \PaulBonnette\ServerKit\Setup\Provision::caddy($this->server(['url' => $value, 'source' => 'git@github.com:you/shop.git']));
+        // the certificate wait is guarded by the domain: empty for a plain site, so it never runs
+        $this->assertStringContainsString("if [ -n '' ] && systemctl is-active -q caddy", $script('example.com:80'));
+        $this->assertStringContainsString("if [ -n 'example.com' ] && systemctl is-active -q caddy", $script('example.com'));
+        $this->assertStringNotContainsString('redir https', $script('example.com:80'), 'port 80 forwards nowhere');
+    }
+
     public function test_ports_are_for_web_apps_and_must_make_sense(): void
     {
         foreach ([

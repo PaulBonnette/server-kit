@@ -493,7 +493,8 @@ final class ServerRepository
             throw new InvalidArgumentException("Server '{$name}': http:// only works on port 80. Use https://…:{$port}, or remove :{$port}.");
         }
         if (str_contains($url, '://')) {
-            return $url;
+            // Port 80 is plain http: a certificate is never asked for there, whatever scheme was typed.
+            return $port === 80 ? 'http://'.preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $url) : $url;
         }
 
         return ($port === 80 || $app === 'python' ? 'http://' : 'https://').$url;

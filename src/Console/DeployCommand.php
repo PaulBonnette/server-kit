@@ -450,6 +450,15 @@ class DeployCommand extends Command
                 $code = $response->status();
                 $this->siteCode = $code;
                 $ok = $code >= 200 && $code < 400;
+                // A plain http site (port 80) that sends visitors to https: something else is doing it, and the site is not what was set up.
+                $to = (string) $response->header('Location');
+                if ($ok && $code >= 300 && str_starts_with((string) $server->url, 'http://') && str_starts_with(strtolower($to), 'https://')) {
+                    $this->line("  <fg=red>✗</> <options=bold>{$server->url}</> answers {$code} and sends visitors to {$to}, but this site is plain http.");
+                    $this->line("    Something else sends them: a leftover Caddy or nginx file for {$host}, or the app (APP_URL, a forced https). Look: composer server ssh {$server->name}, then: grep -rn {$host} /etc/caddy /etc/nginx");
+                    $this->line('    A browser that once saw the site over https keeps going there by itself: clear it (Chrome: chrome://net-internals/#hsts, delete the domain).');
+
+                    return false;
+                }
                 $this->line('  '.($ok ? '<fg=green>✓</>' : '<fg=red>✗</>')." <options=bold>{$server->url}</> ".SiteCheck::status($code));
 
                 return $ok;
