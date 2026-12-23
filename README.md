@@ -330,7 +330,7 @@ composer server setup shop
 
 ```bash
 composer server deploy shop
-composer server deploy shop --commit   # first see your uncommitted changes, then commit and push them
+composer server deploy shop --commit-and-push   # first see your uncommitted changes, then commit and push them
 ```
 
 ```bash

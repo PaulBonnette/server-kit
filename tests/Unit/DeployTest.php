@@ -254,7 +254,7 @@ class DeployTest extends TestCase
         $this->artisan('server:deploy', ['server-name' => 'test'])
             ->expectsOutputToContain('1 unpushed commit and 1 uncommitted change will not be included.')
             ->expectsOutputToContain('To see what changed: cd '.\PaulBonnette\ServerKit\Console\Folder::path($this->dir).' && git status && git diff')
-            ->expectsOutputToContain('commit and push them: composer server deploy test --commit')
+            ->expectsOutputToContain('commit and push them: composer server deploy test --commit-and-push')
             ->expectsConfirmation('Deploy anyway?', 'no')
             ->assertFailed();
     }
@@ -264,7 +264,7 @@ class DeployTest extends TestCase
         $this->project();
         file_put_contents("{$this->dir}/new.txt", "a line to read\n");
 
-        $this->artisan('server:deploy', ['server-name' => 'test', '--commit' => true])
+        $this->artisan('server:deploy', ['server-name' => 'test', '--commit-and-push' => true])
             ->expectsOutputToContain('Not committed yet')
             ->expectsOutputToContain('new.txt')
             ->expectsConfirmation('See the changes line by line?', 'yes')
@@ -287,6 +287,7 @@ class DeployTest extends TestCase
         file_put_contents("{$this->dir}/config/server-kit.php", "<?php return ['servers' => ServerList::fromEnv()];\n");
         $this->app->useConfigPath("{$this->dir}/config");
 
+        // the short form, --commit, still works
         $this->artisan('server:deploy', ['server-name' => 'test', '--commit' => true])
             ->expectsConfirmation('See the changes line by line?', 'no')
             ->expectsConfirmation('Commit all of it and push to origin/main?', 'yes')

@@ -47,7 +47,8 @@ class DeployCommand extends Command
         {--server= : Server name}
         {--skip-tests : Deploy without running the tests (PHPStan and Pint still run): for tests that take long and you know pass}
         {--skip-ci : When the project asks for CI to have passed (before_deploy: ci), deploy without waiting for it}
-        {--commit : First show what isn\'t on origin yet and, once you agree, commit all of it and push}
+        {--commit-and-push : Your code is ahead of origin: show what isn\'t there yet and, once you agree, commit all of it, push it, then deploy}
+        {--commit : The same as --commit-and-push}
         {--yes : Don\'t ask: deploy what is on origin even with local changes, and give the server read-only access to the repository}';
 
     protected $description = 'Put this project on a server, once PHPStan, Pint and its tests pass';
@@ -99,12 +100,12 @@ class DeployCommand extends Command
         $external = $source->isGit() && ! $this->isThisProject($source);   // another repository than this project's
         $repo = null;
         $commit = null;
-        if ($this->option('commit') && ($folder !== null || $external)) {
-            $this->components->error("--commit is for this project's own repository, and {$server->name} gets its code from {$source->value}. Commit there, then: composer server deploy {$server->name}");
+        if ($this->commitAndPush() && ($folder !== null || $external)) {
+            $this->components->error("--commit-and-push is for this project's own repository, and {$server->name} gets its code from {$source->value}. Commit there, then: composer server deploy {$server->name}");
 
             return self::FAILURE;
         }
-        if ($this->option('commit') && ! $this->commitChanges($server->branch)) {
+        if ($this->commitAndPush() && ! $this->commitChanges($server->branch)) {
             return self::FAILURE;
         }
         if ($folder === null) {
@@ -265,6 +266,12 @@ class DeployCommand extends Command
     private ?int $siteCode = null;
 
     /** PHPStan, Pint and the tests (app.before_deploy): run here, before the server is touched. False = no deploy. */
+    /** --commit-and-push (or its short form, --commit). */
+    private function commitAndPush(): bool
+    {
+        return (bool) ($this->option('commit-and-push') || $this->option('commit'));
+    }
+
     private function checks(Server $server, ?string $commit, bool $external, ?string $folder, ?GitRemote $repo = null): bool
     {
         $setting = $server->setting('app.before_deploy', 'auto');   // the project's composer.json has the last word
@@ -631,7 +638,7 @@ class DeployCommand extends Command
 
         $this->newLine();
         $this->line('<fg=yellow>!</> '.implode(' and ', $notThere).' will not be included.');
-        $this->line("  To see them, then commit and push them: composer server deploy {$name} --commit");
+        $this->line("  To see them, then commit and push them: composer server deploy {$name} --commit-and-push");
         // With the folder: the command may have been started from another one (SERVER_KIT_PROJECTS).
         $there = 'cd '.Folder::path($base).' && ';
         if ($changed > 0) {

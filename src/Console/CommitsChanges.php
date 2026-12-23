@@ -7,7 +7,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
 
 /**
- * deploy --commit: the server gets what is on origin, so show what isn't there
+ * deploy --commit-and-push: the server gets what is on origin, so show what isn't there
  * yet, let it be read, and once agreed commit all of it and push.
  */
 trait CommitsChanges
@@ -111,10 +111,10 @@ trait CommitsChanges
             $raw($said);
             // Stopped by our own pre-push check: origin has nothing to do with it.
             if (str_contains($said, 'nothing was pushed')) {
-                $this->line('  The check above stopped the push. Fix what it says, then: composer server deploy --commit');
+                $this->line('  The check above stopped the push. Fix what it says, then: composer server deploy --commit-and-push');
             } else {
                 $this->line('  If origin has commits you lack: git pull --rebase');
-                $this->line('  Then: composer server deploy --commit');
+                $this->line('  Then: composer server deploy --commit-and-push');
             }
 
             return false;

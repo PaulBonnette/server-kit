@@ -95,7 +95,7 @@ A **git** source deploys the latest commit of the server's branch, so push first
 
 ## Deploying changes you haven't committed
 
-The server gets what is on origin, so deploy says when you have changes or commits that aren't there. `composer server deploy NAME --commit` lists them, shows them line by line if you want, and only when you agree commits everything `.gitignore` doesn't leave out, pushes, and carries on deploying. It points out files that look like they hold passwords or keys. Say no and nothing is committed or pushed.
+The server gets what is on origin, so deploy says when you have changes or commits that aren't there. `composer server deploy NAME --commit-and-push` (`--commit` for short) lists them, shows them line by line if you want, and only when you agree commits everything `.gitignore` doesn't leave out, pushes, and carries on deploying. It points out files that look like they hold passwords or keys. Say no and nothing is committed or pushed.
 
 ## Checks before a push or deploy
 
