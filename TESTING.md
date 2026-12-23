@@ -236,3 +236,5 @@ The SSH-address question is a list: keep what the server allows now (when that c
 Every setup list has "Leave as is" as 0. The SSH list: 1 is the existing networks (default; a warning when they leave this computer out), and "Add IP" is offered only when they do (then it is the default).
 
 On a first install "Leave as is" is not offered (nothing to leave), and the other numbers stay where they are: the list starts at [1]. Checked on a pseudo-terminal with a stand-in server that has nothing installed.
+
+A firewall that already matches the config (and allows this computer) is not asked about: "✓ Firewall unchanged: SSH from …". The reboot question is a 0/1 list right after the base answer. The .env line is said only when .env really changed. Checked on a pseudo-terminal with a stand-in server.

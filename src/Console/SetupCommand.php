@@ -198,6 +198,12 @@ class SetupCommand extends Command
             ], 'run') === 'run';
         }
 
+        // Right after the base (its updates are what may need a reboot): 0 is no, so 0 does no harm.
+        $reboot = null;
+        if ($only === null && $base && ! $this->option('no-reboot') && ! $this->option('no-upgrade')) {
+            $reboot = $this->pick('Can we reboot the server to apply updates?', ['no' => 'No', 'yes' => 'Yes'], 'yes') === 'yes';
+        }
+
         $app = $only === null || $only === 'app';
         if ($only === null) {
             $app = $this->pick('Set up the application requirements:', [
@@ -229,20 +235,19 @@ class SetupCommand extends Command
         $firewall = ! $this->option('no-firewall') && in_array($only, [null, 'firewall'], true);
         $fwAnswers = null;
         if ($firewall && $only === null) {
-            $firewall = $this->pick('Set up the firewall:', [
-                'leave' => $present('firewall') ? 'Leave as is' : null,
-                'run' => ($present('firewall') ? 'Update' : 'Switch on').' the rules in config',
-            ], $this->firewallInSync($server, $ssh, $present('firewall')) ? 'leave' : 'run') === 'run';
+            if (($unchanged = $this->firewallInSync($server, $ssh, $present('firewall'))) !== null) {
+                $this->newLine();
+                $this->line("<fg=green>✓</> Firewall unchanged: {$unchanged}");
+                $firewall = false;
+            } else {
+                $firewall = $this->pick('Set up the firewall:', [
+                    'leave' => $present('firewall') ? 'Leave as is' : null,
+                    'run' => ($present('firewall') ? 'Update' : 'Switch on').' the rules in config',
+                ], 'run') === 'run';
+            }
         }
         if ($firewall && ($fwAnswers = $this->askFirewall($server, $ssh)) === null) {
             return self::FAILURE;
-        }
-
-        // Whether to reboot at the end is asked now too (only when updates are installed, which is what needs one).
-        $reboot = null;
-        if ($only === null && $base && ! $this->option('no-reboot') && ! $this->option('no-upgrade')) {
-            $this->newLine();
-            $reboot = $this->ask_('If the updates need a reboot (a new kernel), reboot at the end?', true);
         }
 
         if (! $base && ! $app && ! $firewall && $topic === null && ! $alertsOff) {
@@ -383,8 +388,6 @@ class SetupCommand extends Command
         foreach (FirewallPlan::overview($policy, $status, $client, $port) as $line) {
             $this->line('  '.(str_starts_with($line, '✓') ? '<fg=green>✓</>'.substr($line, strlen('✓')) : $line));
         }
-        $page = in_array('http', (array) $server->setting('standards.services', []), true) ? " (and open this Pi's web page)" : '';
-        $this->line("  Who may SSH in{$page} is set by SERVER_KIT_SSH_FROM in .env, or this server's SERVER_KIT_n_SSH_FROM. After a change: composer server setup --server={$server->name} --no-upgrade");
         $switch = true;
 
         $remove = false;
@@ -472,10 +475,14 @@ class SetupCommand extends Command
             [$updated, $key] = EnvFile::addSshFrom($updated, $server->name, $address);
         }
         $list = implode(', ', $add);
-        if (@file_put_contents($env, $updated) === false) {
+        if ($updated === $content) {
+            // nothing to write: .env already has them, so there is nothing to say either
+        } elseif (@file_put_contents($env, $updated) === false) {
             $this->components->warn("Couldn't write .env: add {$key}={$list} to it yourself, or the next health check fails.");
         } else {
-            $this->components->task(".env: {$key} now includes {$list}", fn () => true);
+            $this->line($choice === 'keep'
+                ? "  <fg=green>✓</> .env remembers {$list} (the server already allows it)"
+                : "  <fg=green>✓</> .env: added {$list}");
         }
 
         $config = $server->config;
@@ -567,20 +574,29 @@ class SetupCommand extends Command
         ]));
     }
 
-    /** Is the firewall on and already doing what the config says (nothing to add, this connection allowed)? */
-    private function firewallInSync(Server $server, Ssh $ssh, bool $on): bool
+    /**
+     * Is the firewall on and already doing what the config says (nothing to add or remove, this computer allowed)?
+     * Then what to tell the user ("SSH from 192.0.2.0/24 (includes this computer, 192.0.2.7)"), else null.
+     */
+    private function firewallInSync(Server $server, Ssh $ssh, bool $on): ?string
     {
         if (! $on) {
-            return false;
+            return null;
         }
         $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
         $info = self::pairs((string) $this->remote($ssh, $server, Provision::inspect(), quiet: true));
         $status = (string) $this->remote($ssh, $server, Provision::firewallStatus(), quiet: true);
         $client = $info['client'] ?? '';
+        $port = (int) ($info['sshport'] ?? 22);
 
-        return $client !== '' && $policy->allows($client, (int) ($info['sshport'] ?? 22))
-            && FirewallPlan::additions($policy, $status)->summary === []
-            && FirewallPlan::removals($policy, $status)->commands === [];
+        if ($client === '' || ! $policy->allows($client, $port)
+            || FirewallPlan::additions($policy, $status)->summary !== []
+            || FirewallPlan::removals($policy, $status)->commands !== []) {
+            return null;
+        }
+        $from = UfwStatus::reachableFrom($status, $port);
+
+        return 'SSH from '.implode(', ', $from)." (includes this computer, {$client})";
     }
 
     /**
