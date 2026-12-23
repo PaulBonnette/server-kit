@@ -102,6 +102,10 @@ class DeployCommand extends Command
         $external = $source->isGit() && ! $this->isThisProject($source);   // another repository than this project's
         $repo = null;
         $commit = null;
+        // This project's own code, while on another branch than the one the server deploys: a menu, not a dead end.
+        if ($folder === null && ! $external && ($server = $this->branchMenu($server)) === null) {
+            return self::FAILURE;
+        }
         if ($this->commitAndPush() && ($folder !== null || $external)) {
             $this->components->error("--commit-and-push is for this project's own repository, and {$server->name} gets its code from {$source->value}. Commit there, then: composer server deploy {$server->name}");
 
@@ -574,6 +578,52 @@ class DeployCommand extends Command
         }
 
         return $repo;
+    }
+
+    /**
+     * On another branch than the one the server deploys: stop, switch to it, or make this branch the server's.
+     * Returns the server (reloaded when its branch was changed), or null to stop. Without a terminal nothing is
+     * offered: deploy then says what is wrong and the commands (branchOnOrigin).
+     */
+    private function branchMenu(Server $server): ?Server
+    {
+        $base = \PaulBonnette\ServerKit\Project::path();
+        $git = new Process(['git', 'branch', '--show-current'], $base);
+        $git->run();
+        $current = trim($git->getOutput());
+        if ($current === '' || $current === $server->branch || $this->option('yes') || ! $this->input->isInteractive()) {
+            return $server;
+        }
+
+        $choice = $this->pick("You're on {$current}, but {$server->name} deploys {$server->branch}:", [
+            'stop' => 'Stop: change nothing',
+            'switch' => "Switch to {$server->branch}, then continue",
+            'set' => "Deploy {$current} to {$server->name} from now on (changes SERVER_KIT_n_BRANCH in .env)",
+        ], 'stop');
+        if ($choice === 'stop') {
+            $this->line('  Nothing was changed.');
+
+            return null;
+        }
+        if ($choice === 'switch') {
+            $switch = new Process(['git', 'switch', $server->branch], $base);
+            $switch->run();
+            if (! $switch->isSuccessful()) {
+                $this->components->error("Couldn't switch to {$server->branch}: ".trim($switch->getErrorOutput()));
+                $this->line("  Your changes on {$current} are in the way. Commit them there, or set them aside with: git stash. Then run this again.");
+
+                return null;
+            }
+            $this->line("  <fg=green>✓</> switched to {$server->branch}");
+
+            return $server;
+        }
+
+        if ($this->call('server:branch', ['branch' => $current, '--server' => $server->name]) !== self::SUCCESS) {
+            return null;
+        }
+
+        return $this->reload($server);
     }
 
     /**

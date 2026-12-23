@@ -236,6 +236,7 @@ class SkillCommand extends Command
         ## Reading what health says
 
         - A check says what is wrong and the command that fixes it. Quote that command; don't invent another.
+        - **Branches**: a server deploys one branch (`SERVER_KIT_n_BRANCH`, default main) and only from the same branch here. On another one deploy offers stop, switch, or make this branch the server's (`composer server branch BRANCH --server=NAME`). Ask the user before changing a server's branch.
         - **Several apps on one server**: each is its own entry with the same `HOST`; a second app on the same domain answers on a port at the end of its `URL` (`example.com:4430`), and a second copy of one repository (another branch) also needs its own `BRANCH` and `PATH`.
         - **Certificates**: Caddy or nginx gets them by itself and renews them. A failing one is almost always DNS, a closed port, or an expired DNS token (`dns-token` check).
         - **`php-fpm`** says PHP ran out of workers (visitors waited): workers are sized from the RAM by setup (`standards.php.fpm`), not by hand-editing the pool.

@@ -223,16 +223,97 @@ class DeployTest extends TestCase
         $this->assertStringContainsString("SERVER_KIT_3_SOURCE=git@github.com:you/test.git\n", file_get_contents("{$this->dir}/.env"));
     }
 
-    public function test_deploy_refuses_another_branch(): void
+    public function test_without_a_terminal_deploy_refuses_another_branch_and_says_how_to_fix_it(): void
     {
         $this->project();
         ($this->gitIn)('switch', '-q', '-c', 'feature');
-       
 
-        $this->artisan('server:deploy', ['server-name' => 'test'])
+        $this->artisan('server:deploy', ['server-name' => 'test', '--yes' => true])
             ->expectsOutputToContain("You're on feature, but test deploys main.")
             ->expectsOutputToContain('composer server branch feature --server=test')
             ->assertFailed();
+    }
+
+    private function stopAfterTheMenus(): void
+    {
+        file_put_contents("{$this->dir}/.git/info/exclude", "config/\n");
+        mkdir("{$this->dir}/config");
+        file_put_contents("{$this->dir}/config/server-kit.php", "<?php return ['servers' => ServerList::fromEnv()];\n");
+        $this->app->useConfigPath("{$this->dir}/config");
+    }
+
+    private function currentBranch(): string
+    {
+        return trim((string) shell_exec('git -C '.escapeshellarg($this->dir).' branch --show-current'));
+    }
+
+    public function test_on_another_branch_a_menu_offers_stop_switch_or_make_it_the_servers(): void
+    {
+        $this->project();
+        ($this->gitIn)('switch', '-q', '-c', 'feature');
+
+        // 0 (the default) changes nothing
+        $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsOutputToContain("You're on feature, but test deploys main:")
+            ->expectsOutputToContain('[0] Stop: change nothing (default)')
+            ->expectsOutputToContain('[1] Switch to main, then continue')
+            ->expectsOutputToContain('[2] Deploy feature to test from now on')
+            ->expectsQuestion('Choose', '0')
+            ->expectsOutputToContain('Nothing was changed.')
+            ->assertFailed();
+        $this->assertSame('feature', $this->currentBranch());
+        $this->assertStringNotContainsString('BRANCH', (string) file_get_contents("{$this->dir}/.env"));
+    }
+
+    public function test_menu_option_1_switches_to_the_servers_branch_and_goes_on(): void
+    {
+        $this->project();
+        ($this->gitIn)('switch', '-q', '-c', 'feature');
+        $this->stopAfterTheMenus();
+
+        $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsQuestion('Choose', '1')
+            ->expectsOutputToContain('switched to main')
+            ->assertFailed();   // it goes on, and stops where the test stops it
+        $this->assertSame('main', $this->currentBranch());
+    }
+
+    public function test_menu_option_1_says_what_to_do_when_git_will_not_switch(): void
+    {
+        $this->project();
+        file_put_contents("{$this->dir}/a.txt", "one\n");
+        ($this->gitIn)('add', 'a.txt');
+        ($this->gitIn)('commit', '-q', '-m', 'a');
+        ($this->gitIn)('push', '-q', 'origin', 'main');
+        ($this->gitIn)('switch', '-q', '-c', 'feature');
+        file_put_contents("{$this->dir}/a.txt", "feature version\n");
+        ($this->gitIn)('commit', '-q', '-am', 'feature');
+        ($this->gitIn)('switch', '-q', 'main');
+        file_put_contents("{$this->dir}/a.txt", "main version\n");
+        ($this->gitIn)('commit', '-q', '-am', 'main');
+        ($this->gitIn)('switch', '-q', 'feature');
+        file_put_contents("{$this->dir}/a.txt", "an unsaved edit\n");   // the switch would overwrite it
+
+        $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsQuestion('Choose', '1')
+            ->expectsOutputToContain("Couldn't switch to main")
+            ->expectsOutputToContain('git stash')
+            ->assertFailed();
+        $this->assertSame('feature', $this->currentBranch());
+    }
+
+    public function test_menu_option_2_makes_this_branch_the_servers_and_goes_on(): void
+    {
+        $this->project();
+        ($this->gitIn)('switch', '-q', '-c', 'feature');
+        ($this->gitIn)('push', '-q', 'origin', 'feature');
+        $this->stopAfterTheMenus();
+
+        $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsQuestion('Choose', '2')
+            ->assertFailed();   // it goes on, and stops where the test stops it
+        $this->assertStringContainsString("SERVER_KIT_3_BRANCH=feature\n", (string) file_get_contents("{$this->dir}/.env"));
+        $this->assertSame('feature', $this->currentBranch());
     }
 
     public function test_deploy_needs_the_branch_on_origin(): void

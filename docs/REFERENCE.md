@@ -97,6 +97,19 @@ A **git** source deploys the latest commit of the server's branch, so push first
 
 The server gets what is on origin, so when you have changes or commits that aren't there, deploy offers a menu: `[0]` show them, `[1]` commit and push them, `[2]` deploy without them (the default), `[3]` deploy without the tests (PHPStan and Pint still run). After `[1]` the menu comes back with what is left, so you pick how to deploy the pushed code. With nothing to push there is no menu. With `--yes` it deploys without them and says how to include them. `composer server deploy NAME --commit-and-push` (`--commit` for short) lists them, shows them line by line if you want, and only when you agree commits everything `.gitignore` doesn't leave out, pushes, and carries on deploying. It points out files that look like they hold passwords or keys. Say no and nothing is committed or pushed.
 
+## Which branch a server deploys
+
+A server deploys one branch (`SERVER_KIT_n_BRANCH`, `main` if left out), and only from the same branch on your computer. On another branch deploy asks:
+
+```
+You're on invoice-pdf, but staging deploys main:
+  [0] Stop: change nothing (default)
+  [1] Switch to main, then continue
+  [2] Deploy invoice-pdf to staging from now on (changes SERVER_KIT_n_BRANCH in .env)
+```
+
+`[1]` runs `git switch main`; if git refuses (changes of yours would be overwritten) it says so and suggests committing them or `git stash`. `[2]` is the same as `composer server branch invoice-pdf --server=staging`. With `--yes` or without a terminal nothing is asked: deploy says which branch you are on and the two commands that fix it. To put a branch back: `composer server branch main --server=staging`.
+
 ## Checks before a push or deploy
 
 A Laravel project must pass three standards before `composer server deploy` touches the server, and before `git push` when the [hook](#the-pre-push-hook) is installed.
