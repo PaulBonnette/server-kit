@@ -180,3 +180,7 @@ Not run for real: certbot against Cloudflare, certbot's renewal timer and deploy
 1. `SERVER_KIT_n_TYPE=laravel-nginx`, `_DNS=cloudflare`, `_DNS_TOKEN=...`, then `composer server setup NAME`. The certificate is received, the site answers over HTTPS with no browser warning, and `ufw status` shows 443 only.
 2. `sudo certbot renew --dry-run` succeeds; `systemctl list-timers certbot.timer` shows the next run. `composer server health NAME`: the `nginx` line is Pass.
 3. Change the type back to `laravel-caddy` and run setup: it asks, swaps, and `/etc/nginx` is still there.
+
+## Preflight check
+
+`tests/Unit/PreflightTest.php` runs the check's real shell command (awk and all) on this computer against a temporary app folder, and checks that only key names are ever shown, never values. `migrate:status` output (`Ran` / `Pending`) was checked on a real Laravel app. Not run against a real server: the migration check as the app user (`runuser`), and queue worker start times (`/proc`).

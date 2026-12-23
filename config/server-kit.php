@@ -801,6 +801,7 @@ return [
             Checks\Services::class,
             Checks\Php::class,
             Checks\Composer::class,
+            Checks\Preflight::class,
             Checks\Node::class,
             Checks\Software::class,
             Checks\AppEnvironment::class,

@@ -179,6 +179,7 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 | Website | it doesn't answer |
 | Sitemap and links | no sitemap, search engines shut out, or broken links on your own pages |
 | Laravel settings | debugging on, no app key, insecure session cookies, `.env` readable by all |
+| Preflight | keys defined twice or missing from `.env`, placeholder or guessable passwords, mail going to the log, test-mode payment keys on a live site, migrations not run, queue workers on old code, no `public/storage` link |
 | Laravel running | no scheduler, too few queue workers, folders the app can't write |
 | Versions | PHP, its extensions, Composer, Node or Python missing or too old |
 | Latest code | the server is behind your git branch |
