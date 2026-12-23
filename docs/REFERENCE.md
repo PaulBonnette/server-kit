@@ -342,7 +342,7 @@ A server set up before this needs `composer server setup --server=NAME` (the fir
 
 ## Several Laravel apps on one server
 
-Each app is its own entry in `.env`, with the same `HOST`. The port it answers on goes at the end of its `URL` (`example.com:4430`; 443 if left out; **80 is plain http, every other port is https**). Different domains can all use 443; the same domain needs a port each:
+Each app is its own entry in `.env`, with the same `HOST`. The port it answers on goes at the end of its `URL` (`example.com:4430`; 443 if left out; **80 is plain http, every other port is https**). The scheme and the port must agree, or every command stops and says what to write: `https://example.com:80` is an error (port 80 has no certificate: write `example.com:80`), and so is `http://example.com` with no port (write `example.com:80`). Different domains can all use 443; the same domain needs a port each:
 
 ```
 SERVER_KIT_1_ALIAS=shop

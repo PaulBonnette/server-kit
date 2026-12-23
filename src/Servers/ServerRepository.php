@@ -492,9 +492,15 @@ final class ServerRepository
         if ($port !== null && $port !== 80 && str_starts_with($url, 'http://')) {
             throw new InvalidArgumentException("Server '{$name}': http:// only works on port 80. Use https://…:{$port}, or remove :{$port}.");
         }
+        $bare = preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $url);
+        if ($port === 80 && str_starts_with($url, 'https://')) {
+            throw new InvalidArgumentException("Server '{$name}': {$url} says https, and port 80 is plain http (no certificate). Write http://{$bare} (or {$bare}), or https://".preg_replace('/:80$/', '', $bare).' for a site with a certificate. (SERVER_KIT_n_URL in .env)');
+        }
+        if ($port === null && str_starts_with($url, 'http://')) {
+            throw new InvalidArgumentException("Server '{$name}': {$url} says http but has no port. Plain http is port 80: write http://{$bare}:80 (or {$bare}:80), or https://{$bare} for a site with a certificate. (SERVER_KIT_n_URL in .env)");
+        }
         if (str_contains($url, '://')) {
-            // Port 80 is plain http: a certificate is never asked for there, whatever scheme was typed.
-            return $port === 80 ? 'http://'.preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $url) : $url;
+            return $url;
         }
 
         return ($port === 80 || $app === 'python' ? 'http://' : 'https://').$url;
