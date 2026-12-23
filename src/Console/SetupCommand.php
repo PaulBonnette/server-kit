@@ -259,7 +259,7 @@ class SetupCommand extends Command
         // Everything is asked: from here it runs on its own.
         $parts = array_keys(array_filter(['base' => $base, 'app' => $app, 'firewall' => $firewall, 'notifications' => $topic !== null || $alertsOff]));
         $this->newLine();
-        $this->line('<options=bold>Noted.</> Starting now on <options=bold>'.$server->name.'</>: '.implode(', ', $parts).'.');
+        $this->line('Starting now on <options=bold>'.$server->name.'</>: '.implode(', ', $parts).'.');
         $this->newLine();
 
         if ($makeAdmin) {
