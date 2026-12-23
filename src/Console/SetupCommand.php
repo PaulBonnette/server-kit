@@ -174,7 +174,7 @@ class SetupCommand extends Command
             $current = ($state['pam'] ?? 'no') === 'yes' ? 'anytime' : (($state['failed'] ?? 'no') === 'yes' ? 'failed' : 'off');
             $wanted = LoginAlerts::users($server) !== [] ? 'anytime' : (LoginAlerts::failedLogins($server) ? 'failed' : 'off');
             $mode = $this->pick('Authorization Notifications:', [
-                'leave' => 'Leave as is',
+                'leave' => $present('base') ? 'Leave as is' : null,
                 'off' => 'Disabled',
                 'failed' => 'On failed root or admin log in only',
                 'anytime' => 'Anytime root or admin log in (health checks will trigger)',
@@ -193,7 +193,7 @@ class SetupCommand extends Command
         if ($only === null) {
             $upgrade = $this->option('no-upgrade') ? 'no updates' : 'updates';
             $base = $this->pick('Set up the base:', [
-                'leave' => 'Leave as is',
+                'leave' => $present('base') ? 'Leave as is' : null,
                 'run' => ($present('base') ? 'Refresh' : 'Install').' '.$upgrade.', automatic security updates, fail2ban, time sync, cron, ufw',
             ], 'run') === 'run';
         }
@@ -201,7 +201,7 @@ class SetupCommand extends Command
         $app = $only === null || $only === 'app';
         if ($only === null) {
             $app = $this->pick('Set up the application requirements:', [
-                'leave' => 'Leave as is',
+                'leave' => $present('app') ? 'Leave as is' : null,
                 'run' => ($present('app') ? 'Refresh ' : '').$this->appPieces($server),
             ], 'run') === 'run';
         }
@@ -230,7 +230,7 @@ class SetupCommand extends Command
         $fwAnswers = null;
         if ($firewall && $only === null) {
             $firewall = $this->pick('Set up the firewall:', [
-                'leave' => 'Leave as is',
+                'leave' => $present('firewall') ? 'Leave as is' : null,
                 'run' => ($present('firewall') ? 'Update' : 'Switch on').' the rules in config',
             ], $this->firewallInSync($server, $ssh, $present('firewall')) ? 'leave' : 'run') === 'run';
         }
@@ -507,6 +507,7 @@ class SetupCommand extends Command
      */
     private function pick(string $title, array $options, string $default, ?string $current = null): string
     {
+        $slots = array_keys($options);   // a number per option, whether it is offered or not: 0 is always "Leave as is"
         $options = array_filter($options, fn ($label) => $label !== null);
         $this->newLine();
         if (count($options) === 1) {
@@ -521,19 +522,19 @@ class SetupCommand extends Command
         if ($this->option('yes')) {
             return $default;
         }
-        // The list, then "Choose [0]:": only the number is shown as the default, since the labels are long.
-        $ids = array_keys($labels);
-        $fallback = (int) array_search($default, $ids, true);
+        // The list, then "Choose [1]:": only the number is shown as the default, since the labels are long.
+        $fallback = (int) array_search($default, $slots, true);
         $this->line("<options=bold>{$title}</>");
-        foreach (array_values($labels) as $i => $label) {
-            $this->line("  [{$i}] {$label}");
+        foreach ($labels as $id => $label) {
+            $this->line('  ['.array_search($id, $slots, true)."] {$label}");
         }
+        $offered = array_map(fn ($id) => (int) array_search($id, $slots, true), array_keys($labels));
         while (true) {
             $answer = trim((string) $this->ask('Choose', (string) $fallback));
-            if (ctype_digit($answer) && isset($ids[(int) $answer])) {
-                return (string) $ids[(int) $answer];
+            if (ctype_digit($answer) && in_array((int) $answer, $offered, true)) {
+                return (string) $slots[(int) $answer];
             }
-            $this->line('  <fg=red>✗</> Type a number from 0 to '.(count($ids) - 1).', or press Enter for '.$fallback.'.');
+            $this->line('  <fg=red>✗</> Type one of the numbers shown ('.implode(', ', $offered).'), or press Enter for '.$fallback.'.');
         }
     }
 
