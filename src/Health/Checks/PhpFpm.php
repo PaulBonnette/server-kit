@@ -12,7 +12,7 @@ use PaulBonnette\ServerKit\Servers\Server;
  * log line, so this reads the last 24 hours of it: how often it ran out of workers (pm.max_children), how many requests
  * were stopped for taking too long, and how often a worker crashed. It also sets the number of workers against the
  * memory they use: more workers than the RAM holds sends the server into swap, or has the kernel kill them.
- * Ubuntu's own setting is 5 workers, which a busy site outgrows long before the server does.
+ * Ubuntu's own setting is 5 workers, which a busy site outgrows long before the server does: setup sizes them from the RAM.
  */
 class PhpFpm extends Check
 {
@@ -87,8 +87,8 @@ class PhpFpm extends Check
             $reached = (int) ($p["reached_{$k}"] ?? 0);
             $timed = (int) ($p["timed_{$k}"] ?? 0);
             $crashed = (int) ($p["crashed_{$k}"] ?? 0);
-            $pool = "/etc/php/{$v}/fpm/pool.d/www.conf";
-            $edit = "Edit {$pool} (pm.max_children), then: composer server run --server={$server->name} -- sudo systemctl reload php{$v}-fpm";
+            // Setup writes the pool from the RAM, so a hand edit of the pool file would be undone by it: say where to change it.
+            $edit = "Setup sizes the workers from the RAM (standards.php.fpm in config/server-kit.php): run composer server setup {$server->name}, or give it a number: 'fpm' => ['max_children' => N]";
             $mb = $rssKb > 0 ? (int) round($rssKb / 1024) : null;
             $sizeKb = max($rssKb, self::MIN_WORKER_KB);
             $sizeMb = (int) round($sizeKb / 1024);

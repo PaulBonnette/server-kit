@@ -192,3 +192,7 @@ Not run for real: certbot against Cloudflare, certbot's renewal timer and deploy
 ## PHP-FPM pressure
 
 `tests/Unit/PhpFpmTest.php` judges what the check reads. Its shell command was run in an Ubuntu container against a real running PHP-FPM (worker count, `pm.max_children` from the pool file, worker memory), with stand-ins for `systemctl` and `journalctl` that gave it a log of three "reached pm.max_children" lines and one timed-out request. Not run with real systemd and a real log: reading the journal as root. To see it on a droplet, run a load test (for example `ab -n 2000 -c 50 https://your-site/`) with the default of 5 workers, then `composer server health NAME`.
+
+## PHP worker sizing
+
+`tests/Unit/FpmWorkersTest.php` runs setup's real script on a pretend `/etc/php` and `/proc/meminfo`: the numbers for 256 MB to 64 GB, no change on a second run, a change after a resize, a fixed number, a pool that fails `php-fpm -t` put back, and switching it off. It was also run in an Ubuntu container against a real `php-fpm` (5 workers became 94 on 7.5 GB; a second run changed nothing; `php-fpm -t` passed). Not run: under systemd (the reload), and under real load. On a droplet: setup, then `grep ^pm /etc/php/*/fpm/pool.d/www.conf`, then a load test and `composer server health NAME`.

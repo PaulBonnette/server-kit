@@ -409,7 +409,7 @@ class ProvisionTest extends TestCase
         $site = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['standards.php.extensions' => ['curl', 'intl', 'ctype']]);
         $this->assertSame([
             "Caddy serving https://example.com once its DNS points here (and www.example.com too, if it does): certificate over port 443, renews itself; port 80 only redirects to https",
-            'PHP-FPM with curl, intl, sqlite3',
+            'PHP-FPM with curl, intl, sqlite3, its workers sized from the server\'s RAM',
             'Composer',
             'app user deploy: runs the app, no sudo (taken away if it has any)',
             'app folder /var/www/app, owned by deploy, with the Laravel scheduler in its crontab',

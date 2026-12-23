@@ -219,6 +219,21 @@ Nothing runs on your computer. Deploy asks GitHub about exactly the commit it is
 
 This needs a git source on GitHub, and the [GitHub CLI](https://cli.github.com) logged in on your computer (`gh auth login`). CI has to run the tests itself; server-kit only reads the result. PHPStan and Pint still run on your computer.
 
+## PHP workers
+
+Ubuntu starts PHP-FPM with 5 workers, which is the first limit a busy site hits: the sixth visitor at the same moment waits. Setup sizes the pool from the server's RAM instead: **50% of the RAM for PHP, divided by 40 MB a busy worker**, between 5 and 200 (a 1 GB server gets 12, 2 GB gets 25, 4 GB gets 51). It writes only the `pm.*` lines of `www.conf` (dynamic: a quarter ready at the start, up to a third idle, `pm.max_requests = 500` so a leaking worker is recycled), only when they differ, and only keeps them if `php-fpm -t` passes. Run setup again after resizing a server. Change the rules in `config/server-kit.php`:
+
+```php
+'standards' => ['php' => ['fpm' => [
+    'memory_share' => 30,     // % of the RAM for PHP: lower it when the database lives on the same server
+    'worker_mb' => 60,        // what one busy worker takes: higher for big requests
+    'max_children' => null,   // or a fixed number
+    'manage' => true,         // false: leave the pool alone
+]]]
+```
+
+Don't edit the pool by hand: setup would put its numbers back. The `php-fpm` health check tells you when workers ran out, and what the RAM allows.
+
 ## Rollback
 
 Every deploy is noted on the server (a small file inside `.git`: when, which commit, which migrations it ran). To put a Laravel server back at the deploy before the current one:
@@ -377,7 +392,7 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 - **system:** operating system, disk, memory, load, clock
 - **updates:** pending and security updates, reboot needed, automatic updates on
 - **access:** the firewall matches the config and SSH isn't open to everyone, SSH keys only and no root login, the admin and app users, a backup key, fail2ban, login alerts reach your phone
-- **software:** the type's services run (named, e.g. `postgresql`), PHP and its extensions, **`php-fpm`** (visitors waiting: how often PHP ran out of workers (`pm.max_children`, which Ubuntu sets to 5) in the last 24 hours, requests stopped for taking too long, crashed workers, and whether that many workers fit in the RAM; it says how many do and which file to edit), Composer
+- **software:** the type's services run (named, e.g. `postgresql`), PHP and its extensions, **`php-fpm`** (visitors waiting: how often PHP ran out of workers (`pm.max_children`) in the last 24 hours, requests stopped for taking too long, crashed workers, and whether that many workers fit in the RAM; it says how many do, and where to change it), Composer
 - **app:** the production `.env` (`APP_DEBUG` off, a key, who can read it), **`preflight`** (what a Laravel app gets wrong the day it goes live: keys defined twice in `.env`, keys `.env.example` has and `.env` hasn't, placeholder or guessable values, mail going to the log, sessions or cache that forget, jobs running inside the request, payment keys in test mode on a production site, migrations not run, queue workers older than the cached config, a missing `public/storage` link; only the names of keys are shown, never values; `app.preflight_migrations` = false stops it asking the app about migrations), a Python project's `.env` values that are blank on the server but set on your computer, **the server has the latest of its branch** (warns when a deploy was forgotten), **storage the app user and PHP can both write** (www-data owns storage, the app user bootstrap/cache, setgid 2770 folders, 0660 files), the scheduler, queue workers, scheduled jobs, **backups** (Laravel: spatie/laravel-backup, set up by `composer server backups`; fails without it and when the newest zip is over 26 hours old or empty), **offsite** (spatie's second disk, SFTP or S3/Spaces from the server's `.env`; the newest copy under 26 hours; fails until set up, `'offsite' => 'host'` warns instead), **restore-test** (`composer server backups --test-restore` within `restore_test_days`, 30 by default, `SERVER_KIT_RESTORE_TEST_DAYS` in `.env`; 0 = off)
 - **website:** DNS points here, Caddy and its certificate, the site answers, **no private file is served** (`.env` and its backups, `.git`, the SQLite database, dumps and archives, tokens, Laravel's debug tools) and **nothing private is in `public/`**, the sitemap, and 404s, with broken links
 

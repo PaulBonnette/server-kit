@@ -224,6 +224,7 @@ final class Provision
 
         $database = Database::install($server);
         [$upload, $post] = self::uploadLimits($server);
+        $workers = self::fpmWorkers($server);
 
         return self::PRELUDE.<<<SH
         {$database}
@@ -257,6 +258,8 @@ final class Provision
           fi
         done
 
+        {$workers}
+
         if command -v composer >/dev/null; then
           echo "step=Composer already installed"
         else
@@ -276,6 +279,83 @@ final class Provision
             'nginx' => self::nginx($server, $switch),
             default => "echo 'step=no web server: neither caddy nor nginx is in the services of its type'\n",
         };
+    }
+
+    /**
+     * The settings for sizing PHP-FPM's workers (standards.php.fpm), cleaned: null when server-kit should leave the pool alone.
+     *
+     * @return array{worker_mb: int, share: int, fixed: ?int, max_requests: int}|null
+     */
+    public static function fpmSettings(Server $server): ?array
+    {
+        $fpm = $server->setting('standards.php.fpm', []);
+        if ($fpm === false || (is_array($fpm) && ($fpm['manage'] ?? true) === false)) {
+            return null;
+        }
+        $fpm = (array) $fpm;
+        $int = fn (string $key, int $default, int $min, int $max) => max($min, min($max, (int) ($fpm[$key] ?? $default)));
+        $fixed = isset($fpm['max_children']) && (int) $fpm['max_children'] > 0 ? max(1, min(500, (int) $fpm['max_children'])) : null;
+
+        return [
+            'worker_mb' => $int('worker_mb', 40, 10, 1024),
+            'share' => $int('memory_share', 50, 10, 90),
+            'fixed' => $fixed,
+            'max_requests' => $int('max_requests', 500, 0, 100000),
+        ];
+    }
+
+    /**
+     * Setup sizes each PHP version's pool from the server's RAM (Ubuntu's own 5 workers is the first limit a busy
+     * site hits). Only the pm.* lines of www.conf are written, and only when they differ; the new file must pass
+     * php-fpm's own test or the old one is put back. Run setup again after a resize. Hands off with standards.php.fpm = false.
+     */
+    public static function fpmWorkers(Server $server): string
+    {
+        $s = self::fpmSettings($server);
+        if ($s === null) {
+            return '# PHP-FPM workers: left as they are (standards.php.fpm is off)';
+        }
+        $fixed = $s['fixed'] ?? '';
+
+        return strtr(<<<'SH'
+        # PHP-FPM workers from the RAM: __SHARE__% of it for PHP, __MB__ MB a busy worker.
+        mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+        setpm() {   # file key value: change the line, un-comment it, or add it
+          k=$(printf '%s' "$2" | sed 's/\./\\./g')
+          if grep -qE "^[[:space:]]*$k[[:space:]]*=" "$1"; then asroot sed -i -E "s|^[[:space:]]*$k[[:space:]]*=.*|$2 = $3|" "$1"
+          elif grep -qE "^;[[:space:]]*$k[[:space:]]*=" "$1"; then asroot sed -i -E "0,/^;[[:space:]]*$k[[:space:]]*=.*/s||$2 = $3|" "$1"
+          else printf '%s = %s\n' "$2" "$3" | asroot tee -a "$1" >/dev/null; fi
+        }
+        for conf in /etc/php/*/fpm/pool.d/www.conf; do
+          [ -f "$conf" ] || continue
+          v=$(basename "$(dirname "$(dirname "$(dirname "$conf")")")")
+          max=__FIXED__
+          [ -n "$max" ] || { max=$(( mem_kb * __SHARE__ / 100 / (__MB__ * 1024) )); [ "$max" -ge 5 ] || max=5; [ "$max" -le 200 ] || max=200; }
+          start=$(( (max + 3) / 4 )); [ "$start" -ge 1 ] || start=1
+          minspare=$(( max / 8 )); [ "$minspare" -ge 1 ] || minspare=1; [ "$minspare" -le "$start" ] || minspare=$start
+          maxspare=$(( (max + 2) / 3 )); [ "$maxspare" -ge "$start" ] || maxspare=$start; [ "$maxspare" -le "$max" ] || maxspare=$max
+          [ "$start" -le "$max" ] || start=$max
+          before=$(asroot cksum < "$conf")
+          backup=$(mktemp); asroot cp "$conf" "$backup"
+          setpm "$conf" pm dynamic
+          setpm "$conf" pm.max_children "$max"
+          setpm "$conf" pm.start_servers "$start"
+          setpm "$conf" pm.min_spare_servers "$minspare"
+          setpm "$conf" pm.max_spare_servers "$maxspare"
+          setpm "$conf" pm.max_requests __REQUESTS__
+          if [ "$before" != "$(asroot cksum < "$conf")" ]; then
+            if ! out=$(asroot "php-fpm$v" -t 2>&1); then
+              asroot cp "$backup" "$conf"; rm -f "$backup"
+              echo "error=PHP $v's new worker settings don't pass php-fpm's own test, so the old ones were kept: $(printf '%s' "$out" | grep -E 'ERROR|error' | head -1 | cut -c1-200)"; exit 1
+            fi
+            asroot systemctl reload "php$v-fpm" 2>/dev/null || asroot systemctl restart "php$v-fpm" 2>/dev/null || true
+            echo "step=PHP $v runs up to $max workers (this server has $((mem_kb / 1024)) MB: __SHARE__% of it for PHP, __MB__ MB a worker), $start ready, $maxspare at most idle"
+          else
+            echo "step=PHP $v already runs up to $max workers"
+          fi
+          rm -f "$backup"
+        done
+        SH, ['__SHARE__' => (string) $s['share'], '__MB__' => (string) $s['worker_mb'], '__FIXED__' => (string) $fixed, '__REQUESTS__' => (string) $s['max_requests']]);
     }
 
     /**
@@ -336,7 +416,7 @@ final class Provision
         return array_values(array_filter([
             $web,
             Database::summary($server),
-            'PHP-FPM'.($extensions !== [] ? ' with '.implode(', ', $extensions) : ''),
+            'PHP-FPM'.($extensions !== [] ? ' with '.implode(', ', $extensions) : '').(self::fpmSettings($server) !== null ? ', its workers sized from the server\'s RAM' : ''),
             'Composer'.($node !== null ? ', Node and npm' : ''),
             'app user '.self::appUser($server).': runs the app, no sudo (taken away if it has any)',
             $server->path !== null

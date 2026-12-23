@@ -40,8 +40,8 @@ class PhpFpmTest extends TestCase
         $this->assertSame(Status::Warn, $few->status);
         $this->assertStringContainsString('ran out of workers 3 times in the last 24h (pm.max_children is 5)', $few->message);
         $this->assertStringContainsString('about 35 workers of ~40 MB fit', (string) $few->hint);
-        $this->assertStringContainsString('/etc/php/8.3/fpm/pool.d/www.conf', (string) $few->hint);
-        $this->assertStringContainsString('systemctl reload php8.3-fpm', (string) $few->hint);
+        $this->assertStringContainsString('composer server setup web', (string) $few->hint);
+        $this->assertStringContainsString("'fpm' => ['max_children' => N]", (string) $few->hint);
 
         $many = $this->read($base."reached_8_3=200\n");
         $this->assertSame(Status::Fail, $many->status);
@@ -62,6 +62,7 @@ class PhpFpmTest extends TestCase
         $this->assertSame(Status::Warn, $result->status);
         $this->assertStringContainsString('if all 50 workers get busy they use about 2500 MB of this server\'s 1000 MB', $result->message);
         $this->assertStringContainsString('Lower pm.max_children to about 14', (string) $result->hint);
+        $this->assertStringContainsString('standards.php.fpm', (string) $result->hint);
     }
 
     public function test_slow_requests_and_crashes_are_reported(): void
