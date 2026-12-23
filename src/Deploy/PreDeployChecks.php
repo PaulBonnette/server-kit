@@ -26,6 +26,16 @@ final class PreDeployChecks
     /** @var (callable(string, string, int, string, ?int): void)|null event ('tick' or 'done'), the command, seconds so far, the last line it printed, how long it usually takes */
     private $progress = null;
 
+    private bool $skipTests = false;
+
+    /** Deploy without running the tests (or the project's own list of checks): PHPStan and Pint still run. */
+    public function skipTests(bool $skip = true): self
+    {
+        $this->skipTests = $skip;
+
+        return $this;
+    }
+
     private bool $skipCi = false;
 
     /** Deploy without waiting for CI (before_deploy 'ci'): the standards still run, the tests are not shown to have passed. */
@@ -163,6 +173,12 @@ final class PreDeployChecks
                 }
             }
             if (! $runTests) {
+                [$commands, $required] = [[], null];
+            }
+            if ($this->skipTests && ($commands !== [] || $required !== null)) {
+                $step($ownList
+                    ? '!the checks this project lists in composer.json were skipped (--skip-tests): they are its tests. PHPStan and Pint still run'
+                    : '!tests skipped (--skip-tests): nothing here shows they pass. PHPStan and Pint still run');
                 [$commands, $required] = [[], null];
             }
             $phpstan = $laravel && $standards->phpstan;

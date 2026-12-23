@@ -233,7 +233,9 @@ Paths that other services call and can't type a password (a payment webhook, the
 
 Certificates are not affected: Caddy and certbot get them below the level where the password is asked.
 
-## Deploying without CI, and missing PHP extensions
+## Deploying without the tests or without CI, and missing PHP extensions
+
+`composer server deploy NAME --skip-tests` leaves out the tests for that deploy (Pest or PHPUnit, whatever `before_deploy` runs, or the list in the project's `composer.json`), for tests that take long and you know pass. PHPStan and Pint still run, the rollback still protects the site, and the deploy says the tests were skipped. It is for one deploy: `app.tests` stays on, so the next deploy runs them.
 
 `before_deploy: "ci"` makes deploy wait for the commit's CI to have passed. When CI isn't running (it is off for this repository unless you start it) or you need the code on the server now: `composer server deploy NAME --skip-ci`. PHPStan and Pint still run; the tests are not shown to have passed, and it says so.
 

@@ -218,3 +218,5 @@ The skill file's deploy recommendation (and that nothing is forbidden) is checke
 ## Check timings, --skip-ci, missing extensions
 
 `tests/Unit/PreDeployChecksTest.php`: the middle of five runs, per project; the first run says it has nothing to expect yet and the second says "usually"; `--skip-ci` lets a project that asks for CI deploy and says what was skipped. `tests/Unit/MissingExtensionTest.php` uses a real Composer project that needs an extension nobody has: the deploy script stops with the extension's name and `composer server setup NAME`, and the checks here say which extension this computer lacks. Not seen: the real server that failed on zip (it couldn't be reached from here, so why it lacked zip is not known; the standard list has always had zip).
+
+`--skip-tests`: `tests/Unit/PreDeployChecksTest.php` has a project whose test command fails: a normal deploy stops, with the flag it deploys, the command never starts, and the skip is said. Not tried on a real Pest suite.

@@ -173,4 +173,21 @@ class PreDeployChecksTest extends TestCase
         $this->expectException(\RuntimeException::class);
         (new PreDeployChecks($dir))->run(['folder' => $dir], 'auto', null, fn () => null);
     }
+
+    public function test_skip_tests_leaves_out_the_tests_and_says_so_while_a_failing_one_still_stops_a_normal_deploy(): void
+    {
+        $dir = $this->folder(['composer.json' => json_encode(['extra' => ['server-kit' => ['before_deploy' => ['echo the-slow-tests; exit 1']]]])]);
+        $times = new \PaulBonnette\ServerKit\Deploy\CheckTimings(sys_get_temp_dir().'/sk-t-'.bin2hex(random_bytes(3)));
+
+        $normal = (new PreDeployChecks($dir, $times))->run(['folder' => $dir], 'auto', null, fn () => null);
+        $this->assertNotNull($normal, 'without the flag the failing tests stop the deploy');
+
+        $steps = [];
+        $skipped = (new PreDeployChecks($dir, $times))->skipTests()->run(['folder' => $dir], 'auto', null, function (string $s) use (&$steps) {
+            $steps[] = $s;
+        });
+        $this->assertNull($skipped);
+        $this->assertContains('!the checks this project lists in composer.json were skipped (--skip-tests): they are its tests. PHPStan and Pint still run', $steps);
+        $this->assertNotContains('echo the-slow-tests; exit 1', $steps, 'never started');
+    }
 }

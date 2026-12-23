@@ -45,6 +45,7 @@ class DeployCommand extends Command
     protected $signature = 'server:deploy
         {server-name? : Shortcut for --server}
         {--server= : Server name}
+        {--skip-tests : Deploy without running the tests (PHPStan and Pint still run): for tests that take long and you know pass}
         {--skip-ci : When the project asks for CI to have passed (before_deploy: ci), deploy without waiting for it}
         {--commit : First show what isn\'t on origin yet and, once you agree, commit all of it and push}
         {--yes : Don\'t ask: deploy what is on origin even with local changes, and give the server read-only access to the repository}';
@@ -286,6 +287,7 @@ class DeployCommand extends Command
             $failure = (new PreDeployChecks(\PaulBonnette\ServerKit\Project::path()))
                 ->onProgress($this->checkProgress())
                 ->skipCi((bool) $this->option('skip-ci'))
+                ->skipTests((bool) $this->option('skip-tests'))
                 ->run($source, $setting, is_array($assets) ? $assets : null, $this->checkStep(), $this->checkOutput(), $repo, $standards, $home);
         } catch (\RuntimeException $e) {
             $this->components->error("Couldn't check the code, so nothing was deployed: {$e->getMessage()}");
