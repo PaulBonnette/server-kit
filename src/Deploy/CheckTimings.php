@@ -72,7 +72,7 @@ final class CheckTimings
     /** "~45s", "~5m": for a menu line. */
     public static function short(int $seconds): string
     {
-        return '~'.($seconds < 60 ? max(5, (int) (round($seconds / 5) * 5)).'s' : (int) round($seconds / 60).'m');
+        return '~'.max(1, (int) round($seconds / 60)).'m';
     }
 
     /** @return array<string, array{level: int, at: int}> */

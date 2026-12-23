@@ -23,8 +23,8 @@ class TestingLevelTest extends TestCase
 
     public function test_a_menu_line_says_the_time_in_few_characters(): void
     {
-        $this->assertSame('~5s', CheckTimings::short(2));
-        $this->assertSame('~45s', CheckTimings::short(44));
+        $this->assertSame('~1m', CheckTimings::short(2));
+        $this->assertSame('~1m', CheckTimings::short(44));
         $this->assertSame('~1m', CheckTimings::short(60));
         $this->assertSame('~5m', CheckTimings::short(290));
     }

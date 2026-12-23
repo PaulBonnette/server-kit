@@ -705,7 +705,13 @@ class DeployCommand extends Command
         }
         $timings = new \PaulBonnette\ServerKit\Deploy\CheckTimings();
         $project = \PaulBonnette\ServerKit\Project::path();
-        $time = fn (int $level) => ($t = $timings->estimate($project, "testing:{$level}")) !== null ? ' ('.\PaulBonnette\ServerKit\Deploy\CheckTimings::short($t).')' : '';
+        // From the time of each step the last runs took (PHPStan, Pint, the tests); nothing shown for a step never timed.
+        $steps = [1 => [\PaulBonnette\ServerKit\Deploy\Standards::PINT, \PaulBonnette\ServerKit\Deploy\Standards::PHPSTAN], 2 => ['php artisan test']];
+        $time = function (int $level) use ($timings, $project, $steps): string {
+            $known = array_filter(array_map(fn (string $c) => $timings->estimate($project, $c), array_merge(...array_slice($steps, 0, $level))), fn ($t) => $t !== null);
+
+            return $known === [] ? '' : ' ('.\PaulBonnette\ServerKit\Deploy\CheckTimings::short((int) array_sum($known)).')';
+        };
         $choice = $this->pick('Testing', [
             'skip' => 'Skip',
             'light' => 'PHPStan and Pint only'.$time(1),
