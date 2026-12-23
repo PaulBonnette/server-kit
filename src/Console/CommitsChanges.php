@@ -104,14 +104,37 @@ trait CommitsChanges
             $this->line('<fg=green>✓</> committed');
         }
 
-        $push = $git(['push', 'origin', $branch], $root);
+        // The push runs the pre-push check first (PHPStan, Pint, the tests): that can take minutes, so say so, show its
+        // output as it comes (on a terminal it is the same live line the check shows, with the time so far), and
+        // remember how long the push took for next time.
+        $timings = new \PaulBonnette\ServerKit\Deploy\CheckTimings();
+        $project = Project::path();
+        $hookOn = (new \PaulBonnette\ServerKit\Deploy\PrePushHook($project))->state() === \PaulBonnette\ServerKit\Deploy\PrePushHook::INSTALLED;
+        $usually = $timings->estimate($project, 'git push');
+        $this->newLine();
+        $this->line("<fg=gray>…</> pushing to origin/{$branch}"
+            .($hookOn ? ': the pre-push check runs first (PHPStan, Pint, the tests), its output follows' : '')
+            .($usually !== null ? '. This usually takes '.\PaulBonnette\ServerKit\Deploy\CheckTimings::say($usually) : ''));
+        $tty = Process::isTtySupported() && $this->output->isDecorated() && function_exists('stream_isatty') && @stream_isatty(STDOUT);
+        $push = new Process(['git', 'push', 'origin', $branch], $root);
+        $push->setTimeout(1800);
+        $tty && $push->setTty(true);
+        $began = microtime(true);
+        try {
+            $push->run($tty ? null : fn ($type, $data) => $this->output->write($data, false, OutputInterface::OUTPUT_RAW));
+        } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
+            $this->components->error("The push took longer than 30 minutes and was stopped; your commit is kept on this computer. Run the checks on their own to see which is slow: composer server check");
+
+            return false;
+        }
+        $took = (int) round(microtime(true) - $began);
         if (! $push->isSuccessful()) {
-            $this->components->error("The push didn't go through; your commit is kept on this computer. What git said:");
-            $said = trim($push->getOutput().$push->getErrorOutput());
-            $raw($said);
+            $said = trim($push->getOutput().$push->getErrorOutput());   // empty on a terminal: it was shown as it came
+            $this->components->error("The push didn't go through; your commit is kept on this computer.".($said !== '' && ! $tty ? '' : ' What git said is above.'));
             // Stopped by our own pre-push check: origin has nothing to do with it.
-            if (str_contains($said, 'nothing was pushed')) {
-                $this->line('  The check above stopped the push. Fix what it says, then: composer server deploy --commit-and-push');
+            if (str_contains($said, 'nothing was pushed') || ($tty && $hookOn)) {
+                $this->line('  If a check above failed, fix what it says, then: composer server deploy --commit-and-push');
+                $tty && $this->line('  If git refused instead (origin has commits you lack): git pull --rebase, then the same command.');
             } else {
                 $this->line('  If origin has commits you lack: git pull --rebase');
                 $this->line('  Then: composer server deploy --commit-and-push');
@@ -119,7 +142,9 @@ trait CommitsChanges
 
             return false;
         }
-        $this->line("<fg=green>✓</> pushed to origin/{$branch}");
+        $timings->record($project, 'git push', $took);
+        $time = $took >= 60 ? intdiv($took, 60).'m '.str_pad((string) ($took % 60), 2, '0', STR_PAD_LEFT).'s' : "{$took}s";
+        $this->line("<fg=green>✓</> pushed to origin/{$branch} <fg=gray>({$time})</>");
 
         return true;
     }
