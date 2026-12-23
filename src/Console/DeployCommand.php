@@ -69,6 +69,12 @@ class DeployCommand extends Command
 
             return self::FAILURE;
         }
+        // The first thing checked: a domain Let's Encrypt can't reach. (Asked again below once a domain has been given.)
+        if (($problem = Provision::reachProblem($server)) !== null) {
+            $this->components->error($problem);
+
+            return self::FAILURE;
+        }
         if (($code = $this->inItsProject($server)) !== null) {
             return $code;
         }
