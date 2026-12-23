@@ -27,6 +27,7 @@ class SkillCommand extends Command
         'access' => 'tests a fresh login to each server (changes nothing)',
         'links NAME' => 'visits the site and reports broken links',
         'stats NAME' => "visitors and traffic from the site's access log",
+        'workers NAME' => 'measures what a PHP worker really takes and says what standards.php.fpm.worker_mb should be (changes nothing)',
         'config --all' => 'every setting with its standard value and what it does',
         'config --compare' => 'what this project changes from the standard',
     ];
@@ -167,7 +168,7 @@ class SkillCommand extends Command
     /** Every server-kit command, by its short name. */
     private static function commandNames(): array
     {
-        return ['list', 'info', 'health', 'audit', 'access', 'links', 'stats', 'config', 'run', 'check', 'branch', 'fix', 'deploy', 'rollback', 'setup', 'edit', 'add', 'env', 'cache', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh'];
+        return ['list', 'info', 'health', 'audit', 'access', 'links', 'stats', 'config', 'run', 'check', 'branch', 'fix', 'deploy', 'rollback', 'setup', 'edit', 'add', 'env', 'cache', 'workers', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh'];
     }
 
     public static function text(string $tier): string

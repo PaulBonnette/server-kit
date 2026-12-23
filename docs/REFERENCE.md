@@ -299,6 +299,8 @@ A skill is advice the agent follows, not a lock. The command also prints the per
 
 Ubuntu starts PHP-FPM with 5 workers, which is the first limit a busy site hits: the sixth visitor at the same moment waits. Setup sizes the pool from the server's RAM instead: **25% of the RAM for PHP, divided by 40 MB a busy worker**, between 5 and 200 (a 1 GB server gets 6, 2 GB gets 12, 4 GB gets 25). The rest is left for a database, Redis, queue workers and the system; a server that runs only PHP can take more with `memory_share` (up to 90). It writes only the `pm.*` lines of `www.conf` (dynamic: a quarter ready at the start, up to a third idle, `pm.max_requests = 500` so a leaking worker is recycled), only when they differ, and only keeps them if `php-fpm -t` passes. Run setup again after resizing a server. Change the rules in `config/server-kit.php`:
 
+To set `worker_mb` from a number instead of a guess, measure the workers of a server while its site is busy: `composer server workers NAME`. It reads each worker's own share of memory and says what to put in the config (and how many workers that gives the server). It changes nothing.
+
 ```php
 'standards' => ['php' => ['fpm' => [
     'memory_share' => 30,     // % of the RAM for PHP: lower it when the database lives on the same server
