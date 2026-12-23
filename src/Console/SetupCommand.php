@@ -112,7 +112,8 @@ class SetupCommand extends Command
             return self::FAILURE;
         }
         $info = self::pairs($info);
-        $this->line("<options=bold>{$server->name}</>: {$info['pretty']}, logged in as {$info['user']}");
+        $this->newLine();
+        $this->line('<fg=yellow;options=bold>SERVER '.strtoupper($server->name).'</>  <fg=gray>'.$info['pretty'].', '.$server->type.', logged in as '.$info['user'].'</>');
 
         if (($problem = SupportedOs::problem($info['os'] ?? '', $info['version'] ?? '', $info['pretty'] ?? '', $server->app === 'python' || UserSetup::isPi((string) ($info['model'] ?? '')), $info['arch'] ?? '')) !== null) {
             $this->components->error($problem.' Nothing was changed.');
@@ -131,11 +132,6 @@ class SetupCommand extends Command
 
         $name = (string) ($this->option('name') ?: $server->setting('security.user', 'admin'));
         $piLogin = UserSetup::isPi((string) ($info['model'] ?? '')) && ! in_array($info['user'] ?? '', ['root', $name], true);
-
-        if ($only === null && ! $this->option('yes')) {
-            $this->newLine();
-            $this->line('<options=bold>Questions first.</> Everything is asked now (login alerts, base, app, firewall, reboot). Nothing changes until the last answer, then it runs on its own.');
-        }
 
         // A new Pi finishes its first-boot setup on its first login: ask before anything depends on it.
         if ($piLogin && ! $this->ask_("Raspberry Pi: have you logged in on the Pi itself once, via keyboard and screen (to ensure installation is complete)?", true)) {
@@ -157,46 +153,58 @@ class SetupCommand extends Command
             return self::FAILURE;
         }
 
-        // Asked first, before anything changes.
-        $topic = $this->option('no-alerts') || $only !== null ? null : $this->alertsUpFront($server);
-
-        // 1. Never set up as root, or as a Raspberry Pi's first login: make the admin user first and continue as it.
-        if (($info['sudo'] ?? '') === 'root' || $piLogin) {
+        // Never set up as root, or as a Raspberry Pi's first login: an admin user is made first (after the questions) and setup continues as it.
+        $makeAdmin = ($info['sudo'] ?? '') === 'root' || $piLogin;
+        if ($makeAdmin) {
             $this->newLine();
             $this->line("Server-kit will create an '{$name}' login, verify it works, then lock out unnecessary '{$info['user']}' account.");
             if (! $this->ask_('Continue?', true)) {
                 return self::FAILURE;
             }
-            $code = $this->call('server:user', array_filter([
-                '--server' => $server->name,
-                '--name' => $name,
-                '--yes' => (bool) $this->option('yes'),
-                '--agreed' => true,
-            ]));
-            if ($code !== self::SUCCESS) {
-                return self::FAILURE;
+        }
+
+        // What is on the server now (read only): each question offers "leave as is" only for what is already there.
+        $state = self::pairs((string) $this->remote($ssh, $server, Provision::state($server)."\n".LoginAlerts::status(), quiet: true));
+        $present = fn (string $part) => ($state[$part] ?? 'no') === 'yes';
+
+        // Each section is asked on its own: leave one as it is and still change another.
+        $topic = null;
+        $alertsOff = false;
+        if (! $this->option('no-alerts') && $only === null) {
+            $current = ($state['pam'] ?? 'no') === 'yes' ? 'anytime' : (($state['failed'] ?? 'no') === 'yes' ? 'failed' : 'off');
+            $wanted = LoginAlerts::users($server) !== [] ? 'anytime' : (LoginAlerts::failedLogins($server) ? 'failed' : 'off');
+            $mode = $this->pick('Authorization Notifications:', [
+                'leave' => $present('base') ? 'Leave as is' : null,
+                'off' => 'Disabled',
+                'failed' => 'On failed root or admin log in only',
+                'anytime' => 'Anytime root or admin log in (health checks will trigger)',
+            ], $present('base') ? 'leave' : $wanted, $current);
+            if ($mode === 'off') {
+                $alertsOff = $current !== 'off';
+            } elseif ($mode !== 'leave') {
+                $server = $this->withAlerts($server, $mode, $name);
+                if (($topic = $this->ntfyTopic($server, (bool) $this->option('yes'))) === null) {
+                    $this->line('  Notifications left as they are.');
+                }
             }
-            $server = $server->withUser($name);
         }
 
-        // Each section is asked on its own: say no to base and app and still update the firewall.
-        $this->newLine();
-        $this->line("Setting up <options=bold>{$server->name}</> as <options=bold>{$server->destination()}</> as a <options=bold>{$server->type}</>.");
-
-        $this->newLine();
-        $this->line('<options=bold>Base</>');
-        $this->line('  • '.($this->option('no-upgrade') ? 'no updates' : 'install pending updates').', automatic security updates, fail2ban, time sync, cron, ufw');
-        if (($hostname = Provision::hostnameFor($server)) !== null) {
-            $this->line("  • hostname {$hostname} (shown in the prompt; kept after reboots)");
+        $base = $only === null || $only === 'base';
+        if ($only === null) {
+            $upgrade = $this->option('no-upgrade') ? 'no updates' : 'updates';
+            $base = $this->pick('Set up the base:', [
+                'leave' => $present('base') ? 'Leave as is' : null,
+                'run' => ($present('base') ? 'Refresh' : 'Install').' '.$upgrade.', automatic security updates, fail2ban, time sync, cron, ufw',
+            ], 'run') === 'run';
         }
-        $base = $only === null ? $this->ask_('Set up the base?', true) : $only === 'base';
 
-        $this->newLine();
-        $this->line('<options=bold>App</> ('.$server->app.')');
-        foreach (Provision::summary($server) as $item) {
-            $this->line("  • {$item}");
+        $app = $only === null || $only === 'app';
+        if ($only === null) {
+            $app = $this->pick('Set up the application requirements:', [
+                'leave' => $present('app') ? 'Leave as is' : null,
+                'run' => ($present('app') ? 'Refresh ' : '').$this->appPieces($server),
+            ], 'run') === 'run';
         }
-        $app = $only === null ? $this->ask_('Set up the app?', true) : $only === 'app';
 
         // The other web server is on this server (the type was changed, or it was the wrong one): say what happens, and ask.
         $switch = false;
@@ -220,13 +228,14 @@ class SetupCommand extends Command
 
         $firewall = ! $this->option('no-firewall') && in_array($only, [null, 'firewall'], true);
         $fwAnswers = null;
-        if ($firewall) {
-            $this->newLine();
-            $this->line('<options=bold>Firewall</> (ufw): exactly the rules in config');
-            if (($fwAnswers = $this->askFirewall($server, $ssh)) === null) {
-                return self::FAILURE;
-            }
-            $firewall = $fwAnswers['switch'];
+        if ($firewall && $only === null) {
+            $firewall = $this->pick('Set up the firewall:', [
+                'leave' => $present('firewall') ? 'Leave as is' : null,
+                'run' => ($present('firewall') ? 'Update' : 'Switch on').' the rules in config',
+            ], $this->firewallInSync($server, $ssh, $present('firewall')) ? 'leave' : 'run') === 'run';
+        }
+        if ($firewall && ($fwAnswers = $this->askFirewall($server, $ssh)) === null) {
+            return self::FAILURE;
         }
 
         // Whether to reboot at the end is asked now too (only when updates are installed, which is what needs one).
@@ -236,19 +245,30 @@ class SetupCommand extends Command
             $reboot = $this->ask_('If the updates need a reboot (a new kernel), reboot at the end?', true);
         }
 
-        if (! $base && ! $app && ! $firewall && $topic === null) {
+        if (! $base && ! $app && ! $firewall && $topic === null && ! $alertsOff) {
             $this->components->warn('Nothing to do: every section was skipped.');
 
             return self::FAILURE;
         }
 
         // Everything is asked: from here it runs on its own.
-        $parts = array_keys(array_filter(['base' => $base, 'app' => $app, 'firewall' => $firewall]));
+        $parts = array_keys(array_filter(['base' => $base, 'app' => $app, 'firewall' => $firewall, 'notifications' => $topic !== null || $alertsOff]));
         $this->newLine();
         $this->line('<options=bold>Noted.</> Starting now on <options=bold>'.$server->name.'</>: '.implode(', ', $parts).'.');
-        $skipped = array_keys(array_filter(['base' => ! $base, 'app' => ! $app, 'firewall' => ! $firewall && ! $this->option('no-firewall')]));
-        $only === null && $skipped !== [] && $this->line('  Left out, as you answered no: '.implode(', ', $skipped).'.');
         $this->newLine();
+
+        if ($makeAdmin) {
+            $code = $this->call('server:user', array_filter([
+                '--server' => $server->name,
+                '--name' => $name,
+                '--yes' => (bool) $this->option('yes'),
+                '--agreed' => true,
+            ]));
+            if ($code !== self::SUCCESS) {
+                return self::FAILURE;
+            }
+            $server = $server->withUser($name);
+        }
 
         $control = sys_get_temp_dir().'/server-kit-'.substr(sha1($server->destination().getmypid()), 0, 12);
         $master = $ssh->withOptions(['ControlMaster' => 'auto', 'ControlPath' => $control, 'ControlPersist' => '3600']);
@@ -293,6 +313,9 @@ class SetupCommand extends Command
             }
 
             // Login alerts: a failed test message is said, but doesn't stop setup.
+            if ($alertsOff) {
+                $this->remote($master, $server, LoginAlerts::remove(), timeout: 300);
+            }
             if ($topic !== null) {
                 $this->remote($master, $server, LoginAlerts::install($server, $topic, alwaysTest: false), timeout: 300);
             }
@@ -356,11 +379,11 @@ class SetupCommand extends Command
         }
         $page = in_array('http', (array) $server->setting('standards.services', []), true) ? " (and open this Pi's web page)" : '';
         $this->line("  Who may SSH in{$page} is set by SERVER_KIT_SSH_FROM in .env, or this server's SERVER_KIT_n_SSH_FROM. After a change: composer server setup --server={$server->name} --no-upgrade");
-        $switch = $this->ask_('Switch the firewall on with these rules?', true);
+        $switch = true;
 
         $remove = false;
         $removals = FirewallPlan::removals($policy, $status);
-        if ($switch && $removals->commands !== []) {
+        if ($removals->commands !== []) {
             foreach ($removals->summary as $line) {
                 $this->line("  - {$line}");
             }
@@ -457,26 +480,76 @@ class SetupCommand extends Command
     }
 
     /**
-     * Asked before anything else: login alerts on the phone? Yes (the default)
-     * makes the ntfy topic when there is none, and says what to subscribe to.
-     * Returns the topic, or null for no alerts.
+     * One question with its options listed, the answer being what to do. A null label is not offered; with one option
+     * left (the first run has nothing to leave as it is) it is stated, not asked. The default and the current
+     * state are marked in the list; --yes takes the default.
+     *
+     * @param  array<string, ?string>  $options  id => label
      */
-    private function alertsUpFront(Server $server): ?string
+    private function pick(string $title, array $options, string $default, ?string $current = null): string
     {
-        if (! LoginAlerts::wanted($server)) {
-            return null;
-        }
+        $options = array_filter($options, fn ($label) => $label !== null);
         $this->newLine();
-        $this->line('<options=bold>Login alerts</>: a message on your phone (the ntfy app) when '.LoginAlerts::describe($server).'.');
-        $admin = (string) $server->setting('security.user', 'admin');
-        if ((LoginAlerts::users($server)[$admin] ?? null) === 'always') {
-            $this->line("  server-kit logs in as {$admin} too, so expect a message when it works on the server. Say no to leave them off.");
+        if (count($options) === 1) {
+            $this->line("<options=bold>{$title}</> ".reset($options));
+
+            return (string) array_key_first($options);
         }
-        if (! $this->ask_('Install login alerts?', true)) {
-            return null;
+        $labels = [];
+        foreach ($options as $id => $label) {
+            $labels[$id] = $label.($id === $default ? ' (default)' : '').($id === $current ? ' (currently)' : '');
         }
-        // A new topic is shown with how to subscribe; an existing one you're subscribed to already.
-        return $this->ntfyTopic($server, (bool) $this->option('yes'));
+        if ($this->option('yes')) {
+            return $default;
+        }
+        $answer = $this->choice($title, array_values($labels), array_search($default, array_keys($labels), true));
+
+        return (string) array_search($answer, $labels, true);
+    }
+
+    /** The project's alert settings for the chosen mode: failed logins always, root and the admin user on every login for "anytime". */
+    private function withAlerts(Server $server, string $mode, string $admin): Server
+    {
+        $users = array_fill_keys(array_keys(LoginAlerts::users($server)), false);   // false turns off one the project's config has
+        if ($mode === 'anytime') {
+            $users['root'] = 'always';
+            $users[$admin] = 'always';
+        }
+        $config = $server->config;
+        $config['security']['login_alerts'] = $users;
+        $config['security']['failed_login_alerts'] = true;
+
+        return $server->withConfig($config);
+    }
+
+    /** What the application step installs, in a few words. */
+    private function appPieces(Server $server): string
+    {
+        if ($server->app !== 'laravel') {
+            return implode(', ', array_slice(array_map(fn ($item) => preg_replace('/ \(.*$|: .*$/', '', $item), Provision::summary($server)), 0, 4));
+        }
+        $web = Provision::webServer($server);
+
+        return implode(', ', array_filter([
+            $web !== null ? ucfirst($web) : null, 'PHP-FPM', 'Composer', 'app folder',
+            Provision::hasStats($server) ? 'access log' : null,
+        ]));
+    }
+
+    /** Is the firewall on and already doing what the config says (nothing to add, this connection allowed)? */
+    private function firewallInSync(Server $server, Ssh $ssh, bool $on): bool
+    {
+        if (! $on) {
+            return false;
+        }
+        $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
+        $info = self::pairs((string) $this->remote($ssh, $server, Provision::inspect(), quiet: true));
+        $status = (string) $this->remote($ssh, $server, Provision::firewallStatus(), quiet: true);
+        $client = $info['client'] ?? '';
+
+        return $client !== '' && $policy->allows($client, (int) ($info['sshport'] ?? 22))
+            && FirewallPlan::additions($policy, $status)->summary === []
+            && FirewallPlan::removals($policy, $status)->commands === [];
     }
 
     /**

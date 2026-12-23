@@ -84,6 +84,28 @@ final class Provision
     }
 
     /**
+     * What is on the server now, read only (base=yes|no, app=yes|no, firewall=yes|no), so setup offers
+     * "leave as is" only for what is there. Defines asroot, which LoginAlerts::status() after it needs.
+     */
+    public static function state(Server $server): string
+    {
+        $dir = $server->app === 'python' ? PythonDeploy::path($server) : (string) $server->path;
+        $folder = $dir !== '' ? '[ -d '.escapeshellarg($dir).' ]' : 'true';
+        $app = match ($server->app) {
+            'laravel' => "command -v composer >/dev/null 2>&1 && ls /usr/sbin/php-fpm* >/dev/null 2>&1 && {$folder}",
+            'python' => "command -v python3 >/dev/null 2>&1 && {$folder}",
+            default => 'false',
+        };
+
+        return <<<SH
+        asroot() { if [ "\$(id -u)" = 0 ]; then "\$@"; else sudo -n "\$@"; fi; }
+        if dpkg -s ufw fail2ban unattended-upgrades >/dev/null 2>&1; then echo base=yes; else echo base=no; fi
+        if {$app}; then echo app=yes; else echo app=no; fi
+        if asroot ufw status 2>/dev/null | grep -q '^Status: active'; then echo firewall=yes; else echo firewall=no; fi
+        SH;
+    }
+
+    /**
      * Updates, automatic security updates, fail2ban, time sync, cron, ufw (installed,
      * not yet switched on). fail2ban's sshd jail never bans $neverBan (your own
      * addresses, firewall source 'admin'), so a test or a typo can't lock you out;
