@@ -454,7 +454,7 @@ class DeployCommand extends Command
 
                 return $ok;
             } catch (\Throwable $e) {
-                [$certificate, $what] = SiteCheck::fetchError($e->getMessage());
+                [$certificate, $what] = SiteCheck::fetchError($e->getMessage(), $server->url);
             }
 
             // nginx's certificate is made while setup and deploy run (certbot), so there is nothing to wait for.

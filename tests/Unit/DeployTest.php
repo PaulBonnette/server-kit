@@ -794,6 +794,17 @@ class DeployTest extends TestCase
         $this->assertSame('no package.json', AssetBuild::nothingToBuild($this->dir));
     }
 
+    public function test_a_plain_http_site_never_waits_for_a_certificate_and_names_its_own_port(): void
+    {
+        $tls = 'cURL error 35: alert internal error';
+        $this->assertSame([true, 'no HTTPS certificate yet'], SiteCheck::fetchError($tls, 'https://example.com'));
+        $this->assertFalse(SiteCheck::fetchError($tls, 'http://example.com:80')[0], 'plain http: no certificate to wait for');
+        $this->assertFalse(SiteCheck::fetchError('cURL error 60: x', 'http://example.com')[0]);
+        $this->assertStringContainsString('port 80', SiteCheck::fetchError('cURL error 7: refused', 'http://example.com:80')[1]);
+        $this->assertStringContainsString('port 4430', SiteCheck::fetchError('cURL error 7: refused', 'https://example.com:4430')[1]);
+        $this->assertStringContainsString('port 443', SiteCheck::fetchError('cURL error 7: refused')[1]);
+    }
+
     public function test_a_clean_project_is_built_in_place_with_its_own_vendor_and_a_changed_one_in_a_clean_copy(): void
     {
         $git = fn (string ...$args) => (new Process(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...$args], $this->dir))->mustRun()->getOutput();

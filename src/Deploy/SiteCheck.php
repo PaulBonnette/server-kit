@@ -68,13 +68,16 @@ final class SiteCheck
     }
 
     /** A fetch error from this computer, in plain words: [is it a certificate problem, the line]. */
-    public static function fetchError(string $message): array
+    public static function fetchError(string $message, ?string $url = null): array
     {
+        $plain = $url !== null && str_starts_with($url, 'http://');   // plain http has no certificate to wait for
+        $port = $url !== null ? (parse_url($url, PHP_URL_PORT) ?: ($plain ? 80 : 443)) : 443;
+
         return match (true) {
-            str_contains($message, 'cURL error 35') || str_contains($message, 'alert internal error') => [true, 'no HTTPS certificate yet'],
-            str_contains($message, 'cURL error 60') => [true, "its certificate isn't trusted (Caddy may have a test certificate while the real one fails)"],
+            ! $plain && (str_contains($message, 'cURL error 35') || str_contains($message, 'alert internal error')) => [true, 'no HTTPS certificate yet'],
+            ! $plain && str_contains($message, 'cURL error 60') => [true, "its certificate isn't trusted (Caddy may have a test certificate while the real one fails)"],
             str_contains($message, 'cURL error 28') => [false, "doesn't answer (timed out)"],
-            str_contains($message, 'cURL error 7') => [false, 'refused the connection: nothing listening on 443, or a firewall'],
+            str_contains($message, 'cURL error 7') => [false, "refused the connection: nothing listening on port {$port}, or a firewall"],
             str_contains($message, 'cURL error 6') => [false, "the domain doesn't resolve"],
             default => [false, mb_strimwidth(strtok($message, "\n") ?: $message, 0, 160, '…')],
         };
