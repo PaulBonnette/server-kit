@@ -134,7 +134,7 @@ You say one thing, who may SSH in:
 SERVER_KIT_SSH_FROM=home=198.51.100.25,office=203.0.113.7
 ```
 
-Everything else follows from the server's type: all incoming traffic is refused except SSH from your addresses and the ports your server needs (443 for a website, and 80 only to send visitors on to https; a Pi's web page on port 80, to your addresses only). `setup` offers to add the address you're on now.
+Everything else follows from the server's type: all incoming traffic is refused except SSH from your addresses and the ports your server needs (443 for a website, and 80 only if the URL says `example.com:80,443` to send visitors on to https; a Pi's web page on port 80, to your addresses only). `setup` offers to add the address you're on now.
 
 ### Kept safe afterwards
 

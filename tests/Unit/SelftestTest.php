@@ -165,7 +165,7 @@ class SelftestTest extends TestCase
 
     public function test_the_ports_each_web_type_opens(): void
     {
-        foreach (['laravel-caddy' => [22, 80, 443], 'laravel-nginx' => [22, 443]] as $type => $expected) {
+        foreach (['laravel-caddy' => [22, 443], 'laravel-nginx' => [22, 443]] as $type => $expected) {
             $services = config("server-kit.types.{$type}.services");
             $ports = SelftestCommand::expectedPorts(new Server(name: 'x', host: '203.0.113.3', config: ['standards' => ['services' => $services]], type: $type));
             $this->assertSame($expected, $ports, $type);

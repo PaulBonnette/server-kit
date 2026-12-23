@@ -316,7 +316,7 @@ class ProvisionTest extends TestCase
     public function test_caddy_serves_the_domain_over_443_and_port_80_only_redirects(): void
     {
         $here = fn () => ['203.0.113.9'];
-        $script = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']));
+        $script = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com:80,443']));
 
         $this->assertStringContainsString("\nexample.com {", $script);
         $this->assertStringContainsString('disable_http_challenge', $script);
@@ -329,7 +329,7 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString('header ?X-Frame-Options "SAMEORIGIN"', $script);
         // The site file is one quoted shell word, so its own quotes are escaped in the script.
         $this->assertStringContainsString(substr(escapeshellarg('header ?Content-Security-Policy "frame-ancestors \'self\'; base-uri \'self\'; object-src \'none\'"'), 1, -1), $script);
-        $off = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['app.http_redirect' => false]));
+        $off = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']));   // no :80,443: port 80 stays closed
         $this->assertStringNotContainsString('http://example.com', $off);
         $this->assertStringNotContainsString('Strict-Transport-Security', $off);
         $this->assertStringContainsString('caddy validate', $script, 'a broken Caddyfile is never installed');
@@ -408,7 +408,7 @@ class ProvisionTest extends TestCase
     {
         $site = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['standards.php.extensions' => ['curl', 'intl', 'ctype']]);
         $this->assertSame([
-            "Caddy serving https://example.com once its DNS points here (and www.example.com too, if it does): certificate over port 443, renews itself; port 80 only redirects to https",
+            "Caddy serving https://example.com once its DNS points here (and www.example.com too, if it does): certificate over port 443, renews itself",
             'PHP-FPM with curl, intl, sqlite3, its workers sized from the server\'s RAM',
             'Composer',
             'app user deploy: runs the app, no sudo (taken away if it has any)',
@@ -493,21 +493,22 @@ class ProvisionTest extends TestCase
         (new \Symfony\Component\Process\Process(['rm', '-rf', $dir]))->run();
     }
 
-    public function test_default_firewall_opens_port_80_for_the_redirect_unless_switched_off(): void
+    public function test_port_80_is_closed_unless_the_url_says_it_forwards(): void
     {
-        $policy = FirewallPolicy::fromConfig((array) $this->server()->setting('firewall'));
-        $this->assertTrue($policy->allows('203.0.113.50', 80));
-        $this->assertTrue($policy->allows('203.0.113.50', 443));
+        $default = FirewallPolicy::fromConfig((array) $this->server(['path' => '/var/www/app', 'url' => 'example.com'])->setting('firewall'));
+        $this->assertFalse($default->allows('203.0.113.50', 80));
+        $this->assertTrue($default->allows('203.0.113.50', 443));
 
-        $closed = FirewallPolicy::fromConfig((array) $this->server(config: ['app.http_redirect' => false])->setting('firewall'));
-        $this->assertFalse($closed->allows('203.0.113.50', 80));
+        $forwarding = FirewallPolicy::fromConfig((array) $this->server(['path' => '/var/www/app', 'url' => 'example.com:80,443'])->setting('firewall'));
+        $this->assertTrue($forwarding->allows('203.0.113.50', 80));
+        $this->assertTrue($forwarding->allows('203.0.113.50', 443));
     }
 
     public function test_a_domain_that_serves_plain_http_elsewhere_gets_no_redirect(): void
     {
         $config = require __DIR__.'/../../config/server-kit.php';
         $config['servers'] = [
-            'shop' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => 'https://example.com', 'source' => '~/shop'],
+            'shop' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => 'example.com:80,443', 'source' => '~/shop'],
             'old' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => 'http://example.com:80', 'source' => '~/old'],
         ];
         $all = (new \PaulBonnette\ServerKit\Servers\ServerRepository($config))->all();

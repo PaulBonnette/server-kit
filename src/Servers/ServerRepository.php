@@ -154,15 +154,15 @@ final class ServerRepository
                 $ports[$server->host][\PaulBonnette\ServerKit\Setup\Provision::sitePort($server)] = true;
             }
         }
-        // A domain that serves plain http (:80) from one app can't also redirect http from another.
+        // A domain that serves plain http on a port from one app can't also forward that port from another.
         $plain = [];
         foreach ($servers as $server) {
-            if ($server->app === 'laravel' && \PaulBonnette\ServerKit\Setup\Provision::sitePort($server) === 80) {
-                $plain[$server->host][\PaulBonnette\ServerKit\Setup\Provision::siteHost($server)] = true;
+            if ($server->app === 'laravel' && \PaulBonnette\ServerKit\Setup\Provision::isPlain($server)) {
+                $plain[$server->host][\PaulBonnette\ServerKit\Setup\Provision::siteHost($server)][\PaulBonnette\ServerKit\Setup\Provision::sitePort($server)] = true;
             }
         }
         foreach ($servers as $name => $server) {
-            if ($server->app === 'laravel' && isset($plain[$server->host][\PaulBonnette\ServerKit\Setup\Provision::siteHost($server)])) {
+            if ($server->app === 'laravel' && isset($plain[$server->host][\PaulBonnette\ServerKit\Setup\Provision::siteHost($server)][(int) $server->setting('app.redirect_port', 80)])) {
                 $config = $server->config;
                 $config['app']['http_redirect'] = false;
                 $servers[$name] = $server = $server->withConfig($config);
@@ -285,7 +285,12 @@ final class ServerRepository
             $tags = array_values(array_filter(array_map('trim', explode(',', $tags))));
         }
 
+        $web = $app === 'laravel' || in_array('http', (array) ($def['services'] ?? []), true);
+        [$url, $forward] = self::urlAndForward($name, $entry['url'] ?? null, $app, $web, $type);
+
         $config = $this->resolveConfig($type, $entry['ssh_from'] ?? null, [
+            'http_redirect' => $forward !== null ? true : null,   // :80,443 in the URL: the firewall opens that port, Caddy forwards it
+            'redirect_port' => $forward,
             'database_password' => $entry['db_password'] ?? null,
             'queue_workers' => self::queueWorkers($name, $entry['queue_workers'] ?? null),
             'queues' => self::queues($name, $entry['queues'] ?? null),
@@ -326,7 +331,6 @@ final class ServerRepository
         if (isset($entry['home'])) {   // its lines are in another folder's .env (SERVER_KIT_PROJECTS)
             $config['home'] = (string) $entry['home'];
         }
-        $web = $app === 'laravel' || in_array('http', (array) ($def['services'] ?? []), true);
         if (($source = self::source($name, $entry, $app, $web, $type)) !== null) {
             $config['source'] = $source;
         }
@@ -340,13 +344,19 @@ final class ServerRepository
             }
         }
 
+        // Port 80 is closed unless the URL says :80,443 (an unencrypted port, then the encrypted one): it only forwards to the site.
+        if ($app === 'laravel') {
+            $config['app']['http_redirect'] = $forward !== null;
+            $config['app']['redirect_port'] = $forward ?? 80;
+        }
+
         return new Server(
             name: $name,
             host: (string) $entry['host'],
             user: isset($entry['user']) ? (string) $entry['user'] : null,
             port: (int) ($entry['port'] ?? 22),
             path: isset($entry['path']) ? rtrim((string) $entry['path'], '/') : self::appFolder($app, $name, $config['source'] ?? null),
-            url: self::url($name, $entry['url'] ?? null, $app, $web, $type),
+            url: $url,
             app: $app,
             tags: $tags,
             identity: isset($entry['identity']) ? (string) $entry['identity'] : null,
@@ -473,37 +483,44 @@ final class ServerRepository
     }
 
     /**
-     * SERVER_KIT_n_URL as a whole address: a bare domain (example.com) gets https://, or http:// when it ends in :80 or
-     * the page is a Python project's (a Pi's page is plain http). A :PORT must be 1 to 65535, and only on a server with a web page.
+     * SERVER_KIT_n_URL as a whole address: https:// when missing, :443 when there is no port. http:// is plain (no
+     * certificate) on the port it names. :80,443 is a site on 443 with port 80 forwarding to it; without it port 80
+     * stays closed. A Pi's page is always plain http. A port only goes on a server with a web page.
+     *
+     * @return array{0: ?string, 1: ?int} the whole address, and the unencrypted port that forwards to it (80 in :80,443)
      */
-    private static function url(string $name, mixed $url, string $app, bool $web, string $type): ?string
+    private static function urlAndForward(string $name, mixed $url, string $app, bool $web, string $type): array
     {
         $url = rtrim(trim((string) $url), '/');
         if ($url === '') {
-            return null;
+            return [null, null];
         }
-        $port = \PaulBonnette\ServerKit\Setup\Provision::urlPort($url);
-        if ($port !== null && ($port < 1 || $port > 65535)) {
-            throw new InvalidArgumentException("Server '{$name}': port {$port} in SERVER_KIT_n_URL: a port is 1 to 65535.");
-        }
-        if ($port !== null && ! $web) {
-            throw new InvalidArgumentException("Server '{$name}': a :PORT at the end of SERVER_KIT_n_URL is for apps with a web page, and a {$type} server opens no port but SSH. Remove :{$port}, or use the pi-python-http type.");
-        }
-        if ($port !== null && $port !== 80 && str_starts_with($url, 'http://')) {
-            throw new InvalidArgumentException("Server '{$name}': http:// only works on port 80. Use https://…:{$port}, or remove :{$port}.");
-        }
-        $bare = preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $url);
-        if ($port === 80 && str_starts_with($url, 'https://')) {
-            throw new InvalidArgumentException("Server '{$name}': {$url} says https, and port 80 is plain http (no certificate). Write http://{$bare} (or {$bare}), or https://".preg_replace('/:80$/', '', $bare).' for a site with a certificate. (SERVER_KIT_n_URL in .env)');
-        }
-        if ($port === null && str_starts_with($url, 'http://')) {
-            throw new InvalidArgumentException("Server '{$name}': {$url} says http but has no port. Plain http is port 80: write http://{$bare}:80 (or {$bare}:80), or https://{$bare} for a site with a certificate. (SERVER_KIT_n_URL in .env)");
-        }
-        if (str_contains($url, '://')) {
-            return $url;
+        try {
+            if ($app === 'python') {
+                $port = \PaulBonnette\ServerKit\Setup\Provision::urlPort($url);
+                if ($port !== null && ($port < 1 || $port > 65535)) {
+                    throw new InvalidArgumentException("port {$port} in '{$url}': a port is 1 to 65535.");
+                }
+                if ($port !== null && ! $web) {
+                    throw new InvalidArgumentException("a :PORT at the end of SERVER_KIT_n_URL is for apps with a web page, and a {$type} server opens no port but SSH. Remove :{$port}, or use the pi-python-http type");
+                }
+
+                return [str_contains($url, '://') ? $url : 'http://'.$url, null];
+            }
+            $parsed = \PaulBonnette\ServerKit\Setup\Provision::parseUrl($url);
+            if (! $web && preg_match('#:\d+(,\d+)?$#', $url)) {
+                throw new InvalidArgumentException("a :PORT at the end of SERVER_KIT_n_URL is for apps with a web page, and a {$type} server opens no port but SSH. Remove the port, or use the pi-python-http type");
+            }
+        } catch (InvalidArgumentException $e) {
+            throw new InvalidArgumentException("Server '{$name}': {$e->getMessage()} (SERVER_KIT_n_URL in .env)");
         }
 
-        return ($port === 80 || $app === 'python' ? 'http://' : 'https://').$url;
+        return [$parsed['url'], $parsed['forward']];
+    }
+
+    private static function url(string $name, mixed $url, string $app, bool $web, string $type): ?string
+    {
+        return self::urlAndForward($name, $url, $app, $web, $type)[0];
     }
 
     /** SERVER_KIT_n_QUEUE_WORKERS: a whole number, or null when not set. */
@@ -629,8 +646,8 @@ final class ServerRepository
         }
 
         // Caddy sends visitors who arrive over http to https: that needs port 80 open to anyone.
-        if (in_array('caddy', (array) ($config['standards']['services'] ?? []), true) && ($config['app']['http_redirect'] ?? true) && ! in_array('80', $have, true)) {
-            $config['firewall']['rules'][] = ['port' => '80', 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'caddy'];
+        if (in_array('caddy', (array) ($config['standards']['services'] ?? []), true) && ($config['app']['http_redirect'] ?? false) && ! in_array((string) ($config['app']['redirect_port'] ?? 80), $have, true)) {
+            $config['firewall']['rules'][] = ['port' => (string) ($config['app']['redirect_port'] ?? 80), 'proto' => 'tcp', 'from' => ['any'], 'comment' => 'caddy'];
         }
 
         return $config;

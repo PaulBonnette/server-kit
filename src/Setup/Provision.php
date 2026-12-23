@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Setup;
 
+use InvalidArgumentException;
 use PaulBonnette\ServerKit\Backups;
 use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Servers\Dns;
@@ -426,8 +427,8 @@ final class Provision
         $host = self::siteHost($server);
         $web = match (self::webServer($server)) {
             'caddy' => $host !== '' && $server->path !== null
-                ? 'Caddy serving '.self::siteUrl($server).' once its DNS points here'.(self::alias($host) !== null && self::sitePort($server) === 443 ? ' (and '.self::alias($host).' too, if it does)' : '')
-                    .(self::sitePort($server) === 80 ? ': plain http, no certificate' : (self::dnsChallenge($server) !== null ? ": certificate through ".self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS, renews itself" : ': certificate over port 443, renews itself').($server->setting('app.http_redirect', true) && self::sitePort($server) === 443 ? '; port 80 only redirects to https' : ''))
+                ? 'Caddy serving '.self::siteUrl($server).' once its DNS points here'.(self::alias($host) !== null && self::sitePort($server) === 443 && ! self::isPlain($server) ? ' (and '.self::alias($host).' too, if it does)' : '')
+                    .(self::isPlain($server) ? ': plain http, no certificate' : (self::dnsChallenge($server) !== null ? ": certificate through ".self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS, renews itself" : ': certificate over port 443, renews itself').($server->setting('app.http_redirect', false) && ! self::isPlain($server) ? '; port '.(int) $server->setting('app.redirect_port', 80).' only redirects to https' : ''))
                 : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder",
             'nginx' => $host !== '' && $server->path !== null
                 ? 'nginx serving '.self::siteUrl($server).', HTTPS only (port 443): certificate through '.(self::dnsChallenge($server) !== null ? self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS" : 'a DNS provider (set SERVER_KIT_n_DNS)').', renewed by certbot'
@@ -853,7 +854,7 @@ final class Provision
         $path = (string) $server->path;
         $port = self::sitePort($server);
         $address = $port === 443 ? '' : ":{$port}";   // appended to the domain
-        $plain = $port === 80;
+        $plain = self::isPlain($server);
 
         $challenge = self::dnsChallenge($server);
         $site = '';
@@ -893,11 +894,12 @@ final class Provision
             \t}
             CADDY;
         $scheme = $plain ? 'http://' : '';
-        $portPart = $port === 443 || $plain ? '' : $address;
+        $portPart = ($plain ? $port === 80 : $port === 443) ? '' : $address;
         $tlsImport = $challenge !== null ? "tls-{$challenge}" : 'tls-443';
         $tlsLine = $plain ? '' : "\n\timport {$tlsImport}";
         // Only for a site on the default port: http://domain then has one obvious place to go.
-        $redirect = $port === 443 && $server->setting('app.http_redirect', true);
+        $redirect = ! $plain && $server->setting('app.http_redirect', false);
+        $from = (int) $server->setting('app.redirect_port', 80);   // the unencrypted port that forwards here
         $hsts = $redirect ? "\n\theader ?Strict-Transport-Security \"max-age=31536000\"" : '';
         // How much of a page's address other sites are told when a link is followed; the app's own header wins.
         $referrer = "\n\theader ?Referrer-Policy \"strict-origin-when-cross-origin\"";
@@ -925,10 +927,10 @@ final class Provision
 
             CADDY;
             if ($redirect) {
-                $site .= self::redirectFromHttp($host, $host);
+                $site .= self::redirectFromHttp($host, $host, $from, $port);
             }
 
-            $alias = $port === 443 ? self::alias($host) : null;   // the www. name only where the domain has its default port
+            $alias = $port === 443 && ! $plain ? self::alias($host) : null;   // the www. name only where the domain has its default port
             if ($alias !== null) {
                 $addresses = Dns::resolve($host) ?? [];
                 if ($addresses !== [] && array_intersect($addresses, Dns::resolve($alias) ?? []) !== []) {
@@ -941,7 +943,7 @@ final class Provision
 
                     CADDY;
                     if ($redirect) {
-                        $site .= self::redirectFromHttp($alias, $host);
+                        $site .= self::redirectFromHttp($alias, $host, $from, 443);
                     }
                     $wwwStep = "step={$alias} redirects to {$host}";
                 } else {
@@ -986,7 +988,7 @@ final class Provision
         $idle = escapeshellarg($idle);
         $conflict = $site !== '' ? self::siteConflictScript($server) : '';
         $shownScheme = $plain ? 'http' : 'https';
-        $shownPort = $port === 443 ? '' : ":{$port}";
+        $shownPort = $port === 443 && ! $plain ? '' : ":{$port}";
         $shownCert = match (true) {
             $plain => 'plain http, no certificate',
             $challenge !== null => "certificate from Let's Encrypt through ".self::DNS_PROVIDERS[$challenge]['name']."'s DNS, no inbound port needed, renews itself",
@@ -1087,13 +1089,16 @@ final class Provision
         SH;
     }
 
-    /** http://$from answers nothing but a redirect to https://$to. */
-    private static function redirectFromHttp(string $from, string $to): string
+    /** http://$from (on port $fromPort) answers nothing but a redirect to https://$to (on port $toPort). */
+    private static function redirectFromHttp(string $from, string $to, int $fromPort = 80, int $toPort = 443): string
     {
+        $at = $fromPort === 80 ? '' : ":{$fromPort}";
+        $target = $toPort === 443 ? '' : ":{$toPort}";
+
         return <<<CADDY
 
-        http://{$from} {
-        \tredir https://{$to}{uri} permanent
+        http://{$from}{$at} {
+        \tredir https://{$to}{$target}{uri} permanent
         }
 
         CADDY;
@@ -1627,18 +1632,79 @@ final class Provision
         return self::urlPort($server->url) ?? (str_starts_with((string) $server->url, 'http://') ? 80 : 443);
     }
 
-    /** The :PORT after the host of a URL (shop.example.com:4430, https://pi.local:8080/x), or null. */
+    /** The :PORT after the host of a URL (shop.example.com:4430, https://pi.local:8080/x), or null. With :80,443 it is 443. */
     public static function urlPort(?string $url): ?int
     {
-        return $url !== null && preg_match('#^(?:[a-z][a-z0-9+.-]*://)?[^/:@]+:(\d+)(?:/|$)#i', trim($url), $m) === 1 ? (int) $m[1] : null;
+        if ($url === null || preg_match('#^(?:[a-z][a-z0-9+.-]*://)?[^/:@]+:(\d+)(?:,(\d+))?(?:/|$)#i', trim($url), $m) !== 1) {
+            return null;
+        }
+
+        return isset($m[2]) && $m[2] !== '' ? (int) $m[2] : (int) $m[1];
+    }
+
+    /** Is this site plain http (no certificate)? That is what http:// at the start of its URL says. */
+    public static function isPlain(Server $server): bool
+    {
+        return str_starts_with((string) $server->url, 'http://');
+    }
+
+    /**
+     * What a URL in .env means. https:// is implied when missing and :443 when there is no port; http:// is plain
+     * (no certificate) on the port it names (80 if none). Two ports, :80,443, are an unencrypted port that forwards
+     * to the encrypted one after it (the scheme typed doesn't matter); without them port 80 stays closed.
+     * Port 80 alone can't have a certificate, and 443 can't be plain.
+     *
+     * @return array{url: string, plain: bool, port: int, forward: ?int} forward: the port that forwards to the site
+     */
+    public static function parseUrl(string $url): array
+    {
+        $url = rtrim(trim($url), '/');
+        if (preg_match('#^(?:(https?)://)?([^/:@\s]+)(?::(\d+)(?:,(\d+))?)?$#i', $url, $m) !== 1) {
+            throw new InvalidArgumentException("'{$url}' isn't a web address. Write it like example.com, example.com:4430 or http://example.com:80.");
+        }
+        $scheme = strtolower($m[1] ?? '') ?: 'https';
+        $host = strtolower($m[2]);
+        $first = isset($m[3]) && $m[3] !== '' ? (int) $m[3] : null;
+        $second = isset($m[4]) && $m[4] !== '' ? (int) $m[4] : null;
+        foreach ([$first, $second] as $p) {
+            if ($p !== null && ($p < 1 || $p > 65535)) {
+                throw new InvalidArgumentException("port {$p} in '{$url}': a port is 1 to 65535.");
+            }
+        }
+        if ($second !== null) {
+            // The first port is unencrypted and forwards to the second, which is encrypted: the scheme typed doesn't change that.
+            if ($first === $second) {
+                throw new InvalidArgumentException("'{$url}' has the same port twice. The first port forwards to the second, so they differ: {$host}:80,443.");
+            }
+            if ($first === 443 || $second === 80) {
+                throw new InvalidArgumentException("'{$url}': with two ports the first is unencrypted and forwards to the second, which is encrypted. Port ".($first === 443 ? '443 is encrypted, so it goes second' : "80 can't have a certificate, so it goes first").": {$host}:80,443.");
+            }
+
+            return ['url' => "https://{$host}".($second === 443 ? '' : ":{$second}"), 'plain' => false, 'port' => $second, 'forward' => $first];
+        }
+        if ($scheme === 'http') {
+            if ($first === 443) {
+                throw new InvalidArgumentException("'{$url}': port 443 is for https, and http:// is plain. Write {$host} (https on 443), or http://{$host}:80 (plain http on 80), or {$host}:80,443 (https on 443 with port 80 forwarding to it).");
+            }
+            $port = $first ?? 80;
+
+            return ['url' => "http://{$host}".($first !== null ? ":{$first}" : ''), 'plain' => true, 'port' => $port, 'forward' => null];
+        }
+        if ($first === 80) {
+            throw new InvalidArgumentException("'{$url}': port 80 can't have a certificate. For plain http write http://{$host}:80. For a site on https that port 80 forwards to, write {$host}:80,443.");
+        }
+        $port = $first ?? 443;
+
+        return ['url' => "https://{$host}".($port === 443 ? '' : ":{$port}"), 'plain' => false, 'port' => $port, 'forward' => null];
     }
 
     /** https://example.com, https://example.com:4430 or http://example.com. */
     public static function siteUrl(Server $server): string
     {
         $port = self::sitePort($server);
+        $plain = self::isPlain($server);
 
-        return ($port === 80 ? 'http' : 'https').'://'.self::siteHost($server).($port === 443 || $port === 80 ? '' : ":{$port}");
+        return ($plain ? 'http' : 'https').'://'.self::siteHost($server).(($plain ? $port === 80 : $port === 443) ? '' : ":{$port}");
     }
 
     /**
@@ -1685,6 +1751,9 @@ final class Provision
             }
         }
         if (self::webServer($server) === 'nginx') {
+            if ($server->setting('app.http_redirect', false)) {
+                return "{$server->name} is an nginx server: it serves port 443 only, with port 80 closed. Remove the forwarding port from its SERVER_KIT_n_URL (write just the domain).";
+            }
             if ($port !== 443) {
                 return "{$server->name} is an nginx server: it serves port 443 only. Remove :{$port} from its SERVER_KIT_n_URL.";
             }

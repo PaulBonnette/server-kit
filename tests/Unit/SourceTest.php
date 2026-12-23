@@ -153,6 +153,8 @@ class SourceTest extends TestCase
         $this->assertSame(4430, $port('shop.example.com:4430'));
         $this->assertSame(4430, $port('https://shop.example.com:4430/'));
         $this->assertSame(80, $port('http://shop.example.com:80'));
+        $this->assertSame(443, $port('shop.example.com:80,443'), 'two ports: the second is where the site is');
+        $this->assertSame(500, $port('https://shop.example.com:70,500'));
         $this->assertNull($port('shop.example.com'));
         $this->assertNull($port('https://shop.example.com/a:4430'), 'only after the host');
         $this->assertNull($port(null));
@@ -161,45 +163,7 @@ class SourceTest extends TestCase
         $this->assertSame(443, $site('shop.example.com'));
         $this->assertSame(4430, $site('shop.example.com:4430'));
         $this->assertSame(80, $site('http://shop.example.com:80'));
-        $this->assertSame(80, $site('shop.example.com:80'));
-    }
-
-    public function test_port_80_is_plain_http_whatever_scheme_was_typed_and_waits_for_no_certificate(): void
-    {
-        $url = fn (string $value) => $this->server(['url' => $value, 'source' => 'git@github.com:you/shop.git'])->url;
-        $this->assertSame('http://example.com:80', $url('http://example.com:80'));
-        $this->assertSame('http://example.com:80', $url('example.com:80'));
-        $this->assertSame('https://example.com', $url('https://example.com'));
-
-        $script = fn (string $value) => \PaulBonnette\ServerKit\Setup\Provision::caddy($this->server(['url' => $value, 'source' => 'git@github.com:you/shop.git']));
-        // the certificate wait is guarded by the domain: empty for a plain site, so it never runs
-        $this->assertStringContainsString("if [ -n '' ] && systemctl is-active -q caddy", $script('example.com:80'));
-        $this->assertStringContainsString("if [ -n 'example.com' ] && systemctl is-active -q caddy", $script('example.com'));
-        $this->assertStringNotContainsString('redir https', $script('example.com:80'), 'port 80 forwards nowhere');
-    }
-
-    public function test_https_with_port_80_and_http_without_it_are_errors_at_once(): void
-    {
-        foreach ([
-            ['https://example.com:80', 'port 80 is plain http', 'http://example.com:80'],
-            ['https://example.com:80/', 'port 80 is plain http', 'https://example.com for a site with a certificate'],
-            ['http://example.com', 'has no port', 'http://example.com:80'],
-            ['http://example.com/', 'has no port', 'https://example.com for a site with a certificate'],
-        ] as [$url, $says, $fix]) {
-            config(['server-kit.servers' => ['x' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => $url, 'source' => 'git@github.com:you/shop.git']]]);
-            try {
-                (new ServerRepository((array) config('server-kit')))->find('x');
-                $this->fail("{$url} was accepted");
-            } catch (InvalidArgumentException $e) {
-                $this->assertStringContainsString("Server 'x'", $e->getMessage());
-                $this->assertStringContainsString($says, $e->getMessage());
-                $this->assertStringContainsString($fix, $e->getMessage());
-            }
-        }
-        // the right spellings
-        foreach (['example.com', 'https://example.com', 'https://example.com:4430', 'example.com:80', 'http://example.com:80'] as $ok) {
-            $this->assertNotNull($this->server(['url' => $ok, 'source' => 'git@github.com:you/shop.git'])->url, $ok);
-        }
+        $this->assertSame(443, $site('shop.example.com:80,443'));
     }
 
     public function test_ports_are_for_web_apps_and_must_make_sense(): void
@@ -207,7 +171,7 @@ class SourceTest extends TestCase
         foreach ([
             [['type' => 'pi-python', 'url' => 'pi.local:8080'], 'opens no port but SSH'],
             [['url' => 'example.com:70000'], 'a port is 1 to 65535'],
-            [['url' => 'http://example.com:8080'], 'http:// only works on port 80'],
+            [['url' => 'http://example.com:443'], 'port 443 is for https'],
         ] as [$entry, $message]) {
             config(['server-kit.servers' => ['x' => ['host' => '192.0.2.1', 'user' => 'deploy',] + $entry]]);
             try {
@@ -224,7 +188,7 @@ class SourceTest extends TestCase
         config(['server-kit.servers' => [
             'shop' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com', 'source' => 'git@github.com:you/shop.git'],
             'blog' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com:4430', 'source' => 'git@github.com:you/blog.git'],
-            'docs' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com:80', 'source' => '~/docs'],
+            'docs' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'http://example.com:80', 'source' => '~/docs'],
         ]]);
         $all = (new ServerRepository((array) config('server-kit')))->all();
 
@@ -296,7 +260,7 @@ class SourceTest extends TestCase
         $this->assertSame('main', $all['shop']->branch);
         $this->assertSame('/var/www/shop-feature', $all['feature']->path);
         $this->assertSame('https://example.com:4431', \PaulBonnette\ServerKit\Setup\Provision::siteUrl($all['feature']));
-        $this->assertSame(['22', '80', '443', '4431'], collect($all['shop']->setting('firewall.rules'))->pluck('port')->map(fn ($p) => (string) $p)->unique()->sort()->values()->all(), 'the firewall opens both ports');
+        $this->assertSame(['22', '443', '4431'], collect($all['shop']->setting('firewall.rules'))->pluck('port')->map(fn ($p) => (string) $p)->unique()->sort()->values()->all(), 'the firewall opens both ports');
     }
 
     public function test_a_pi_runs_one_python_app(): void
@@ -444,7 +408,6 @@ class SourceTest extends TestCase
 
         $this->assertSame('https://example.com', $url('example.com'));
         $this->assertSame('https://example.com', $url('https://example.com/'));
-        $this->assertSame('http://example.com:80', $url('example.com:80'), 'port 80 is plain http');
         $this->assertSame('https://example.com:4430', $url('example.com:4430'));
         $this->assertSame('http://pi.local:8080', $url('pi.local:8080', 'pi-python-http'), 'a Pi page is plain http');
     }

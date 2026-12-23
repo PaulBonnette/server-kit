@@ -182,21 +182,21 @@ class ChecksTest extends TestCase
     {
         $check = new Checks\Firewall;
         $ufw = fn (string $rules) => new Output("Status: active\nDefault: deny (incoming), allow (outgoing)\n\nTo  Action  From\n--  ------  ----\n{$rules}");
-        $everyone = $ufw("22/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n80/tcp   ALLOW IN   Anywhere\n");
+        $everyone = $ufw("22/tcp   ALLOW IN   Anywhere\n443/tcp   ALLOW IN   Anywhere\n");
 
         // The default: SSH only from the admin source (SERVER_KIT_SSH_FROM).
         $mine = $this->server(config: ['firewall.sources.admin' => ['198.51.100.7', '203.0.113.0/24']]);
-        $ok = $ufw("22/tcp   ALLOW IN   198.51.100.7\n22/tcp   ALLOW IN   203.0.113.0/24\n443/tcp   ALLOW IN   Anywhere\n80/tcp   ALLOW IN   Anywhere\n");
+        $ok = $ufw("22/tcp   ALLOW IN   198.51.100.7\n22/tcp   ALLOW IN   203.0.113.0/24\n443/tcp   ALLOW IN   Anywhere\n");
         $this->assertSame(Status::Ok, $check->evaluate($mine, $ok)->status);
 
         // Only one address: a warning, since a new home IP would lock you out.
-        $one = $ufw("22/tcp   ALLOW IN   198.51.100.7\n443/tcp   ALLOW IN   Anywhere\n80/tcp   ALLOW IN   Anywhere\n");
+        $one = $ufw("22/tcp   ALLOW IN   198.51.100.7\n443/tcp   ALLOW IN   Anywhere\n");
         $single = $check->evaluate($this->server(config: ['firewall.sources.admin' => ['198.51.100.7']]), $one);
         $this->assertSame(Status::Warn, $single->status);
         $this->assertSame("SSH is allowed only from 198.51.100.7: if that IP changes, you're locked out", $single->message);
         $this->assertStringContainsString('second address or range', (string) $single->hint);
         // A range is enough, and the warning can be switched off.
-        $range = $ufw("22/tcp   ALLOW IN   198.51.100.0/24\n443/tcp   ALLOW IN   Anywhere\n80/tcp   ALLOW IN   Anywhere\n");
+        $range = $ufw("22/tcp   ALLOW IN   198.51.100.0/24\n443/tcp   ALLOW IN   Anywhere\n");
         $this->assertSame(Status::Ok, $check->evaluate($this->server(config: ['firewall.sources.admin' => ['198.51.100.0/24']]), $range)->status);
         $this->assertSame(Status::Ok, $check->evaluate($this->server(config: ['firewall.sources.admin' => ['198.51.100.7'], 'firewall.ssh_min_sources' => 0]), $one)->status);
 
@@ -219,12 +219,13 @@ class ChecksTest extends TestCase
         $this->assertContains('✗ 22/tcp open to ANY, not in config', $unset->details);
 
         // A port the config opens but the firewall doesn't: says how to open it.
-        $closed = $check->evaluate($mine, $ufw("22/tcp   ALLOW IN   198.51.100.7\n443/tcp   ALLOW IN   Anywhere\n"));
+        $forwarding = $this->server(['url' => 'shop.example.com:80,443', 'source' => 'git@github.com:you/shop.git']);
+        $closed = $check->evaluate($forwarding, $ufw("22/tcp   ALLOW IN   198.51.100.7\n443/tcp   ALLOW IN   Anywhere\n"));
         $this->assertStringContainsString('80/tcp not allowed from ANY', $closed->message);
         $this->assertStringContainsString('composer server setup --server=web --no-upgrade', (string) $closed->hint);
 
         // Nothing set and no SSH rule: nobody could get in once the rules are applied.
-        $nobody = $check->evaluate($this->server(config: ['firewall.sources.admin' => []]), $ufw("443/tcp   ALLOW IN   Anywhere\n80/tcp   ALLOW IN   Anywhere\n"));
+        $nobody = $check->evaluate($this->server(config: ['firewall.sources.admin' => []]), $ufw("443/tcp   ALLOW IN   Anywhere\n"));
         $this->assertSame(Status::Fail, $nobody->status);
         $this->assertSame('SERVER_KIT_SSH_FROM is not set, so no one can SSH in once the firewall rules are applied', $nobody->message);
 

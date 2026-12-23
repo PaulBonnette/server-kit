@@ -896,7 +896,7 @@ class SelftestCommand extends Command
                 }
             }
         }
-        if (in_array('caddy', (array) $server->setting('standards.services', []), true) && $server->setting('app.http_redirect', true)) {
+        if (in_array('caddy', (array) $server->setting('standards.services', []), true) && $server->setting('app.http_redirect', false)) {
             $ports[] = 80;   // only to redirect to https
         }
         $ports = array_values(array_unique($ports));

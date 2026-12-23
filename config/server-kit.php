@@ -111,7 +111,7 @@ return [
     */
     'services' => [
         'ssh' => ['22/tcp' => 'admin'],
-        // The website. Port 80 is opened too, only to redirect to https (app.http_redirect).
+        // The website. Port 80 stays closed unless its URL ends :80,443 (then it only redirects to https).
         'caddy' => ['443/tcp' => 'any'],
         // HTTPS only: certbot gets certificates from Let's Encrypt through the DNS provider (SERVER_KIT_n_DNS), so port 80 stays closed.
         'nginx' => ['443/tcp' => 'any'],
@@ -283,7 +283,7 @@ return [
     | The app folder is /var/www/ plus the name of SERVER_KIT_n_SOURCE (a repository or a folder). If it contains a 'current' symlink
     | (zero-downtime layout) that is used. Caddy serves {path}/public over HTTPS
     | for the domain in SERVER_KIT_n_URL, and gets and renews the certificate over
-    | port 443. Port 80 only redirects there (http_redirect).
+    | port 443. Port 80 is closed, or only redirects there when the URL ends :80,443.
     */
     'app' => [
         // Owns the app folder and runs Composer, Artisan and the scheduler. No sudo
@@ -316,10 +316,10 @@ return [
         // Per server: SERVER_KIT_n_QUEUE_WORKERS=2 and SERVER_KIT_n_QUEUES=high,default in .env.
         'queues' => null,
         'http_path' => '/up',           // must answer 200 (null = skip)
-        // A visitor who types just the domain may arrive over http: Caddy opens port 80 only to
-        // send them to https (nothing is served there), and tells browsers to use https from then
-        // on (HSTS, one year). false = port 80 stays closed. After changing it: setup, then deploy.
-        'http_redirect' => true,
+        // Port 80 is closed unless the URL says so: SERVER_KIT_n_URL=example.com:80,443 serves the site on 443 and
+        // opens port 80 only to send visitors who type the domain to https (nothing is served there), and tells
+        // browsers to use https from then on (HSTS, one year). The URL sets this; after changing it: setup, then deploy.
+        'http_redirect' => false,
         // Serve the domain only once its DNS points at SERVER_KIT_n_HOST. false = serve it
         // anyway: for a domain on a Reserved IP or load balancer in front of the server.
         'dns_check' => true,

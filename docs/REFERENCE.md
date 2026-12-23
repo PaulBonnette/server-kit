@@ -330,19 +330,32 @@ It puts the code back, reinstalls Composer packages and Laravel's caches around 
 - **Not possible** for code copied from a folder (there is no earlier version on the server), or an app that keeps its own `current` symlink of releases: it says so. Servers deployed before this existed remember nothing yet; each deploy from now on is noted.
 - After a rollback `health` says the server is behind its branch (it is). Fix the problem, then deploy again.
 
-## Visitors who arrive over http
+## The URL: https, ports and forwarding
 
-Someone who types just the domain may arrive over `http://`. A `laravel-caddy` server opens port 80 to anyone for one thing: a permanent redirect to `https://` (the bare and `www.` names alike). Nothing is served over plain HTTP. The https site also sends `Strict-Transport-Security` (one year), so a browser that has visited goes straight to https, and keeps doing so for that year even if you change your mind. It also sends `Referrer-Policy: strict-origin-when-cross-origin`, so other sites are told your domain but not which page a visitor came from; a header your app sends itself wins. So is a baseline `Content-Security-Policy` (`frame-ancestors 'self'; base-uri 'self'; object-src 'none'`): other sites can't put yours in a frame. It doesn't limit scripts or styles; for that, send a stricter policy from your app. `X-Content-Type-Options: nosniff` and `X-Frame-Options: SAMEORIGIN` are sent the same way.
+`SERVER_KIT_n_URL` says where the site answers. **https:// is implied** when missing and **:443** when there is no port, so `example.com` is `https://example.com`. **Port 80 stays closed** unless the URL says otherwise.
+
+| URL | Means |
+|---|---|
+| `example.com` | encrypted, port 443; port 80 closed |
+| `test.com:3243` or `https://test.com:3243` | encrypted on 3243 |
+| `http://test.com:55` | unencrypted on 55 (no certificate) |
+| `http://test.com:80` | unencrypted on 80 |
+| `example.com:80,443` | encrypted on 443, and port 80 forwards to it |
+| `https://test.com:70,500` | encrypted on 500, and port 70 forwards to it |
+
+With two ports **the first is unencrypted and forwards to the second, which is encrypted** (the `http://` or `https://` typed doesn't change that). Invalid, and every command stops with the line to write instead: `https://test.com:80` and `test.com:80` (port 80 can't have a certificate), `http://test.com:443` (443 is for https), the same port twice, or `443,80`.
+
+The forward is a permanent redirect to `https://` (the bare and `www.` names alike); nothing is served over plain http on that port. The https site also sends `Strict-Transport-Security` (one year), so a browser that has visited goes straight to https, and keeps doing so for that year even if you change your mind. It also sends `Referrer-Policy: strict-origin-when-cross-origin`, so other sites are told your domain but not which page a visitor came from; a header your app sends itself wins. So is a baseline `Content-Security-Policy` (`frame-ancestors 'self'; base-uri 'self'; object-src 'none'`): other sites can't put yours in a frame. It doesn't limit scripts or styles; for that, send a stricter policy from your app. `X-Content-Type-Options: nosniff` and `X-Frame-Options: SAMEORIGIN` are sent the same way.
 
 ```php
-'app' => ['http_redirect' => false],   // port 80 stays closed, no HSTS header
+'app' => ['http_redirect' => false],   // set by the URL; port 80 stays closed, no HSTS header
 ```
 
-A server set up before this needs `composer server setup --server=NAME` (the firewall) and then `composer server deploy` (Caddy). An app on a port other than 443 gets no redirect, nor does a domain where another app serves plain http.
+A server set up before this keeps its old firewall until `composer server setup --server=NAME` (it closes port 80 unless the URL forwards it), and then `composer server deploy` (Caddy). A domain where another app serves plain http on the forwarding port gets no forward.
 
 ## Several Laravel apps on one server
 
-Each app is its own entry in `.env`, with the same `HOST`. The port it answers on goes at the end of its `URL` (`example.com:4430`; 443 if left out; **80 is plain http, every other port is https**). The scheme and the port must agree, or every command stops and says what to write: `https://example.com:80` is an error (port 80 has no certificate: write `example.com:80`), and so is `http://example.com` with no port (write `example.com:80`). Different domains can all use 443; the same domain needs a port each:
+Each app is its own entry in `.env`, with the same `HOST`. The port it answers on goes at the end of its `URL` (`example.com:4430`; see the table above for the rules). Different domains can all use 443; the same domain needs a port each:
 
 ```
 SERVER_KIT_1_ALIAS=shop
@@ -415,7 +428,7 @@ All the apps on one server share one token, so give each the same token (one tha
 - **HTTPS only, port 443 only.** nginx can't get certificates by itself, so certbot does, through the DNS provider: no port but 443 is ever open, and browsers show no warning. That needs `SERVER_KIT_n_DNS=cloudflare` and `SERVER_KIT_n_DNS_TOKEN` (see [Certificates behind a firewall](#certificates-behind-a-firewall)); setup says so and stops when they are missing.
 - **Renewal:** certbot's timer renews the certificate and a hook reloads nginx. The token is in `/etc/letsencrypt/server-kit-cloudflare.ini`, readable only by root. `health` has an `nginx` check: running, restarted by systemd, `nginx -t`, the site, days left, the timer, the token file, failed renewals.
 - **One file a site:** `/etc/nginx/conf.d/server-kit-NAME.conf`. A new one is tested with `nginx -t` first; a bad one is put back as it was. Only `index.php` runs (an upload in `storage` never does), dotfiles are never served, and the headers match Caddy's.
-- **Not there yet:** `composer server stats` (its access log is Caddy's), `:PORT` sites, and plain http.
+- **Not there yet:** `composer server stats` (its access log is Caddy's), sites on a port other than 443, and plain http.
 
 To change a server's web server, change its type and run setup:
 
