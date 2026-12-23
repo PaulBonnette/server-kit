@@ -333,6 +333,75 @@ final class DeployScripts
     }
 
     /**
+     * Before the migrations, when the app's database runs on this server (pgsql, mysql or mariadb on 127.0.0.1):
+     * log in the way the app will. If that fails, set the database user up again from the .env (start the service
+     * if it is stopped, create the user and database if missing, set the password the .env has, grant the app its
+     * own database), and try again. Only this app's own user and database are touched. Other hosts are left alone.
+     */
+    private static function databaseCheck(string $name): string
+    {
+        return str_replace('@SERVER@', $name, <<<'SH'
+        envval() { sed -n "s/^$1=//p" .env 2>/dev/null | tail -1 | tr -d '"\r'; }
+        dbconn=$(envval DB_CONNECTION); dbhost=$(envval DB_HOST)
+        case "$dbconn:${dbhost:-127.0.0.1}" in
+          pgsql:127.0.0.1|pgsql:localhost|pgsql:::1|mysql:127.0.0.1|mysql:localhost|mariadb:127.0.0.1|mariadb:localhost)
+            dbname=$(envval DB_DATABASE); dbuser=$(envval DB_USERNAME); dbpass=$(envval DB_PASSWORD); dbport=$(envval DB_PORT)
+            ident() { [ -n "$1" ] && printf '%s' "$1" | grep -qE '^[A-Za-z0-9_]+$'; }
+            if [ "$dbconn" = pgsql ]; then client=psql; dbport=${dbport:-5432}; else client=mysql; dbport=${dbport:-3306}; fi
+            if ident "$dbname" && ident "$dbuser" && [ -n "$dbpass" ] && command -v "$client" >/dev/null 2>&1; then
+              db_login() {
+                if [ "$dbconn" = pgsql ]; then PGPASSWORD="$dbpass" PGCONNECT_TIMEOUT=5 psql -h 127.0.0.1 -p "$dbport" -U "$dbuser" -d "$dbname" -tAc 'select 1' >/dev/null 2>&1
+                else MYSQL_PWD="$dbpass" mysql -h 127.0.0.1 -P "$dbport" -u "$dbuser" "$dbname" -e 'select 1' >/dev/null 2>&1; fi
+              }
+              db_up() {
+                if [ "$dbconn" = pgsql ]; then pg_isready -q -h 127.0.0.1 -p "$dbport"; else systemctl is-active -q mysql || systemctl is-active -q mariadb; fi
+              }
+              if db_login; then
+                echo "step=database login works ($dbname as $dbuser)"
+              else
+                if ! db_up; then
+                  if [ "$dbconn" = pgsql ]; then units=postgresql; else units="mysql mariadb"; fi
+                  for u in $units; do
+                    if systemctl cat "$u" >/dev/null 2>&1 && asroot systemctl restart "$u" >/dev/null 2>&1; then
+                      for i in 1 2 3 4 5 6 7 8 9 10; do db_up && break; sleep 1; done
+                      if db_up; then echo "step=$u was not running: started it"; break; fi
+                    fi
+                  done
+                fi
+                db_up || { echo "error=the database isn't running here. Start it with: sudo systemctl start postgresql (or mysql), or install it: composer server setup @SERVER@"; exit 1; }
+                if [ "$dbconn" = pgsql ]; then
+                  q=$(printf '%s' "$dbpass" | sed "s/'/''/g")
+                  asroot runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 >/dev/null <<SQL
+        DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$dbuser') THEN CREATE ROLE "$dbuser" LOGIN; END IF; END \$\$;
+        ALTER ROLE "$dbuser" LOGIN PASSWORD '$q';
+        SELECT 'CREATE DATABASE "$dbname" OWNER "$dbuser"' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '$dbname')\gexec
+        ALTER DATABASE "$dbname" OWNER TO "$dbuser";
+        GRANT ALL PRIVILEGES ON DATABASE "$dbname" TO "$dbuser";
+        \c "$dbname"
+        GRANT ALL ON SCHEMA public TO "$dbuser";
+        SQL
+                else
+                  q=$(printf '%s' "$dbpass" | sed -e 's/\\/\\\\/g' -e "s/'/''/g")
+                  asroot mysql >/dev/null <<SQL
+        CREATE DATABASE IF NOT EXISTS \`$dbname\`;
+        CREATE USER IF NOT EXISTS '$dbuser'@'localhost';
+        ALTER USER '$dbuser'@'localhost' IDENTIFIED BY '$q';
+        GRANT ALL PRIVILEGES ON \`$dbname\`.* TO '$dbuser'@'localhost';
+        SQL
+                fi
+                if db_login; then
+                  echo "step=database user $dbuser reset to the password in .env, with access to $dbname"
+                else
+                  echo "error=the database login for $dbuser still fails after setting it up again. Check DB_HOST and DB_PORT in .env (this server's database answers on 127.0.0.1, port $dbport), then run: composer server deploy @SERVER@"; exit 1
+                fi
+              fi
+            fi
+            ;;
+        esac
+        SH);
+    }
+
+    /**
      * Install the app in its folder, as the app user: Composer packages (no dev),
      * group-writable storage, the storage link, migrations, Laravel's caches, and
      * a signal to queue workers to restart with the new code.
@@ -344,6 +413,7 @@ final class DeployScripts
         $dir = escapeshellarg($path);
         $setup = preg_match('/^[A-Za-z0-9._-]+$/', $name) ? $name : 'NAME';
         $kind = $kind === 'rollback' ? 'rollback' : 'deploy';
+        $database = self::databaseCheck($setup);
 
         return self::PRELUDE.<<<SH
         cd {$dir}; [ -d current ] && cd current
@@ -369,7 +439,13 @@ final class DeployScripts
         umask 007
         mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
         [ -e public/storage ] || run 'storage:link' php artisan storage:link --no-interaction
-        out=\$(php artisan migrate --force --no-interaction 2>&1) || { echo "error=migrations failed: \$(printf '%s' "\$out" | grep -v '^\s*\$' | tail -3 | tr '\\n' ' ' | cut -c1-400)"; exit 1; }
+        {$database}
+        out=\$(php artisan migrate --force --no-interaction 2>&1) || {
+          if printf '%s' "\$out" | grep -qiE 'password authentication failed|access denied for user'; then
+            echo "error=migrations failed: the database refused the login in .env (DB_USERNAME, DB_PASSWORD). If the database runs here, deploy again and it is set right; if DB_HOST is another machine, fix the password there."; exit 1
+          fi
+          echo "error=migrations failed: \$(printf '%s' "\$out" | grep -v '^\s*\$' | tail -3 | tr '\\n' ' ' | cut -c1-400)"; exit 1
+        }
         n=\$(printf '%s\\n' "\$out" | grep -c 'DONE' || true)
         echo "step=migrations: \$( [ "\$n" = 0 ] && echo 'nothing new' || echo "\$n run")"
         names=\$(printf '%s\\n' "\$out" | grep 'DONE' | sed -E 's/^[[:space:]]*([^[:space:]]+).*/\\1/' | tr '\\n' ',' | sed 's/,\$//')

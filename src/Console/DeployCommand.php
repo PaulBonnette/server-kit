@@ -301,7 +301,7 @@ class DeployCommand extends Command
         $project = \PaulBonnette\ServerKit\Project::path();
         $timings = new \PaulBonnette\ServerKit\Deploy\CheckTimings();
         if ($level === 0) {
-            $this->line('<fg=yellow>!</> Testing skipped: nothing was checked.');
+            $this->line('  <fg=yellow>!</> Testing skipped: nothing was checked.');
 
             return true;
         }
@@ -309,7 +309,7 @@ class DeployCommand extends Command
         $before = $commit !== null && ! $external ? $timings->passed($project, $commit) : null;
         if ($before !== null && $before['level'] >= $level && time() - $before['at'] < 86400) {
             $ago = max(1, (int) round((time() - $before['at']) / 60));
-            $this->line('<fg=green>✓</> checks already passed for '.substr((string) $commit, 0, 7)." ({$ago} min ago)");
+            $this->line('  <fg=green>✓</> checks already passed for '.substr((string) $commit, 0, 7)." ({$ago} min ago)");
 
             return true;
         }
@@ -445,7 +445,7 @@ class DeployCommand extends Command
                 $code = $response->status();
                 $this->siteCode = $code;
                 $ok = $code >= 200 && $code < 400;
-                $this->line(($ok ? '<fg=green>✓</>' : '<fg=red>✗</>')." <options=bold>{$server->url}</> ".SiteCheck::status($code));
+                $this->line('  '.($ok ? '<fg=green>✓</>' : '<fg=red>✗</>')." <options=bold>{$server->url}</> ".SiteCheck::status($code));
 
                 return $ok;
             } catch (\Throwable $e) {

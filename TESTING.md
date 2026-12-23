@@ -248,3 +248,5 @@ The deploy menu: 1 commits and pushes (visibly) and then shows the menu again wi
 The site port is at the end of SERVER_KIT_n_URL (shop.example.com:4430), nothing on SOURCE. Tests: SourceTest (url port read, refused when out of range or http on a non-80 port or on a server with no web page, Caddy block and firewall for each port, a Pi page port, one repository twice for two branches). Not tried on a real server: a certificate for a port other than 443.
 
 Deploy on another branch than the server deploys: a 0/1/2 menu (stop, switch, make this branch the servers). Covered by DeployTest, including git refusing to switch with unsaved changes.
+
+Deploy's database step is tested with stand-ins for psql, pg_isready, sudo and runuser (DatabaseCheckTest). Not tried on a real PostgreSQL or MySQL: the reset of a user, the PostgreSQL 15 public-schema grant, a stopped service.

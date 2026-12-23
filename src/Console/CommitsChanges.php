@@ -42,7 +42,7 @@ trait CommitsChanges
         $ahead = $git(['rev-list', '--count', "origin/{$branch}..HEAD"]);
         $unpushed = $ahead->isSuccessful() ? (int) $ahead->getOutput() : 0;
         if ($changes === [] && $unpushed === 0) {
-            $this->line('<fg=green>✓</> nothing to commit or push');
+            $this->line('  <fg=green>✓</> nothing to commit or push');
 
             return true;
         }
@@ -101,7 +101,7 @@ trait CommitsChanges
                     return false;
                 }
             }
-            $this->line('<fg=green>✓</> committed');
+            $this->line('  <fg=green>✓</> committed');
         }
 
         // The push runs the pre-push check first (PHPStan, Pint, the tests): that can take minutes, so say so, show its
@@ -145,7 +145,7 @@ trait CommitsChanges
         }
         $timings->record($project, 'git push', $took);
         $time = $took >= 60 ? intdiv($took, 60).'m '.str_pad((string) ($took % 60), 2, '0', STR_PAD_LEFT).'s' : "{$took}s";
-        $this->line("<fg=green>✓</> pushed to origin/{$branch} <fg=gray>({$time})</>");
+        $this->line("  <fg=green>✓</> pushed to origin/{$branch} <fg=gray>({$time})</>");
 
         return true;
     }
