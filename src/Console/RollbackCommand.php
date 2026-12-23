@@ -165,7 +165,7 @@ class RollbackCommand extends Command
             return true;
         }
         try {
-            $code = Http::timeout(15)->withoutRedirecting()->get($server->url)->status();
+            $code = \PaulBonnette\ServerKit\Setup\BasicAuth::apply(Http::timeout(15), $server)->withoutRedirecting()->get($server->url)->status();
             $ok = $code >= 200 && $code < 400;
             $this->line(($ok ? '<fg=green>✓</>' : '<fg=red>✗</>')." <options=bold>{$server->url}</> ".SiteCheck::status($code));
 

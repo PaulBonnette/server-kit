@@ -200,3 +200,7 @@ Not run for real: certbot against Cloudflare, certbot's renewal timer and deploy
 ## The AI skill file
 
 `tests/Unit/SkillTest.php` checks each level names only what it may run, the file is a valid skill with no addresses or keys, the permission rules never allow and deny the same command, and where it writes (and that it leaves an existing file alone). Not tested: an agent actually following it. Try it: `composer server skill --tier=observer`, then ask Claude Code in the project to fix a server (it should explain and hand you the command, not run it), and `--tier=debugger` to see it read a log with `run`.
+
+## Basic auth
+
+`tests/Unit/BasicAuthTest.php` checks the hash (bcrypt, the same every time, matches the password), that the password itself never reaches a script, the open paths, bad settings explained with their fix, the requests that carry the password (and the crawler sending it to the site's own host only), and the health check's three outcomes. The generated config was also run for real in an Ubuntu container, on real Caddy and real nginx: without the password 401, with it 200, a wrong one 401, `/up` and `/webhooks/x` 200 for anyone, a second run changing nothing, and taking the password out putting the site back open (nginx's password file removed). Not run: under systemd on a droplet, with a real certificate, or behind Cloudflare's proxy.

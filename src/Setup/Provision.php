@@ -659,9 +659,11 @@ final class Provision
         }
         $serverNames = implode(' ', $names);
         $redirect = '';
+        $authMap = \PaulBonnette\ServerKit\Setup\BasicAuth::nginxMap($server);
+        $authLines = \PaulBonnette\ServerKit\Setup\BasicAuth::nginxLines($server);
         $site = <<<NGINX
         # Written by server-kit for {$server->name} (setup and deploy): changes here are replaced.
-        server {
+        {$authMap}server {
             listen 443 ssl;
             listen [::]:443 ssl;
             __H2__
@@ -669,7 +671,7 @@ final class Provision
             root __ROOT__;
             index index.php;
             server_tokens off;
-
+            {$authLines}
             ssl_certificate /etc/letsencrypt/live/{$host}/fullchain.pem;
             ssl_certificate_key /etc/letsencrypt/live/{$host}/privkey.pem;
             ssl_protocols TLSv1.2 TLSv1.3;
@@ -717,6 +719,21 @@ final class Provision
         }
         $siteFile = escapeshellarg($site);
         $appPath = escapeshellarg($path);
+        $htpasswd = escapeshellarg(\PaulBonnette\ServerKit\Setup\BasicAuth::htpasswd($server));
+        $htpasswdContent = \PaulBonnette\ServerKit\Setup\BasicAuth::htpasswdContent($server);
+        // The password file: only the hash is on the server. Readable by nginx's workers (www-data), not by everyone.
+        $pwQuoted = escapeshellarg((string) $htpasswdContent);
+        $htpasswdStep = $htpasswdContent === null ? '' : <<<SH
+        newpw=\$(mktemp); printf '%s' {$pwQuoted} > "\$newpw"
+        if ! asroot cmp -s "\$newpw" {$htpasswd} 2>/dev/null || [ "\$(asroot stat -c '%a %U:%G' {$htpasswd} 2>/dev/null)" != "640 root:www-data" ]; then
+          asroot install -m 640 -o root -g www-data "\$newpw" {$htpasswd}; reload=yes
+          echo "step=the site asks for a user name and password (nginx, hash only on the server)"
+        fi
+        rm -f "\$newpw"
+        SH;
+        $htpasswdGone = $htpasswdContent !== null ? '' : <<<SH
+        if [ -f {$htpasswd} ]; then asroot rm -f {$htpasswd}; reload=yes; echo "step=the site no longer asks for a password"; fi
+        SH;
         $dnsStep = 'echo '.escapeshellarg($dnsStep);
         $wwwStep = $wwwStep !== '' ? 'echo '.escapeshellarg($wwwStep) : '';
         $domainsShown = escapeshellarg($serverNames);
@@ -749,6 +766,7 @@ final class Provision
         if [ -z "\$sock" ]; then echo "error=no PHP-FPM socket in /run/php"; exit 1; fi
         {$conflict}
 
+        {$htpasswdStep}
         # This app's site file; the config is tested before it is used.
         site={$siteName}
         version=\$(nginx -v 2>&1 | sed 's/.*nginx\\///; s/[^0-9.].*//')
@@ -773,6 +791,7 @@ final class Provision
           exit 1
         fi
         rm -f "\$newsite" "\$oldsite"
+        {$htpasswdGone}
         {$handover}
         asroot systemctl enable nginx >/dev/null 2>&1
         if [ "\$restart" = yes ] || ! systemctl is-active -q nginx; then asroot systemctl restart nginx
@@ -863,13 +882,14 @@ final class Provision
         $csp = "\n\theader ?Content-Security-Policy \"frame-ancestors 'self'; base-uri 'self'; object-src 'none'\"";
         // Files are what their type says (no guessing a script out of an upload); X-Frame-Options is frame-ancestors for older browsers.
         $sniff = "\n\theader ?X-Content-Type-Options \"nosniff\"\n\theader ?X-Frame-Options \"SAMEORIGIN\"";
+        $auth = \PaulBonnette\ServerKit\Setup\BasicAuth::caddy($server);
         if ($host !== '' && $path !== '') {
             $site = <<<CADDY
 
             {$scheme}{$host}{$portPart} {
             \troot * __ROOT__
             \tencode zstd gzip
-            \t# Only Laravel's front controller runs: a .php anywhere else (an upload in storage) never does.
+            {$auth}            \t# Only Laravel's front controller runs: a .php anywhere else (an upload in storage) never does.
             \t@otherPhp {
             \t\tpath *.php
             \t\tnot path /index.php
@@ -1623,6 +1643,9 @@ final class Provision
             if (self::siteHost($server) !== '' && self::dnsChallenge($server) === null) {
                 return "{$server->name} is an nginx server, and nginx gets certificates only through a DNS provider (so that no port but 443 is open). Run: composer server edit {$server->name} --dns=cloudflare --dns-token=THE_TOKEN";
             }
+        }
+        if (($problem = \PaulBonnette\ServerKit\Setup\BasicAuth::problem($server)) !== null) {
+            return $problem;
         }
         if (self::webServer($server) === 'caddy' && in_array('nginx-mainline', (array) $server->setting('software_use', []), true)) {
             return "{$server->name} is a Caddy server, and the nginx-mainline software recipe would put nginx beside it: both want port 443. Take it out (composer server edit {$server->name} --software=...), or make this a laravel-nginx server.";

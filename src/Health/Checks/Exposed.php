@@ -95,7 +95,7 @@ class Exposed extends Check
         }
 
         $responses = Http::pool(fn (Pool $pool) => array_map(
-            fn (string $path) => $pool->as($path)->timeout(8)->withoutRedirecting()
+            fn (string $path) => \PaulBonnette\ServerKit\Setup\BasicAuth::apply($pool->as($path), $server)->timeout(8)->withoutRedirecting()
                 ->withHeaders(['Range' => 'bytes=0-65535'])   // the start is enough to tell
                 ->get($server->url.$path),
             array_keys(self::PATHS),

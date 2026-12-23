@@ -219,6 +219,20 @@ Nothing runs on your computer. Deploy asks GitHub about exactly the commit it is
 
 This needs a git source on GitHub, and the [GitHub CLI](https://cli.github.com) logged in on your computer (`gh auth login`). CI has to run the tests itself; server-kit only reads the result. PHPStan and Pint still run on your computer.
 
+## A password in front of a staging site
+
+```bash
+composer server edit staging --basic-auth=friend:a-long-password   # on
+composer server setup staging                                      # puts it on the server
+composer server edit staging --basic-auth=-                        # off, then setup again
+```
+
+Caddy or nginx asks for the user name and password before the app sees the request, so a staging copy (or anything not ready) stays out of search engines and away from strangers. The password lives only in `.env` on this computer (`SERVER_KIT_n_BASIC_AUTH=user:password`, at least 8 characters): the server gets a bcrypt hash of it, and setup finds nothing to change the second time. Health, deploy, rollback, `links` and the exposed-files check use the password for you; `links` sends it to the site's own host and never to another site.
+
+Paths that other services call and can't type a password (a payment webhook, the app's `/up`) stay open. List them in `config/server-kit.php`: `'app' => ['basic_auth_open' => ['/up', '/webhooks/*']]` (exact, or a folder ending in `/*`). The `basic-auth` health check asks the site twice, without and with the password, and fails when anyone can walk in or when the server holds a different password than `.env`.
+
+Certificates are not affected: Caddy and certbot get them below the level where the password is asked.
+
 ## For AI agents
 
 ```bash
@@ -410,7 +424,7 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 - **system:** operating system, disk, memory, load, clock
 - **updates:** pending and security updates, reboot needed, automatic updates on
 - **access:** the firewall matches the config and SSH isn't open to everyone, SSH keys only and no root login, the admin and app users, a backup key, fail2ban, login alerts reach your phone
-- **software:** the type's services run (named, e.g. `postgresql`), PHP and its extensions, **`php-fpm`** (visitors waiting: how often PHP ran out of workers (`pm.max_children`) in the last 24 hours, requests stopped for taking too long, crashed workers, and whether that many workers fit in the RAM; it says how many do, and where to change it), Composer
+- **software:** the type's services run (named, e.g. `postgresql`), PHP and its extensions, **`basic-auth`** (a site with a password refuses a visitor without it and welcomes one with it), **`php-fpm`** (visitors waiting: how often PHP ran out of workers (`pm.max_children`) in the last 24 hours, requests stopped for taking too long, crashed workers, and whether that many workers fit in the RAM; it says how many do, and where to change it), Composer
 - **app:** the production `.env` (`APP_DEBUG` off, a key, who can read it), **`preflight`** (what a Laravel app gets wrong the day it goes live: keys defined twice in `.env`, keys `.env.example` has and `.env` hasn't, placeholder or guessable values, mail going to the log, sessions or cache that forget, jobs running inside the request, payment keys in test mode on a production site, migrations not run, queue workers older than the cached config, a missing `public/storage` link; only the names of keys are shown, never values; `app.preflight_migrations` = false stops it asking the app about migrations), a Python project's `.env` values that are blank on the server but set on your computer, **the server has the latest of its branch** (warns when a deploy was forgotten), **storage the app user and PHP can both write** (www-data owns storage, the app user bootstrap/cache, setgid 2770 folders, 0660 files), the scheduler, queue workers, scheduled jobs, **backups** (Laravel: spatie/laravel-backup, set up by `composer server backups`; fails without it and when the newest zip is over 26 hours old or empty), **offsite** (spatie's second disk, SFTP or S3/Spaces from the server's `.env`; the newest copy under 26 hours; fails until set up, `'offsite' => 'host'` warns instead), **restore-test** (`composer server backups --test-restore` within `restore_test_days`, 30 by default, `SERVER_KIT_RESTORE_TEST_DAYS` in `.env`; 0 = off)
 - **website:** DNS points here, Caddy and its certificate, the site answers, **no private file is served** (`.env` and its backups, `.git`, the SQLite database, dumps and archives, tokens, Laravel's debug tools) and **nothing private is in `public/`**, the sitemap, and 404s, with broken links
 

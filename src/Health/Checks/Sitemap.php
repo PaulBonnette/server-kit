@@ -42,10 +42,10 @@ class Sitemap extends Check
             return Result::skip('no domain set');
         }
         try {
-            $robots = Http::timeout(8)->get($server->url.'/robots.txt');
+            $robots = \PaulBonnette\ServerKit\Setup\BasicAuth::apply(Http::timeout(8), $server)->get($server->url.'/robots.txt');
             $text = $robots->successful() ? $robots->body() : null;
             $named = $text !== null && preg_match('/^\s*Sitemap:\s*(\S+)/mi', $text, $m) ? $m[1] : null;
-            $sitemap = Http::timeout(15)->get($named ?? $server->url.'/sitemap.xml');
+            $sitemap = \PaulBonnette\ServerKit\Setup\BasicAuth::apply(Http::timeout(15), $server)->get($named ?? $server->url.'/sitemap.xml');
         } catch (Throwable $e) {
             return Result::warn("{$server->url} did not answer: ".strtok($e->getMessage(), "\n"));
         }

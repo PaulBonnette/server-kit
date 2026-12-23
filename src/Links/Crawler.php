@@ -40,8 +40,20 @@ final class Crawler
         private readonly bool $external = false,
         private readonly int $maxPages = 500,
         private readonly int $concurrency = 6,
+        /** [user, password] for this site only: never sent to another host. */
+        private readonly ?array $auth = null,
     ) {
         $this->host = strtolower((string) parse_url($site, PHP_URL_HOST));
+    }
+
+    /** The password goes only to the site's own host. */
+    private function signed(\Illuminate\Http\Client\PendingRequest $request, string $url): \Illuminate\Http\Client\PendingRequest
+    {
+        if ($this->auth === null || strtolower((string) parse_url($url, PHP_URL_HOST)) !== $this->host) {
+            return $request;
+        }
+
+        return $request->withBasicAuth($this->auth[0], $this->auth[1]);
     }
 
     public function crawl(): Report
@@ -95,7 +107,7 @@ final class Crawler
     private function fetch(array $urls, string $method): array
     {
         $answers = Http::pool(fn (Pool $pool) => array_map(
-            fn ($url) => $pool->as($url)->withUserAgent(self::AGENT)->timeout(15)->send($method, $url),
+            fn ($url) => $this->signed($pool->as($url)->withUserAgent(self::AGENT)->timeout(15), $url)->send($method, $url),
             $urls,
         ));
 
@@ -105,7 +117,7 @@ final class Crawler
             // Some servers refuse HEAD: ask again with GET.
             if ($method === 'HEAD' && $answer instanceof Response && in_array($answer->status(), [403, 405, 501], true)) {
                 try {
-                    $answer = Http::withUserAgent(self::AGENT)->timeout(15)->get($url);
+                    $answer = $this->signed(Http::withUserAgent(self::AGENT)->timeout(15), $url)->get($url);
                 } catch (Throwable $e) {
                     $answer = $e;
                 }
@@ -127,9 +139,9 @@ final class Crawler
     private function sitemap(): array
     {
         try {
-            $robots = Http::withUserAgent(self::AGENT)->timeout(10)->get($this->site.'/robots.txt');
+            $robots = $this->signed(Http::withUserAgent(self::AGENT)->timeout(10), $this->site)->get($this->site.'/robots.txt');
             $named = $robots->successful() && preg_match('/^\s*Sitemap:\s*(\S+)/mi', $robots->body(), $m) ? $m[1] : null;
-            $body = Http::withUserAgent(self::AGENT)->timeout(20)->get($named ?? $this->site.'/sitemap.xml');
+            $body = $this->signed(Http::withUserAgent(self::AGENT)->timeout(20), $this->site)->get($named ?? $this->site.'/sitemap.xml');
             if (! $body->successful()) {
                 return [];
             }
@@ -137,7 +149,7 @@ final class Crawler
             if (str_contains($body->body(), '<sitemapindex')) {
                 $pages = [];
                 foreach (array_slice($locs, 0, 50) as $child) {
-                    $answer = Http::withUserAgent(self::AGENT)->timeout(20)->get($child);
+                    $answer = $this->signed(Http::withUserAgent(self::AGENT)->timeout(20), $child)->get($child);
                     $pages = array_merge($pages, $answer->successful() ? self::locs($answer->body()) : []);
                 }
                 $locs = $pages;

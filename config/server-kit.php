@@ -300,6 +300,10 @@ return [
         // After a deploy the site answers with a server error (HTTP 5xx): put the code back at the deploy before it, as
         // `composer server rollback` does. Not when that deploy ran migrations (they aren't undone): it says so instead.
         'rollback_on_failure' => true,
+        // SERVER_KIT_n_BASIC_AUTH=user:password puts a password in front of the whole site (a staging copy): the web server asks
+        // before the app sees anything, and only a hash is on the server. Paths here stay open without it: exact ('/up') or
+        // a folder ('/webhooks/*'), for a payment webhook or the app's own health route that other services call.
+        'basic_auth_open' => [],
         'scheduler' => true,            // a cron entry or systemd timer runs schedule:run
         // Queue workers setup runs as the app user (systemd server-kit-queue@1..n); health
         // checks this many run. 0 = none from setup (stops any it started). 'horizon' with 1
@@ -830,6 +834,7 @@ return [
             Checks\DnsToken::class,
             Checks\Certificate::class,
             Checks\HttpOk::class,
+            Checks\BasicAuthCheck::class,
             Checks\Exposed::class,
             Checks\PublicFiles::class,
             Checks\Sitemap::class,

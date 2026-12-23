@@ -34,7 +34,7 @@ class LinksCommand extends Command
         $sites = [];
         foreach ($repository->select($this->targets('servers'), $this->listOption('tag')) as $server) {
             if ($server->url !== null) {
-                $sites[rtrim($server->url, '/')] ??= $server->name;
+                $sites[rtrim($server->url, '/')] ??= $server;
             }
         }
         if ($sites === []) {
@@ -44,11 +44,12 @@ class LinksCommand extends Command
         }
 
         $reports = [];
-        foreach ($sites as $url => $name) {
+        foreach ($sites as $url => $server) {
+            $name = $server->name;
             if (! $this->option('json')) {
                 $this->line("<fg=gray>Following every link on {$url} ({$name})…</>");
             }
-            $reports[$name] = (new Crawler($url, (bool) $this->option('external'), max(1, (int) $this->option('max'))))->crawl();
+            $reports[$name] = (new Crawler($url, (bool) $this->option('external'), max(1, (int) $this->option('max')), auth: \PaulBonnette\ServerKit\Setup\BasicAuth::credentials($server)))->crawl();
         }
 
         if ($this->option('json')) {

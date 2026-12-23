@@ -264,6 +264,7 @@ final class ServerRepository
             'queues' => self::queues($name, $entry['queues'] ?? null),
             'dns' => isset($entry['dns']) ? strtolower(trim((string) $entry['dns'])) : null,   // SERVER_KIT_n_DNS: certificates by DNS challenge (cloudflare)
             'dns_token' => $entry['dns_token'] ?? null,
+            'basic_auth' => isset($entry['basic_auth']) && trim((string) $entry['basic_auth']) !== '' ? trim((string) $entry['basic_auth']) : null,   // SERVER_KIT_n_BASIC_AUTH=user:password in front of the whole site
         ], $entry['database'] ?? null, $name, self::pythonSettings($name, $entry));
         // The buses setup switches on: SERVER_KIT_n_INTERFACES=i2c,spi, and I2C and SPI for APT_INSTALL=GPIO
         // (asking for its libraries says the project uses them). Names are checked when setup uses them.

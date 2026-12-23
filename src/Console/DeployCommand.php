@@ -402,7 +402,7 @@ class DeployCommand extends Command
         $waited = 0;
         while (true) {
             try {
-                $response = \Illuminate\Support\Facades\Http::timeout(15)->withoutRedirecting()->get($server->url);
+                $response = \PaulBonnette\ServerKit\Setup\BasicAuth::apply(\Illuminate\Support\Facades\Http::timeout(15), $server)->withoutRedirecting()->get($server->url);
                 $code = $response->status();
                 $this->siteCode = $code;
                 $ok = $code >= 200 && $code < 400;

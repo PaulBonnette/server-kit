@@ -43,7 +43,7 @@ class HttpOk extends Check
 
         try {
             $start = microtime(true);
-            $response = Http::timeout(10)->withoutRedirecting()->get($url);
+            $response = \PaulBonnette\ServerKit\Setup\BasicAuth::apply(Http::timeout(10), $server)->withoutRedirecting()->get($url);
             $ms = (int) round((microtime(true) - $start) * 1000);
         } catch (Throwable $e) {
             return Result::fail("{$url} did not answer: ".strtok($e->getMessage(), "\n"));

@@ -55,10 +55,11 @@ class EditCommand extends Command
         'software' => ['SOFTWARE', 'Software recipes, comma separated ("-" for none)'],
         'dns' => ['DNS', 'DNS provider for its certificate: cloudflare ("-" for none)'],
         'dns-token' => ['DNS_TOKEN', 'DNS provider API token'],
+        'basic-auth' => ['BASIC_AUTH', 'A user name and password in front of the whole site, as user:password ("-" for none)'],
     ];
 
     /** Values that are never shown. */
-    private const SECRET = ['db-password', 'dns-token'];
+    private const SECRET = ['db-password', 'dns-token', 'basic-auth'];
 
     /** Asked in a terminal when no option is given (the rest stay option-only). */
     private const ASKED = ['host', 'user', 'port', 'url', 'db-password', 'type', 'tags', 'branch'];
