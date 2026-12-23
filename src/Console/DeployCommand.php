@@ -405,7 +405,9 @@ class DeployCommand extends Command
             $result = $folder !== null ? $build->buildFolder($folder, $env, $step) : $build->build($commit, $env, $step);
         } catch (\RuntimeException $e) {
             $this->components->error($e->getMessage());
-            $this->line('  Node and npm are needed on this computer (not on the server). app.assets in config/server-kit.php sets the commands; null switches this off.');
+            $this->line($e->getCode() === 127
+                ? '  Node and npm are needed on this computer (the build runs here, not on the server). Install them with nvm: https://github.com/nvm-sh/nvm'
+                : '  The commands are app.assets in config/server-kit.php (null switches the build off). To try the build the way deploy does: a clean copy of the commit, so a file that is not committed is missing there.');
 
             return false;
         }

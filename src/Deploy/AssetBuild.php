@@ -145,9 +145,18 @@ final class AssetBuild
         if ($process->isSuccessful() || ! $fail) {
             return $process->isSuccessful();
         }
-        $lines = array_slice(array_filter(array_map('trim', preg_split('/\R/', $process->getErrorOutput()."\n".$process->getOutput()))), -5);
-        $hint = $process->getExitCode() === 127 ? ' (not installed on this computer?)' : '';
+        $lines = array_slice(array_filter(array_map('trim', preg_split('/\R/', $process->getErrorOutput()."\n".$process->getOutput()))), -8);
+        $code = (int) $process->getExitCode();
+        $why = match (true) {
+            $code === 127 => 'command not found',
+            $code === 137 => 'killed, probably out of memory',
+            $process->hasBeenSignaled() => 'stopped by signal '.$process->getTermSignal(),
+            default => "exit code {$code}",
+        };
+        $node = new Process(['sh', '-c', 'command -v node >/dev/null 2>&1 && echo "node $(node -v) at $(command -v node)" || echo "no node on the PATH"'], $cwd, $env);
+        $node->run();
 
-        throw new RuntimeException("{$what} failed{$hint}: ".implode(' | ', $lines));
+        throw new RuntimeException("{$what} failed ({$why}; ".trim($node->getOutput()).')'
+            .($lines === [] ? ': it printed nothing' : ":\n".implode("\n", $lines)), $code);
     }
 }
