@@ -333,15 +333,17 @@ final class DeployScripts
     }
 
     /**
-     * Before the migrations, when the app's database runs on this server (pgsql, mysql or mariadb on 127.0.0.1):
+     * Run as the login user (the app user has no sudo), before install(). When the app's database runs on this server (pgsql, mysql or mariadb on 127.0.0.1):
      * log in the way the app will. If that fails, set the database user up again from the .env (start the service
      * if it is stopped, create the user and database if missing, set the password the .env has, grant the app its
      * own database), and try again. Only this app's own user and database are touched. Other hosts are left alone.
      */
-    private static function databaseCheck(string $name): string
+    public static function database(string $path, string $name): string
     {
-        return str_replace('@SERVER@', $name, <<<'SH'
-        envval() { sed -n "s/^$1=//p" .env 2>/dev/null | tail -1 | tr -d '"\r'; }
+        $dir = escapeshellarg($path);
+
+        return self::PRELUDE."cd {$dir} 2>/dev/null && { [ -d current ] && cd current || true; } || exit 0\n".str_replace('@SERVER@', $name, <<<'SH'
+        envval() { asroot sed -n "s/^$1=//p" .env 2>/dev/null | tail -1 | tr -d '"\r'; }
         dbconn=$(envval DB_CONNECTION); dbhost=$(envval DB_HOST)
         case "$dbconn:${dbhost:-127.0.0.1}" in
           pgsql:127.0.0.1|pgsql:localhost|pgsql:::1|mysql:127.0.0.1|mysql:localhost|mariadb:127.0.0.1|mariadb:localhost)
@@ -413,7 +415,6 @@ final class DeployScripts
         $dir = escapeshellarg($path);
         $setup = preg_match('/^[A-Za-z0-9._-]+$/', $name) ? $name : 'NAME';
         $kind = $kind === 'rollback' ? 'rollback' : 'deploy';
-        $database = self::databaseCheck($setup);
 
         return self::PRELUDE.<<<SH
         cd {$dir}; [ -d current ] && cd current
@@ -439,7 +440,6 @@ final class DeployScripts
         umask 007
         mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
         [ -e public/storage ] || run 'storage:link' php artisan storage:link --no-interaction
-        {$database}
         out=\$(php artisan migrate --force --no-interaction 2>&1) || {
           if printf '%s' "\$out" | grep -qiE 'password authentication failed|access denied for user'; then
             echo "error=migrations failed: the database refused the login in .env (DB_USERNAME, DB_PASSWORD). If the database runs here, deploy again and it is set right; if DB_HOST is another machine, fix the password there."; exit 1

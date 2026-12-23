@@ -231,6 +231,9 @@ class DeployCommand extends Command
         if ($server->app === 'laravel') {
             $this->newLine();
             $this->line('Installing it:');
+            if ($this->remote($ssh, $server, DeployScripts::database((string) $server->path, $server->name), timeout: 300) === null) {
+                return self::FAILURE;
+            }
             if ($this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::install((string) $server->path, 'deploy', $server->name, (array) $server->setting('standards.php.extensions', []))), timeout: 1200) === null) {
                 return self::FAILURE;
             }

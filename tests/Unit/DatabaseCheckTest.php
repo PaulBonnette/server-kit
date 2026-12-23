@@ -35,7 +35,7 @@ class DatabaseCheckTest extends TestCase
     private function run_(string $env): Process
     {
         file_put_contents("{$this->dir}/app/.env", $env);
-        $p = new Process(['bash', '-c', DeployScripts::install("{$this->dir}/app", 'deploy', 'shop')], null, ['PATH' => "{$this->dir}/bin:/usr/bin:/bin"]);
+        $p = new Process(['bash', '-c', DeployScripts::database("{$this->dir}/app", 'shop')], null, ['PATH' => "{$this->dir}/bin:/usr/bin:/bin"]);
         $p->run();
 
         return $p;
