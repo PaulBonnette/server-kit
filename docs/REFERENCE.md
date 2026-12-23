@@ -249,6 +249,8 @@ Writes `.claude/skills/server-kit/SKILL.md` (Claude Code) and/or `.agents/skills
 | `debugger` (default) | also read logs and state on a server with read-only commands (`run`), and run the project's own checks |
 | `admin` | also change servers (`setup`, `deploy`, `rollback`, `fix`, `edit`, ...), saying what it will run and waiting for your yes at each step |
 
+**Code goes to a server one way: `composer server deploy`.** Every level tells the agent so: never `scp`, `rsync`, `sftp`, `git pull` through `run`, editing files on the server, or a GitHub Actions workflow or git hook that pushes there. Deploy runs the tests and PHPStan first, builds the front end, puts the old code back if the site stops answering, and shows every step as it happens, so you see what is going on; an agent that goes around it skips all of that. You need no GitHub hook for deploying. The permission rules below also refuse `scp`, `rsync`, `sftp` and `ssh` at every level.
+
 A skill is advice the agent follows, not a lock. The command also prints the permission rules for Claude Code's `.claude/settings.json`: what the level may run without asking, what asks first (`run`, and everything that changes a server), and what is refused (`selftest`, `ssh`, and everything above the level). Merge them into the permissions you already have; server-kit never edits your settings.
 
 ## PHP workers

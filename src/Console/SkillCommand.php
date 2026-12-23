@@ -19,6 +19,9 @@ class SkillCommand extends Command
     public const TIERS = ['observer', 'debugger', 'admin'];
 
     /** Commands each level may run (everything below it, too). */
+    /** Programs that copy files to a server by hand: refused at every level, because deploy is how code gets there. */
+    public const COPY_TOOLS = ['scp', 'rsync', 'sftp', 'ssh'];
+
     private const OBSERVER = [
         'list' => 'the servers this project knows (add --ping to see which answer)',
         'info NAME' => "what a server is: site, code and commit, services, firewall",
@@ -161,6 +164,11 @@ class SkillCommand extends Command
             }
         }
 
+        // Code reaches a server one way: composer server deploy. These put files there behind its back, so no level may.
+        foreach (self::COPY_TOOLS as $tool) {
+            $deny[] = "Bash({$tool}:*)";
+        }
+
         return ['allow' => array_values(array_unique($allow)), 'ask' => array_values(array_unique($ask)), 'deny' => $deny];
     }
 
@@ -195,6 +203,10 @@ class SkillCommand extends Command
         they hold passwords and tokens, and anything you print is kept in this conversation.
         MD;
 
+        $deployWho = $tier === 'admin'
+            ? 'You may run it when the user says to; with several servers, one at a time.'
+            : "You can't run it at this level: tell the user to run `composer server deploy NAME`, and read `health` afterwards.";
+
         $admin = $tier !== 'admin' ? '' : <<<'MD'
 
         ## Changing things
@@ -210,7 +222,7 @@ class SkillCommand extends Command
         return <<<MD
         ---
         name: server-kit
-        description: Check, debug and look after this project's servers (Laravel on Ubuntu droplets, Python on Raspberry Pis) with composer server commands: health, info, logs, deploy, rollback. Use when the user asks about a server, a site being down or slow, a deploy, certificates, updates, the firewall or backups. Level: {$tier}.
+        description: Check, debug and look after this project's servers (Laravel on Ubuntu droplets, Python on Raspberry Pis) with composer server commands: health, info, logs, deploy, rollback. Use when the user asks about a server, a site being down or slow, putting code on a server, a deploy, an upload, certificates, updates, the firewall or backups. Level: {$tier}.
         ---
 
         # server-kit: this project's servers
@@ -237,6 +249,10 @@ class SkillCommand extends Command
         - **`preflight`** names keys in the app's `.env` that are duplicated, missing, placeholders or test-mode payment keys, never their values.
         - **`software`** is the vendor software the server's `SERVER_KIT_n_SOFTWARE` asks for (ODBC drivers, Docker, ...).
         - Several servers failing the same way points at this project's config or `.env`, not at the servers.
+
+        ## Putting code on a server
+
+        **Code reaches a server one way: `composer server deploy NAME`.** Never copy it there yourself: no `scp`, `rsync`, `sftp`, `git pull` or `git clone` through `run` or `ssh`, no editing files on the server, no GitHub Actions workflow or git hook that pushes to a server. Those skip what deploy does: the project's tests and PHPStan first, the front end built, the new code put in place only if the site still answers, the old code put back if it doesn't, and every step shown to the user as it happens. If deploy refuses, that is the answer: fix what it says, don't go around it. {$deployWho}
 
         ## Rules for everything
 

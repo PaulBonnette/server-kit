@@ -212,3 +212,5 @@ Not run for real: certbot against Cloudflare, certbot's renewal timer and deploy
 ## APT_INSTALL on every server type
 
 `tests/Unit/AptInstallTest.php`: a Laravel server installs its packages after PHP (script checked with `bash -n`), a Pi still takes the GPIO group, odd names and the GPIO group on a Laravel server are refused with the fix, the `apt-packages` check names what is missing, `server:edit --apt-install` and `--basic-auth` write and clear their `.env` lines (the edit option for basic auth was missing until now), and software recipes on a Pi say when one is built for another machine. Not run: apt installs on a real Laravel server or a real Pi.
+
+The skill file's "Putting code on a server" section and the refused copy tools (`scp`, `rsync`, `sftp`, `ssh`) are checked in `tests/Unit/SkillTest.php`. Not tested: an agent actually keeping to it.

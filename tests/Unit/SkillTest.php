@@ -32,14 +32,14 @@ class SkillTest extends TestCase
         foreach (['composer server health', 'composer server info', 'composer server list'] as $ok) {
             $this->assertStringContainsString($ok, $observer);
         }
-        foreach (['composer server run', 'composer server deploy', 'composer server setup', 'composer server rollback', 'Reading a server with `run`'] as $no) {
+        foreach (['composer server run', '- `composer server deploy', 'composer server setup', 'composer server rollback', 'Reading a server with `run`'] as $no) {
             $this->assertStringNotContainsString($no, $observer, $no);
         }
         $this->assertStringContainsString('composer server run', $debugger);
         $this->assertStringContainsString('Read-only commands only', $debugger);
-        $this->assertStringNotContainsString('composer server deploy', $debugger);
+        $this->assertStringNotContainsString('- `composer server deploy', $debugger);
         $this->assertStringNotContainsString('## Changing things', $debugger);
-        foreach (['composer server deploy', 'composer server rollback', 'composer server setup', '## Changing things', 'never without the user\'s go-ahead'] as $yes) {
+        foreach (['- `composer server deploy', 'composer server rollback', 'composer server setup', '## Changing things', 'never without the user\'s go-ahead'] as $yes) {
             $this->assertStringContainsString($yes, $admin, $yes);
         }
         $this->assertStringNotContainsString('composer server selftest', $admin.$debugger.$observer, 'the selftest rebuilds a server: it is only named as forbidden');
@@ -126,5 +126,20 @@ class SkillTest extends TestCase
     {
         $this->artisan('server:skill', ['--print' => true, '--tier' => 'observer'])->expectsOutputToContain('name: server-kit')->assertSuccessful();
         $this->assertDirectoryDoesNotExist($this->dir.'/.claude');
+    }
+
+    public function test_every_level_says_code_goes_through_deploy_and_refuses_the_copy_tools(): void
+    {
+        foreach (SkillCommand::TIERS as $tier) {
+            $text = SkillCommand::text($tier);
+            $this->assertStringContainsString('Code reaches a server one way: `composer server deploy NAME`', $text, $tier);
+            $this->assertStringContainsString('no `scp`, `rsync`, `sftp`, `git pull`', $text, $tier);
+            $this->assertStringContainsString('no GitHub Actions workflow or git hook that pushes to a server', $text, $tier);
+            foreach (['scp', 'rsync', 'sftp', 'ssh'] as $tool) {
+                $this->assertContains("Bash({$tool}:*)", SkillCommand::permissions($tier)['deny'], "{$tier} refuses {$tool}");
+            }
+        }
+        $this->assertStringContainsString("You can't run it at this level", SkillCommand::text('debugger'));
+        $this->assertStringContainsString('You may run it when the user says to', SkillCommand::text('admin'));
     }
 }
