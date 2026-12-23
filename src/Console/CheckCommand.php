@@ -41,11 +41,19 @@ class CheckCommand extends Command
             $pushed = [trim($head->getOutput()) => null];
         }
 
+        // Set by deploy for the push it makes: 0 skips the check, 1 leaves out the tests.
+        $asked = getenv('SERVER_KIT_TESTING');
+        if ($this->option('push') && $asked === '0') {
+            $this->line('<fg=yellow>!</> Testing skipped for this push: nothing was checked.');
+
+            return self::SUCCESS;
+        }
+        $timings = new \PaulBonnette\ServerKit\Deploy\CheckTimings();
         $deployed = self::deployedBranches($servers);
         foreach ($pushed as $commit => $branches) {
             $commit = (string) $commit;
             // By hand: everything. On a push: the tests only for branches that get deployed.
-            $tests = $branches === null || array_intersect($branches, $deployed) !== [];
+            $tests = ($branches === null || array_intersect($branches, $deployed) !== []) && $asked !== '1';
             $this->newLine();
             $this->line('server-kit is checking '.substr($commit, 0, 7).($branches === null ? ' (your latest commit)' : ' before it is pushed').':');
             if (! $tests && $standards->tests) {
@@ -76,6 +84,7 @@ class CheckCommand extends Command
                 return self::FAILURE;
             }
             $this->line('  <fg=green>✓</> passed');
+            $timings->markPassed($project, $commit, $tests && $standards->tests ? 2 : 1);   // deploy of this commit won't repeat it
         }
 
         return self::SUCCESS;

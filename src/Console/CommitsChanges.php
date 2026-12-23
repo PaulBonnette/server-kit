@@ -119,6 +119,7 @@ trait CommitsChanges
         $push = new Process(['git', 'push', 'origin', $branch], $root);
         $push->setTimeout(1800);
         $tty && $push->setTty(true);
+        $this->testing !== null && $push->setEnv(['SERVER_KIT_TESTING' => (string) $this->testing]);   // what the pre-push check runs
         $began = microtime(true);
         try {
             $push->run($tty ? null : fn ($type, $data) => $this->output->write($data, false, OutputInterface::OUTPUT_RAW));

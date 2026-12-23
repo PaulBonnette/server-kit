@@ -219,7 +219,8 @@ class DeployTest extends TestCase
             ->expectsOutputToContain('a folder here:  ~/test')
             ->expectsQuestion('Source', 'not a source')
             ->expectsOutputToContain('is neither a git address')
-            ->expectsQuestion('Source', 'git@github.com:you/test.git');
+            ->expectsQuestion('Source', 'git@github.com:you/test.git')
+            ->expectsQuestion('Choose', '2');   // Testing
         $this->assertStringContainsString("SERVER_KIT_3_SOURCE=git@github.com:you/test.git\n", file_get_contents("{$this->dir}/.env"));
     }
 
@@ -274,6 +275,7 @@ class DeployTest extends TestCase
         $this->artisan('server:deploy', ['server-name' => 'test'])
             ->expectsQuestion('Choose', '1')
             ->expectsOutputToContain('switched to main')
+            ->expectsQuestion('Choose', '2')   // Testing
             ->assertFailed();   // it goes on, and stops where the test stops it
         $this->assertSame('main', $this->currentBranch());
     }
@@ -311,6 +313,7 @@ class DeployTest extends TestCase
 
         $this->artisan('server:deploy', ['server-name' => 'test'])
             ->expectsQuestion('Choose', '2')
+            ->expectsQuestion('Choose', '2')   // Testing
             ->assertFailed();   // it goes on, and stops where the test stops it
         $this->assertStringContainsString("SERVER_KIT_3_BRANCH=feature\n", (string) file_get_contents("{$this->dir}/.env"));
         $this->assertSame('feature', $this->currentBranch());
@@ -322,6 +325,7 @@ class DeployTest extends TestCase
         ($this->gitIn)('switch', '-q', '-c', 'feature');
 
         $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsQuestion('Choose', '2')   // Testing
             ->expectsOutputToContain("feature isn't on origin yet")
             ->assertFailed();
     }
@@ -334,11 +338,15 @@ class DeployTest extends TestCase
 
         // 2 = deploy without them: the default. Here it goes on to fail later (no server to reach), so only the menu is checked.
         $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsOutputToContain('[0] Skip')
+            ->expectsOutputToContain('[1] PHPStan and Pint only')
+            ->expectsOutputToContain('[2] PHPStan, Pint and Laravel Tests (default)')
+            ->expectsQuestion('Choose', '2')   // Testing
             ->expectsOutputToContain('Deploy test:')
             ->expectsOutputToContain('[0] Show me the 1 unpushed commit and 1 uncommitted change')
             ->expectsOutputToContain('[1] Commit and push all of it')
             ->expectsOutputToContain('[2] Deploy without them (default)')
-            ->expectsOutputToContain('[3] Deploy without the tests (PHPStan and Pint still run)')
+            ->doesntExpectOutputToContain('Deploy without the tests')
             ->expectsQuestion('Choose', '0')
             ->expectsOutputToContain('Committed, not pushed yet')
             ->expectsOutputToContain('Not committed yet')
@@ -353,10 +361,10 @@ class DeployTest extends TestCase
         ($this->gitIn)('commit', '-q', '--allow-empty', '-m', 'two');
 
         $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsQuestion('Choose', '2')   // Testing
             ->expectsOutputToContain('[0] Show me the 1 unpushed commit')
             ->expectsOutputToContain('[1] Push 1 unpushed commit')
             ->expectsOutputToContain('[2] Deploy without it (default)')
-            ->expectsOutputToContain('[3] Deploy without the tests (PHPStan and Pint still run)')
             ->expectsQuestion('Choose', '2')
             ->run();
     }
@@ -377,6 +385,7 @@ class DeployTest extends TestCase
         file_put_contents("{$this->dir}/new.txt", "a line to read\n");
 
         $this->artisan('server:deploy', ['server-name' => 'test', '--commit-and-push' => true])
+            ->expectsQuestion('Choose', '2')   // Testing
             ->expectsOutputToContain('Not committed yet')
             ->expectsOutputToContain('new.txt')
             ->expectsConfirmation('See the changes line by line?', 'yes')
@@ -401,6 +410,7 @@ class DeployTest extends TestCase
 
         // the short form, --commit, still works
         $this->artisan('server:deploy', ['server-name' => 'test', '--commit' => true])
+            ->expectsQuestion('Choose', '2')   // Testing
             ->expectsConfirmation('See the changes line by line?', 'no')
             ->expectsConfirmation('Commit all of it and push to origin/main?', 'yes')
             ->expectsQuestion('Commit message', 'the new file')
@@ -426,14 +436,12 @@ class DeployTest extends TestCase
         $this->app->useConfigPath("{$this->dir}/config");
 
         $this->artisan('server:deploy', ['server-name' => 'test'])
+            ->expectsQuestion('Choose', '2')   // Testing
             ->expectsOutputToContain('[1] Commit and push 1 uncommitted change')
             ->expectsQuestion('Choose', '1')
             ->expectsQuestion('Commit message', 'the new file')
             ->expectsOutputToContain('pushed to origin/main')
             // nothing is left: no show or push, the numbers of the others stay put
-            ->expectsOutputToContain('[2] Deploy (default)')
-            ->expectsOutputToContain('[3] Deploy without the tests (PHPStan and Pint still run)')
-            ->expectsQuestion('Choose', '3')
             ->assertFailed();
 
         $this->assertStringStartsWith("the new file\n", (string) shell_exec('git -C '.escapeshellarg("{$this->dir}/origin.git").' log -1 --format=%s --name-only main'));
@@ -448,7 +456,8 @@ class DeployTest extends TestCase
         $this->app->useConfigPath("{$this->dir}/config");
 
         $this->artisan('server:deploy', ['server-name' => 'test'])
-            ->doesntExpectOutputToContain('Deploy without the tests')
+            ->expectsQuestion('Choose', '2')   // Testing
+            ->doesntExpectOutputToContain('Deploy test:')
             ->assertFailed();
     }
 

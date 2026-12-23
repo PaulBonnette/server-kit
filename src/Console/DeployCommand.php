@@ -106,6 +106,7 @@ class DeployCommand extends Command
         if ($folder === null && ! $external && ($server = $this->branchMenu($server)) === null) {
             return self::FAILURE;
         }
+        $this->askTesting($server);
         if ($this->commitAndPush() && ($folder !== null || $external)) {
             $this->components->error("--commit-and-push is for this project's own repository, and {$server->name} gets its code from {$source->value}. Commit there, then: composer server deploy {$server->name}");
 
@@ -296,11 +297,28 @@ class DeployCommand extends Command
 
         $this->newLine();
         $this->line('Checking it here first ('.($folder !== null ? 'a copy of the folder' : 'a clean checkout of '.substr((string) $commit, 0, 7)).'):');
+        $level = $this->testing ?? 2;
+        $project = \PaulBonnette\ServerKit\Project::path();
+        $timings = new \PaulBonnette\ServerKit\Deploy\CheckTimings();
+        if ($level === 0) {
+            $this->line('<fg=yellow>!</> Testing skipped: nothing was checked.');
+
+            return true;
+        }
+        // What the push just proved for this very commit is not proved again.
+        $before = $commit !== null && ! $external ? $timings->passed($project, $commit) : null;
+        if ($before !== null && $before['level'] >= $level && time() - $before['at'] < 86400) {
+            $ago = max(1, (int) round((time() - $before['at']) / 60));
+            $this->line('<fg=green>✓</> checks already passed for '.substr((string) $commit, 0, 7)." ({$ago} min ago)");
+
+            return true;
+        }
+        $began = microtime(true);
         try {
-            $failure = (new PreDeployChecks(\PaulBonnette\ServerKit\Project::path()))
+            $failure = (new PreDeployChecks($project))
                 ->onProgress($this->checkProgress())
                 ->skipCi((bool) $this->option('skip-ci'))
-                ->skipTests((bool) $this->option('skip-tests') || $this->skipTestsHere)
+                ->skipTests($level === 1)
                 ->run($source, $setting, is_array($assets) ? $assets : null, $this->checkStep(), $this->checkOutput(), $repo, $standards, $home);
         } catch (\RuntimeException $e) {
             $this->closeCheckLine();
@@ -310,6 +328,8 @@ class DeployCommand extends Command
         }
         if ($failure === null) {
             $this->line('  <fg=green>✓</> passed');
+            $timings->record($project, "testing:{$level}", (int) round(microtime(true) - $began));
+            $commit !== null && ! $external && $timings->markPassed($project, $commit, $level);
 
             return true;
         }
@@ -666,8 +686,33 @@ class DeployCommand extends Command
         return $commit;
     }
 
-    /** Chosen in the menu: this deploy leaves out the tests (PHPStan and Pint still run), like --skip-tests. */
-    private bool $skipTestsHere = false;
+    /** What to check before this deploy: 0 nothing, 1 PHPStan and Pint, 2 and the tests. Null: not asked (the default, 2). */
+    private ?int $testing = null;
+
+    /** Asked once, first, before anything is pushed or checked: the push and the deploy both use the answer. */
+    private function askTesting(Server $server): void
+    {
+        if ($server->app !== 'laravel') {
+            return;
+        }
+        if ($this->option('skip-tests')) {
+            $this->testing = 1;
+
+            return;
+        }
+        if ($this->option('yes') || ! $this->input->isInteractive()) {
+            return;
+        }
+        $timings = new \PaulBonnette\ServerKit\Deploy\CheckTimings();
+        $project = \PaulBonnette\ServerKit\Project::path();
+        $time = fn (int $level) => ($t = $timings->estimate($project, "testing:{$level}")) !== null ? ' ('.\PaulBonnette\ServerKit\Deploy\CheckTimings::short($t).')' : '';
+        $choice = $this->pick('Testing', [
+            'skip' => 'Skip',
+            'light' => 'PHPStan and Pint only'.$time(1),
+            'full' => 'PHPStan, Pint and Laravel Tests'.$time(2),
+        ], 'full');
+        $this->testing = ['skip' => 0, 'light' => 1, 'full' => 2][$choice];
+    }
 
     /**
      * The server gets the branch as it is on origin. When this computer has more than that, a menu: look at it,
@@ -708,7 +753,6 @@ class DeployCommand extends Command
                 'show' => $left ? 'Show me the '.implode(' and ', $parts) : null,
                 'push' => $left ? ($changed > 0 ? (count($parts) > 1 ? 'Commit and push all of it' : 'Commit and push '.$parts[0]) : 'Push '.$parts[0]) : null,
                 'deploy' => 'Deploy'.($left ? " without {$them}" : ''),
-                'notests' => 'Deploy without the tests (PHPStan and Pint still run)',
             ], 'deploy');
             if ($choice === 'show') {
                 $this->showNotOnOrigin($commit, $base, $unpushed > 0, $changed > 0);
@@ -723,8 +767,6 @@ class DeployCommand extends Command
 
                 continue;
             }
-            $this->skipTestsHere = $choice === 'notests';
-
             return $commit;
         }
     }
