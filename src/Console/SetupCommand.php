@@ -221,9 +221,29 @@ class SetupCommand extends Command
                 return self::FAILURE;
             }
 
+            // The other web server is on this server (the type was changed, or it was the wrong one): say what happens, and ask.
+            $switch = false;
+            if ($app && $server->app === 'laravel' && ($web = Provision::webServer($server)) !== null) {
+                $other = $web === 'caddy' ? 'nginx' : 'caddy';
+                $have = self::pairs((string) $this->remote($master, $server, Provision::webServers(), quiet: true));
+                if (($have[$other] ?? 'no') !== 'no') {
+                    $label = ['caddy' => 'Caddy', 'nginx' => 'nginx'];
+                    $this->newLine();
+                    $this->line("<options=bold>Web server</>: this server runs {$label[$other]} ({$have[$other]}), but its type ({$server->type}) uses {$label[$web]}.");
+                    $this->line("  The new config for {$label[$web]} is made and tested first, while {$label[$other]} keeps serving. Then {$label[$other]} is stopped and removed and {$label[$web]} starts: a few seconds.");
+                    $this->line("  {$label[$other]}'s settings (and certificates) stay on the server, so a mistake can be undone: set the type back and run setup again.");
+                    if (! $this->go("Replace {$label[$other]} with {$label[$web]}?")) {
+                        $this->components->warn("Left as it is. To keep {$label[$other]}, run: composer server edit {$server->name} --type=".($other === 'caddy' ? 'laravel-caddy' : 'laravel-nginx'));
+
+                        return self::FAILURE;
+                    }
+                    $switch = true;
+                }
+            }
+
             if ($app) {
                 $role = match ($server->app) {
-                    'laravel' => Provision::laravel($server),
+                    'laravel' => Provision::laravel($server, $switch),
                     'vault' => \PaulBonnette\ServerKit\Setup\Vault::install($server),
                     default => Provision::python($server),
                 };

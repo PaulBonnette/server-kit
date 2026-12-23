@@ -212,8 +212,8 @@ class DeployCommand extends Command
             return self::FAILURE;
         }
 
-        // 6. Caddy (when it's the web server) serves the domain, which may have been given just now.
-        if ($server->app === 'laravel' && Provision::webServer($server) === 'caddy' && $this->remote($ssh, $server, Provision::caddy($server), timeout: 600) === null) {
+        // 6. The web server (Caddy or nginx) serves the domain, which may have been given just now.
+        if ($server->app === 'laravel' && in_array(Provision::webServer($server), ['caddy', 'nginx'], true) && $this->remote($ssh, $server, Provision::webServer($server) === 'nginx' ? Provision::nginx($server) : Provision::caddy($server), timeout: 900) === null) {
             return self::FAILURE;
         }
 
@@ -398,8 +398,9 @@ class DeployCommand extends Command
                 [$certificate, $what] = SiteCheck::fetchError($e->getMessage());
             }
 
-            if (! $certificate) {
-                $this->line("<fg=red>✗</> <options=bold>{$server->url}</> {$what}");
+            // nginx's certificate is made while setup and deploy run (certbot), so there is nothing to wait for.
+            if (! $certificate || Provision::webServer($server) === 'nginx') {
+                $this->line("<fg=red>✗</> <options=bold>{$server->url}</> {$what}".($certificate ? ': composer server health '.$server->name.' says why' : ''));
 
                 return false;
             }

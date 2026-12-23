@@ -26,7 +26,7 @@ class EditCommand extends Command
         {--user= : Log in as}
         {--port= : SSH port}
         {--url= : The site\'s domain, e.g. example.com ("-" to clear)}
-        {--type= : Its type (laravel-caddy, pi-python, pi-python-http, sftp-backup; planned: laravel-nginx)}
+        {--type= : Its type (laravel-caddy, laravel-nginx, pi-python, pi-python-http, sftp-backup)}
         {--tags= : Comma-separated tags ("-" to clear)}
         {--branch= : The branch deploy puts on it}
         {--identity= : SSH key file to log in with ("-" to clear)}
@@ -147,6 +147,9 @@ class EditCommand extends Command
             }
             $was = $current[$field] === '' ? '(none)' : $current[$field];
             $this->components->task(".env: {$field} {$was} → ".($value === '' ? '(none)' : $value), fn () => true);
+        }
+        if (isset($new['type']) && str_starts_with((string) $new['type'], 'laravel-') && $server->type !== $new['type'] && str_starts_with($server->type, 'laravel-')) {
+            $this->line("  The web server changes with the type: composer server setup {$name} asks first, tests the new config while the old web server keeps serving, then swaps them. The old one's settings stay on the server.");
         }
         if (isset($new['software'])) {
             $this->line("  Setup installs it: composer server setup {$name}. (Software taken out of this list stays installed.)");

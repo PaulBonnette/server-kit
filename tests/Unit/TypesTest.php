@@ -32,7 +32,9 @@ class TypesTest extends TestCase
     {
         $types = (require dirname(__DIR__, 2).'/config/server-kit.php')['types'];
 
-        return array_filter(self::types(), fn ($row) => ! ($types[$row[0]]['supported'] ?? true));
+        $rows = array_filter(self::types(), fn ($row) => ! ($types[$row[0]]['supported'] ?? true));
+
+        return $rows ?: ['every type is supported' => ['']];
     }
 
     protected function defineEnvironment($app): void
@@ -118,6 +120,9 @@ class TypesTest extends TestCase
     #[DataProvider('unsupportedTypes')]
     public function test_setup_and_deploy_refuse_a_type_that_isnt_supported_yet(string $type): void
     {
+        if ($type === '') {
+            $this->markTestSkipped('Every type is supported now.');
+        }
         $name = $this->serverOf($type);
 
         $this->artisan('server:setup', ['server-name' => $name, '--yes' => true])

@@ -54,6 +54,7 @@ class Caddy extends Check
         echo "state=\$(bus systemctl is-active caddy 2>/dev/null)"
         echo "restart=\$(bus systemctl show -p Restart --value caddy 2>/dev/null)"
         echo "now=\$(date +%s)"
+        command -v nginx >/dev/null && echo "other=\$(bus systemctl is-active nginx 2>/dev/null)" || echo "other=no"
         {$dns}
         [ -n "{$names}" ] || exit 0
         echo "access_log=\$(cat /etc/caddy/Caddyfile /etc/caddy/sites/*.caddy 2>/dev/null | grep -c 'output file /var/log/caddy/access.log' || true)"
@@ -91,6 +92,9 @@ class Caddy extends Check
         }
 
         $results = [];
+        if (($p['other'] ?? 'no') === 'active') {
+            $results[] = Result::fail('nginx is running too, on a server whose type uses Caddy')->withHint($hint.' (it asks before replacing nginx)');
+        }
         if (in_array($p['restart'] ?? '', ['', 'no'], true)) {
             $results[] = Result::warn("systemd won't restart Caddy if it stops")->withHint($hint);
         }

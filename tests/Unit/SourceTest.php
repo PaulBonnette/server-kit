@@ -231,8 +231,14 @@ class SourceTest extends TestCase
         $etc = sys_get_temp_dir().'/server-kit-etc-'.getmypid();
         @mkdir("{$etc}/caddy/sites", 0777, true);
         @mkdir("{$etc}/nginx/sites-enabled", 0777, true);
+        // The script only looks at a web server that is installed: pretend both are.
+        @mkdir("{$etc}/bin", 0777, true);
+        foreach (['caddy', 'nginx'] as $web) {
+            file_put_contents("{$etc}/bin/{$web}", "#!/bin/sh\n");
+            chmod("{$etc}/bin/{$web}", 0755);
+        }
         $run = function () use ($script, $etc): array {
-            $p = new \Symfony\Component\Process\Process(['bash', '-c', str_replace(['/etc/', 'sudo -n '], ["{$etc}/", ''], $script)]);
+            $p = new \Symfony\Component\Process\Process(['bash', '-c', str_replace(['/etc/', 'sudo -n '], ["{$etc}/", ''], $script)], null, ['PATH' => "{$etc}/bin:".getenv('PATH')]);
             $p->run();
 
             return [$p->getExitCode(), $p->getOutput()];

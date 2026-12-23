@@ -193,7 +193,7 @@ class ProvisionTest extends TestCase
             Provision::firewallStatus(), Provision::firewallOff(), Provision::ufw(), Provision::storagePermissions($this->server(['path' => '/var/www/app'])), Provision::commands(['asroot true'], 'done'),
             (new Services)->command($laravel),
             $this->caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), fn () => ['203.0.113.9']), Provision::caddy($laravel),
-            Provision::nginx(), Provision::laravel($this->server(['path' => '/var/www/app'], ['standards.services' => ['cron']])),
+            Provision::nginx($this->server(['type' => 'laravel-nginx', 'path' => '/var/www/app', 'url' => 'example.com', 'dns' => 'cloudflare', 'dns_token' => str_repeat('a', 40)])), Provision::laravel($this->server(['path' => '/var/www/app'], ['standards.services' => ['cron']])),
             (new Caddy)->command($this->server(['url' => 'https://example.com'])), (new Caddy)->command($laravel),
         ] as $script) {
             $file = tempnam(sys_get_temp_dir(), 'sk');
@@ -284,7 +284,7 @@ class ProvisionTest extends TestCase
     public function test_caddy_keeps_an_access_log_for_two_weeks(): void
     {
         $here = fn () => ['203.0.113.9'];
-        $script = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), $here);
+        $script = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']));
 
         $this->assertStringContainsString("output file /var/log/caddy/access.log {\nroll_disabled", str_replace("\t", '', $script));
         $this->assertStringContainsString('format json', $script);
@@ -293,10 +293,10 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString("maxage 14\n", str_replace("\t", '', $script));
         $this->assertStringContainsString('/etc/logrotate.d/server-kit-caddy', $script);
 
-        $week = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['app.access_log' => ['keep_days' => 7]]), $here);
+        $week = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['app.access_log' => ['keep_days' => 7]]));
         $this->assertStringContainsString("rotate 7\n", str_replace("\t", '', $week));
 
-        $off = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['app.access_log' => null]), $here);
+        $off = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['app.access_log' => null]));
         $this->assertStringNotContainsString('access.log', $off);
         $this->assertNull(Provision::accessLogDays($this->server(config: ['app.access_log' => null])));
     }
@@ -316,7 +316,7 @@ class ProvisionTest extends TestCase
     public function test_caddy_serves_the_domain_over_443_and_port_80_only_redirects(): void
     {
         $here = fn () => ['203.0.113.9'];
-        $script = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']), $here);
+        $script = Provision::caddy($this->server(['path' => '/var/www/app', 'url' => 'https://example.com']));
 
         $this->assertStringContainsString("\nexample.com {", $script);
         $this->assertStringContainsString('disable_http_challenge', $script);
@@ -335,10 +335,10 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString('caddy validate', $script, 'a broken Caddyfile is never installed');
         $this->assertStringContainsString("@otherPhp {\n\t\tpath *.php\n\t\tnot path /index.php\n\t}\n\trespond @otherPhp 404\n\tphp_fastcgi", $script, 'an uploaded .php never runs: only index.php');
 
-        $none = Provision::caddy($this->server(['path' => '/var/www/app']), $here);
+        $none = Provision::caddy($this->server(['path' => '/var/www/app']));
         $this->assertStringNotContainsString('php_fastcgi', $none, 'no domain: no site');
 
-        $bad = Provision::caddy($this->server(['path' => "/var/www/a'pp", 'url' => 'https://example.com']), $here);
+        $bad = Provision::caddy($this->server(['path' => "/var/www/a'pp", 'url' => 'https://example.com']));
         $this->assertStringContainsString('error=', $bad);
     }
 
@@ -419,7 +419,7 @@ class ProvisionTest extends TestCase
             Provision::summary($this->server(['path' => '/var/www/app'], ['app.access_log' => null])), 'no log: no GoAccess');
 
         $nginx = Provision::summary($this->server(config: ['standards.services' => ['nginx'], 'standards.node' => '24', 'app.scheduler' => false]));
-        $this->assertStringStartsWith('nginx with its default site', $nginx[0]);
+        $this->assertStringStartsWith('nginx, serving nothing until', $nginx[0]);
         $this->assertSame('Composer, Node and npm', $nginx[2]);
         $this->assertStringStartsWith('app folder /var/www/', $nginx[4]);
 

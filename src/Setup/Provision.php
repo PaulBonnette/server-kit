@@ -36,11 +36,19 @@ final class Provision
      * variable its token is given to Caddy in.
      */
     public const DNS_PROVIDERS = [
-        'cloudflare' => ['name' => 'Cloudflare', 'module' => 'dns.providers.cloudflare', 'package' => 'github.com/caddy-dns/cloudflare', 'variable' => 'CLOUDFLARE_API_TOKEN'],
+        'cloudflare' => ['name' => 'Cloudflare', 'module' => 'dns.providers.cloudflare', 'package' => 'github.com/caddy-dns/cloudflare', 'variable' => 'CLOUDFLARE_API_TOKEN',
+            // nginx has no plugins: certbot makes the certificate, with this package, this option prefix and this line in its credentials file.
+            'certbot_package' => 'python3-certbot-dns-cloudflare', 'certbot_option' => 'dns-cloudflare', 'certbot_key' => 'dns_cloudflare_api_token'],
     ];
 
     /** Where the token is kept on the server: readable only by root and Caddy. */
     public const DNS_TOKEN_FILE = '/etc/caddy/dns.env';
+
+    /** nginx's token file for a provider: certbot reads it as root, so only root may. */
+    public static function certbotCredentials(string $provider): string
+    {
+        return "/etc/letsencrypt/server-kit-{$provider}.ini";
+    }
 
     private const PRELUDE = <<<'SH'
     set -e
@@ -180,7 +188,7 @@ final class Provision
     }
 
     /** The web server (see webServer()), PHP-FPM with the configured extensions, Composer, optional Node, the app folder and the scheduler. */
-    public static function laravel(Server $server): string
+    public static function laravel(Server $server, bool $switch = false): string
     {
         $packages = array_map(fn ($p) => escapeshellarg($p), self::phpPackages($server));
         $packageList = implode(' ', $packages);
@@ -264,8 +272,8 @@ final class Provision
         {$node}
         {$app}
         SH."\n".match (self::webServer($server)) {
-            'caddy' => self::caddy($server),
-            'nginx' => self::nginx(),
+            'caddy' => self::caddy($server, $switch),
+            'nginx' => self::nginx($server, $switch),
             default => "echo 'step=no web server: neither caddy nor nginx is in the services of its type'\n",
         };
     }
@@ -317,7 +325,9 @@ final class Provision
                 ? 'Caddy serving '.self::siteUrl($server).' once its DNS points here'.(self::alias($host) !== null && self::sitePort($server) === 443 ? ' (and '.self::alias($host).' too, if it does)' : '')
                     .(self::sitePort($server) === 80 ? ': plain http, no certificate' : (self::dnsChallenge($server) !== null ? ": certificate through ".self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS, renews itself" : ': certificate over port 443, renews itself').($server->setting('app.http_redirect', true) && self::sitePort($server) === 443 ? '; port 80 only redirects to https' : ''))
                 : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder",
-            'nginx' => 'nginx with its default site (no HTTPS: that comes with caddy in the services of its type)',
+            'nginx' => $host !== '' && $server->path !== null
+                ? 'nginx serving '.self::siteUrl($server).', HTTPS only (port 443): certificate through '.(self::dnsChallenge($server) !== null ? self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS" : 'a DNS provider (set SERVER_KIT_n_DNS)').', renewed by certbot'
+                : "nginx, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder",
             default => 'no web server (neither caddy nor nginx is in the services of its type)',
         };
         $extensions = array_map(fn ($p) => preg_replace('/^php-/', '', $p), self::phpPackages($server));
@@ -389,13 +399,310 @@ final class Provision
         return null;
     }
 
-    /** nginx with its default site (no HTTPS: that comes with Caddy). */
-    public static function nginx(): string
+    /** The other web server: what a server of this one's type must not be running. */
+    private static function otherWeb(string $web): string
+    {
+        return $web === 'caddy' ? 'nginx' : 'caddy';
+    }
+
+    /** Read-only: is each web server installed here, and is it running? caddy=active|installed|no, nginx=... */
+    public static function webServers(): string
     {
         return self::PRELUDE.<<<'SH'
+        for w in caddy nginx; do
+          if dpkg-query -W -f='${Status}' "$w" 2>/dev/null | grep -q 'install ok installed'; then
+            if systemctl is-active -q "$w" 2>/dev/null; then echo "$w=active"; else echo "$w=installed"; fi
+          else echo "$w=no"; fi
+        done
+        SH."\n";
+    }
+
+    /**
+     * The start of a web server's script. The other web server is still there?
+     *  - setup said yes to switching ($switch): packages are installed without starting (policy-rc.d), so
+     *    the old one keeps serving until the new one's config has passed its own test; self::handover() then swaps them.
+     *  - no: if the other one is running, stop here and say how to switch. A removed one leaves nothing in the way.
+     */
+    private static function switchGuard(Server $server, string $web, bool $switch): string
+    {
+        $other = self::otherWeb($web);
+        $name = ['caddy' => 'Caddy', 'nginx' => 'nginx'];
+        $keepType = $web === 'nginx' ? 'laravel-caddy' : 'laravel-nginx';
+        $start = <<<SH
+        other_installed=no
+        if dpkg-query -W -f='\${Status}' {$other} 2>/dev/null | grep -q 'install ok installed'; then other_installed=yes; fi
+        SH;
+        if (! $switch) {
+            return $start."\nif [ \"\$other_installed\" = yes ] && systemctl is-active -q {$other}; then echo \"error=this server runs {$name[$other]}, but its type ({$server->type}) is a {$name[$web]} server. To switch it: composer server setup {$server->name} (it asks first, and keeps {$name[$other]}'s settings). To keep {$name[$other]} instead: composer server edit {$server->name} --type={$keepType}\"; exit 1; fi\n";
+        }
+
+        return $start."\nif [ \"\$other_installed\" = yes ]; then\n"
+            ."  # Nothing is started while packages are installed: the old web server keeps its ports until the new one is ready.\n"
+            ."  printf '#!/bin/sh\\nexit 101\\n' | asroot tee /usr/sbin/policy-rc.d >/dev/null; asroot chmod 755 /usr/sbin/policy-rc.d\n"
+            ."  trap 'asroot rm -f /usr/sbin/policy-rc.d' EXIT\n"
+            ."fi\n";
+    }
+
+    /** Just before the new web server starts: the old one stops, is removed and its settings stay. */
+    private static function handover(Server $server, string $web, bool $switch): string
+    {
+        if (! $switch) {
+            return '';
+        }
+        $other = self::otherWeb($web);
+        $label = $other === 'caddy' ? 'Caddy' : 'nginx';
+        $folder = $other === 'caddy' ? '/etc/caddy' : '/etc/nginx';
+        $undo = $other === 'caddy' ? <<<'SH'
+          # Setup replaced Debian's Caddy with one that has the DNS plugin: put the original back first.
+          if [ -e /usr/bin/caddy.default ]; then
+            asroot update-alternatives --remove-all caddy >/dev/null 2>&1 || true
+            asroot rm -f /usr/bin/caddy.custom
+            asroot dpkg-divert --remove --rename /usr/bin/caddy >/dev/null 2>&1 || true
+          fi
+        SH : <<<'SH'
+          asroot systemctl disable --now certbot.timer >/dev/null 2>&1 || true
+        SH;
+        $note = $other === 'caddy' ? ' and its certificates in /var/lib/caddy' : '';
+
+        return <<<SH
+        if [ "\$other_installed" = yes ]; then
+          asroot systemctl disable --now {$other} >/dev/null 2>&1 || true
+        {$undo}
+          apt_get remove {$other} >/dev/null
+          asroot rm -f /usr/sbin/policy-rc.d
+          echo "step={$label} stopped and removed. Its settings stay in {$folder}{$note}: to bring it back, set the type of {$server->name} to its old one and run setup. To delete them for good: sudo apt-get purge {$other}"
+        fi
+
+        SH."\n";
+    }
+
+    /**
+     * nginx serves the app over HTTPS only (port 443). Its certificate comes from Let's Encrypt through
+     * the DNS provider (certbot with the provider's plugin), so no port but 443 is ever open, and certbot's
+     * timer renews it and reloads nginx. Each app is one file, /etc/nginx/conf.d/server-kit-NAME.conf.
+     * The config is tested (nginx -t) before it is used: a bad one is put back as it was. Safe to run again.
+     */
+    public static function nginx(Server $server, bool $switch = false): string
+    {
+        $host = self::siteHost($server);
+        $path = (string) $server->path;
+        $challenge = self::dnsChallenge($server);
+        $guard = self::switchGuard($server, 'nginx', $switch);
+        $handover = self::handover($server, 'nginx', $switch);
+        $hook = <<<'SH'
+        hook=/etc/letsencrypt/renewal-hooks/deploy/server-kit-nginx
+        want=$(printf '#!/bin/sh\n# Written by server-kit: nginx takes up a renewed certificate.\nsystemctl is-active -q nginx && systemctl reload nginx || true')
+        if [ "$(cat $hook 2>/dev/null)" != "$want" ]; then
+          asroot install -d /etc/letsencrypt/renewal-hooks/deploy
+          printf '%s\n' "$want" | asroot tee $hook >/dev/null; asroot chmod 755 $hook
+        fi
+        SH;
+        $common = <<<SH
+        {$guard}
         apt_get install --no-install-recommends nginx >/dev/null
-        asroot systemctl enable --now nginx >/dev/null 2>&1
-        echo "step=nginx installed (default site, no HTTPS: list caddy in the services of its type for certificates)"
+        restart=no
+        reload=no
+
+        # systemd starts nginx again if it stops.
+        dropin=/etc/systemd/system/nginx.service.d/server-kit.conf
+        want=\$(printf '[Service]\\nRestart=on-failure\\nRestartSec=5s')
+        if [ "\$(cat \$dropin 2>/dev/null)" != "\$want" ]; then
+          asroot install -d /etc/systemd/system/nginx.service.d
+          printf '%s\\n' "\$want" | asroot tee \$dropin >/dev/null
+          asroot systemctl daemon-reload
+          restart=yes
+        fi
+        echo "step=nginx installed, restarted by systemd if it stops"
+
+        # Ubuntu's own "welcome" site (port 80, which is closed) goes. Its file stays in sites-available.
+        if [ -L /etc/nginx/sites-enabled/default ]; then asroot rm -f /etc/nginx/sites-enabled/default; reload=yes; echo "step=nginx's default welcome site switched off (it stays in /etc/nginx/sites-available)"; fi
+        SH;
+
+        if ($host === '' || $path === '') {
+            $missing = implode(' and ', array_filter([$host === '' ? 'no domain' : null, $path === '' ? 'no app folder' : null]));
+            $fix = $host === '' ? " (composer server edit {$server->name} --url=example.com)" : '';
+
+            $idleText = escapeshellarg("step=nginx running, serving nothing yet: {$missing}{$fix}");
+
+            return self::PRELUDE.$common."\n".$handover.<<<SH
+            asroot systemctl enable nginx >/dev/null 2>&1
+            if [ "\$restart" = yes ] || ! systemctl is-active -q nginx; then asroot systemctl restart nginx; elif [ "\$reload" = yes ]; then asroot systemctl reload nginx; fi
+            echo {$idleText}
+
+            SH;
+        }
+        if (! preg_match('/^[a-z0-9.-]+$/', $host) || ! preg_match('#^/[A-Za-z0-9._/-]*$#', $path)) {
+            return self::PRELUDE."echo 'error=the domain or app folder has characters nginx config can'\\''t take: use letters, digits, dots, dashes (and / in the folder)'; exit 1\n";
+        }
+        if ($challenge === null) {
+            return self::PRELUDE."echo ".escapeshellarg("error={$server->name} is an nginx server, and nginx gets certificates only through a DNS provider: composer server edit {$server->name} --dns=cloudflare --dns-token=THE_TOKEN")."; exit 1\n";
+        }
+
+        $provider = self::DNS_PROVIDERS[$challenge];
+        [$dns, $found] = Dns::check($host, $server);
+        $dnsStep = 'step='.($found === []
+            ? "{$host} has no DNS record yet: add an A record for it ({$server->host}, or the address people reach it at). The certificate doesn't need one"
+            : "{$host} → ".implode(', ', $found)." (its certificate comes through {$provider['name']}'s DNS: where it points doesn't matter to that)");
+
+        // The www. name joins the site and its certificate only when its DNS already points where the domain's does.
+        $names = [$host];
+        $wwwStep = '';
+        $alias = self::alias($host);
+        if ($alias !== null) {
+            $addresses = Dns::resolve($host) ?? [];
+            if ($addresses !== [] && array_intersect($addresses, Dns::resolve($alias) ?? []) !== []) {
+                $names[] = $alias;
+                $wwwStep = "step={$alias} redirects to {$host}";
+            } else {
+                $wwwStep = "step={$alias} left out: its DNS doesn't point to the same address as {$host} yet. Add a CNAME {$alias} → {$host}, then deploy again";
+            }
+        }
+        [$upload, $post] = self::uploadLimits($server);
+        $domains = implode(' ', array_map(fn ($n) => '-d '.escapeshellarg($n), $names));
+        $cert = escapeshellarg("/etc/letsencrypt/live/{$host}");
+        $credentials = self::certbotCredentials($challenge);
+        $package = escapeshellarg($provider['certbot_package']);
+        $token = escapeshellarg("{$provider['certbot_key']} = ".$server->setting('app.dns_token')."\n");
+        $conflict = self::siteConflictScript($server);
+        $hostArg = escapeshellarg($host);
+        $siteName = escapeshellarg("/etc/nginx/conf.d/server-kit-{$server->name}.conf");
+        $security = [
+            'Strict-Transport-Security' => 'max-age=31536000',
+            'Referrer-Policy' => 'strict-origin-when-cross-origin',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options' => 'SAMEORIGIN',
+            'Content-Security-Policy' => "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+        ];
+        $headers = '';
+        foreach ($security as $header => $value) {
+            $headers .= "    add_header {$header} \"{$value}\" always;\n";
+        }
+        $serverNames = implode(' ', $names);
+        $redirect = '';
+        $site = <<<NGINX
+        # Written by server-kit for {$server->name} (setup and deploy): changes here are replaced.
+        server {
+            listen 443 ssl;
+            listen [::]:443 ssl;
+            __H2__
+            server_name {$host};
+            root __ROOT__;
+            index index.php;
+            server_tokens off;
+
+            ssl_certificate /etc/letsencrypt/live/{$host}/fullchain.pem;
+            ssl_certificate_key /etc/letsencrypt/live/{$host}/privkey.pem;
+            ssl_protocols TLSv1.2 TLSv1.3;
+            ssl_session_cache shared:SSL:10m;
+            ssl_session_timeout 1d;
+            ssl_session_tickets off;
+
+        {$headers}
+            client_max_body_size {$post};
+            gzip on;
+            gzip_types text/plain text/css application/json application/javascript text/xml application/xml image/svg+xml;
+
+            # Dotfiles (.env, .git) are never served; Let's Encrypt's own folder is not used here.
+            location ~ /\.(?!well-known) { deny all; }
+
+            location / { try_files \$uri \$uri/ /index.php?\$query_string; }
+
+            # Only Laravel's front controller runs: a .php anywhere else (an upload in storage) never does.
+            location = /index.php {
+                include fastcgi_params;
+                fastcgi_param SCRIPT_FILENAME \$realpath_root\$fastcgi_script_name;
+                fastcgi_param DOCUMENT_ROOT \$realpath_root;
+                fastcgi_pass unix:__SOCK__;
+            }
+            location ~ \.php\$ { return 404; }
+        }
+
+        NGINX;
+        if (count($names) > 1) {
+            $site .= <<<NGINX
+
+            server {
+                listen 443 ssl;
+                listen [::]:443 ssl;
+                __H2__
+                server_name {$alias};
+                ssl_certificate /etc/letsencrypt/live/{$host}/fullchain.pem;
+                ssl_certificate_key /etc/letsencrypt/live/{$host}/privkey.pem;
+                ssl_protocols TLSv1.2 TLSv1.3;
+                add_header Strict-Transport-Security "max-age=31536000" always;
+                return 301 https://{$host}\$request_uri;
+            }
+
+            NGINX;
+        }
+        $siteFile = escapeshellarg($site);
+        $appPath = escapeshellarg($path);
+        $dnsStep = 'echo '.escapeshellarg($dnsStep);
+        $wwwStep = $wwwStep !== '' ? 'echo '.escapeshellarg($wwwStep) : '';
+        $domainsShown = escapeshellarg($serverNames);
+        $summary = "step=nginx serves https://{$host} from \$root (certificate from Let's Encrypt through {$provider['name']}'s DNS, no inbound port but 443, renewed by certbot)";
+
+        return self::PRELUDE.$common.<<<SH
+
+        # Certificates: certbot with the DNS provider's plugin, and its timer.
+        apt_get install --no-install-recommends certbot {$package} >/dev/null
+        cred={$credentials}
+        newcred=\$(mktemp)
+        printf '%s' {$token} > "\$newcred"
+        if ! asroot cmp -s "\$newcred" "\$cred" 2>/dev/null || [ "\$(asroot stat -c '%a %U:%G' "\$cred" 2>/dev/null)" != "600 root:root" ]; then
+          asroot install -m 600 -o root -g root "\$newcred" "\$cred"
+          echo "step=the {$provider['name']} token is in \$cred (only root can read it)"
+        fi
+        rm -f "\$newcred"
+        {$hook}
+        asroot systemctl enable --now certbot.timer >/dev/null 2>&1 || echo "step=! certbot's renewal timer couldn't be started: composer server run --server={$server->name} -- sudo systemctl status certbot.timer"
+        if ! out=\$(asroot certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --{$provider['certbot_option']} --{$provider['certbot_option']}-credentials "\$cred" --{$provider['certbot_option']}-propagation-seconds 30 --cert-name {$hostArg} --keep-until-expiring --expand {$domains} 2>&1); then
+          echo "error=couldn't get a certificate for {$serverNames} through {$provider['name']}'s DNS: \$(printf '%s' "\$out" | grep -vE '^[[:space:]]*\$' | tail -3 | tr '\\n' ' ' | cut -c1-400). Check the token (it must be allowed to edit the domain's zone), then run this again"
+          exit 1
+        fi
+        case "\$out" in *"not yet due for renewal"*) echo "step=certificate for {$serverNames} is in place" ;; *"Successfully received"*|*"Congratulations"*) echo "step=certificate for {$serverNames} received from Let's Encrypt" ;; esac
+
+        app={$appPath}
+        root="\$app/public"
+        if [ -L "\$app/current" ]; then root="\$app/current/public"; fi
+        sock=\$(ls /run/php/php*-fpm.sock 2>/dev/null | grep -v '/php-fpm.sock\$' | sort -V | tail -1)
+        if [ -z "\$sock" ]; then echo "error=no PHP-FPM socket in /run/php"; exit 1; fi
+        {$conflict}
+
+        # This app's site file; the config is tested before it is used.
+        site={$siteName}
+        version=\$(nginx -v 2>&1 | sed 's/.*nginx\\///; s/[^0-9.].*//')
+        if dpkg --compare-versions "\$version" ge 1.25.1; then h2='http2 on;'; else h2='# (this nginx puts http2 on the listen line)'; fi
+        newsite=\$(mktemp); oldsite=\$(mktemp)
+        printf '%s' {$siteFile} | sed -e "s|__ROOT__|\$root|" -e "s|__SOCK__|\$sock|" -e "s|__H2__|\$h2|" > "\$newsite"
+        if [ "\$h2" != 'http2 on;' ]; then sed -i 's|listen 443 ssl;|listen 443 ssl http2;|; s|listen \\[::\\]:443 ssl;|listen [::]:443 ssl http2;|' "\$newsite"; fi
+        chmod 644 "\$newsite"
+        had=no; if [ -f "\$site" ]; then asroot cp "\$site" "\$oldsite"; had=yes; fi
+        if ! asroot cmp -s "\$newsite" "\$site" 2>/dev/null; then
+          asroot install -m 644 "\$newsite" "\$site"
+          if ! out=\$(asroot nginx -t 2>&1); then
+            if [ "\$had" = yes ]; then asroot install -m 644 "\$oldsite" "\$site"; else asroot rm -f "\$site"; fi
+            rm -f "\$newsite" "\$oldsite"
+            echo "error=the new nginx config is not valid, the old one was kept: \$(printf '%s' "\$out" | grep -E 'emerg|error' | head -1 | cut -c1-300)"
+            exit 1
+          fi
+          reload=yes
+        elif ! out=\$(asroot nginx -t 2>&1); then
+          rm -f "\$newsite" "\$oldsite"
+          echo "error=nginx's config is not valid: \$(printf '%s' "\$out" | grep -E 'emerg|error' | head -1 | cut -c1-300)"
+          exit 1
+        fi
+        rm -f "\$newsite" "\$oldsite"
+        {$handover}
+        asroot systemctl enable nginx >/dev/null 2>&1
+        if [ "\$restart" = yes ] || ! systemctl is-active -q nginx; then asroot systemctl restart nginx
+        elif [ "\$reload" = yes ]; then asroot systemctl reload nginx
+        fi
+        sleep 1
+        if ! systemctl is-active -q nginx; then echo "error=nginx did not start: \$(asroot journalctl -u nginx -n 1 --no-pager -o cat 2>/dev/null)"; exit 1; fi
+        echo "{$summary}"
+        {$dnsStep}
+        {$wwwStep}
 
         SH;
     }
@@ -417,7 +724,7 @@ final class Provision
      * redirecting to it; a www. domain gets the bare one. Only when DNS already
      * points that name at the same address, for the same reason.
      */
-    public static function caddy(Server $server): string
+    public static function caddy(Server $server, bool $switch = false): string
     {
         $host = self::siteHost($server);
         $path = (string) $server->path;
@@ -570,7 +877,11 @@ final class Provision
         SH;
         $logSetup = $keep === null ? '' : self::accessLogSetup($keep);
 
+        $guard = self::switchGuard($server, 'caddy', $switch);
+        $handover = self::handover($server, 'caddy', $switch);
+
         return self::PRELUDE.<<<SH
+        {$guard}
         command -v caddy >/dev/null || apt_get install --no-install-recommends caddy >/dev/null
         restart=no
         reload=no
@@ -632,6 +943,7 @@ final class Provision
           echo "step=no certificate for "{$hostArg}" yet: Caddy restarted so it asks Let's Encrypt now"
         fi
 
+        {$handover}
         asroot systemctl enable caddy >/dev/null 2>&1
         # A new group or unit setting needs a restart; a new Caddyfile only a reload (no dropped connections).
         if [ "\$restart" = yes ] || ! systemctl is-active -q caddy; then asroot systemctl restart caddy
@@ -1111,7 +1423,7 @@ final class Provision
             return '';
         }
         $script = <<<'SH'
-        host=__HOST__; port=__PORT__; own=__OWN__; me=__ME__
+        host=__HOST__; port=__PORT__; own=__OWN__; nginxown=__NGINXOWN__; me=__ME__
         other=
         covers() {
           awk -v host="$host" -v port="$port" '
@@ -1126,15 +1438,19 @@ final class Provision
             }
             END { exit found ? 0 : 1 }' "$1"
         }
-        for f in /etc/caddy/sites/*.caddy; do
-          [ -f "$f" ] && [ "$f" != "$own" ] && covers "$f" && { other="$f"; break; }
-        done
+        # Only a web server that is installed counts: what a removed one left behind is just its settings.
+        if command -v caddy >/dev/null; then
+          for f in /etc/caddy/sites/*.caddy; do
+            [ -f "$f" ] && [ "$f" != "$own" ] && covers "$f" && { other="$f"; break; }
+          done
+        fi
         # A Caddyfile that isn't ours (ours only imports the site files).
         main=/etc/caddy/Caddyfile
-        if [ -z "$other" ] && [ -f "$main" ] && ! grep -q 'Written by server-kit' "$main" && covers "$main"; then other="$main"; fi
-        if [ -z "$other" ]; then
+        if [ -z "$other" ] && command -v caddy >/dev/null && [ -f "$main" ] && ! grep -q 'Written by server-kit' "$main" && covers "$main"; then other="$main"; fi
+        if [ -z "$other" ] && command -v nginx >/dev/null; then
           for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
             [ -f "$f" ] || continue
+            [ "$f" = "$nginxown" ] && continue
             conf=$(grep -v '^[[:space:]]*#' "$f")
             if printf '%s\n' "$conf" | grep -qE "server_name[^;]*[[:space:]]$host[[:space:];]" && printf '%s\n' "$conf" | grep -qE "listen[^;]*\b$port\b"; then other="$f"; break; fi
           done
@@ -1142,6 +1458,9 @@ final class Provision
         if [ -n "$other" ]; then
           shown="$host"; [ "$port" = 443 ] || shown="$host:$port"
           case "$other" in
+            /etc/nginx/conf.d/server-kit-*.conf)
+              name=$(basename "$other" .conf); name=${name#server-kit-}
+              echo "error=$shown is already served by '$name' on this server ($other). If you changed SERVER_KIT_n_ALIAS in .env, change it back to $name. To drop the old site instead: composer server run --server=$me -- sudo rm $other   then run this again" ;;
             /etc/caddy/sites/*)
               name=$(basename "$other" .caddy)
               echo "error=$shown is already served by '$name' on this server ($other). If you changed SERVER_KIT_n_ALIAS in .env, change it back to $name. To drop the old site instead: composer server run --server=$me -- sudo rm $other   then run this again" ;;
@@ -1155,6 +1474,7 @@ final class Provision
             '__HOST__' => escapeshellarg($host),
             '__PORT__' => escapeshellarg((string) self::sitePort($server)),
             '__OWN__' => escapeshellarg("/etc/caddy/sites/{$server->name}.caddy"),
+            '__NGINXOWN__' => escapeshellarg("/etc/nginx/conf.d/server-kit-{$server->name}.conf"),
             '__ME__' => escapeshellarg($server->name),
         ])."\n";
     }
@@ -1207,7 +1527,7 @@ final class Provision
         $same = array_filter($all, fn (Server $o) => $o->name !== $server->name && $o->host === $server->host && $o->app === 'laravel');
         foreach ($same as $other) {
             if (self::dnsChallenge($other) !== null && self::dnsChallenge($server) !== null && $other->setting('app.dns_token') !== $server->setting('app.dns_token')) {
-                return "{$server->name} and {$other->name} are both on {$server->host} but have different DNS tokens, and Caddy there has one. Give both the same token (one that can edit the zones of both domains): composer server edit {$server->name} --dns-token=THE_TOKEN";
+                return "{$server->name} and {$other->name} are both on {$server->host} but have different DNS tokens, and the web server there keeps one. Give both the same token (one that can edit the zones of both domains): composer server edit {$server->name} --dns-token=THE_TOKEN";
             }
             if ($other->path !== null && $other->path === $server->path) {
                 return "{$server->name} and {$other->name} would both put their app in {$server->path}: their sources have the same name. Rename one project, or use a different folder name for the copy.";
@@ -1216,8 +1536,16 @@ final class Provision
                 return "{$server->name} and {$other->name} are both {$mine['host']} on port {$port}. Give one a different :PORT at the end of its SERVER_KIT_n_SOURCE (443 if none).";
             }
         }
-        if (self::webServer($server) === 'nginx' && $port !== 443) {
-            return "{$server->name} is a nginx server: it serves port 443 only for now. Remove :{$port} from its SERVER_KIT_n_SOURCE.";
+        if (self::webServer($server) === 'nginx') {
+            if ($port !== 443) {
+                return "{$server->name} is an nginx server: it serves port 443 only. Remove :{$port} from its SERVER_KIT_n_SOURCE.";
+            }
+            if (self::siteHost($server) !== '' && self::dnsChallenge($server) === null) {
+                return "{$server->name} is an nginx server, and nginx gets certificates only through a DNS provider (so that no port but 443 is open). Run: composer server edit {$server->name} --dns=cloudflare --dns-token=THE_TOKEN";
+            }
+        }
+        if (self::webServer($server) === 'caddy' && in_array('nginx-mainline', (array) $server->setting('software_use', []), true)) {
+            return "{$server->name} is a Caddy server, and the nginx-mainline software recipe would put nginx beside it: both want port 443. Take it out (composer server edit {$server->name} --software=...), or make this a laravel-nginx server.";
         }
         if ($port !== 443 && $port !== 80 && self::siteHost($server) !== '' && self::dnsChallenge($server) === null) {
             foreach ([$server, ...$same] as $o) {

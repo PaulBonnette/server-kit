@@ -28,7 +28,7 @@ return [
     | config --all). A server's type is SERVER_KIT_n_TYPE in .env.
     |
     |   laravel-caddy   supported          Laravel behind Caddy over HTTPS: medium to heavy load websites
-    |   laravel-nginx   not yet supported  Laravel behind nginx: high-volume websites
+    |   laravel-nginx   supported          Laravel behind nginx over HTTPS (port 443 only, certificates through DNS): high-volume websites
     |   pi-python       supported          Python on a Raspberry Pi: sensors that push data out, no port open but SSH
     |   pi-python-http  supported          Python on a Raspberry Pi with a browser page on port 80 (for your SSH_FROM addresses)
     |   sftp-backup     supported          A backup vault: other servers push backups to it over SFTP; it keeps them and rotates them, and nothing can delete them from outside

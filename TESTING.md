@@ -168,3 +168,15 @@ By hand on a droplet:
 2. `composer server health NAME`: the `software` line is Pass. Set `SERVER_KIT_n_IBMI_HOST` to an address that doesn't answer: Fail, saying so.
 3. A pinned file with the wrong `sha256` in `config/server-kit.php`: setup stops with "the file downloaded is not the one pinned" and installs nothing.
 4. Addresses in the recipes were checked in December 2026. Check again before relying on a recipe: the Redis key answered 403 to a script once (a browser may be fine), MySQL's `mysql-8.4-lts` suite and Datadog's key are as the vendors document them but were not installed here.
+
+## nginx and the web server switch
+
+The unit tests (`tests/Unit/NginxTest.php`) check the scripts (`bash -n`), that the token is written once and only to a root-only file, that the other web server is never touched without the switch, that it is removed only after `nginx -t` passed, and the health check.
+
+The scripts were run in a fresh Ubuntu 26.04 container with real nginx, Caddy and PHP-FPM, and a stand-in `systemctl` and `certbot` (the container has no systemd, and certbot can't reach Cloudflare): Caddy serving → setup without the switch refuses and says how to switch → with the switch, nginx is tested, Caddy is removed (settings kept, `deinstall ok config-files`) and nginx serves PHP over HTTPS on 443 only (`/x.php` 404, `/.env` 403, security headers, nothing on port 80) → the same back to Caddy, nginx's site file kept. That run found a real bug (a duplicate `server_tokens`) which left Caddy serving, as designed.
+
+Not run for real: certbot against Cloudflare, certbot's renewal timer and deploy hook, nginx under systemd. By hand on a droplet with a Cloudflare zone:
+
+1. `SERVER_KIT_n_TYPE=laravel-nginx`, `_DNS=cloudflare`, `_DNS_TOKEN=...`, then `composer server setup NAME`. The certificate is received, the site answers over HTTPS with no browser warning, and `ufw status` shows 443 only.
+2. `sudo certbot renew --dry-run` succeeds; `systemctl list-timers certbot.timer` shows the next run. `composer server health NAME`: the `nginx` line is Pass.
+3. Change the type back to `laravel-caddy` and run setup: it asks, swaps, and `/etc/nginx` is still there.

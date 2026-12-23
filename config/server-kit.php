@@ -68,8 +68,8 @@ return [
             'check_list' => 'laravel',
         ],
         'laravel-nginx' => [
-            'about' => 'Laravel behind nginx: high-volume websites',
-            'supported' => false,
+            'about' => 'Laravel behind nginx over HTTPS (port 443 only, certificates through DNS): high-volume websites',
+            'supported' => true,
             'app' => 'laravel',
             'services' => ['ssh', 'nginx', 'php*-fpm', 'cron'],
             'check_list' => 'laravel',
@@ -113,7 +113,7 @@ return [
         'ssh' => ['22/tcp' => 'admin'],
         // The website. Port 80 is opened too, only to redirect to https (app.http_redirect).
         'caddy' => ['443/tcp' => 'any'],
-        // HTTPS only, like Caddy: certificates come from Let's Encrypt's DNS challenge, so port 80 stays closed.
+        // HTTPS only: certbot gets certificates from Let's Encrypt through the DNS provider (SERVER_KIT_n_DNS), so port 80 stays closed.
         'nginx' => ['443/tcp' => 'any'],
         // A Pi's browser page: plain HTTP, so only from who may SSH in (SERVER_KIT_SSH_FROM, or SERVER_KIT_n_SSH_FROM).
         'http' => ['80/tcp' => 'admin'],
@@ -574,7 +574,7 @@ return [
             'auto_update' => true,
             'checks' => ['run' => ['cloudflared --version' => 'cloudflared version']],
         ],
-        'nginx-mainline' => [   // a newer nginx than Ubuntu's. Not beside Caddy: both want port 443.
+        'nginx-mainline' => [   // a newer nginx than Ubuntu's, for a laravel-nginx server. Not beside Caddy: both want port 443.
             'os' => ['ubuntu'],
             'apt_repo' => [
                 'key' => 'https://nginx.org/keys/nginx_signing.key',
@@ -816,6 +816,7 @@ return [
             Checks\Platform::class,
             Checks\Dns::class,
             Checks\Caddy::class,
+            Checks\Nginx::class,
             Checks\DnsToken::class,
             Checks\Certificate::class,
             Checks\HttpOk::class,

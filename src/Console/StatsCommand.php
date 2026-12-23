@@ -57,6 +57,12 @@ class StatsCommand extends Command
             : select('Which server?', array_combine(array_keys($all), array_map(fn ($s) => "{$s->name}  ({$s->destination()}, {$s->type})", $all))));
         $server = $servers->find($name);
 
+        if (Provision::webServer($server) === 'nginx') {
+            $this->components->warn("{$server->name} runs nginx, and stats read Caddy's access log: they aren't available for nginx servers yet.");
+
+            return self::FAILURE;
+        }
+
         $days = $this->option('days');
         if ($days !== null && (! ctype_digit((string) $days) || (int) $days < 1)) {
             $this->components->error('--days must be a whole number of days, 1 or more.');

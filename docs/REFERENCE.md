@@ -284,6 +284,24 @@ The domain can point at a private address such as `192.168.1.50`: the certificat
 
 All the apps on one server share one token, so give each the same token (one that can edit all their zones). To go back to Let's Encrypt over port 443: `composer server edit shop --dns=-` and deploy.
 
+## nginx, and switching web servers
+
+`laravel-nginx` is the same server as `laravel-caddy` with nginx in front of PHP-FPM, for sites that want nginx's tuning options. Everything else (users, firewall, deploy, backups, checks, software recipes) is the same.
+
+- **HTTPS only, port 443 only.** nginx can't get certificates by itself, so certbot does, through the DNS provider: no port but 443 is ever open, and browsers show no warning. That needs `SERVER_KIT_n_DNS=cloudflare` and `SERVER_KIT_n_DNS_TOKEN` (see [Certificates behind a firewall](#certificates-behind-a-firewall)); setup says so and stops when they are missing.
+- **Renewal:** certbot's timer renews the certificate and a hook reloads nginx. The token is in `/etc/letsencrypt/server-kit-cloudflare.ini`, readable only by root. `health` has an `nginx` check: running, restarted by systemd, `nginx -t`, the site, days left, the timer, the token file, failed renewals.
+- **One file a site:** `/etc/nginx/conf.d/server-kit-NAME.conf`. A new one is tested with `nginx -t` first; a bad one is put back as it was. Only `index.php` runs (an upload in `storage` never does), dotfiles are never served, and the headers match Caddy's.
+- **Not there yet:** `composer server stats` (its access log is Caddy's), `:PORT` sites, and plain http.
+
+To change a server's web server, change its type and run setup:
+
+```bash
+composer server edit shop --type=laravel-nginx
+composer server setup shop
+```
+
+Setup shows what it found and asks. Then the new config is made and tested **while the old web server keeps serving**; only then is the old one stopped and removed, and the new one started (a few seconds). The old one's settings stay on the server (`/etc/caddy`, its certificates in `/var/lib/caddy`, or `/etc/nginx`), so a mistake is undone by setting the type back and running setup again. `sudo apt-get purge caddy` (or `nginx`) deletes them for good. Without the switch, setup and deploy refuse to start a web server beside the other one, and say how to switch; `health` fails when both run.
+
 ## Software recipes
 
 Vendor software that isn't in Ubuntu (or that you want newer): an ODBC driver, Chrome for PDFs, Docker, Tailscale, a newer PostgreSQL client. Pick it per server in `.env`, and `setup` installs it and `health` checks it:
