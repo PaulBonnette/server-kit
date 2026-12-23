@@ -337,8 +337,10 @@ final class DeployScripts
      * group-writable storage, the storage link, migrations, Laravel's caches, and
      * a signal to queue workers to restart with the new code.
      */
-    public static function install(string $path, string $kind = 'deploy', string $name = 'NAME'): string
+    /** @param  list<string>  $standard  the extensions every server of this project gets from setup (standards.php.extensions) */
+    public static function install(string $path, string $kind = 'deploy', string $name = 'NAME', array $standard = []): string
     {
+        $standardList = implode(' ', array_values(array_filter(array_map('strtolower', array_map('strval', $standard)), fn ($e) => preg_match('/^[a-z0-9_]+$/', $e) === 1)));
         $dir = escapeshellarg($path);
         $setup = preg_match('/^[A-Za-z0-9._-]+$/', $name) ? $name : 'NAME';
         $kind = $kind === 'rollback' ? 'rollback' : 'deploy';
@@ -350,8 +352,14 @@ final class DeployScripts
           # A PHP extension the app needs and this server lacks: said plainly, with what to do, before Composer's long message.
           missing=\$(composer check-platform-reqs --no-dev 2>/dev/null | awk '\$1 ~ /^ext-/ && \$NF == "missing" {sub(/^ext-/, "", \$1); printf "%s ", \$1}' || true)
           if [ -n "\$missing" ]; then
-            missing=\${missing% }; word=extension; case "\$missing" in *" "*) word=extensions ;; esac
-            echo "error=\$missing \$word not installed. Have you run: composer server setup {$setup}  (adding one that isn't standard: see standards.php.extensions in config/server-kit.php)"; exit 1
+            ext_word() { case "\$1" in *" "*) echo extensions ;; *) echo extension ;; esac; }
+            std=' {$standardList} '; have=''; other=''
+            for e in \$missing; do case "\$std" in *" \$e "*) have="\$have \$e" ;; *) other="\$other \$e" ;; esac; done
+            have=\${have# }; other=\${other# }; msg=''
+            # A standard one is only missing because setup hasn't run since it joined the list: say just that.
+            [ -z "\$have" ] || msg="\$have \$(ext_word "\$have") not installed. Have you run \"composer server setup {$setup}\"?"
+            [ -z "\$other" ] || msg="\${msg:+\$msg\\n}\$other isn't a standard PHP extension for server-kit. Add it to standards.php.extensions in config/server-kit.php, then run \"composer server setup {$setup}\"."
+            echo "error=\$msg"; exit 1
           fi
           run 'composer install' composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress
           echo "step=composer install (no dev packages)"

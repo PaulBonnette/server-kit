@@ -39,7 +39,7 @@ trait RemoteSteps
             $why = $messages['errors'][0] ?? ($process->getExitCode() === 255
                 ? SshError::explain($server, $process->getErrorOutput())   // ssh itself failed
                 : (self::lastLines($process->getErrorOutput()) ?: 'exit code '.$process->getExitCode()));
-            $this->components->error("{$server->destination()}: {$why}");
+            $this->components->error("{$server->destination()}: ".str_replace('\\n', "\n", $why));   // a script can say \n for a new line
 
             return null;
         }

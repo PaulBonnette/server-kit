@@ -33,9 +33,9 @@ class MissingExtensionTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_deploy_names_the_missing_extension_and_the_command_that_fixes_it(): void
+    private function failing(array $standard): string
     {
-        $script = DeployScripts::install($this->dir, 'deploy', 'website');
+        $script = DeployScripts::install($this->dir, 'deploy', 'website', $standard);
         $p = new Process(['bash', '-n'], input: $script);
         $p->run();
         $this->assertSame(0, $p->getExitCode(), $p->getErrorOutput());
@@ -43,17 +43,39 @@ class MissingExtensionTest extends TestCase
         $run = new Process(['bash'], input: "asroot() { \"\$@\"; }\n".$script);
         $run->run();
         $this->assertSame(1, $run->getExitCode());
-        $this->assertStringContainsString('error=nonexistentzip extension not installed. Have you run: composer server setup website', $run->getOutput());
-        $this->assertStringContainsString('standards.php.extensions in config/server-kit.php', $run->getOutput());
-        $this->assertLessThan(200, strlen(trim($run->getOutput())), 'short enough to read at a glance');
         $this->assertStringNotContainsString('composer install (no dev', $run->getOutput(), 'stopped before installing');
+
+        return trim($run->getOutput());
+    }
+
+    public function test_a_standard_extension_only_asks_whether_setup_was_run(): void
+    {
+        $out = $this->failing(['json', 'nonexistentzip']);
+        $this->assertSame('error=nonexistentzip extension not installed. Have you run "composer server setup website"?', $out);
+    }
+
+    public function test_one_that_is_not_standard_says_where_to_add_it_on_a_new_line(): void
+    {
+        $out = $this->failing(['json']);
+        $this->assertSame('error=nonexistentzip isn\'t a standard PHP extension for server-kit. Add it to standards.php.extensions in config/server-kit.php, then run "composer server setup website".', $out);
+        $this->assertStringNotContainsString('Have you run', $out, 'no doubt about setup for one setup would not install');
+    }
+
+    public function test_both_kinds_are_told_apart_on_two_lines(): void
+    {
+        file_put_contents("{$this->dir}/composer.json", json_encode(['require' => ['ext-gdish' => '*', 'ext-oddball' => '*']]));
+        (new Process(['composer', 'update', '--no-install', '--ignore-platform-reqs', '--no-interaction', '-q'], $this->dir))->run();
+        $out = $this->failing(['gdish']);
+        [$first, $second] = explode('\\n', $out);
+        $this->assertSame('error=gdish extension not installed. Have you run "composer server setup website"?', $first);
+        $this->assertStringStartsWith("oddball isn't a standard PHP extension", $second);
     }
 
     public function test_several_missing_extensions_are_in_the_plural(): void
     {
         file_put_contents("{$this->dir}/composer.json", json_encode(['require' => ['ext-nonexistentzip' => '*', 'ext-nonexistentgd' => '*']]));
         (new Process(['composer', 'update', '--no-install', '--ignore-platform-reqs', '--no-interaction', '-q'], $this->dir))->run();
-        $run = new Process(['bash'], input: "asroot() { \"\$@\"; }\n".DeployScripts::install($this->dir, 'deploy', 'website'));
+        $run = new Process(['bash'], input: "asroot() { \"\$@\"; }\n".DeployScripts::install($this->dir, 'deploy', 'website', ['nonexistentzip', 'nonexistentgd']));
         $run->run();
         $this->assertMatchesRegularExpression('/^error=nonexistent\w+ nonexistent\w+ extensions not installed\./m', $run->getOutput());
     }
