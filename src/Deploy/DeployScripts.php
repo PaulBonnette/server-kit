@@ -337,9 +337,10 @@ final class DeployScripts
      * group-writable storage, the storage link, migrations, Laravel's caches, and
      * a signal to queue workers to restart with the new code.
      */
-    public static function install(string $path): string
+    public static function install(string $path, string $kind = 'deploy'): string
     {
         $dir = escapeshellarg($path);
+        $kind = $kind === 'rollback' ? 'rollback' : 'deploy';
 
         return self::PRELUDE.<<<SH
         cd {$dir}; [ -d current ] && cd current
@@ -356,9 +357,67 @@ final class DeployScripts
         out=\$(php artisan migrate --force --no-interaction 2>&1) || { echo "error=migrations failed: \$(printf '%s' "\$out" | grep -v '^\s*\$' | tail -3 | tr '\\n' ' ' | cut -c1-400)"; exit 1; }
         n=\$(printf '%s\\n' "\$out" | grep -c 'DONE' || true)
         echo "step=migrations: \$( [ "\$n" = 0 ] && echo 'nothing new' || echo "\$n run")"
+        names=\$(printf '%s\\n' "\$out" | grep 'DONE' | sed -E 's/^[[:space:]]*([^[:space:]]+).*/\\1/' | tr '\\n' ',' | sed 's/,\$//')
         run 'artisan optimize' php artisan optimize --no-interaction
         echo "step=Laravel's caches rebuilt (config, routes, views, events)"
         php artisan queue:restart --no-interaction >/dev/null 2>&1 || true
+        # What this deploy did, for `composer server rollback`: when, which commit, which migrations ran (kept inside .git).
+        if gd=\$(git rev-parse --git-dir 2>/dev/null); then
+          printf '%s %s %s %s\\n' "\$(date +%s)" "\$(git rev-parse HEAD)" "\${names:--}" {$kind} >> "\$gd/server-kit-deploys" || true
+        fi
+        SH;
+    }
+
+    /**
+     * Read-only, as the app user: where the code is now and what deploys there were (kept in .git by install()).
+     * head=, branch=, dirty= (tracked files changed on the server), layout=git|symlink|none, and one
+     * deploy=EPOCH|COMMIT|KIND|MIGRATIONS|SUBJECT line per deploy, oldest first.
+     */
+    public static function history(string $path): string
+    {
+        $dir = escapeshellarg($path);
+
+        return self::PRELUDE.<<<SH
+        cd {$dir} 2>/dev/null || { echo "layout=none"; exit 0; }
+        if [ -L current ]; then echo "layout=symlink"; exit 0; fi
+        [ -d current ] && cd current
+        if ! gd=\$(git rev-parse --git-dir 2>/dev/null); then echo "layout=none"; exit 0; fi
+        echo "layout=git"
+        echo "head=\$(git rev-parse HEAD)"
+        echo "branch=\$(git branch --show-current)"
+        echo "dirty=\$(git diff --name-only HEAD 2>/dev/null | wc -l)"
+        if [ -f "\$gd/server-kit-deploys" ]; then
+          tail -n 50 "\$gd/server-kit-deploys" | while read -r t c m k; do
+            s=\$(git log -1 --format=%s "\$c" 2>/dev/null | tr '|' '/' | cut -c1-70); [ -n "\$s" ] || s='(no longer in the repository)'
+            echo "deploy=\$t|\$c|\${k:-deploy}|\$m|\$s"
+          done
+        fi
+        SH;
+    }
+
+    /**
+     * Put the code back at $commit, as the app user (install() then rebuilds around it). Refuses when tracked files
+     * were changed on the server. The commit must still be in the clone, or in origin.
+     */
+    public static function rollback(string $path, string $branch, string $commit): string
+    {
+        $dir = escapeshellarg($path);
+        $b = escapeshellarg($branch);
+        $c = escapeshellarg($commit);
+
+        return self::PRELUDE.<<<SH
+        cd {$dir}; [ -d current ] && cd current
+        git config core.fileMode false
+        if ! git diff --quiet HEAD -- 2>/dev/null; then
+          echo "error=files were changed on the server and would be lost: \$(git diff --name-only HEAD | head -3 | tr '\\n' ' ')(undo them: cd {$path} && git checkout -- .)"; exit 1
+        fi
+        before=\$(git log -1 --format=%h)
+        if ! git cat-file -e {$c}^{commit} 2>/dev/null; then
+          GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' git fetch -q origin 2>/dev/null || true
+        fi
+        if ! git cat-file -e {$c}^{commit} 2>/dev/null; then echo "error=commit {$c} is no longer on this server or in origin: it can't be rolled back to"; exit 1; fi
+        git checkout -q -B {$b} {$c}
+        echo "step=code put back: \$before -> \$(git log -1 --format='%h %s' | cut -c1-60)"
         SH;
     }
 

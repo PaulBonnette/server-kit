@@ -292,6 +292,9 @@ return [
         'env' => [
             'LOG_LEVEL' => 'warning',   // debug logs fill the disk and can hold request data
         ],
+        // After a deploy the site answers with a server error (HTTP 5xx): put the code back at the deploy before it, as
+        // `composer server rollback` does. Not when that deploy ran migrations (they aren't undone): it says so instead.
+        'rollback_on_failure' => true,
         'scheduler' => true,            // a cron entry or systemd timer runs schedule:run
         // Queue workers setup runs as the app user (systemd server-kit-queue@1..n); health
         // checks this many run. 0 = none from setup (stops any it started). 'horizon' with 1

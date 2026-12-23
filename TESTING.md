@@ -184,3 +184,7 @@ Not run for real: certbot against Cloudflare, certbot's renewal timer and deploy
 ## Preflight check
 
 `tests/Unit/PreflightTest.php` runs the check's real shell command (awk and all) on this computer against a temporary app folder, and checks that only key names are ever shown, never values. `migrate:status` output (`Ran` / `Pending`) was checked on a real Laravel app. Not run against a real server: the migration check as the app user (`runuser`), and queue worker start times (`/proc`).
+
+## Rollback
+
+`tests/Unit/RollbackTest.php` runs the real scripts against a real git repository on this computer (ssh stands in as a local shell): deploys are noted with their migrations, the target is the deploy before the current one, rolling back twice goes further back, changes made on the server stop it, a vanished commit is said so, and the command lists, refuses with migrations in the way (`--auto`), asks, and rolls back. Not run on a real server: the sudo steps (storage owners, PHP-FPM reload) and the automatic rollback after a failed deploy (a 5xx from the site). To try it by hand: deploy, then push a commit that breaks the site (a `throw` in `routes/web.php`), deploy again: it should say the site fails and go back by itself; `composer server rollback NAME --list` shows both.

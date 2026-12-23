@@ -219,6 +219,24 @@ Nothing runs on your computer. Deploy asks GitHub about exactly the commit it is
 
 This needs a git source on GitHub, and the [GitHub CLI](https://cli.github.com) logged in on your computer (`gh auth login`). CI has to run the tests itself; server-kit only reads the result. PHPStan and Pint still run on your computer.
 
+## Rollback
+
+Every deploy is noted on the server (a small file inside `.git`: when, which commit, which migrations it ran). To put a Laravel server back at the deploy before the current one:
+
+```bash
+composer server rollback shop            # shows what it will do and asks
+composer server rollback shop --list     # the deploys the server remembers
+composer server rollback shop --to=3f9c1ab
+```
+
+It puts the code back, reinstalls Composer packages and Laravel's caches around it, restarts the queue workers and reloads PHP-FPM, then fetches the site. Rolling back twice goes further back, not forward again.
+
+- **Migrations are not undone.** Undoing one can delete data, so it says which ran since and leaves that to you (`php artisan migrate:rollback --step=N`, with the command to run). The older code then runs on the newer database, which is fine when migrations only added things.
+- **Front-end files** stay as the last deploy built them.
+- **After a failed deploy it goes by itself**, when the site answers with a server error (HTTP 5xx), the deploy came from git, and that deploy ran no migrations. With migrations it stops and tells you. Turn it off with `app.rollback_on_failure` = false.
+- **Not possible** for code copied from a folder (there is no earlier version on the server), or an app that keeps its own `current` symlink of releases: it says so. Servers deployed before this existed remember nothing yet; each deploy from now on is noted.
+- After a rollback `health` says the server is behind its branch (it is). Fix the problem, then deploy again.
+
 ## Visitors who arrive over http
 
 Someone who types just the domain may arrive over `http://`. A `laravel-caddy` server opens port 80 to anyone for one thing: a permanent redirect to `https://` (the bare and `www.` names alike). Nothing is served over plain HTTP. The https site also sends `Strict-Transport-Security` (one year), so a browser that has visited goes straight to https, and keeps doing so for that year even if you change your mind. It also sends `Referrer-Policy: strict-origin-when-cross-origin`, so other sites are told your domain but not which page a visitor came from; a header your app sends itself wins. So is a baseline `Content-Security-Policy` (`frame-ancestors 'self'; base-uri 'self'; object-src 'none'`): other sites can't put yours in a frame. It doesn't limit scripts or styles; for that, send a stricter policy from your app. `X-Content-Type-Options: nosniff` and `X-Frame-Options: SAMEORIGIN` are sent the same way.

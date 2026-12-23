@@ -287,6 +287,7 @@ The numbers come from your site's own log on your server. Nothing is added to yo
 | Link checker | `links` | visits every page of your site and reports what's broken |
 | What's on it | `list`, `info` | your servers, and each one's site, code version, services and firewall |
 | Settings | `env`, `cache` | edit a server's `.env` safely, and make the app use it |
+| Rollback | `rollback` | puts a server back at its previous deploy (and does it by itself when a deploy makes the site fail); migrations are listed, never undone |
 | Remote work | `ssh`, `run` | a shell in the app's folder, or one command on many servers at once |
 | Phone alerts | `alerts` | a message when someone logs in or fails to |
 | Keys | `key`, `access` | add a backup key, and test that every key still works |
@@ -473,7 +474,7 @@ You see all their servers there. To `deploy` or `setup` a Laravel project's serv
 - [Reference](docs/REFERENCE.md): every `.env` setting, the Raspberry Pi, several apps on one server, nginx and switching web servers, software recipes, types and config, what health checks, safety.
 - [Testing](TESTING.md): the unit tests and the selftest on a real server.
 
-Planned: deploy rollback, and a central project that checks every server on a schedule.
+Planned: a central project that checks every server on a schedule.
 
 ## License
 

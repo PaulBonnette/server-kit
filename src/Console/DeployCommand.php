@@ -245,8 +245,22 @@ class DeployCommand extends Command
         }
 
         // 9. What a visitor gets now.
-        return $server->app !== 'laravel' || $this->siteState($ssh, $server) ? self::SUCCESS : self::FAILURE;
+        if ($server->app !== 'laravel' || $this->siteState($ssh, $server)) {
+            return self::SUCCESS;
+        }
+
+        // The new code answers with a server error: go back to the deploy before it, unless migrations ran (that is for you to decide).
+        if ($this->siteCode !== null && $this->siteCode >= 500 && $folder === null && $server->setting('app.rollback_on_failure', true)) {
+            $this->newLine();
+            $this->line('<fg=yellow>!</> The site fails with the new code: going back to the deploy before it.');
+            $this->call('server:rollback', ['--server' => $server->name, '--yes' => true, '--auto' => true]);
+        }
+
+        return self::FAILURE;
     }
+
+    /** The last HTTP status the site answered with after this deploy (null: no answer). */
+    private ?int $siteCode = null;
 
     /** PHPStan, Pint and the tests (app.before_deploy): run here, before the server is touched. False = no deploy. */
     private function checks(Server $server, ?string $commit, bool $external, ?string $folder, ?GitRemote $repo = null): bool
@@ -390,6 +404,7 @@ class DeployCommand extends Command
             try {
                 $response = \Illuminate\Support\Facades\Http::timeout(15)->withoutRedirecting()->get($server->url);
                 $code = $response->status();
+                $this->siteCode = $code;
                 $ok = $code >= 200 && $code < 400;
                 $this->line(($ok ? '<fg=green>✓</>' : '<fg=red>✗</>')." <options=bold>{$server->url}</> ".SiteCheck::status($code));
 
