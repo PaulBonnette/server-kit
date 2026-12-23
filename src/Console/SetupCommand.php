@@ -356,7 +356,13 @@ class SetupCommand extends Command
 
         if ($client !== '' && ! $policy->allows($client, $port) && FirewallPolicy::validAddress($client)) {
             $now = UfwStatus::reachableFrom((string) $this->remote($ssh, $server, Provision::firewallStatus(), quiet: true), $port);
-            $server = $this->allowSshFrom($server, $client, $now) ?? $server;
+            $allowed = $this->allowSshFrom($server, $client, $now);
+            if ($allowed === false) {
+                $this->line('  Firewall left as it is.');
+
+                return ['switch' => false, 'remove' => false];
+            }
+            $server = $allowed ?? $server;
             $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
         }
 
@@ -428,39 +434,46 @@ class SetupCommand extends Command
     }
 
     /**
-     * SSH is only allowed from the 'admin' source (SERVER_KIT_SSH_FROM). Offer to add
-     * the address this connection comes from, in .env and for this run.
+     * The firewall will allow SSH only from SERVER_KIT_SSH_FROM, and that list doesn't let this computer in:
+     * say so, and offer what to put there (what the server allows now, if that covers this computer, or only this
+     * computer). The choice is written to .env and used for this run.
      *
      * @param  list<string>  $now  who can reach SSH on the server now (UfwStatus::reachableFrom)
+     * @return Server|false|null the server with the new list; false: leave the firewall alone
      */
-    private function allowSshFrom(Server $server, string $client, array $now): ?Server
+    private function allowSshFrom(Server $server, string $client, array $now): Server|false|null
     {
         $admin = ServerList::addresses($server->setting('firewall.sources.admin', []));
+        $keep = array_values(array_filter($now, fn ($range) => $range !== 'any' && FirewallPolicy::validAddress($range) && FirewallPolicy::inRange($client, $range)));
+
         $this->newLine();
-        $this->line(match (true) {
-            $now === ['any'] => 'SSH is open to everyone!',
-            $now === [] => 'SSH is open to nobody.',
-            default => 'SSH is open to '.implode(', ', $now).'.',
-        }." Your current IP is <options=bold>{$client}</>.");
-        if (! $this->go($admin === [] ? "Allow SSH only from {$client}?" : "Also allow SSH from {$client}?")) {
-            return null;
+        $this->line("<options=bold>Who may SSH in?</> This computer is <options=bold>{$client}</>, and SERVER_KIT_SSH_FROM in .env ".($admin === [] ? 'is empty' : "lists only ".implode(', ', $admin)).', so the firewall would lock it out.');
+        $mine = $this->pick('Allow SSH from:', [
+            'keep' => $keep !== [] ? 'What the server allows now: '.implode(', ', $keep) : null,
+            'mine' => ($admin === [] ? 'Only this computer: ' : 'The .env list and this computer: ').$client,
+            'skip' => 'Nobody new: leave the firewall as it is',
+        ], $keep !== [] ? 'keep' : 'mine');
+        if ($mine === 'skip') {
+            return false;
         }
+        $add = $mine === 'keep' ? $keep : [$client];
 
         $env = EnvFile::pathFor($this->laravel, $server);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
-        // The whole list in force, then this address: a .env with no list of its own must not end up with only the new one.
+        // The whole list in force, then the new ones: a .env with no list of its own must not end up with only the new ones.
         $updated = $content;
-        foreach ([...$admin, $client] as $address) {
+        foreach ([...$admin, ...$add] as $address) {
             [$updated, $key] = EnvFile::addSshFrom($updated, $server->name, $address);
         }
+        $list = implode(', ', $add);
         if (@file_put_contents($env, $updated) === false) {
-            $this->components->warn("Couldn't write .env: add {$key}={$client} to it yourself, or the next health check fails.");
+            $this->components->warn("Couldn't write .env: add {$key}={$list} to it yourself, or the next health check fails.");
         } else {
-            $this->components->task(".env: {$key} now includes {$client}", fn () => true);
+            $this->components->task(".env: {$key} now includes {$list}", fn () => true);
         }
 
         $config = $server->config;
-        $config['firewall']['sources']['admin'] = array_values(array_unique([...$admin, $client]));
+        $config['firewall']['sources']['admin'] = array_values(array_unique([...$admin, ...$add]));
 
         return $server->withConfig($config);
     }

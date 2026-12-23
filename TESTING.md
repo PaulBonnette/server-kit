@@ -230,3 +230,5 @@ Setup asks everything before it changes anything: login alerts (ntfy), base, app
 Setup questions are option lists (notifications, base, application, firewall) with "Leave as is" only for what is already on the server (a read-only probe, no .env flag). Checked the first run on a pseudo-terminal with a stand-in ssh; the later-run list and mixed choices were not shown before this commit.
 
 Failures never show an "ERROR" badge: every components->error() comes through src/Console/Components.php (bound in the service provider) and prints a red ✗ then the message. FailureLookTest checks it, and the full suite passed (486 tests). Messages that gave no way out now say what to run.
+
+The SSH-address question is a list: keep what the server allows now (when that covers this computer), only this computer, or leave the firewall. Checked on a pseudo-terminal against a stand-in server that allows a /24 range which includes this computer.
