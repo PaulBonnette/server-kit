@@ -228,7 +228,7 @@ final class PythonDeploy
         // A type that opens port 80 (pi-python-http): the project's programs run as a plain user, so they
         // are allowed to listen on ports below 1024. Nothing else widens.
         $http = in_array('http', (array) $server->setting('standards.services', []), true);
-        // A :PORT at the end of the source: the project's PORT. A second environment file in the drop-in comes after
+        // A :PORT at the end of the URL: the project's PORT. A second environment file in the drop-in comes after
         // the unit's own EnvironmentFile (the project's .env) and so wins, without editing the project's .env.
         $port = $server->setting('python.port');
         $portFile = '/etc/server-kit/ports/'.$server->name.'.env';

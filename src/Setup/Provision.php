@@ -834,7 +834,7 @@ final class Provision
      * Caddy serves the app over HTTPS and gets and renews its certificate by itself.
      * Each app is its own file in /etc/caddy/sites (the Caddyfile imports them all), so several
      * apps, on one domain with different ports or on different domains, don't replace each other:
-     * the port is the :PORT at the end of SERVER_KIT_n_SOURCE (443 if left out, 80 is plain http).
+     * the port is the :PORT at the end of SERVER_KIT_n_URL (443 if left out, 80 is plain http).
      * Let's Encrypt checks the domain over port 443 (TLS-ALPN-01). Port 80 only
      * redirects to https (app.http_redirect), with HSTS on the https site so a
      * browser goes straight there afterwards. systemd restarts Caddy if
@@ -851,7 +851,7 @@ final class Provision
     {
         $host = self::siteHost($server);
         $path = (string) $server->path;
-        $port = \PaulBonnette\ServerKit\Deploy\Source::of($server)->port();
+        $port = self::sitePort($server);
         $address = $port === 443 ? '' : ":{$port}";   // appended to the domain
         $plain = $port === 80;
 
@@ -1620,10 +1620,16 @@ final class Provision
         ])."\n";
     }
 
-    /** The port this app is served on: the :PORT at the end of its source, 443 if none. */
+    /** The port this app is served on: the :PORT at the end of its URL (shop.example.com:4430); 80 for http://, else 443. */
     public static function sitePort(Server $server): int
     {
-        return \PaulBonnette\ServerKit\Deploy\Source::of($server)->port();
+        return self::urlPort($server->url) ?? (str_starts_with((string) $server->url, 'http://') ? 80 : 443);
+    }
+
+    /** The :PORT after the host of a URL (shop.example.com:4430, https://pi.local:8080/x), or null. */
+    public static function urlPort(?string $url): ?int
+    {
+        return $url !== null && preg_match('#^(?:[a-z][a-z0-9+.-]*://)?[^/:@]+:(\d+)(?:/|$)#i', trim($url), $m) === 1 ? (int) $m[1] : null;
     }
 
     /** https://example.com, https://example.com:4430 or http://example.com. */
@@ -1671,15 +1677,15 @@ final class Provision
                 return "{$server->name} and {$other->name} are both on {$server->host} but have different DNS tokens, and the web server there keeps one. Give both the same token (one that can edit the zones of both domains): composer server edit {$server->name} --dns-token=THE_TOKEN";
             }
             if ($other->path !== null && $other->path === $server->path) {
-                return "{$server->name} and {$other->name} would both put their app in {$server->path}: their sources have the same name. Rename one project, or use a different folder name for the copy.";
+                return "{$server->name} and {$other->name} would both put their app in {$server->path}: their sources have the same name. Rename one project, or give one its own folder: SERVER_KIT_n_PATH=/var/www/NAME.";
             }
             if (self::sitePort($other) === $port && self::siteHost($other) === $mine['host'] && $mine['host'] !== '') {
-                return "{$server->name} and {$other->name} are both {$mine['host']} on port {$port}. Give one a different :PORT at the end of its SERVER_KIT_n_SOURCE (443 if none).";
+                return "{$server->name} and {$other->name} are both {$mine['host']} on port {$port}. Give one a different :PORT at the end of its SERVER_KIT_n_URL (443 if none).";
             }
         }
         if (self::webServer($server) === 'nginx') {
             if ($port !== 443) {
-                return "{$server->name} is an nginx server: it serves port 443 only. Remove :{$port} from its SERVER_KIT_n_SOURCE.";
+                return "{$server->name} is an nginx server: it serves port 443 only. Remove :{$port} from its SERVER_KIT_n_URL.";
             }
             if (self::siteHost($server) !== '' && self::dnsChallenge($server) === null) {
                 return "{$server->name} is an nginx server, and nginx gets certificates only through a DNS provider (so that no port but 443 is open). Run: composer server edit {$server->name} --dns=cloudflare --dns-token=THE_TOKEN";
@@ -1698,7 +1704,7 @@ final class Provision
                 }
             }
 
-            return "No app on {$server->host} uses port 443, and that's where Let's Encrypt checks the domain. Remove :{$port} from one SERVER_KIT_n_SOURCE (443 is the default).";
+            return "No app on {$server->host} uses port 443, and that's where Let's Encrypt checks the domain. Remove :{$port} from one SERVER_KIT_n_URL (443 is the default).";
         }
 
         return null;

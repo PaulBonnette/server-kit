@@ -120,30 +120,36 @@ class SourceTest extends TestCase
         return (new ServerRepository((array) config('server-kit')))->find($name)->path;
     }
 
-    public function test_a_port_at_the_end_of_the_source(): void
+    public function test_the_source_has_no_port(): void
     {
-        $git = Source::parse('git@github.com:you/shop.git:4430');
-        $this->assertSame(4430, $git->port());
-        $this->assertSame('shop', $git->project());
-        $this->assertTrue($git->hasPort());
-
-        $this->assertSame(443, Source::parse('git@github.com:you/shop.git')->port());
-        $this->assertFalse(Source::parse('git@github.com:you/shop.git')->hasPort());
-        $this->assertTrue(Source::parse('~/docs:80')->isHttp());
-        $this->assertSame('docs', Source::parse('~/docs:80')->project());
-        $this->assertSame(8443, Source::parse('https://github.com/you/blog:8443')->port());
-        $this->assertSame(9000, Source::parse('.:9000')->port());
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('a port is 1 to 65535');
-        Source::parse('~/docs:70000');
+        $this->assertSame('shop', Source::parse('git@github.com:you/shop.git')->project());
+        $this->assertSame('docs', Source::parse('~/docs')->project());
+        $this->assertFalse(method_exists(Source::class, 'port'), 'where the site answers is the URL, not the source');
     }
 
-    public function test_ports_are_for_web_apps_and_not_in_the_url_twice(): void
+    public function test_the_port_is_read_from_the_end_of_the_url(): void
+    {
+        $port = [\PaulBonnette\ServerKit\Setup\Provision::class, 'urlPort'];
+        $this->assertSame(4430, $port('shop.example.com:4430'));
+        $this->assertSame(4430, $port('https://shop.example.com:4430/'));
+        $this->assertSame(80, $port('http://shop.example.com:80'));
+        $this->assertNull($port('shop.example.com'));
+        $this->assertNull($port('https://shop.example.com/a:4430'), 'only after the host');
+        $this->assertNull($port(null));
+
+        $site = fn (string $url) => \PaulBonnette\ServerKit\Setup\Provision::sitePort($this->server(['url' => $url, 'source' => 'git@github.com:you/shop.git']));
+        $this->assertSame(443, $site('shop.example.com'));
+        $this->assertSame(4430, $site('shop.example.com:4430'));
+        $this->assertSame(80, $site('http://shop.example.com'));
+        $this->assertSame(80, $site('shop.example.com:80'));
+    }
+
+    public function test_ports_are_for_web_apps_and_must_make_sense(): void
     {
         foreach ([
-            [['type' => 'pi-python', 'source' => '~/pi:8080'], 'opens no port but SSH'],
-            [['source' => 'git@github.com:you/shop.git:4430', 'url' => 'example.com:4430'], 'remove it from the URL'],
+            [['type' => 'pi-python', 'url' => 'pi.local:8080'], 'opens no port but SSH'],
+            [['url' => 'example.com:70000'], 'a port is 1 to 65535'],
+            [['url' => 'http://example.com:8080'], 'http:// only works on port 80'],
         ] as [$entry, $message]) {
             config(['server-kit.servers' => ['x' => ['host' => '192.0.2.1', 'user' => 'deploy',] + $entry]]);
             try {
@@ -159,8 +165,8 @@ class SourceTest extends TestCase
     {
         config(['server-kit.servers' => [
             'shop' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com', 'source' => 'git@github.com:you/shop.git'],
-            'blog' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com', 'source' => 'git@github.com:you/blog.git:4430'],
-            'docs' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com', 'source' => '~/docs:80'],
+            'blog' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com:4430', 'source' => 'git@github.com:you/blog.git'],
+            'docs' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'example.com:80', 'source' => '~/docs'],
         ]]);
         $all = (new ServerRepository((array) config('server-kit')))->all();
 
@@ -204,8 +210,35 @@ class SourceTest extends TestCase
             'b' => ['url' => 'b.example.com', 'source' => '~/shop'],
         ], 'a'));
         $this->assertStringContainsString("No app on 192.0.2.1 uses port 443", (string) $problem([
-            'a' => ['url' => 'example.com', 'source' => 'git@github.com:you/a.git:4430'],
+            'a' => ['url' => 'example.com:4430', 'source' => 'git@github.com:you/a.git'],
         ], 'a'));
+    }
+
+    public function test_one_repository_twice_for_two_branches_each_with_its_own_port_and_folder(): void
+    {
+        $entries = [
+            'shop' => ['url' => 'example.com', 'source' => 'git@github.com:you/shop.git', 'branch' => 'main'],
+            'feature' => ['url' => 'example.com:4431', 'source' => 'git@github.com:you/shop.git', 'branch' => 'invoice-pdf'],
+        ];
+        $load = function (array $entries) {
+            config(['server-kit.servers' => array_map(fn ($e) => $e + ['host' => '192.0.2.1', 'user' => 'deploy'], $entries)]);
+
+            return (new ServerRepository((array) config('server-kit')))->all();
+        };
+
+        // Without a folder of its own the second copy would land in the first one's.
+        $all = $load($entries);
+        $this->assertStringContainsString('SERVER_KIT_n_PATH=/var/www/NAME', (string) \PaulBonnette\ServerKit\Setup\Provision::hostProblem($all['feature'], $all));
+
+        $all = $load(['feature' => $entries['feature'] + ['path' => '/var/www/shop-feature']] + $entries);
+        foreach ($all as $server) {
+            $this->assertNull(\PaulBonnette\ServerKit\Setup\Provision::hostProblem($server, $all), $server->name);
+        }
+        $this->assertSame('invoice-pdf', $all['feature']->branch);
+        $this->assertSame('main', $all['shop']->branch);
+        $this->assertSame('/var/www/shop-feature', $all['feature']->path);
+        $this->assertSame('https://example.com:4431', \PaulBonnette\ServerKit\Setup\Provision::siteUrl($all['feature']));
+        $this->assertSame(['22', '80', '443', '4431'], collect($all['shop']->setting('firewall.rules'))->pluck('port')->map(fn ($p) => (string) $p)->unique()->sort()->values()->all(), 'the firewall opens both ports');
     }
 
     public function test_a_pi_runs_one_python_app(): void
@@ -224,7 +257,7 @@ class SourceTest extends TestCase
     /** The script that reads the server's Caddy and nginx files, run for real against a pretend /etc. */
     public function test_another_site_on_the_same_domain_and_port_stops_deploy(): void
     {
-        config(['server-kit.servers' => ['blog' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'https://example.com', 'source' => 'git@github.com:you/blog.git:4430']]]);
+        config(['server-kit.servers' => ['blog' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'https://example.com:4430', 'source' => 'git@github.com:you/blog.git']]]);
         $server = (new ServerRepository((array) config('server-kit')))->find('blog');
         $script = \PaulBonnette\ServerKit\Setup\Provision::siteCheck($server);
 
@@ -269,9 +302,9 @@ class SourceTest extends TestCase
         }
     }
 
-    public function test_a_port_on_a_pi_sources_is_the_projects_port(): void
+    public function test_a_port_on_a_pis_url_is_the_projects_port(): void
     {
-        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python-http', 'source' => 'git@github.com:you/pi-sensor.git:80']]]);
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python-http', 'url' => 'pi.local:80', 'source' => 'git@github.com:you/pi-sensor.git']]]);
         $pi = (new ServerRepository((array) config('server-kit')))->find('pi');
 
         $this->assertSame(80, $pi->setting('python.port'));
@@ -281,7 +314,7 @@ class SourceTest extends TestCase
         $this->assertStringContainsString('PORT=%s', $units);
         $this->assertStringContainsString('AmbientCapabilities=CAP_NET_BIND_SERVICE', $units, 'a plain user may listen below 1024');
 
-        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python-http', 'source' => '~/pi-sensor:8080']]]);
+        config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python-http', 'url' => 'pi.local:8080', 'source' => '~/pi-sensor']]]);
         $high = (new ServerRepository((array) config('server-kit')))->find('pi');
         $ports = array_map(fn ($r) => $r['port'].'/'.implode(',', $r['from']), $high->setting('firewall.rules'));
         $this->assertContains('8080/admin', $ports, 'the type\'s port 80 becomes this port, for the SSH_FROM addresses');
@@ -295,14 +328,14 @@ class SourceTest extends TestCase
             (new ServerRepository((array) config('server-kit')))->all();
         };
 
-        $load(['a' => ['user' => 'admin', 'source' => '~/a'], 'b' => ['user' => 'admin', 'source' => '~/b:4430', 'url' => 'https://b.example.com']]);
+        $load(['a' => ['user' => 'admin', 'source' => '~/a'], 'b' => ['user' => 'admin', 'source' => '~/b', 'url' => 'https://b.example.com:4430']]);
 
         foreach ([
             [['user' => 'admin'], ['user' => 'root'], 'disagree about its USER (a say admin; b say root)'],
             [['type' => 'laravel-caddy'], ['type' => 'laravel-nginx'], 'its TYPE'],
         ] as [$one, $two, $message]) {
             try {
-                $load(['a' => $one + ['source' => '~/a'], 'b' => $two + ['source' => '~/b:4430']]);
+                $load(['a' => $one + ['source' => '~/a'], 'b' => $two + ['source' => '~/b', 'url' => 'b.example.com:4430']]);
                 $this->fail('refused');
             } catch (InvalidArgumentException $e) {
                 $this->assertStringContainsString($message, $e->getMessage());
@@ -349,11 +382,13 @@ class SourceTest extends TestCase
 
     public function test_a_bare_domain_in_url_is_a_whole_address(): void
     {
-        $url = fn (string $value, string $source = 'git@github.com:you/shop.git') => $this->server(['url' => $value, 'source' => $source])->url;
+        $url = fn (string $value, string $type = 'laravel-caddy') => $this->server(['url' => $value, 'source' => 'git@github.com:you/shop.git', 'type' => $type])->url;
 
         $this->assertSame('https://example.com', $url('example.com'));
         $this->assertSame('https://example.com', $url('https://example.com/'));
-        $this->assertSame('http://example.com', $url('example.com', 'git@github.com:you/shop.git:80'));
+        $this->assertSame('http://example.com:80', $url('example.com:80'), 'port 80 is plain http');
+        $this->assertSame('https://example.com:4430', $url('example.com:4430'));
+        $this->assertSame('http://pi.local:8080', $url('pi.local:8080', 'pi-python-http'), 'a Pi page is plain http');
     }
 
     public function test_a_pis_web_page_is_open_to_exactly_its_ssh_from_addresses(): void

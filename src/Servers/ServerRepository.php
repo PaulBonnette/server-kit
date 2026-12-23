@@ -137,7 +137,7 @@ final class ServerRepository
     }
 
     /**
-     * Several web apps on one host (each its own entry, its own :PORT in SOURCE): the firewall of each
+     * Several web apps on one host (each its own entry, its own :PORT in URL): the firewall of each
      * opens the ports of all of them, so setup of any one leaves the same rules.
      *
      * @param  array<string, Server>  $servers
@@ -148,13 +148,13 @@ final class ServerRepository
         $ports = [];
         foreach ($servers as $server) {
             if ($server->app === 'laravel' && in_array('caddy', (array) $server->setting('standards.services', []), true)) {
-                $ports[$server->host][\PaulBonnette\ServerKit\Deploy\Source::of($server)->port()] = true;
+                $ports[$server->host][\PaulBonnette\ServerKit\Setup\Provision::sitePort($server)] = true;
             }
         }
         // A domain that serves plain http (:80) from one app can't also redirect http from another.
         $plain = [];
         foreach ($servers as $server) {
-            if ($server->app === 'laravel' && \PaulBonnette\ServerKit\Deploy\Source::of($server)->isHttp()) {
+            if ($server->app === 'laravel' && \PaulBonnette\ServerKit\Setup\Provision::sitePort($server) === 80) {
                 $plain[$server->host][\PaulBonnette\ServerKit\Setup\Provision::siteHost($server)] = true;
             }
         }
@@ -326,14 +326,13 @@ final class ServerRepository
         $web = $app === 'laravel' || in_array('http', (array) ($def['services'] ?? []), true);
         if (($source = self::source($name, $entry, $app, $web, $type)) !== null) {
             $config['source'] = $source;
-            $parsed = \PaulBonnette\ServerKit\Deploy\Source::parse($source);
-            if ($app === 'python' && $parsed->hasPort()) {
-                // The project's page: on this port, which the firewall opens instead of the type's 80.
-                $config['python']['port'] = $parsed->port();
-                foreach ((array) ($config['firewall']['rules'] ?? []) as $i => $rule) {
-                    if (($rule['comment'] ?? '') === 'http') {
-                        $config['firewall']['rules'][$i]['port'] = (string) $parsed->port();
-                    }
+        }
+        // A project's page on a port of its own (SERVER_KIT_n_URL=pi.local:8080): the firewall opens it instead of the type's 80.
+        if ($app === 'python' && ($pagePort = \PaulBonnette\ServerKit\Setup\Provision::urlPort($entry['url'] ?? null)) !== null) {
+            $config['python']['port'] = $pagePort;
+            foreach ((array) ($config['firewall']['rules'] ?? []) as $i => $rule) {
+                if (($rule['comment'] ?? '') === 'http') {
+                    $config['firewall']['rules'][$i]['port'] = (string) $pagePort;
                 }
             }
         }
@@ -344,7 +343,7 @@ final class ServerRepository
             user: isset($entry['user']) ? (string) $entry['user'] : null,
             port: (int) ($entry['port'] ?? 22),
             path: isset($entry['path']) ? rtrim((string) $entry['path'], '/') : self::appFolder($app, $name, $config['source'] ?? null),
-            url: self::url($entry['url'] ?? null, $config['source'] ?? null),
+            url: self::url($name, $entry['url'] ?? null, $app, $web, $type),
             app: $app,
             tags: $tags,
             identity: isset($entry['identity']) ? (string) $entry['identity'] : null,
@@ -467,26 +466,34 @@ final class ServerRepository
             throw new InvalidArgumentException("Server '{$name}': {$e->getMessage()} (SERVER_KIT_n_SOURCE in .env)");
         }
 
-        if ($parsed->hasPort() && ! $web) {
-            throw new InvalidArgumentException("Server '{$name}': a :PORT at the end of SERVER_KIT_n_SOURCE is for apps with a web page, and a {$type} server opens no port but SSH. Remove :{$parsed->port()}, or use the pi-python-http type.");
-        }
-        if ($parsed->hasPort() && preg_match('/:\d+$/', rtrim((string) ($entry['url'] ?? ''), '/'))) {
-            throw new InvalidArgumentException("Server '{$name}' has a port in SERVER_KIT_n_URL and in SERVER_KIT_n_SOURCE. The port belongs at the end of the source: remove it from the URL.");
-        }
-
         return $value;
     }
 
-    /** SERVER_KIT_n_URL as a whole address: a bare domain (example.com) gets https://, or http:// when the source says :80. */
-    private static function url(mixed $url, ?string $source): ?string
+    /**
+     * SERVER_KIT_n_URL as a whole address: a bare domain (example.com) gets https://, or http:// when it ends in :80 or
+     * the page is a Python project's (a Pi's page is plain http). A :PORT must be 1 to 65535, and only on a server with a web page.
+     */
+    private static function url(string $name, mixed $url, string $app, bool $web, string $type): ?string
     {
         $url = rtrim(trim((string) $url), '/');
-        if ($url === '' || str_contains($url, '://')) {
-            return $url === '' ? null : $url;
+        if ($url === '') {
+            return null;
         }
-        $plain = $source !== null && \PaulBonnette\ServerKit\Deploy\Source::parse($source)->isHttp();
+        $port = \PaulBonnette\ServerKit\Setup\Provision::urlPort($url);
+        if ($port !== null && ($port < 1 || $port > 65535)) {
+            throw new InvalidArgumentException("Server '{$name}': port {$port} in SERVER_KIT_n_URL: a port is 1 to 65535.");
+        }
+        if ($port !== null && ! $web) {
+            throw new InvalidArgumentException("Server '{$name}': a :PORT at the end of SERVER_KIT_n_URL is for apps with a web page, and a {$type} server opens no port but SSH. Remove :{$port}, or use the pi-python-http type.");
+        }
+        if ($port !== null && $port !== 80 && str_starts_with($url, 'http://')) {
+            throw new InvalidArgumentException("Server '{$name}': http:// only works on port 80. Use https://…:{$port}, or remove :{$port}.");
+        }
+        if (str_contains($url, '://')) {
+            return $url;
+        }
 
-        return ($plain ? 'http://' : 'https://').$url;
+        return ($port === 80 || $app === 'python' ? 'http://' : 'https://').$url;
     }
 
     /** SERVER_KIT_n_QUEUE_WORKERS: a whole number, or null when not set. */

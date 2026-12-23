@@ -69,7 +69,7 @@ class PythonDeployTest extends TestCase
 
     public function test_every_service_reads_the_cleaned_env_and_the_port_still_wins(): void
     {
-        $server = $this->server(['type' => 'pi-python-http', 'source' => 'git@github.com:you/pi-sensor.git:80']);
+        $server = $this->server(['type' => 'pi-python-http', 'url' => 'pi.local:80', 'source' => 'git@github.com:you/pi-sensor.git']);
         $units = PythonDeploy::units($server);
 
         $this->assertStringContainsString('tee '.PythonDeploy::CLEAN_ENV.' >/dev/null', $units);

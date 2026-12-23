@@ -247,9 +247,9 @@ class ServerListTest extends TestCase
         $lines = [
             'SERVER_KIT_SSH_FROM=198.51.100.25',
             'SERVER_KIT_1_ALIAS=shop', 'SERVER_KIT_1_TYPE=laravel-caddy', 'SERVER_KIT_1_HOST=203.0.113.10', 'SERVER_KIT_1_USER=root',
-            'SERVER_KIT_1_SOURCE=git@github.com:you/shop.git:4430', 'SERVER_KIT_1_URL=https://example.com',
+            'SERVER_KIT_1_SOURCE=git@github.com:you/shop.git', 'SERVER_KIT_1_URL=https://example.com:4430',
             'SERVER_KIT_2_ALIAS=sensors', 'SERVER_KIT_2_TYPE=pi-python-http', 'SERVER_KIT_2_HOST=192.0.2.20', 'SERVER_KIT_2_USER=admin',
-            'SERVER_KIT_2_SOURCE=git@github.com:you/pi-sensor.git:80', 'SERVER_KIT_2_INTERFACES=i2c,spi', 'SERVER_KIT_2_APT_INSTALL=GPIO',
+            'SERVER_KIT_2_SOURCE=git@github.com:you/pi-sensor.git', 'SERVER_KIT_2_URL=pi.local:80', 'SERVER_KIT_2_INTERFACES=i2c,spi', 'SERVER_KIT_2_APT_INSTALL=GPIO',
         ];
         $plain = implode("\n", $lines)."\n";
         $commented = implode("\n", array_map(fn (string $line) => "{$line}   # note: a=b, c", $lines))."\n";

@@ -91,7 +91,7 @@ SERVER_KIT_2_SOURCE=~/greenhouse                      # a folder on this compute
 
 A **git** source deploys the latest commit of the server's branch, so push first. A **folder** source copies the files as they are now, with no git: what the folder's `.gitignore` lists is left out, and the server keeps its own `.env`, virtualenv, `vendor` and `storage`. Files you delete in the folder are deleted on the server. (`SERVER_KIT_n_REPO` is the old name and still works.) The app's folder on the server follows the source's name and can't be set: `/srv/apps/<name>` for a Python project, `/var/www/<name>` for a Laravel app (`SERVER_KIT_n_PATH` is gone; a leftover line is refused with that explanation).
 
-**A Pi's web page:** a `pi-python-http` source can end in `:PORT` too (`git@github.com:you/greenhouse.git:80`). That port is the one the project is told to listen on (deploy gives its services `PORT`, after the project's own `.env`, so it wins), the firewall opens it (to your `SSH_FROM` addresses) instead of the type's port 80, and a port below 1024 is allowed for its services. A `pi-python` source takes no port: that type opens only SSH.
+**A Pi's web page:** a `pi-python-http` server can put a port at the end of its `URL` (`SERVER_KIT_n_URL=greenhouse.local:8080`). That port is the one the project is told to listen on (deploy gives its services `PORT`, after the project's own `.env`, so it wins), the firewall opens it (to your `SSH_FROM` addresses) instead of the type's port 80, and a port below 1024 is allowed for its services. A `pi-python` server takes no port: that type opens only SSH.
 
 ## Deploying changes you haven't committed
 
@@ -302,25 +302,38 @@ Someone who types just the domain may arrive over `http://`. A `laravel-caddy` s
 'app' => ['http_redirect' => false],   // port 80 stays closed, no HSTS header
 ```
 
-A server set up before this needs `composer server setup --server=NAME` (the firewall) and then `composer server deploy` (Caddy). An app on a `:PORT` other than 443 gets no redirect, nor does a domain where another app serves plain http.
+A server set up before this needs `composer server setup --server=NAME` (the firewall) and then `composer server deploy` (Caddy). An app on a port other than 443 gets no redirect, nor does a domain where another app serves plain http.
 
 ## Several Laravel apps on one server
 
-Each app is its own entry in `.env`, with the same `HOST`. Its `SOURCE` can end in `:PORT` (443 if left out; **80 is plain http, every other port is https**), and `URL` is the domain only. Different domains can all use 443; the same domain needs a port each:
+Each app is its own entry in `.env`, with the same `HOST`. The port it answers on goes at the end of its `URL` (`example.com:4430`; 443 if left out; **80 is plain http, every other port is https**). Different domains can all use 443; the same domain needs a port each:
 
 ```
 SERVER_KIT_1_ALIAS=shop
 SERVER_KIT_1_TYPE=laravel-caddy
 SERVER_KIT_1_HOST=203.0.113.9
-SERVER_KIT_1_URL=example.com
-SERVER_KIT_1_SOURCE=git@github.com:you/shop.git            # https://example.com
+SERVER_KIT_1_URL=example.com                               # https://example.com
+SERVER_KIT_1_SOURCE=git@github.com:you/shop.git
 
 SERVER_KIT_2_ALIAS=blog
 SERVER_KIT_2_TYPE=laravel-caddy
 SERVER_KIT_2_HOST=203.0.113.9
-SERVER_KIT_2_URL=example.com
-SERVER_KIT_2_SOURCE=git@github.com:you/blog.git:4430       # https://example.com:4430
+SERVER_KIT_2_URL=example.com:4430                          # https://example.com:4430
+SERVER_KIT_2_SOURCE=git@github.com:you/blog.git
 ```
+
+The same repository can run twice, one entry per branch, for example production and a feature branch to try on the same machine. Give the second copy its own `BRANCH`, its own `PATH` (two copies of one repository would otherwise share a folder), and its own domain or port:
+
+```
+SERVER_KIT_3_ALIAS=feature
+SERVER_KIT_3_HOST=203.0.113.9
+SERVER_KIT_3_URL=example.com:4431
+SERVER_KIT_3_SOURCE=git@github.com:you/shop.git
+SERVER_KIT_3_BRANCH=invoice-pdf
+SERVER_KIT_3_PATH=/var/www/shop-feature
+```
+
+A port other than 443 needs a `laravel-caddy` server (nginx serves 443 only), and a certificate that does not depend on port 443 (a DNS provider, see below) unless another app on the machine uses 443.
 
 Setup gives each app its own Caddy file (`/etc/caddy/sites/<alias>.caddy`), its own queue workers (`server-kit-queue-<alias>@N`) and its own scheduler line, and opens the firewall for every app's port. It refuses a layout that can't work, and says what to change: two apps with the same domain and port, two apps in the same folder, or no app on 443 (Let's Encrypt checks the domain there). Before it changes anything, deploy and setup also read the server's own Caddy and nginx files and stop if another site already serves that domain and port. If you change an alias in `.env`, the old alias's site file is still there, and you're told so instead of running the app twice. A Pi runs one Python project (two Python entries on one host are refused), so that projects don't interfere over GPIO. All apps on a host still share one app user (`deploy`) and one PHP-FPM pool.
 

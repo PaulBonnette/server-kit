@@ -244,3 +244,5 @@ Deploy with commits or changes not on origin shows a 0/1/2 menu (show, push and 
 The push inside deploy --commit-and-push (or menu option 1) announces itself ("pushing to origin/main: the pre-push check runs first…"), shows the hook output as it comes (on a terminal the same live line the check shows), says how long it usually takes from the last push, and ends with "✓ pushed (5s)". Checked on a pseudo-terminal with a slow pre-push hook.
 
 The deploy menu: 1 commits and pushes (visibly) and then shows the menu again with [2] Deploy and [3] Deploy without the tests; with nothing to push there is no menu. Covered by DeployTest.
+
+The site port is at the end of SERVER_KIT_n_URL (shop.example.com:4430), nothing on SOURCE. Tests: SourceTest (url port read, refused when out of range or http on a non-80 port or on a server with no web page, Caddy block and firewall for each port, a Pi page port, one repository twice for two branches). Not tried on a real server: a certificate for a port other than 443.

@@ -69,9 +69,9 @@ class DnsChallengeTest extends TestCase
     public function test_a_server_with_a_dns_provider_needs_no_port_443_check_or_443_app(): void
     {
         // :4430 and nothing on 443 is refused for Let's Encrypt over 443, but fine when the certificate comes through DNS.
-        $plain = $this->server(['url' => 'https://app.example.com', 'source' => 'git@github.com:you/app.git:4430']);
+        $plain = $this->server(['url' => 'https://app.example.com:4430', 'source' => 'git@github.com:you/app.git']);
         $this->assertStringContainsString('No app on', (string) Provision::hostProblem($plain, ['web' => $plain]));
-        $dns = $this->cloudflare(['source' => 'git@github.com:you/app.git:4430']);
+        $dns = $this->cloudflare(['url' => 'https://app.example.com:4430']);
         $this->assertNull(Provision::hostProblem($dns, ['web' => $dns]));
     }
 

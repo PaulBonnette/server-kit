@@ -19,28 +19,7 @@ final class Source
         public readonly ?string $value,      // the address as written, or the folder as written
         private readonly ?GitRemote $remote = null,
         private readonly ?string $base = null,   // what a relative folder is relative to
-        private readonly ?int $port = null,      // the :PORT at the end of the source, for a web app
     ) {}
-
-    /** 443 (https) unless the source ends in :PORT; 80 is plain http, every other port is https. */
-    public const DEFAULT_PORT = 443;
-
-    public function port(): int
-    {
-        return $this->port ?? self::DEFAULT_PORT;
-    }
-
-    /** Was a :PORT written? */
-    public function hasPort(): bool
-    {
-        return $this->port !== null;
-    }
-
-    /** Port 80 is plain http: no certificate. */
-    public function isHttp(): bool
-    {
-        return $this->port() === 80;
-    }
 
     public static function origin(): self
     {
@@ -58,24 +37,15 @@ final class Source
     public static function parse(string $value, ?string $base = null): self
     {
         $value = trim($value);
-        $port = null;
-        // A :PORT at the end (git@github.com:you/shop.git:4430, ~/shop:80): only after a path, so
-        // "git@github.com:4430" is not read as a port.
-        if (preg_match('#^(.+/.+|~|\.):(\d+)$#', $value, $m)) {
-            if ((int) $m[2] < 1 || (int) $m[2] > 65535) {
-                throw new InvalidArgumentException("'{$value}' ends in port {$m[2]}: a port is 1 to 65535.");
-            }
-            [$value, $port] = [$m[1], (int) $m[2]];
-        }
         if (self::looksLikeFolder($value)) {
-            return new self('folder', $value, null, $base, $port);
+            return new self('folder', $value, null, $base);
         }
         $remote = GitRemote::parse($value);
         if ($remote === null) {
-            throw new InvalidArgumentException("'{$value}' is neither a git address (git@github.com:owner/project.git) nor a folder on this computer (~/project, /home/you/project). A web app can end in :PORT (443 if left out; 80 is plain http).");
+            throw new InvalidArgumentException("'{$value}' is neither a git address (git@github.com:owner/project.git) nor a folder on this computer (~/project, /home/you/project).");
         }
 
-        return new self('git', $value, $remote, null, $port);
+        return new self('git', $value, $remote, null);
     }
 
     private static function looksLikeFolder(string $value): bool

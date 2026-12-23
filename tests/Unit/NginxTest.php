@@ -97,7 +97,7 @@ class NginxTest extends TestCase
 
     public function test_nginx_serves_port_443_only(): void
     {
-        $server = $this->nginxServer(['source' => 'git@github.com:you/shop.git:8443']);
+        $server = $this->nginxServer(['url' => 'shop.example.com:8443']);
         $this->assertStringContainsString('serves port 443 only', (string) Provision::hostProblem($server, ['web' => $server]));
     }
 

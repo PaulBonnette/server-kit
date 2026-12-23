@@ -508,7 +508,7 @@ class ProvisionTest extends TestCase
         $config = require __DIR__.'/../../config/server-kit.php';
         $config['servers'] = [
             'shop' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => 'https://example.com', 'source' => '~/shop'],
-            'old' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => 'http://example.com', 'source' => '~/old:80'],
+            'old' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => 'http://example.com', 'source' => '~/old'],
         ];
         $all = (new \PaulBonnette\ServerKit\Servers\ServerRepository($config))->all();
 
