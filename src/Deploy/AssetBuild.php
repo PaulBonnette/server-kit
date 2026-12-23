@@ -6,11 +6,10 @@ use RuntimeException;
 use Symfony\Component\Process\Process;
 
 /**
- * The front-end build (Vite) for one commit, made on this computer: a clean
- * checkout of exactly that commit (git worktree) in a temporary folder, its
- * packages installed and the build run there, so the files match the code on
- * the server whatever is in your working copy. The built folder is then packed
- * for upload. The checkout is removed afterwards.
+ * The front-end build (Vite) for one commit, made on this computer. When your project folder is exactly that
+ * commit (nothing changed), it is built right there, with your own vendor/ and node_modules/. Otherwise in a
+ * clean checkout of the commit (git worktree) in a temporary folder, its packages installed, so the files match
+ * the code on the server whatever is in your working copy. The built folder is then packed for upload.
  */
 final class AssetBuild
 {
@@ -62,6 +61,36 @@ final class AssetBuild
     }
 
     /**
+     * True when this project's own folder is exactly $commit: on it, nothing changed, nothing new that git
+     * doesn't ignore. Then a build there is the same as a build of a clean checkout, and it already has
+     * its vendor/ and node_modules/ (a clean checkout has neither, so a build that reads vendor/ fails there).
+     */
+    public function canBuildHere(string $commit): bool
+    {
+        if (! preg_match('/^[0-9a-f]{7,40}$/', $commit)) {
+            return false;
+        }
+        $head = new Process(['git', 'rev-parse', 'HEAD'], $this->project);
+        $status = new Process(['git', 'status', '--porcelain'], $this->project);
+
+        return $head->run() === 0 && $status->run() === 0
+            && str_starts_with(trim($head->getOutput()), $commit) && trim($status->getOutput()) === '';
+    }
+
+    /**
+     * Build in this project's own folder (see canBuildHere). The server's VITE_* values go in the build's
+     * environment, not into a .env file here: yours is left alone. The packages are installed only when
+     * node_modules/ is missing. Writes the build folder (public/build), which git ignores.
+     *
+     * @param  callable(string): void  $step
+     * @return array{archive: string, files: int, bytes: int}
+     */
+    public function buildHere(string $commit, string $env, callable $step): array
+    {
+        return $this->buildIn($this->project, $env, $step, 'your project folder, clean at '.substr($commit, 0, 7), inPlace: true);
+    }
+
+    /**
      * Build a folder on this computer that is not a git checkout (a source folder): a copy of it, without
      * what .gitignore lists, in a temporary folder.
      *
@@ -82,16 +111,32 @@ final class AssetBuild
     }
 
     /** @return array{archive: string, files: int, bytes: int} */
-    private function buildIn(string $dir, string $env, callable $step, string $where): array
+    private function buildIn(string $dir, string $env, callable $step, string $where, bool $inPlace = false): array
     {
-        file_put_contents("{$dir}/.env", $env);
+        $values = null;
+        if ($inPlace) {
+            // Not written to your own .env: Vite reads VITE_* from the environment too.
+            $values = [];
+            foreach (preg_split('/\R/', $env) ?: [] as $line) {
+                if (preg_match('/^(VITE_[A-Za-z0-9_]*)=(.*)$/', trim($line), $m)) {
+                    $values[$m[1]] = trim($m[2], '"\'');
+                }
+            }
+        } else {
+            file_put_contents("{$dir}/.env", $env);
+        }
         $install = (string) ($this->settings['install'] ?? (is_file("{$dir}/package-lock.json") ? 'npm ci' : 'npm install'));
         $path = preg_match('/\b(npm|npx)\b/', $install.' '.($this->settings['build'] ?? 'npm run build')) ? self::nodePath() : null;
         $env = $path === null ? null : ['PATH' => $path];
-        $step("{$install} (in {$where})");
-        $this->run(['sh', '-c', $install], $dir, $install, 900, env: $env);
+        if ($values !== null && $values !== []) {
+            $env = ($env ?? []) + $values;
+        }
+        if (! $inPlace || ! is_dir("{$dir}/node_modules")) {
+            $step("{$install} (in {$where})");
+            $this->run(['sh', '-c', $install], $dir, $install, 900, env: $env);
+        }
         $build = (string) ($this->settings['build'] ?? 'npm run build');
-        $step($build);
+        $step($inPlace ? "{$build} (in {$where})" : $build);
         $this->run(['sh', '-c', $build], $dir, $build, 900, env: $env);
 
         $folder = "{$dir}/".$this->folder();

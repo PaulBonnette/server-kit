@@ -402,7 +402,7 @@ class DeployCommand extends Command
         $this->line('  Building the front end here, for '.($folder !== null ? "the folder {$folder}" : substr($commit, 0, 7).' (what the server has)').':');
         $step = fn (string $step) => $this->line("  <fg=gray>…</> {$step}");
         try {
-            $result = $folder !== null ? $build->buildFolder($folder, $env, $step) : $build->build($commit, $env, $step);
+            $result = $folder !== null ? $build->buildFolder($folder, $env, $step) : ($build->canBuildHere($commit) ? $build->buildHere($commit, $env, $step) : $build->build($commit, $env, $step));
         } catch (\RuntimeException $e) {
             $this->components->error($e->getMessage());
             $this->line($e->getCode() === 127

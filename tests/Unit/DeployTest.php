@@ -794,6 +794,51 @@ class DeployTest extends TestCase
         $this->assertSame('no package.json', AssetBuild::nothingToBuild($this->dir));
     }
 
+    public function test_a_clean_project_is_built_in_place_with_its_own_vendor_and_a_changed_one_in_a_clean_copy(): void
+    {
+        $git = fn (string ...$args) => (new Process(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...$args], $this->dir))->mustRun()->getOutput();
+        $git('init', '-q');
+        file_put_contents("{$this->dir}/.gitignore", "vendor/\nnode_modules/\npublic/build/\nout/\n.env\n");
+        file_put_contents("{$this->dir}/package.json", '{"scripts":{"build":"vite build"}}');
+        $git('add', '.');
+        $git('commit', '-qm', 'one');
+        $commit = trim($git('rev-parse', 'HEAD'));
+        // what git ignores: only this folder has it (a build that imports from vendor/ needs it)
+        mkdir("{$this->dir}/vendor");
+        file_put_contents("{$this->dir}/vendor/flux.css", 'flux');
+        mkdir("{$this->dir}/node_modules");
+        file_put_contents("{$this->dir}/.env", "APP_NAME=mine\n");
+
+        $build = new AssetBuild($this->dir, [
+            'install' => 'touch installed',
+            'build' => 'mkdir -p public/build && cp vendor/flux.css public/build/flux.css && echo "$VITE_APP_NAME" > public/build/name.txt && echo {} > public/build/manifest.json',
+        ]);
+        $this->assertTrue($build->canBuildHere($commit));
+        $this->assertTrue($build->canBuildHere(substr($commit, 0, 7)));
+
+        $steps = [];
+        $result = $build->buildHere($commit, "VITE_APP_NAME=Shop\nOTHER=1\n", function (string $s) use (&$steps) { $steps[] = $s; });
+        $out = "{$this->dir}/out";
+        mkdir($out);
+        (new Process(['tar', '-xzf', $result['archive'], '-C', $out]))->mustRun();
+        unlink($result['archive']);
+
+        $this->assertSame('flux', file_get_contents("{$out}/flux.css"), 'it could read vendor/');
+        $this->assertSame("Shop\n", file_get_contents("{$out}/name.txt"), 'the server\'s VITE_ value reached the build');
+        $this->assertSame("APP_NAME=mine\n", file_get_contents("{$this->dir}/.env"), 'your .env is left alone');
+        $this->assertFileDoesNotExist("{$this->dir}/installed", 'node_modules was there: no install');
+        $this->assertCount(1, $steps);
+        $this->assertStringContainsString('your project folder', $steps[0]);
+
+        // a change, a new file, or another commit: the clean copy is used
+        file_put_contents("{$this->dir}/new.txt", 'x');
+        $this->assertFalse($build->canBuildHere($commit));
+        unlink("{$this->dir}/new.txt");
+        $this->assertTrue($build->canBuildHere($commit));
+        $this->assertFalse($build->canBuildHere(str_repeat('a', 40)));
+        $this->assertFalse($build->canBuildHere('not a commit'));
+    }
+
     public function test_asset_upload_keeps_this_build_and_purges_only_old_leftovers(): void
     {
         // Run the real script here: sudo and install's -o/-g are stood in for.
