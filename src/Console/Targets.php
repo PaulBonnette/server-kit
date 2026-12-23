@@ -109,12 +109,9 @@ trait Targets
         return true;
     }
 
-    /** The one server there is, said so (no --server needed while there's only one). */
+    /** The one server there is (no --server needed while there's only one): used without saying so. */
     protected static function onlyServer(\Illuminate\Console\Command $command, array $all): string
     {
-        $name = (string) array_key_first($all);
-        $command->line("<fg=gray>Using {$name}, the only server in .env (SERVER_KIT_n_ALIAS).</>");
-
-        return $name;
+        return (string) array_key_first($all);
     }
 }
