@@ -222,3 +222,5 @@ The skill file's deploy recommendation (and that nothing is forbidden) is checke
 `--skip-tests`: `tests/Unit/PreDeployChecksTest.php` has a project whose test command fails: a normal deploy stops, with the flag it deploys, the command never starts, and the skip is said. Not tried on a real Pest suite.
 
 One line a step: on a real pseudo-terminal (`script`) the check printed `… command`, then rewrote it as `✓ command (4s)` or `✗ command` on the same line, with the seconds so far while it ran. The final screen had one line per step. Without a terminal (or with `-v`, whose output is on screen) the lines follow each other, so a step still takes two lines there.
+
+Setup says up front that it asks a few questions first and changes nothing until they are answered, then prints "Noted. Starting now on NAME: base, app." (and what was left out). Checked on a pseudo-terminal with a stand-in ssh: blank answers = yes, "no" for the firewall left it out and said so.

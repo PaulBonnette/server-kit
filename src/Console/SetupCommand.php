@@ -178,6 +178,9 @@ class SetupCommand extends Command
         $this->newLine();
         $this->line("Setting up <options=bold>{$server->name}</> as <options=bold>{$server->destination()}</> as a <options=bold>{$server->type}</>.");
 
+        if ($only === null && ! $this->option('yes')) {
+            $this->line('A few questions first (base, app, firewall). Nothing changes on the server until you have answered them all.');
+        }
         $this->newLine();
         $this->line('<options=bold>Base</>');
         $this->line('  • '.($this->option('no-upgrade') ? 'no updates' : 'install pending updates').', automatic security updates, fail2ban, time sync, cron, ufw');
@@ -205,6 +208,14 @@ class SetupCommand extends Command
 
             return self::FAILURE;
         }
+
+        // Everything is asked: from here it runs on its own.
+        $parts = array_keys(array_filter(['base' => $base, 'app' => $app, 'firewall' => $firewall]));
+        $this->newLine();
+        $this->line('<options=bold>Noted.</> Starting now on <options=bold>'.$server->name.'</>: '.implode(', ', $parts).'.');
+        $skipped = array_keys(array_filter(['base' => ! $base, 'app' => ! $app, 'firewall' => ! $firewall && ! $this->option('no-firewall')]));
+        $only === null && $skipped !== [] && $this->line('  Left out, as you answered no: '.implode(', ', $skipped).'.');
+        $this->newLine();
 
         $control = sys_get_temp_dir().'/server-kit-'.substr(sha1($server->destination().getmypid()), 0, 12);
         $master = $ssh->withOptions(['ControlMaster' => 'auto', 'ControlPath' => $control, 'ControlPersist' => '3600']);
