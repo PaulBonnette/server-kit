@@ -57,7 +57,7 @@ class CheckCommand extends Command
             $this->newLine();
             $this->line('server-kit is checking '.substr($commit, 0, 7).($branches === null ? ' (your latest commit)' : ' before it is pushed').':');
             if (! $tests && $standards->tests) {
-                $this->line('  <fg=gray>No tests for this branch: they run on pushes to '.implode(', ', $deployed).' (and at deploy).</>');
+                $this->line('  <fg=green>✓</> <fg=gray>No tests for this branch: they run on pushes to '.implode(', ', $deployed).' (and at deploy).</>');
             }
 
             $setting = config('server-kit.app.before_deploy', 'auto');
@@ -66,7 +66,7 @@ class CheckCommand extends Command
                 $ci = PreDeployChecks::ciRequired($declared === false ? $setting : $declared) !== null;
                 if ($ci && $tests) {
                     // GitHub can't have tested a commit it doesn't have yet.
-                    $this->line('  <fg=gray>Tests run in CI once it is pushed; deploy requires them to have passed.</>');
+                    $this->line('  <fg=green>✓</> <fg=gray>Tests run in CI once it is pushed; deploy requires them to have passed.</>');
                     $tests = false;
                 }
                 $assets = config('server-kit.app.assets');

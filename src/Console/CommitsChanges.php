@@ -84,7 +84,7 @@ trait CommitsChanges
 
         $what = $changes === [] ? 'Push these commits' : 'Commit all of it and push';
         if (! $agreed && ! $this->confirm("{$what} to origin/{$branch}?", false)) {
-            $this->line('Nothing was committed, pushed or deployed.');
+            $this->line('<fg=yellow>!</> Nothing was committed, pushed or deployed.');
 
             return false;
         }
