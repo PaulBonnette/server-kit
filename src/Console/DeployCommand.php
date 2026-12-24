@@ -291,8 +291,9 @@ class DeployCommand extends Command
     protected function warnAboutReach(): void
     {
         if ($this->reachWarning !== null) {
-            $this->newLine();
-            $this->line('<fg=yellow>!</> '.$this->reachWarning);
+            [$what, $fix] = array_pad(preg_split('/ (?=Run: )/', $this->reachWarning, 2) ?: [], 2, '');
+            $this->line('  <fg=yellow>!</> '.$what);
+            $fix !== '' && $this->line('    '.$fix);
         }
     }
 
@@ -505,7 +506,7 @@ class DeployCommand extends Command
     private function siteState(Ssh $ssh, Server $server): bool
     {
         if ($server->url === null) {
-            $this->line("<fg=yellow>!</> <options=bold>The site</>: no domain, so nothing is served. Set one: composer server edit {$server->name} --url=example.com, then deploy again.");
+            $this->line("  <fg=yellow>!</> <options=bold>The site</>: no domain, so nothing is served. Set one: composer server edit {$server->name} --url=example.com, then deploy again.");
 
             return false;
         }
@@ -544,7 +545,7 @@ class DeployCommand extends Command
 
             // nginx's certificate is made while setup and deploy run (certbot), so there is nothing to wait for.
             if (! $certificate || Provision::webServer($server) === 'nginx') {
-                $this->line("<fg=red>✗</> <options=bold>{$server->url}</> {$what}".($certificate ? ': composer server health '.$server->name.' says why' : ''));
+                $this->line("  <fg=red>✗</> <options=bold>{$server->url}</> {$what}".($certificate ? ': composer server health '.$server->name.' says why' : ''));
 
                 return false;
             }
@@ -552,11 +553,11 @@ class DeployCommand extends Command
             $lines = array_map(fn (string $l) => substr($l, 6), preg_grep('/^caddy=/', preg_split('/\R/', (string) $log)));
             [$state, $why] = SiteCheck::certificate($lines);
             if ($state === 'failed' || $waited >= (\PaulBonnette\ServerKit\Setup\Provision::dnsChallenge($server) !== null ? 180 : 60)) {
-                $this->line("<fg=red>✗</> <options=bold>{$server->url}</> doesn't work: {$what}.");
-                $this->line('  '.($state === 'failed' ? $why : 'Caddy is still getting it: look again in a few minutes with composer server info'));
+                $this->line("  <fg=red>✗</> <options=bold>{$server->url}</> doesn't work: {$what}.");
+                $this->line('    '.($state === 'failed' ? $why : 'Caddy is still getting it: look again in a few minutes with composer server info'));
                 if (Provision::dnsChallenge($server) === null && $this->reachWarning === null) {
                     foreach (\PaulBonnette\ServerKit\Setup\Reach::behindFirewallHint($server->name) as $hint) {
-                        $this->line('  '.$hint);
+                        $this->line('    '.$hint);
                     }
                 }
 
