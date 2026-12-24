@@ -10,6 +10,9 @@ class ServerKitServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // Questions of the server: commands start with a ? (the style leaves every other command alone).
+        $this->app->bind(\Illuminate\Console\OutputStyle::class, Console\MarkedOutputStyle::class);
+
         // The project's config/server-kit.php only holds what it changes; lay it over the defaults.
         if (! ($this->app instanceof \Illuminate\Contracts\Foundation\CachesConfiguration && $this->app->configurationIsCached())) {
             $config = $this->app['config'];

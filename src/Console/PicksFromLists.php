@@ -34,7 +34,7 @@ trait PicksFromLists
         }
         // The list, then "Choose [1]:": only the number is shown as the default, since the labels are long.
         $fallback = (int) array_search($default, $slots, true);
-        $this->line("<options=bold>▸ {$title}</>");
+        $this->line(MarkedOutputStyle::MARK.' <options=bold>'.MarkedOutputStyle::plain($title).'</>');
         foreach ($labels as $id => $label) {
             $this->line('  ['.array_search($id, $slots, true)."] {$label}");
         }

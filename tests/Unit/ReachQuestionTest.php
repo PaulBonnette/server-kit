@@ -51,7 +51,7 @@ class ReachQuestionTest extends TestCase
         $token = str_repeat('aB3_-', 8);
 
         $this->artisan('server:reachprobe')
-            ->expectsOutputToContain('How will shop.example.com (on a private network) obtain its https certificate?')
+            ->expectsOutputToContain('How will shop.example.com (on a private network) obtain its https certificate')
             ->expectsOutputToContain('[0] Skip (I\'ll take care of it)')
             ->expectsOutputToContain('[1] Cloudflare DNS (a token, then it renews itself) (default)')
             ->expectsOutputToContain('[2] Manual DNS (you add a TXT record every ~60 days)')

@@ -1,0 +1,56 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Console;
+
+use Illuminate\Console\OutputStyle;
+use ReflectionProperty;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Question\Question;
+
+/**
+ * Every question server-kit asks starts with a yellow ? (and loses its own trailing ?): you can see at a glance
+ * that input is needed. Only for server: commands, so the rest of the host app's artisan is left as it was.
+ */
+class MarkedOutputStyle extends OutputStyle
+{
+    public const MARK = '<fg=yellow;options=bold>?</>';
+
+    private InputInterface $in;
+
+    public function __construct(InputInterface $input, OutputInterface $output)
+    {
+        parent::__construct($input, $output);
+        $this->in = $input;
+    }
+
+    public function askQuestion(Question $question): mixed
+    {
+        if (str_starts_with((string) $this->in->getFirstArgument(), 'server:')) {
+            $text = self::marked($question->getQuestion());
+            if ($text !== $question->getQuestion()) {
+                (new ReflectionProperty(Question::class, 'question'))->setValue($question, $text);
+            }
+        }
+
+        return parent::askQuestion($question);
+    }
+
+    /** "Roll back?" becomes "? Roll back". "Choose" (the line under a titled list) stays as it is. */
+    public static function marked(string $text): string
+    {
+        if ($text === 'Choose' || str_starts_with($text, self::MARK)) {
+            return $text;
+        }
+
+        return self::MARK.' '.self::plain($text);
+    }
+
+    /** The question without the ? it ends in: the mark says it already. */
+    public static function plain(string $text): string
+    {
+        $text = rtrim($text);
+
+        return str_ends_with($text, '?') ? rtrim(substr($text, 0, -1)) : $text;
+    }
+}
