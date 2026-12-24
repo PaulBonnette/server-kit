@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Console;
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\Health\HealthRunner;
+use PaulBonnette\ServerKit\Health\HintLine;
 use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
@@ -160,8 +161,9 @@ class HealthCommand extends Command
                     }
                 }
                 if ($result->hint !== null && $result->status !== Status::Ok) {
-                    foreach (explode("\n", $result->hint) as $hint) {
-                        $this->line("{$indent}<fg=cyan>→ {$hint}</>");
+                    foreach (array_filter(array_map('trim', explode("\n", $result->hint))) as $hint) {
+                        [$label, $text, $comment] = HintLine::parse($hint);
+                        $this->line(str_repeat(' ', 14).'<fg=cyan>'."→ {$label}".str_repeat(' ', max(1, 12 - mb_strlen($label))).$text.'</>'.($comment !== '' ? "  <fg=gray>({$comment})</>" : ''));
                     }
                 }
             }

@@ -40,4 +40,32 @@ class HealthSummaryTest extends TestCase
     {
         $this->assertSame('', $this->said(['web' => $this->report(['a' => Result::ok('fine')])]));
     }
+
+    public function test_a_problem_shows_its_fix_as_an_arrow_row_under_the_check_name(): void
+    {
+        $out = new BufferedOutput;
+        $command = new HealthCommand;
+        $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
+        $command->setLaravel($this->app);
+        $command->setInput(new ArrayInput([], new \Symfony\Component\Console\Input\InputDefinition([
+            new \Symfony\Component\Console\Input\InputOption('warn'), new \Symfony\Component\Console\Input\InputOption('details'), new \Symfony\Component\Console\Input\InputOption('list'),
+        ])));
+        $report = new ServerReport(
+            $this->server(['url' => 'shop.example.com', 'source' => 'git@github.com:you/shop.git']), true, null,
+            ['firewall' => Result::fail('SSH (22/tcp) is open to everyone')->withHint("Restart it: composer server setup web\nWhy: composer server run web -- sudo ufw status")],
+            ['firewall' => 'security'], 0.1, ['firewall' => 'access'],
+        );
+        (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 0.1);
+
+        $lines = preg_split('/\R/', $out->fetch());
+        $row = array_values(array_filter($lines, fn ($l) => str_contains($l, 'firewall')))[0];
+        $fix = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server setup web')))[0];
+        $why = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server run web')))[0];
+
+        $this->assertSame(mb_strpos($row, 'SSH (22/tcp)'), mb_strpos($fix, 'composer server setup web'), 'the command is in the message column');
+        $this->assertSame(14, mb_strpos($fix, '→'), 'the arrow sits under the check name');
+        $this->assertStringContainsString('→ Fix ', $fix);
+        $this->assertStringContainsString('(restart it)', $fix);
+        $this->assertStringContainsString('→ Why ', $why);
+    }
 }
