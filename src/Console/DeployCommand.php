@@ -264,7 +264,7 @@ class DeployCommand extends Command
         }
 
         $this->newLine();
-        $this->components->info('Deployed '.($commit !== null ? substr($commit, 0, 7) : 'the folder')." to {$server->name} in {$server->path}.");
+        $this->line('  <fg=green>✓</> Deployed '.($commit !== null ? substr($commit, 0, 7) : 'the folder')." to {$server->name} in {$server->path}.");
         if ($env !== null) {
             $this->envSummary($server, self::pairs($env));
         }
@@ -1138,7 +1138,7 @@ class DeployCommand extends Command
         }
 
         $this->newLine();
-        $this->components->info('Deployed '.($commit !== null ? substr($commit, 0, 7) : 'the folder')." to {$server->name} in ".PythonDeploy::path($server).'.');
+        $this->line('  <fg=green>✓</> Deployed '.($commit !== null ? substr($commit, 0, 7) : 'the folder')." to {$server->name} in ".PythonDeploy::path($server).'.');
         if ($env === 'made') {
             $this->line('  <fg=green>✓</> <options=bold>.env</> was made from .env.example. Fill in its secrets (saving restarts its programs):');
             $this->line("    composer server env {$server->name}");
