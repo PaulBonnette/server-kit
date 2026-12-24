@@ -34,7 +34,7 @@ class EditCommand extends Command
         {--db-password= : The app\'s database password ("-" to clear; with no options, asked without echo)}
         {--software= : Software recipes to install (comma separated, "-" for none): see software in config/server-kit.php}
         {--apt-install= : Extra apt packages to install (comma separated, "-" for none)}
-        {--dns= : Get its certificate through DNS, so no inbound port is needed: cloudflare, manual (you add a TXT record), none (decide later); "-" for Let\'s Encrypt over port 443}
+        {--dns= : Get its certificate through DNS, so no inbound port is needed: cloudflare, manual (you add a TXT record), none (skip: you take care of it); "-" for Let\'s Encrypt over port 443}
         {--dns-token= : The DNS provider\'s API token ("-" to clear; never shown)}
         {--basic-auth= : A user name and password in front of the whole site, as user:password ("-" to clear; never shown)}
         {--forget-key : Forget the saved SSH host key (after rebuilding the server)}';
@@ -56,7 +56,7 @@ class EditCommand extends Command
         'db-password' => ['DB_PASSWORD', 'Database password'],
         'software' => ['SOFTWARE', 'Software recipes, comma separated ("-" for none)'],
         'apt-install' => ['APT_INSTALL', 'Extra apt packages, comma separated ("-" for none)'],
-        'dns' => ['DNS', 'How its certificate comes behind a firewall: cloudflare, manual, or none (decide later); "-" for Let\'s Encrypt over port 443'],
+        'dns' => ['DNS', 'How its certificate comes behind a firewall: cloudflare, manual, or none (skip: you take care of it); "-" for Let\'s Encrypt over port 443'],
         'dns-token' => ['DNS_TOKEN', 'DNS provider API token'],
         'basic-auth' => ['BASIC_AUTH', 'A user name and password in front of the whole site, as user:password ("-" for none)'],
     ];

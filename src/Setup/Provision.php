@@ -1816,7 +1816,7 @@ final class Provision
         }
 
         return "{$host} points at a private address (".implode(', ', $addresses)."), so Let's Encrypt can't reach {$server->name}, and SERVER_KIT_n_DNS isn't set in .env: no way to get a certificate yet. "
-            ."Run: composer server deploy {$server->name} and answer the question about the certificate (1 Cloudflare DNS, 2 manual DNS, 0 decide later). Or serve it as plain http: composer server edit {$server->name} --url=http://{$host}:80";
+            ."Run: composer server deploy {$server->name} and answer the question about the certificate (1 Cloudflare DNS, 2 manual DNS, 0 skip). Or serve it as plain http: composer server edit {$server->name} --url=http://{$host}:80";
     }
 
     /** What is wrong with SERVER_KIT_n_DNS and its token, in plain words, or null. */

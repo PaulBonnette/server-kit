@@ -25,8 +25,8 @@ trait AsksReach
         if (! Dns::onlyPrivate(Dns::resolve($host) ?? [])) {
             return $server;
         }
-        $answer = $this->pick("{$host} points at a private address: how does its https certificate come?", [
-            'none' => 'None (decide later)',
+        $answer = $this->pick("How will {$host} (on a private network) obtain its https certificate?", [
+            'none' => "Skip (I'll take care of it)",
             'cloudflare' => "Cloudflare DNS (a token, then it renews itself)",
             'manual' => 'Manual DNS (you add a TXT record every ~60 days)',
         ], 'cloudflare');

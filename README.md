@@ -341,7 +341,7 @@ composer server health
 
 **A Raspberry Pi** is the same three steps, with type `pi-python` (or `pi-python-http` for a web page). It needs Debian 13 (trixie), 64-bit: the current 64-bit Raspberry Pi OS. See [Raspberry Pi](docs/REFERENCE.md#raspberry-pi-pi-python).
 
-**A server on a private network** (its domain points at a 192.168.x address) is asked once how its certificate comes: Cloudflare DNS (it renews itself), manual DNS (`composer server certificate NAME`, every ~60 days) or decide later. The answer is kept in `.env`.
+**A server on a private network** (its domain points at a 192.168.x address) is asked once how its certificate comes: Cloudflare DNS (it renews itself), manual DNS (`composer server certificate NAME`, every ~60 days) or skip. The answer is kept in `.env`.
 
 **Final checks end every deploy:** the web server, PHP-FPM and the database are running and the app can log in, the site answers, the https certificate is valid (and how long it lasts), the forwarding port works, and the domain has a DNS record. A Pi's deploy ends with its programs, timers, clock and web page. A failing line says the command that fixes it.
 

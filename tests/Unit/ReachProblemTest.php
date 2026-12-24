@@ -41,7 +41,7 @@ class ReachProblemTest extends TestCase
         $this->assertNull($this->problem(['url' => 'http://shop.example.com:80'], ['10.1.2.5']), 'plain http needs no certificate');
         $this->assertNull($this->problem(['dns' => 'cloudflare', 'dns_token' => str_repeat('a', 40)], ['10.1.2.5']), 'its certificate comes through DNS');
         $this->assertNull($this->problem([], ['10.1.2.5'], ['app.dns_check' => false]), 'the check is switched off for this server');
-        $this->assertNull($this->problem(['dns' => 'none'], ['10.1.2.5']), 'decide later is an answer: no warning');
+        $this->assertNull($this->problem(['dns' => 'none'], ['10.1.2.5']), 'skip is an answer: no warning');
         $this->assertNull($this->problem(['dns' => 'manual'], ['10.1.2.5']), 'manual is an answer too');
     }
 }
