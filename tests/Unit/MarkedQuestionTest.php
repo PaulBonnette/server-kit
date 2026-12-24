@@ -28,11 +28,12 @@ class MarkedQuestionTest extends TestCase
     public function test_a_question_starts_with_the_mark_and_loses_its_own_question_mark(): void
     {
         $out = $this->ask('server:rollback', "y\n", fn ($style) => $style->confirm('Roll back?', false));
-        $this->assertStringContainsString('? Roll back', $out);
+        $this->assertStringContainsString('? Roll back (yes/no) [no]: ', $out, 'the answer goes on the same line');
         $this->assertStringNotContainsString('Roll back?', $out);
+        $this->assertStringNotContainsString('❯', $out);
 
         $out = $this->ask('server:deploy', "hello\n", fn ($style) => $style->ask('Commit message', 'x'));
-        $this->assertStringContainsString('? Commit message', $out);
+        $this->assertStringContainsString('? Commit message [x]: ', $out);
     }
 
     public function test_choose_stays_as_it_is_and_other_commands_are_left_alone(): void

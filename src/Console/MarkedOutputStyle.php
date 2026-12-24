@@ -7,6 +7,7 @@ use ReflectionProperty;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\Question;
+use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * Every question server-kit asks starts with a yellow ? (and loses its own trailing ?): you can see at a glance
@@ -31,6 +32,8 @@ class MarkedOutputStyle extends OutputStyle
             if ($text !== $question->getQuestion()) {
                 (new ReflectionProperty(Question::class, 'question'))->setValue($question, $text);
             }
+            // The answer is typed on the question's own line (after Laravel put its helper in: ours replaces it).
+            (new ReflectionProperty(SymfonyStyle::class, 'questionHelper'))->setValue($this, new InlineQuestionHelper);
         }
 
         return parent::askQuestion($question);
