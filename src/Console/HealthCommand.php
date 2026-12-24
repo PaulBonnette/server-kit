@@ -78,25 +78,25 @@ class HealthCommand extends Command
     }
 
     /**
-     * Someone is at the keyboard: offer to run `fix` for each server that has something it can fix.
-     * Never from cron or CI, where there is no one to ask.
+     * The last line of a report that found something: the way out is the advice in blue under each problem.
      *
      * @param  array<string, ServerReport>  $reports
      */
     private function offerFixes(array $reports): void
     {
-        if (! $this->input->isInteractive() || ! $this->atTerminal()) {
+        $worst = null;
+        foreach ($reports as $report) {
+            if ($report->server->supported && $report->worst() === Status::Fail) {
+                $worst = Status::Fail;
+            } elseif ($report->server->supported && $report->worst() === Status::Warn && $worst === null) {
+                $worst = Status::Warn;
+            }
+        }
+        if ($worst === null) {
             return;
         }
-        foreach ($reports as $report) {
-            if (! $report->server->supported || Fixes::plan($report)['run'] === []) {
-                continue;
-            }
-            $this->newLine();
-            if ($this->confirm("Fix {$report->server->name}'s problems now? (asks again before each step)", true)) {
-                $this->call('server:fix', ['--server' => $report->server->name]);
-            }
-        }
+        $this->newLine();
+        $this->line(($worst === Status::Fail ? '<fg=red>✗</>' : '<fg=yellow>!</>').' Follow the <fg=cyan>blue advice</> to fix application health');
     }
 
     protected function atTerminal(): bool
