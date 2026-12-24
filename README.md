@@ -341,7 +341,7 @@ composer server health
 
 **A Raspberry Pi** is the same three steps, with type `pi-python` (or `pi-python-http` for a web page). It needs Debian 13 (trixie), 64-bit: the current 64-bit Raspberry Pi OS. See [Raspberry Pi](docs/REFERENCE.md#raspberry-pi-pi-python).
 
-**Final checks end every deploy:** the web server, PHP-FPM and the database are running and the app can log in, the site answers, the https certificate is valid (and how long it lasts), the forwarding port works, and the domain has a DNS record. A failing line says the command that fixes it.
+**Final checks end every deploy:** the web server, PHP-FPM and the database are running and the app can log in, the site answers, the https certificate is valid (and how long it lasts), the forwarding port works, and the domain has a DNS record. A Pi's deploy ends with its programs, timers, clock and web page. A failing line says the command that fixes it.
 
 **A broken database login is repaired.** When the app's database is on the server and its `.env` login fails, deploy starts the database if it stopped and resets that user, password and rights to what `.env` says, before the migrations run. A site served as plain http that answers with a redirect to https gets the likely causes named at the end of deploy.
 

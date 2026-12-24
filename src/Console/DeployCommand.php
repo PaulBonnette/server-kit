@@ -1125,9 +1125,23 @@ class DeployCommand extends Command
             $this->line('  <options=bold>.env</> was made from .env.example. Fill in its secrets (saving restarts its programs):');
             $this->line("    composer server env {$server->name}");
         }
-        $this->line("  Check it: composer server health --server={$server->name}");
 
-        return self::SUCCESS;
+        // Final checks: its programs are running, the clock is right, its page answers.
+        $this->newLine();
+        $this->line('<options=bold>Final checks</>');
+        $problems = $this->finalResults(FinalChecks::piResults((string) $this->remote($ssh, $server, FinalChecks::pi($server), quiet: true), $server));
+        if (($page = FinalChecks::pageUrl($server)) !== null) {
+            $code = null;
+            $start = microtime(true);
+            try {
+                $code = \Illuminate\Support\Facades\Http::timeout(10)->withoutRedirecting()->get($page)->status();
+            } catch (\Throwable) {
+            }
+            $problems += $this->finalResults([FinalChecks::pageResult($server, $page, $code, (int) round((microtime(true) - $start) * 1000))]);
+        }
+        $this->line("  Check it any time: composer server health --server={$server->name}");
+
+        return $problems === 0 ? self::SUCCESS : self::FAILURE;
     }
 
     /** With the GitHub CLI logged in, add the key for them. */

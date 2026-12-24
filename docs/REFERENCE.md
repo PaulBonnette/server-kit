@@ -550,4 +550,6 @@ The last thing deploy does for a Laravel server, under the heading `Final checks
 - the port that forwards to https (`:80,443` in the URL) really does send visitors there;
 - the domain has an A record (`no valid A record` is a failure), and a domain that points at a private address with no DNS provider gets the warning last.
 
+A Raspberry Pi gets its own `Final checks`: each program deploy registered is running (a long-running one that has restarted 3 times or more is a warning), each timer is waiting for its next run, the last run of each timed program succeeded, the clock is synchronized (a Pi has none of its own), and a `pi-python-http` page answers.
+
 A line that fails shows the command that fixes it right under it. Any failure ends deploy with a failing exit code; only the site not answering also rolls back.

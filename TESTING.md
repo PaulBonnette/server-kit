@@ -257,4 +257,4 @@ Deploy's database step is tested with stand-ins for psql, pg_isready, sudo and r
 
 ## Final checks
 
-`tests/Unit/FinalChecksTest.php` runs the services script with stand-ins for `sudo`, `systemctl`, `psql` and `mysql` (stopped service, refused login, database elsewhere, missing SQLite file) and judges the certificate, forwarding port and DNS results. The TLS connection itself and the remote script were not run against a real server.
+`tests/Unit/FinalChecksTest.php` runs the services script with stand-ins for `sudo`, `systemctl`, `psql` and `mysql` (stopped service, refused login, database elsewhere, missing SQLite file) and judges the certificate, forwarding port and DNS results. The Pi script is run against a manifest of its own with a stand-in `systemctl`. The TLS connection itself and the scripts were not run against a real server or Pi.

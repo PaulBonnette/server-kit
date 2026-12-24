@@ -134,4 +134,60 @@ class FinalChecksTest extends TestCase
         $this->assertNull(FinalChecks::dnsResult($this->shop()), 'could not look it up: nothing to say');
         $this->assertNull(FinalChecks::dnsResult($this->shop([], ['dns_check' => false])));
     }
+
+    public function test_a_pi_script_is_valid_bash_and_its_lines_are_judged(): void
+    {
+        $pi = $this->server(['type' => 'pi-python', 'path' => '/srv/apps/sensors']);
+        $this->assertTrue((new Process(['bash', '-n'], null, null, FinalChecks::pi($pi)))->run() === 0);
+
+        $out = implode("\n", [
+            'unit=service|web.service|active|0', 'unit=service|poller.service|failed|0', 'unit=service|flaky.service|active|4',
+            'unit=timer|read.timer|active|0', 'unit=oneshot|read.service|failed|0', 'clock=no',
+        ]);
+        $results = FinalChecks::piResults($out, $pi);
+        $by = fn (string $level) => array_column(array_filter($results, fn ($r) => $r[0] === $level), 1);
+
+        $this->assertSame(['web.service is running', 'read.timer is waiting for its next run'], $by('ok'));
+        $this->assertCount(2, $by('bad'));
+        $this->assertStringContainsString("poller.service isn't running (failed)", implode('|', $by('bad')));
+        $this->assertStringContainsString('read.service failed the last time it ran', implode('|', $by('bad')));
+        $this->assertStringContainsString('flaky.service is running but has restarted 4 times', implode('|', $by('warn')));
+        $this->assertStringContainsString("the clock isn't synchronized", implode('|', $by('warn')));
+        $this->assertStringContainsString('journalctl -u poller.service', json_encode($results));
+        $this->assertSame('warn', FinalChecks::piResults('none=1', $pi)[0][0]);
+    }
+
+    public function test_the_pi_script_reads_the_manifest_with_stand_ins(): void
+    {
+        $pi = $this->server(['type' => 'pi-python', 'path' => '/srv/apps/sensors']);
+        $script = FinalChecks::pi($pi);
+        $this->assertStringContainsString('/etc/server-kit/units/'.$pi->name, $script);
+
+        // Run it against a manifest of our own, with a fake systemctl.
+        $manifest = "{$this->dir}/manifest";
+        file_put_contents($manifest, "service app.service\ntimer app.timer\noneshot job.service\n");
+        file_put_contents("{$this->dir}/bin/systemctl", "#!/usr/bin/env bash\ncase \"\$1\" in is-active) [ \"\$2\" = app.service ] && echo active || echo inactive;; show) echo 0;; esac\n");
+        chmod("{$this->dir}/bin/systemctl", 0755);
+        file_put_contents("{$this->dir}/bin/timedatectl", "#!/usr/bin/env bash\necho yes\n");
+        chmod("{$this->dir}/bin/timedatectl", 0755);
+        $process = Process::fromShellCommandline('bash -s', null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')], str_replace('/etc/server-kit/units/'.$pi->name, $manifest, $script));
+        $process->run();
+
+        $this->assertStringContainsString('unit=service|app.service|active|0', $process->getOutput());
+        $this->assertStringContainsString('unit=timer|app.timer|inactive|0', $process->getOutput());
+        $this->assertStringContainsString('unit=oneshot|job.service|0|0', $process->getOutput());
+        $this->assertStringContainsString('clock=yes', $process->getOutput());
+    }
+
+    public function test_a_pi_web_page(): void
+    {
+        $page = $this->server(['type' => 'pi-python-http', 'url' => 'pi.local', 'source' => 'git@github.com:you/pi-sensor.git']);
+        $plain = $this->server(['type' => 'pi-python', 'path' => '/srv/apps/sensors']);
+
+        $this->assertSame('http://pi.local/', FinalChecks::pageUrl($page));
+        $this->assertNull(FinalChecks::pageUrl($plain), 'no web page on this type');
+        $this->assertSame('ok', FinalChecks::pageResult($page, 'http://pi.local/', 200, 40)[0]);
+        $this->assertSame('bad', FinalChecks::pageResult($page, 'http://pi.local/', 500, 40)[0]);
+        $this->assertStringContainsString("doesn't answer", FinalChecks::pageResult($page, 'http://pi.local/', null, 0)[1]);
+    }
 }

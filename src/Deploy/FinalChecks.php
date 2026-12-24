@@ -80,6 +80,89 @@ final class FinalChecks
         return $results;
     }
 
+    /** Read-only, as the login user: each program deploy registered (running? failed? restarting?) and the clock. */
+    public static function pi(Server $server): string
+    {
+        $manifest = escapeshellarg(PythonDeploy::MANIFESTS.'/'.$server->name);
+
+        return <<<SH
+        set +e
+        if [ ! -f {$manifest} ]; then echo "none=1"; else
+          while read -r kind n; do
+            case "\$kind" in
+              service)
+                state=\$(systemctl is-active "\$n" 2>/dev/null); restarts=\$(systemctl show -p NRestarts --value "\$n" 2>/dev/null)
+                echo "unit=service|\$n|\$state|\${restarts:-0}" ;;
+              timer)
+                echo "unit=timer|\$n|\$(systemctl is-active "\$n" 2>/dev/null)|0" ;;
+              oneshot)
+                result=\$(systemctl show -p Result --value "\$n" 2>/dev/null)
+                echo "unit=oneshot|\$n|\${result:-success}|0" ;;
+            esac
+          done < {$manifest}
+        fi
+        echo "clock=\$(timedatectl show -p NTPSynchronized --value 2>/dev/null)"
+        exit 0
+        SH;
+    }
+
+    /**
+     * @return list<array{0: string, 1: string, 2: string}>
+     */
+    public static function piResults(string $output, Server $server): array
+    {
+        $results = [];
+        $logs = fn (string $n) => "composer server run {$server->name} -- journalctl -u {$n} -n 30 --no-pager";
+        foreach (preg_split('/\R/', $output) ?: [] as $line) {
+            if ($line === 'none=1') {
+                $results[] = ['warn', 'no programs are registered for this server yet', "composer server deploy {$server->name}"];
+            } elseif (preg_match('/^unit=service\|([^|]+)\|([^|]*)\|(\d+)$/', $line, $m)) {
+                if ($m[2] !== 'active') {
+                    $results[] = ['bad', "{$m[1]} isn't running ({$m[2]})", $logs($m[1])];
+                } elseif ((int) $m[3] >= 3) {
+                    $results[] = ['warn', "{$m[1]} is running but has restarted {$m[3]} times: it keeps crashing", $logs($m[1])];
+                } else {
+                    $results[] = ['ok', "{$m[1]} is running", ''];
+                }
+            } elseif (preg_match('/^unit=timer\|([^|]+)\|([^|]*)\|/', $line, $m)) {
+                $results[] = $m[2] === 'active' ? ['ok', "{$m[1]} is waiting for its next run", ''] : ['bad', "{$m[1]} isn't waiting for its next run ({$m[2]})", "composer server deploy {$server->name} starts it again"];
+            } elseif (preg_match('/^unit=oneshot\|([^|]+)\|([^|]*)\|/', $line, $m)) {
+                $results[] = $m[2] === 'success' ? ['ok', "{$m[1]} last ran fine", ''] : ['bad', "{$m[1]} failed the last time it ran ({$m[2]})", $logs($m[1])];
+            } elseif ($line === 'clock=no') {
+                $results[] = ['warn', "the clock isn't synchronized (a Pi has no clock of its own: timers and certificates go wrong)", "composer server run {$server->name} -- timedatectl status"];
+            } elseif ($line === 'clock=yes') {
+                $results[] = ['ok', 'the clock is synchronized', ''];
+            }
+        }
+
+        return $results;
+    }
+
+    /** A Pi's web page (pi-python-http): the URL it is meant to answer on, or null when the type has no page. */
+    public static function pageUrl(Server $server): ?string
+    {
+        if (! in_array('http', (array) $server->setting('standards.services', []), true)) {
+            return null;
+        }
+        $port = $server->setting('python.port');
+
+        return 'http://'.($server->url !== null ? Provision::siteHost($server) : $server->host).($port === null || (int) $port === 80 ? '' : ':'.(int) $port).'/';
+    }
+
+    /**
+     * @return array{0: string, 1: string, 2: string}
+     */
+    public static function pageResult(Server $server, string $url, ?int $code, int $ms): array
+    {
+        if ($code === null) {
+            return ['bad', "{$url} doesn't answer", "composer server health {$server->name} says why"];
+        }
+
+        return $code >= 200 && $code < 400
+            ? ['ok', "{$url} answers {$code} in {$ms} ms", '']
+            : ['bad', "{$url} answers {$code}", "composer server run {$server->name} -- journalctl -n 50 --no-pager"];
+    }
+
     /** The port that sends visitors to https, when the URL asks for one (SERVER_KIT_n_URL=example.com:80,443). */
     public static function forwarderPort(Server $server): ?int
     {
