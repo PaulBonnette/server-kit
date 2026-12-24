@@ -250,3 +250,7 @@ The site port is at the end of SERVER_KIT_n_URL (shop.example.com:4430), nothing
 Deploy on another branch than the server deploys: a 0/1/2 menu (stop, switch, make this branch the servers). Covered by DeployTest, including git refusing to switch with unsaved changes.
 
 Deploy's database step is tested with stand-ins for psql, pg_isready, sudo and runuser (DatabaseCheckTest). Not tried on a real PostgreSQL or MySQL: the reset of a user, the PostgreSQL 15 public-schema grant, a stopped service.
+
+## How is the site reached? (private network)
+
+`tests/Unit/ReachQuestionTest.php` answers setup's first question (default 2 for a private address, 1 for a public one; a wrong-shaped token is refused; the token is written to `.env` and never printed). `ReachProblemTest.php` covers the early deploy stop, `ReachTest.php` the steps and the default. Not run against a real Cloudflare zone.
