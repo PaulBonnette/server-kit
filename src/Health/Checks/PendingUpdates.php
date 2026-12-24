@@ -115,6 +115,7 @@ class PendingUpdates extends Check
             return Result::fail("{$pending}: the automatic run {$ago} had them and didn't install them", $details)->withHint("{$see}\n{$install}");
         }
 
-        return Result::warn("{$pending}, new since the automatic run {$ago}: the next run installs them", $details)->withHint($install);
+        // Nothing is wrong: the next automatic run installs them, so there is nothing to do and no command to offer.
+        return Result::ok("{$pending}, new since the automatic run {$ago}: the next run installs them", $details);
     }
 }

@@ -91,7 +91,8 @@ class ChecksTest extends TestCase
         $result = fn (string $more) => $check->evaluate($this->server(), new Output($pending.$more));
 
         $new = $result('lists='.($ran + 3600)."\n".self::UU_LOG);
-        $this->assertSame(Status::Warn, $new->status, 'published after this morning\'s run, which ended well');
+        $this->assertSame(Status::Ok, $new->status, 'published after this morning\'s run, which ended well: nothing to do');
+        $this->assertNull($new->hint, 'no install command: the next run does it');
         $this->assertSame('12 security updates pending (12 total), new since the automatic run 10h ago: the next run installs them', $new->message);
 
         $seen = $result('lists='.($ran - 3600)."\n".self::UU_LOG);
