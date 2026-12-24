@@ -183,12 +183,12 @@ class DeployCommand extends Command
         // 4. Get the code onto the server.
         $this->newLine();
         if ($folder !== null) {
-            $this->line("<options=bold>Copying {$folder} onto {$server->name}</>");
+            $this->line("<options=bold>▸ Copying {$folder} onto {$server->name}</>");
             if (! $this->upload($ssh, $server, $folder)) {
                 return self::FAILURE;
             }
         } else {
-            $this->line("<options=bold>Getting {$server->branch}</> (".substr((string) $commit, 0, 7).") onto {$server->name}");
+            $this->line("<options=bold>▸ Getting {$server->branch}</> (".substr((string) $commit, 0, 7).") onto {$server->name}");
         }
 
         if ($folder !== null) {
@@ -233,7 +233,7 @@ class DeployCommand extends Command
         // 6. The web server (Caddy or nginx) serves the domain, which may have been given just now.
         if ($server->app === 'laravel') {
             $this->newLine();
-            $this->line('<options=bold>Setting up the web server</>');
+            $this->line('<options=bold>▸ Setting up the web server</>');
         }
         if ($server->app === 'laravel' && in_array(Provision::webServer($server), ['caddy', 'nginx'], true) && $this->remote($ssh, $server, Provision::webServer($server) === 'nginx' ? Provision::nginx($server) : Provision::caddy($server), timeout: 900) === null) {
             return self::FAILURE;
@@ -242,7 +242,7 @@ class DeployCommand extends Command
         // 7. Install: Composer, migrations, caches (as the app user), storage owners and modes, then PHP-FPM picks up the new code.
         if ($server->app === 'laravel') {
             $this->newLine();
-            $this->line('<options=bold>Installing it</>');
+            $this->line('<options=bold>▸ Installing it</>');
             if ($this->remote($ssh, $server, DeployScripts::database((string) $server->path, $server->name), timeout: 300) === null) {
                 return self::FAILURE;
             }
@@ -274,7 +274,7 @@ class DeployCommand extends Command
             return self::SUCCESS;
         }
         $this->newLine();
-        $this->line('<options=bold>Final checks</>');
+        $this->line('<options=bold>▸ Final checks</>');
         $problems = $this->finalResults(FinalChecks::serviceResults((string) $this->remote($ssh, $server, FinalChecks::services($server), quiet: true), $server));
         $siteOk = $this->siteState($ssh, $server);
         $problems += $this->finalExtras($server, $siteOk);
@@ -335,7 +335,7 @@ class DeployCommand extends Command
             return true;   // said under Pushing
         }
         $this->newLine();
-        $this->line('<options=bold>Checking it here first</> ('.($folder !== null ? 'a copy of the folder' : 'a clean checkout of '.substr((string) $commit, 0, 7)).')');
+        $this->line('<options=bold>▸ Checking it here first</> ('.($folder !== null ? 'a copy of the folder' : 'a clean checkout of '.substr((string) $commit, 0, 7)).')');
         $level = $this->testing ?? 2;
         $project = \PaulBonnette\ServerKit\Project::path();
         $timings = new \PaulBonnette\ServerKit\Deploy\CheckTimings();
@@ -701,7 +701,7 @@ class DeployCommand extends Command
     {
         if ($folder !== null) {
             $this->newLine();
-            $this->line("<options=bold>Deploying the folder {$folder} to {$server->name}</>".($server->path !== null ? " ({$server->path})" : '').':');
+            $this->line("<options=bold>▸ Deploying the folder {$folder} to {$server->name}</>".($server->path !== null ? " ({$server->path})" : '').':');
             $this->line('  <fg=green>✓</> <fg=gray>The source is SERVER_KIT_n_SOURCE, a folder on this computer: its files are copied as they are now, git is not used.</>');
             $this->line('  <fg=green>✓</> <fg=gray>What its .gitignore lists, and the .env on the server, are left alone.</>');
 
@@ -716,7 +716,7 @@ class DeployCommand extends Command
         }
 
         $this->newLine();
-        $this->line("<options=bold>Deploying {$repo->host}/{$repo->path} to {$server->name}</>".($server->path !== null ? " ({$server->path})" : '').':');
+        $this->line("<options=bold>▸ Deploying {$repo->host}/{$repo->path} to {$server->name}</>".($server->path !== null ? " ({$server->path})" : '').':');
         $this->line("  <fg=green>✓</> branch {$server->branch} as it is there: ".substr($commit, 0, 7).($subject !== '' ? " {$subject}" : ''));
         $this->line($external
             ? "  <fg=green>✓</> <fg=gray>The repository is SERVER_KIT_n_SOURCE; the server clones it from there, not from this computer.</>"
@@ -930,11 +930,11 @@ class DeployCommand extends Command
         };
         $this->newLine();
         if ($unpushed) {
-            $this->line('<options=bold>Committed, not pushed yet</>');
+            $this->line('<options=bold>▸ Committed, not pushed yet</>');
             $raw($git(['log', '--stat', '--format=  %h %s', 'HEAD', '--not', $commit]));
         }
         if ($changed) {
-            $this->line('<options=bold>Not committed yet</>');
+            $this->line('<options=bold>▸ Not committed yet</>');
             $raw($git(['status', '--short']));
         }
         $there = 'cd '.Folder::path($base).' && ';
@@ -1124,7 +1124,7 @@ class DeployCommand extends Command
     private function installPython(Ssh $ssh, Server $server, ?string $commit, ?string $folder = null): int
     {
         $this->newLine();
-        $this->line('<options=bold>Installing it</>');
+        $this->line('<options=bold>▸ Installing it</>');
         $out = $this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), PythonDeploy::install($server)), timeout: 1800);
         if ($out === null) {
             return self::FAILURE;
@@ -1132,7 +1132,7 @@ class DeployCommand extends Command
         $env = self::pairs($out)['env'] ?? 'none';
 
         $this->newLine();
-        $this->line('<options=bold>Starting it (systemd)</>');
+        $this->line('<options=bold>▸ Starting it (systemd)</>');
         if ($this->remote($ssh, $server, PythonDeploy::units($server), timeout: 300) === null) {
             return self::FAILURE;
         }
@@ -1146,7 +1146,7 @@ class DeployCommand extends Command
 
         // Final checks: its programs are running, the clock is right, its page answers.
         $this->newLine();
-        $this->line('<options=bold>Final checks</>');
+        $this->line('<options=bold>▸ Final checks</>');
         $problems = $this->finalResults(FinalChecks::piResults((string) $this->remote($ssh, $server, FinalChecks::pi($server), quiet: true), $server));
         if (($page = FinalChecks::pageUrl($server)) !== null) {
             $code = null;

@@ -21,7 +21,7 @@ trait PicksFromLists
         $options = array_filter($options, fn ($label) => $label !== null);
         $this->newLine();
         if (count($options) === 1) {
-            $this->line("<options=bold>{$title}</> ".reset($options));
+            $this->line("<options=bold>▸ {$title}</> ".reset($options));
 
             return (string) array_key_first($options);
         }
@@ -34,7 +34,7 @@ trait PicksFromLists
         }
         // The list, then "Choose [1]:": only the number is shown as the default, since the labels are long.
         $fallback = (int) array_search($default, $slots, true);
-        $this->line("<options=bold>{$title}</>");
+        $this->line("<options=bold>▸ {$title}</>");
         foreach ($labels as $id => $label) {
             $this->line('  ['.array_search($id, $slots, true)."] {$label}");
         }

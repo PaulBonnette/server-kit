@@ -50,11 +50,11 @@ trait CommitsChanges
         $raw = fn (string $text) => $this->output->writeln($text, OutputInterface::OUTPUT_RAW);
         $this->newLine();
         if ($unpushed > 0) {
-            $this->line("<options=bold>Committed, not pushed yet</> ({$unpushed})");
+            $this->line("<options=bold>▸ Committed, not pushed yet</> ({$unpushed})");
             $raw(rtrim($git(['log', '--format=  %h %s', "origin/{$branch}..HEAD"])->getOutput()));
         }
         if ($changes !== []) {
-            $this->line('<options=bold>Not committed yet</> ('.count($changes).')');
+            $this->line('<options=bold>▸ Not committed yet</> ('.count($changes).')');
             foreach ($changes as $path => $state) {
                 $raw('  '.str_pad(match (true) {
                     $state === '??' || str_contains($state, 'A') => 'new',
@@ -112,7 +112,7 @@ trait CommitsChanges
         $hookOn = (new \PaulBonnette\ServerKit\Deploy\PrePushHook($project))->state() === \PaulBonnette\ServerKit\Deploy\PrePushHook::INSTALLED;
         $usually = $timings->estimate($project, 'git push');
         $this->newLine();
-        $this->line("<options=bold>Pushing to origin/{$branch}</>");
+        $this->line("<options=bold>▸ Pushing to origin/{$branch}</>");
         $this->line('  <fg=gray>…</> '.($hookOn ? 'the pre-push check runs first (PHPStan, Pint, the tests), its output follows' : 'sending your commits')
             .($usually !== null ? '. This usually takes '.\PaulBonnette\ServerKit\Deploy\CheckTimings::say($usually) : ''));
         $tty = Process::isTtySupported() && $this->output->isDecorated() && function_exists('stream_isatty') && @stream_isatty(STDOUT);

@@ -555,3 +555,16 @@ The last thing deploy does for a Laravel server, under the heading `Final checks
 A Raspberry Pi gets its own `Final checks`: each program deploy registered is running (a long-running one that has restarted 3 times or more is a warning), each timer is waiting for its next run, the last run of each timed program succeeded, the clock is synchronized (a Pi has none of its own), and a `pi-python-http` page answers.
 
 A line that fails shows the command that fixes it right under it. Any failure ends deploy with a failing exit code; only the site not answering also rolls back.
+
+## How the output reads
+
+Every command prints in sections: a bold heading with `▸` in front, and under it every line indented two spaces, each with a mark that says at a glance how it went:
+
+| Mark | Colour | Meaning |
+|---|---|---|
+| `✓` | green | good: done, or checked and fine |
+| `!` | yellow | warning: look at it, but it didn't stop anything |
+| `✗` | red | failure: it needs fixing |
+| `…` | gray | in progress |
+
+The command that fixes a `!` or `✗` is on the line under it, indented one level more. There are no `INFO` or `ERROR` badges. The `health` table keeps its own layout: the group is its left column.

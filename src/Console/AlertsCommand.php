@@ -111,7 +111,7 @@ class AlertsCommand extends Command
         }
         $failed = false;
         foreach ($servers as $server) {
-            $this->line("<options=bold>{$server->name}</>");
+            $this->line("<options=bold>▸ {$server->name}</>");
             $sent = $this->remote($ssh, $server, LoginAlerts::test()) !== null;
             $failed = ! $sent || $failed;
             if ($sent && LoginAlerts::failedLogins($server)) {
@@ -164,7 +164,7 @@ class AlertsCommand extends Command
         }
         $failed = false;
         foreach ($servers as $server) {
-            $this->line("<options=bold>{$server->name}</>");
+            $this->line("<options=bold>▸ {$server->name}</>");
             $failed = $this->remote($ssh, $server, LoginAlerts::remove()) === null || $failed;
         }
 

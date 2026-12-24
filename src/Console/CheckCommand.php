@@ -55,7 +55,7 @@ class CheckCommand extends Command
             // By hand: everything. On a push: the tests only for branches that get deployed.
             $tests = ($branches === null || array_intersect($branches, $deployed) !== []) && $asked !== '1';
             $this->newLine();
-            $this->line('server-kit is checking '.substr($commit, 0, 7).($branches === null ? ' (your latest commit)' : ' before it is pushed').':');
+            $this->line('<options=bold>▸ server-kit is checking '.substr($commit, 0, 7).($branches === null ? ' (your latest commit)' : ' before it is pushed').'</>');
             if (! $tests && $standards->tests) {
                 $this->line('  <fg=green>✓</> <fg=gray>No tests for this branch: they run on pushes to '.implode(', ', $deployed).' (and at deploy).</>');
             }

@@ -632,7 +632,7 @@ class SetupCommand extends Command
     private function report(Server $server, HealthRunner $runner): int
     {
         $this->newLine();
-        $this->line('<options=bold>Health check</>');
+        $this->line('<options=bold>▸ Health check</>');
         $report = $runner->run([$server->name => $server])[$server->name];
 
         if (! $report->reachable) {

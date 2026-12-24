@@ -204,7 +204,7 @@ class FixCommand extends Command
             return;
         }
         $this->newLine();
-        $this->line('<options=bold>No automatic fix</> (nothing is changed for these):');
+        $this->line('<options=bold>▸ No automatic fix</> (nothing is changed for these):');
         foreach ($problems as $check => $result) {
             $this->problem($check, $result);
             foreach (explode("\n", (string) $result->hint) as $line) {

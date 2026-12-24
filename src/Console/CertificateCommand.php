@@ -43,7 +43,7 @@ class CertificateCommand extends Command
         }
 
         $this->newLine();
-        $this->line("<options=bold>Certificate for {$host}</>");
+        $this->line("<options=bold>▸ Certificate for {$host}</>");
         if ($this->remote($ssh, $server, ManualCertificate::start($server), timeout: 300) === null) {
             return self::FAILURE;
         }
