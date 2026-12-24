@@ -219,6 +219,9 @@ final class FinalChecks
         if ($days < 0) {
             return ['bad', "the certificate of {$host} expired ".abs($days).' days ago', "composer server health {$server->name} says why it isn't renewing"];
         }
+        if ((string) $server->setting('app.dns', '') === 'manual' && $days < 30) {
+            return ['warn', "the certificate of {$host} runs out in {$days} days: manual DNS doesn't renew by itself", "composer server certificate {$server->name}"];
+        }
         if ($days < 14) {
             return ['warn', "the certificate of {$host} runs out in {$days} days and hasn't renewed yet", "composer server health {$server->name} says why"];
         }

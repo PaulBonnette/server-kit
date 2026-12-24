@@ -258,3 +258,7 @@ Deploy's database step is tested with stand-ins for psql, pg_isready, sudo and r
 ## Final checks
 
 `tests/Unit/FinalChecksTest.php` runs the services script with stand-ins for `sudo`, `systemctl`, `psql` and `mysql` (stopped service, refused login, database elsewhere, missing SQLite file) and judges the certificate, forwarding port and DNS results. The Pi script is run against a manifest of its own with a stand-in `systemctl`. The TLS connection itself and the scripts were not run against a real server or Pi.
+
+## Certificate question and manual DNS
+
+`ReachQuestionTest.php` answers the question (none, Cloudflare with a token, manual; a public domain is not asked; an answer is not asked twice). `ManualCertificateTest.php` checks the scripts are valid bash, runs the certbot hook (tells which TXT record, waits, goes on), and checks the Caddy config for manual DNS. Not tested: certbot and Let's Encrypt on a real server, and the interactive `composer server certificate` flow.

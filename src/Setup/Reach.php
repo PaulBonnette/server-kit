@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Setup;
 
 use PaulBonnette\ServerKit\Servers\Dns;
+use PaulBonnette\ServerKit\Servers\Server;
 
 /**
  * Is the server reached from the internet, or only inside a private network? Let's Encrypt can only check a domain
@@ -15,6 +16,12 @@ final class Reach
     public static function defaultFor(?array $addresses): string
     {
         return $addresses !== null && Dns::onlyPrivate($addresses) ? 'private' : 'internet';
+    }
+
+    /** The answer was given (SERVER_KIT_n_DNS is cloudflare, manual or none): don't ask, don't warn. */
+    public static function decided(Server $server): bool
+    {
+        return (string) $server->setting('app.dns', '') !== '';
     }
 
     /** What to set where in Cloudflare, ahead of asking for the token. */
@@ -40,8 +47,8 @@ final class Reach
     public static function behindFirewallHint(string $name): array
     {
         return [
-            "If this server is behind a firewall, Let's Encrypt can't reach it: composer server setup {$name}. Its first question is 'How is the site reached?': answer 2 (only inside a private network),",
-            'or by hand in .env: SERVER_KIT_n_DNS=cloudflare and SERVER_KIT_n_DNS_TOKEN=… then setup and deploy.',
+            "If this server is behind a firewall, Let's Encrypt can't reach it. Answer the certificate question: composer server deploy {$name} (1 Cloudflare DNS, 2 manual DNS),",
+            'or by hand in .env: SERVER_KIT_n_DNS=cloudflare and SERVER_KIT_n_DNS_TOKEN=…',
         ];
     }
 }

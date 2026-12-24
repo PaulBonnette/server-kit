@@ -198,7 +198,7 @@ final class DeployScripts
         echo "env_from=\$from"
         echo "env_values="{$list}
         echo "env_set=\$added"
-        echo "step=.env created for the first time, from \$from: "{$list}"; \$added (owner {$owner}, readable by www-data, no one else)"
+        echo "step=.env created from \$from, with a new APP_KEY (owner {$owner}, readable by www-data, no one else)"
 
         SH;
     }

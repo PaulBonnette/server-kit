@@ -46,6 +46,7 @@ class SkillCommand extends Command
         'edit NAME --option=value' => "changes a server's settings in .env (address, domain, type, software, DNS…)",
         'add' => 'adds a server to .env (asks for its address and type; ask the user for those)',
         'env NAME' => "the app's .env on the server (opens an editor: ask the user to do this one)",
+        'certificate NAME' => 'gets or renews the certificate of a manual-DNS server: shows the TXT record the user must add (ask the user to do this one)',
         'cache NAME' => "rebuilds Laravel's config cache after .env changed",
         'backups NAME [--test-restore]' => 'database backups and their restore test',
         'vault NAME …' => 'the backup vault: let a source in, lock it out, restore',
@@ -168,7 +169,7 @@ class SkillCommand extends Command
     /** Every server-kit command, by its short name. */
     private static function commandNames(): array
     {
-        return ['list', 'info', 'health', 'audit', 'access', 'links', 'stats', 'config', 'run', 'check', 'branch', 'fix', 'deploy', 'rollback', 'setup', 'edit', 'add', 'env', 'cache', 'workers', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh'];
+        return ['list', 'info', 'health', 'audit', 'access', 'links', 'stats', 'config', 'run', 'check', 'branch', 'fix', 'deploy', 'rollback', 'setup', 'edit', 'add', 'env', 'cache', 'certificate', 'workers', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh'];
     }
 
     public static function text(string $tier): string
@@ -241,7 +242,7 @@ class SkillCommand extends Command
         - **Branches**: a server deploys one branch (`SERVER_KIT_n_BRANCH`, default main) and only from the same branch here. On another one deploy offers stop, switch, or make this branch the server's (`composer server branch BRANCH --server=NAME`). Ask the user before changing a server's branch.
         - **URL rules** (`SERVER_KIT_n_URL`): https:// and :443 are implied; `http://x:55` is unencrypted on 55; `x:3243` is encrypted on 3243; two ports `x:80,443` mean the first is unencrypted and forwards to the encrypted second; without them port 80 is closed. `https://x:80` and `http://x:443` are errors. Never edit these for the user without asking.
         - **Several apps on one server**: each is its own entry with the same `HOST`; a second app on the same domain answers on a port at the end of its `URL` (`example.com:4430`), and a second copy of one repository (another branch) also needs its own `BRANCH` and `PATH`.
-        - **Certificates**: Caddy or nginx gets them by itself and renews them. A failing one is almost always DNS, a closed port, or an expired DNS token (`dns-token` check). A server reached only inside a private network (domain points at a 10.x/172.16-31.x/192.168.x address) can't get a certificate over port 443: deploy goes on and ends with a warning; the owner fixes it by running setup for that server, whose first question is "How is the site reached?" (answer 2: Cloudflare DNS), or by serving plain http.
+        - **Certificates**: Caddy or nginx gets them by itself and renews them. A failing one is almost always DNS, a closed port, or an expired DNS token (`dns-token` check). A server reached only inside a private network (domain points at a 10.x/172.16-31.x/192.168.x address) can't get a certificate over port 443: deploy goes on and ends with a warning; deploy asks the owner how the certificate comes (0 decide later, 1 Cloudflare DNS, 2 manual DNS: `SERVER_KIT_n_DNS`) and keeps the answer; manual needs the owner to add a TXT record every ~60 days (`composer server certificate NAME`, ask the user to run it). Without an answer deploy ends with a warning.
         - **Final checks** close every Laravel deploy: services running, the database login, the site's answer, the certificate and its days left, the forwarding port, the domain's DNS (a Pi: its programs, timers, clock and page). Each ✗ names its fix command: quote it.
         - **Database login**: deploy tests the app's login to a local database and repairs it (starts the service, resets the user, password and rights from `.env`) before migrating; it never prints the password. A plain http site that redirects to https is reported at the end with what was found (app forwarding, a left-over Caddy or nginx file) or the possible causes; don't claim one without that evidence.
         - **`php-fpm`** says PHP ran out of workers (visitors waited): workers are sized from the RAM by setup (`standards.php.fpm`), not by hand-editing the pool.

@@ -42,6 +42,9 @@ final class Provision
             'certbot_package' => 'python3-certbot-dns-cloudflare', 'certbot_option' => 'dns-cloudflare', 'certbot_key' => 'dns_cloudflare_api_token'],
     ];
 
+    /** Manual DNS (SERVER_KIT_n_DNS=manual): where `composer server certificate` puts the certificate and key Caddy serves. */
+    public const MANUAL_CERTS = '/etc/caddy/certs';
+
     /** Where the token is kept on the server: readable only by root and Caddy. */
     public const DNS_TOKEN_FILE = '/etc/caddy/dns.env';
 
@@ -895,8 +898,9 @@ final class Provision
             CADDY;
         $scheme = $plain ? 'http://' : '';
         $portPart = ($plain ? $port === 80 : $port === 443) ? '' : $address;
-        $tlsImport = $challenge !== null ? "tls-{$challenge}" : 'tls-443';
-        $tlsLine = $plain ? '' : "\n\timport {$tlsImport}";
+        $manual = ! $plain && (string) $server->setting('app.dns', '') === 'manual' && $host !== '';
+        $tlsDirective = $manual ? "tls ".self::MANUAL_CERTS."/{$host}.crt ".self::MANUAL_CERTS."/{$host}.key" : 'import '.($challenge !== null ? "tls-{$challenge}" : 'tls-443');
+        $tlsLine = $plain ? '' : "\n\t{$tlsDirective}";
         // Only for a site on the default port: http://domain then has one obvious place to go.
         $redirect = ! $plain && $server->setting('app.http_redirect', false);
         $from = (int) $server->setting('app.redirect_port', 80);   // the unencrypted port that forwards here
@@ -938,7 +942,7 @@ final class Provision
 
                     {$alias} {
                     \tredir https://{$host}{uri} permanent{$hsts}
-                    \timport {$tlsImport}
+                    \t{$tlsDirective}
                     }
 
                     CADDY;
@@ -991,9 +995,16 @@ final class Provision
         $shownPort = $port === 443 && ! $plain ? '' : ":{$port}";
         $shownCert = match (true) {
             $plain => 'plain http, no certificate',
+            $manual => "certificate from Let's Encrypt, added by hand (composer server certificate {$server->name}) every ~60 days",
             $challenge !== null => "certificate from Let's Encrypt through ".self::DNS_PROVIDERS[$challenge]['name']."'s DNS, no inbound port needed, renews itself",
             default => "certificate from Let's Encrypt over port 443, renews itself",
         };
+        $manualGuard = $manual ? sprintf(<<<'SH'
+        if [ ! -f %1$s/%2$s.crt ]; then
+          printf '# Written by server-kit for %3$s: waiting for its certificate (composer server certificate %3$s).\n' > "$newsite"
+          echo "step=! %2$s waits for its certificate, and is not served until it has one: composer server certificate %3$s"
+        fi
+        SH, self::MANUAL_CERTS, $host, $server->name) : '';
         $plugin = $challenge !== null ? str_replace('$SERVER', $server->name, self::caddyPlugin($challenge))."\n".self::dnsToken($server, $challenge) : '';
         // No app on this server uses the token any more: it goes.
         $tokenCleanup = $challenge !== null ? '' : <<<'SH'
@@ -1042,6 +1053,7 @@ final class Provision
         newmain=\$(mktemp); newsite=\$(mktemp); oldmain=\$(mktemp); oldsite=\$(mktemp)
         printf '%s' {$caddyfile} > "\$newmain"
         printf '%s' {$siteFile} | sed -e "s|__ROOT__|\$root|" -e "s|__SOCK__|\$sock|" > "\$newsite"
+        {$manualGuard}
         chmod 644 "\$newmain" "\$newsite"
         changed=no
         asroot cp /etc/caddy/Caddyfile "\$oldmain" 2>/dev/null || true
@@ -1794,7 +1806,7 @@ final class Provision
      */
     public static function reachProblem(Server $server): ?string
     {
-        if ($server->app !== 'laravel' || self::webServer($server) !== 'caddy' || self::isPlain($server) || self::dnsChallenge($server) !== null
+        if ($server->app !== 'laravel' || self::webServer($server) !== 'caddy' || self::isPlain($server) || Reach::decided($server)
             || ! $server->setting('app.dns_check', true) || ($host = self::siteHost($server)) === '') {
             return null;
         }
@@ -1803,8 +1815,8 @@ final class Provision
             return null;
         }
 
-        return "{$host} points at a private address (".implode(', ', $addresses)."), so Let's Encrypt can't reach {$server->name} to give it a certificate. "
-            ."Run: composer server setup {$server->name}: its first question is \"How is {$host} reached?\", answer 2 (only inside a private network). Or serve it as plain http: composer server edit {$server->name} --url=http://{$host}:80";
+        return "{$host} points at a private address (".implode(', ', $addresses)."), so Let's Encrypt can't reach {$server->name}, and SERVER_KIT_n_DNS isn't set in .env: no way to get a certificate yet. "
+            ."Run: composer server deploy {$server->name} and answer the question about the certificate (1 Cloudflare DNS, 2 manual DNS, 0 decide later). Or serve it as plain http: composer server edit {$server->name} --url=http://{$host}:80";
     }
 
     /** What is wrong with SERVER_KIT_n_DNS and its token, in plain words, or null. */
@@ -1818,6 +1830,9 @@ final class Provision
         }
         if ($provider === '') {
             return "{$name} has a DNS token in .env but no SERVER_KIT_n_DNS saying which provider it is for. Run: composer server edit {$name} --dns=cloudflare";
+        }
+        if (in_array($provider, ['manual', 'none'], true)) {
+            return $token === '' ? null : "{$name} has a DNS token in .env but its SERVER_KIT_n_DNS is {$provider}, which doesn't use one. Run: composer server edit {$name} --dns=cloudflare, or remove the token: composer server edit {$name} --dns-token=-";
         }
         if (! isset(self::DNS_PROVIDERS[$provider])) {
             return "{$name}: the DNS provider '{$provider}' isn't supported (cloudflare is). To go back to certificates over port 443, run: composer server edit {$name} --dns=-";

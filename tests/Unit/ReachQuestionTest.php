@@ -17,7 +17,7 @@ class ReachProbe extends SetupCommand
     public function handle(ServerRepository $servers, \PaulBonnette\ServerKit\Ssh\Ssh $ssh, \PaulBonnette\ServerKit\Health\HealthRunner $runner): int
     {
         $server = $this->askReach($servers->find('shop'));
-        $this->line($server === null ? 'stopped' : 'dns='.(string) $server->setting('app.dns', 'none'));
+        $this->line($server === null ? 'stopped' : 'dns='.(string) $server->setting('app.dns', 'unset'));
 
         return self::SUCCESS;
     }
@@ -45,16 +45,17 @@ class ReachQuestionTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_a_private_domain_starts_on_the_private_answer_shows_the_steps_and_writes_the_two_lines(): void
+    public function test_a_private_domain_is_asked_how_its_certificate_comes_and_cloudflare_is_written_to_env(): void
     {
         Dns::$resolver = fn () => ['10.1.2.5'];
         $token = str_repeat('aB3_-', 8);
 
         $this->artisan('server:reachprobe')
-            ->expectsOutputToContain('How is shop.example.com reached?')
-            ->expectsOutputToContain('[1] From the internet')
-            ->expectsOutputToContain('[2] Only inside a private network (its certificate comes through Cloudflare DNS) (default)')
-            ->expectsQuestion('Choose', '2')
+            ->expectsOutputToContain('shop.example.com points at a private address: how does its https certificate come?')
+            ->expectsOutputToContain('[0] None (decide later)')
+            ->expectsOutputToContain('[1] Cloudflare DNS (a token, then it renews itself) (default)')
+            ->expectsOutputToContain('[2] Manual DNS (you add a TXT record every ~60 days)')
+            ->expectsQuestion('Choose', '1')
             ->expectsOutputToContain('DNS only (grey cloud)')
             ->expectsQuestion('Cloudflare API token (hidden)', $token)
             ->expectsOutputToContain('.env: added SERVER_KIT_1_DNS=cloudflare')
@@ -68,16 +69,35 @@ class ReachQuestionTest extends TestCase
         $this->assertStringContainsString("SERVER_KIT_1_DNS_TOKEN={$token}", $env);
     }
 
-    public function test_a_public_domain_starts_on_the_internet_and_changes_nothing(): void
+    public function test_none_and_manual_are_remembered_without_a_token(): void
+    {
+        Dns::$resolver = fn () => ['10.1.2.5'];
+
+        $this->artisan('server:reachprobe')->expectsQuestion('Choose', '0')->expectsOutputToContain('dns=none')->assertSuccessful();
+        $this->assertStringContainsString("SERVER_KIT_1_DNS=none\n", (string) file_get_contents("{$this->dir}/.env"));
+
+        $this->artisan('server:reachprobe')->expectsOutputToContain('dns=none')->assertSuccessful();   // decided: not asked again
+        $this->assertSame(1, substr_count((string) file_get_contents("{$this->dir}/.env"), 'SERVER_KIT_1_DNS='));
+    }
+
+    public function test_manual_says_what_to_run_next(): void
+    {
+        Dns::$resolver = fn () => ['10.1.2.5'];
+
+        $this->artisan('server:reachprobe')
+            ->expectsQuestion('Choose', '2')
+            ->expectsOutputToContain('composer server certificate shop')
+            ->expectsOutputToContain('dns=manual')
+            ->assertSuccessful();
+        $this->assertStringNotContainsString('DNS_TOKEN', (string) file_get_contents("{$this->dir}/.env"));
+    }
+
+    public function test_a_public_domain_is_not_asked_and_nothing_changes(): void
     {
         Dns::$resolver = fn () => ['203.0.113.9'];
         $before = (string) file_get_contents("{$this->dir}/.env");
 
-        $this->artisan('server:reachprobe')
-            ->expectsOutputToContain('[1] From the internet (default)')
-            ->expectsQuestion('Choose', '1')
-            ->expectsOutputToContain('dns=none')
-            ->assertSuccessful();
+        $this->artisan('server:reachprobe')->expectsOutputToContain('dns=unset')->assertSuccessful();
         $this->assertSame($before, (string) file_get_contents("{$this->dir}/.env"));
     }
 
@@ -86,12 +106,12 @@ class ReachQuestionTest extends TestCase
         Dns::$resolver = fn () => ['10.1.2.5'];
 
         $this->artisan('server:reachprobe')
-            ->expectsQuestion('Choose', '2')
+            ->expectsQuestion('Choose', '1')
             ->expectsQuestion('Cloudflare API token (hidden)', 'not a token')
             ->expectsOutputToContain("That doesn't look like an API token")
             ->expectsQuestion('Cloudflare API token (hidden)', '')
-            ->expectsOutputToContain('Left as it is')
-            ->expectsOutputToContain('dns=none')
+            ->expectsOutputToContain('Left undecided')
+            ->expectsOutputToContain('dns=unset')
             ->assertSuccessful();
         $this->assertStringNotContainsString('DNS', (string) file_get_contents("{$this->dir}/.env"));
     }

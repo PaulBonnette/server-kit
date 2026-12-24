@@ -38,6 +38,7 @@ use Symfony\Component\Process\Process;
  */
 class SetupCommand extends Command
 {
+    use AsksReach;
     use PicksFromLists;
 
     use InItsProject;
@@ -613,59 +614,14 @@ class SetupCommand extends Command
         return $this->option('yes') || $this->confirm($question, $default);
     }
 
-    /**
-     * Behind a firewall Let's Encrypt can't reach the server, so its certificate has to come through the DNS provider.
-     * Asked once, for a Caddy site with a domain and no DNS provider yet. Null: stop (the .env couldn't be written).
-     */
-    protected function askReach(Server $server): ?Server
+    private function reload(Server $server): Server
     {
-        if ($server->app !== 'laravel' || $server->url === null || Provision::isPlain($server) || Provision::dnsChallenge($server) !== null
-            || Provision::webServer($server) !== 'caddy' || $this->option('yes') || ! $this->input->isInteractive()) {
-            return $server;
-        }
-        $host = Provision::siteHost($server);
-        $answer = $this->pick("How is {$host} reached?", [
-            'leave' => null,
-            'internet' => 'From the internet',
-            'private' => "Only inside a private network (its certificate comes through Cloudflare DNS)",
-        ], Reach::defaultFor(Dns::resolve($host)));
-        if ($answer !== 'private') {
-            return $server;
-        }
-
-        foreach (Reach::cloudflareSteps($host, $server->host) as $line) {
-            $this->line($line);
-        }
-        $token = '';
-        for ($try = 0; $try < 3; $try++) {
-            $token = trim((string) $this->secret('Cloudflare API token (hidden)'));
-            if ($token === '' || Reach::tokenLooksRight($token)) {
-                break;
-            }
-            $this->line("  <fg=red>✗</> That doesn't look like an API token (letters, digits, - and _ only, no spaces or quotes). Copy it again from Cloudflare.");
-            $token = '';
-        }
-        if ($token === '') {
-            $this->line('  Left as it is: the certificate comes over port 443. To set it later: composer server edit '.$server->name.' --dns=cloudflare --dns-token=…');
-
-            return $server;
-        }
-
         $env = EnvFile::pathFor($this->laravel, $server);
-        $content = is_readable($env) ? (string) file_get_contents($env) : '';
-        $content = EnvFile::setServerValue($content, $server->name, 'DNS', 'cloudflare');
-        $content = $content === null ? null : EnvFile::setServerValue($content, $server->name, 'DNS_TOKEN', $token);
-        if ($content === null || @file_put_contents($env, $content) === false) {
-            $this->components->error("Couldn't write .env. Run: composer server edit {$server->name} --dns=cloudflare --dns-token=…");
-
-            return null;
+        if (is_readable($env)) {
+            self::loadServersFrom((string) file_get_contents($env), (string) $server->setting('home', ''));
         }
-        $n = EnvFile::serverIndex($content, $server->name);
-        $this->line("  <fg=green>✓</> .env: added SERVER_KIT_{$n}_DNS=cloudflare");
-        $this->line("  <fg=green>✓</> .env: added SERVER_KIT_{$n}_DNS_TOKEN (the value is not shown)");
-        self::loadServersFrom($content, (string) $server->setting('home', ''));
 
-        return (new \PaulBonnette\ServerKit\Servers\ServerRepository((array) config('server-kit')))->find($server->name);
+        return (new ServerRepository((array) config('server-kit')))->find($server->name);
     }
 
     private function ask_(string $question, bool $default): bool

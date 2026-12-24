@@ -34,7 +34,7 @@ class EditCommand extends Command
         {--db-password= : The app\'s database password ("-" to clear; with no options, asked without echo)}
         {--software= : Software recipes to install (comma separated, "-" for none): see software in config/server-kit.php}
         {--apt-install= : Extra apt packages to install (comma separated, "-" for none)}
-        {--dns= : Get its certificate through a DNS provider, so no inbound port is needed: cloudflare ("-" for Let\'s Encrypt over port 443)}
+        {--dns= : Get its certificate through DNS, so no inbound port is needed: cloudflare, manual (you add a TXT record), none (decide later); "-" for Let\'s Encrypt over port 443}
         {--dns-token= : The DNS provider\'s API token ("-" to clear; never shown)}
         {--basic-auth= : A user name and password in front of the whole site, as user:password ("-" to clear; never shown)}
         {--forget-key : Forget the saved SSH host key (after rebuilding the server)}';
@@ -56,7 +56,7 @@ class EditCommand extends Command
         'db-password' => ['DB_PASSWORD', 'Database password'],
         'software' => ['SOFTWARE', 'Software recipes, comma separated ("-" for none)'],
         'apt-install' => ['APT_INSTALL', 'Extra apt packages, comma separated ("-" for none)'],
-        'dns' => ['DNS', 'DNS provider for its certificate: cloudflare ("-" for none)'],
+        'dns' => ['DNS', 'How its certificate comes behind a firewall: cloudflare, manual, or none (decide later); "-" for Let\'s Encrypt over port 443'],
         'dns-token' => ['DNS_TOKEN', 'DNS provider API token'],
         'basic-auth' => ['BASIC_AUTH', 'A user name and password in front of the whole site, as user:password ("-" for none)'],
     ];
@@ -275,7 +275,7 @@ class EditCommand extends Command
                 ? null : "No software recipe called ".implode(', ', $unknown).". The recipes are: ".implode(', ', array_keys((array) config('server-kit.software', []))).'.',
             'apt-install' => array_reduce(array_filter(preg_split('/[\s,]+/', $value) ?: []), fn ($found, $p) => $found ?? (preg_match('/^[A-Za-z0-9][A-Za-z0-9+.-]*$/', $p) ? null : "{$p} isn't an apt package name (like ffmpeg or python3-smbus)."), null),
             'basic-auth' => $value === '' || (str_contains($value, ':') && preg_match('/^[A-Za-z0-9._-]{1,32}$/', explode(':', $value, 2)[0]) && strlen(explode(':', $value, 2)[1]) >= 8) ? null : 'Use user:password, with a user name of letters, digits, dots and dashes, and a password of at least 8 characters.',
-            'dns' => $value === '' || isset(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS[$value]) ? null : "{$value} isn't a DNS provider server-kit can use: ".implode(', ', array_keys(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS)).'.',
+            'dns' => $value === '' || in_array($value, ['manual', 'none'], true) || isset(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS[$value]) ? null : "{$value} isn't a DNS provider server-kit can use: ".implode(', ', array_keys(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS)).'.',
             'dns-token' => $value === '' || preg_match('/^[A-Za-z0-9_-]{20,100}$/', $value) ? null : "That doesn't look like an API token (letters, digits, - and _ only, no spaces or quotes). Copy it again from the DNS provider.",
             'identity' => $value === '' || ! preg_match('/[\x00-\x1f]/', $value) ? null : 'That isn\'t a file path.',
             default => null,

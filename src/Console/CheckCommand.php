@@ -44,7 +44,7 @@ class CheckCommand extends Command
         // Set by deploy for the push it makes: 0 skips the check, 1 leaves out the tests.
         $asked = getenv('SERVER_KIT_TESTING');
         if ($this->option('push') && $asked === '0') {
-            $this->line('<fg=yellow>!</> Testing skipped for this push: nothing was checked.');
+            $this->line('  <fg=yellow>!</> Testing skipped: nothing was checked.');
 
             return self::SUCCESS;
         }

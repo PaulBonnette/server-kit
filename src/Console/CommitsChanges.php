@@ -112,11 +112,13 @@ trait CommitsChanges
         $hookOn = (new \PaulBonnette\ServerKit\Deploy\PrePushHook($project))->state() === \PaulBonnette\ServerKit\Deploy\PrePushHook::INSTALLED;
         $usually = $timings->estimate($project, 'git push');
         $this->newLine();
-        $this->line("<fg=gray>…</> pushing to origin/{$branch}"
-            .($hookOn ? ': the pre-push check runs first (PHPStan, Pint, the tests), its output follows' : '')
+        $this->line("<options=bold>Pushing to origin/{$branch}</>");
+        $this->line('  <fg=gray>…</> '.($hookOn ? 'the pre-push check runs first (PHPStan, Pint, the tests), its output follows' : 'sending your commits')
             .($usually !== null ? '. This usually takes '.\PaulBonnette\ServerKit\Deploy\CheckTimings::say($usually) : ''));
         $tty = Process::isTtySupported() && $this->output->isDecorated() && function_exists('stream_isatty') && @stream_isatty(STDOUT);
-        $push = new Process(['git', 'push', 'origin', $branch], $root);
+        $before = $git(['rev-parse', '--short', "origin/{$branch}"]);
+        $range = $before->isSuccessful() ? trim($before->getOutput()) : '';
+        $push = new Process(['git', 'push', '--quiet', 'origin', $branch], $root);   // git's own counting lines would sit at the left edge: we say the result ourselves
         $push->setTimeout(1800);
         $tty && $push->setTty(true);
         $this->testing !== null && $push->setEnv(['SERVER_KIT_TESTING' => (string) $this->testing]);   // what the pre-push check runs
@@ -145,7 +147,10 @@ trait CommitsChanges
         }
         $timings->record($project, 'git push', $took);
         $time = $took >= 60 ? intdiv($took, 60).'m '.str_pad((string) ($took % 60), 2, '0', STR_PAD_LEFT).'s' : "{$took}s";
-        $this->line("  <fg=green>✓</> pushed to origin/{$branch} <fg=gray>({$time})</>");
+        $after = $git(['rev-parse', '--short', 'HEAD']);
+        $range .= $range !== '' && $after->isSuccessful() ? '..'.trim($after->getOutput()) : '';
+        $this->line('  <fg=green>✓</> pushed '.($range !== '' ? "{$range} " : '')."to origin/{$branch} <fg=gray>({$time})</>");
+        $this->pushedWithoutTests = $this->testing === 0;
 
         return true;
     }

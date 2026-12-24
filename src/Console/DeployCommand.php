@@ -38,6 +38,7 @@ class DeployCommand extends Command
 {
     use InItsProject;
     use AsksSource;
+    use AsksReach;
     use CommitsChanges;
     use PicksFromLists;
     use ReportsChecks;
@@ -111,6 +112,9 @@ class DeployCommand extends Command
             return self::FAILURE;
         }
         $this->askTesting($server);
+        if (($server = $this->askReach($server)) === null) {
+            return self::FAILURE;
+        }
         if ($this->commitAndPush() && ($folder !== null || $external)) {
             $this->components->error("--commit-and-push is for this project's own repository, and {$server->name} gets its code from {$source->value}. Commit there, then: composer server deploy {$server->name}");
 
@@ -227,6 +231,10 @@ class DeployCommand extends Command
         }
 
         // 6. The web server (Caddy or nginx) serves the domain, which may have been given just now.
+        if ($server->app === 'laravel') {
+            $this->newLine();
+            $this->line('Setting up the web server:');
+        }
         if ($server->app === 'laravel' && in_array(Provision::webServer($server), ['caddy', 'nginx'], true) && $this->remote($ssh, $server, Provision::webServer($server) === 'nginx' ? Provision::nginx($server) : Provision::caddy($server), timeout: 900) === null) {
             return self::FAILURE;
         }
@@ -323,6 +331,9 @@ class DeployCommand extends Command
             $this->offerHook(\PaulBonnette\ServerKit\Project::path());
         }
 
+        if ($this->pushedWithoutTests) {
+            return true;   // said under Pushing
+        }
         $this->newLine();
         $this->line('Checking it here first ('.($folder !== null ? 'a copy of the folder' : 'a clean checkout of '.substr((string) $commit, 0, 7)).'):');
         $level = $this->testing ?? 2;
@@ -424,8 +435,8 @@ class DeployCommand extends Command
         }
 
         $build = new AssetBuild($project, $settings);
-        $this->line('  Building the front end here, for '.($folder !== null ? "the folder {$folder}" : substr($commit, 0, 7).' (what the server has)').':');
-        $step = fn (string $step) => $this->line("  <fg=gray>…</> {$step}");
+        $this->line('    Building the front end here, for '.($folder !== null ? "the folder {$folder}" : substr($commit, 0, 7).' (what the server has)').':');
+        $step = fn (string $step) => $this->line("    <fg=gray>…</> {$step}");
         try {
             $result = $folder !== null ? $build->buildFolder($folder, $env, $step) : ($build->canBuildHere($commit) ? $build->buildHere($commit, $env, $step) : $build->build($commit, $env, $step));
         } catch (\RuntimeException $e) {
@@ -439,7 +450,7 @@ class DeployCommand extends Command
 
         try {
             $size = round($result['bytes'] / 1048576, 1);
-            $this->line("  <fg=gray>…</> uploading {$result['files']} files ({$size} MB)");
+            $this->line("    <fg=gray>…</> uploading {$result['files']} files ({$size} MB)");
 
             return $this->remote($ssh, $server, DeployScripts::assets(
                 (string) $server->path,
@@ -814,6 +825,9 @@ class DeployCommand extends Command
     /** What to check before this deploy: 0 nothing, 1 PHPStan and Pint, 2 and the tests. Null: not asked (the default, 2). */
     private ?int $testing = null;
 
+    /** The push of this run went without a check: the same warning isn't said twice. */
+    private bool $pushedWithoutTests = false;
+
     /** Asked once, first, before anything is pushed or checked: the push and the deploy both use the answer. */
     private function askTesting(Server $server): void
     {
@@ -878,9 +892,12 @@ class DeployCommand extends Command
         while (true) {
             $parts = array_values(array_filter([$unpushed > 0 ? $count($unpushed, 'unpushed commit') : null, $changed > 0 ? $count($changed, 'uncommitted change') : null]));
             $left = $parts !== [];
+            if (! $left) {
+                return $commit;   // everything is on origin now: nothing left to choose
+            }
             $them = count($parts) > 1 || $unpushed + $changed > 1 ? 'them' : 'it';
             // 0 and 1 are only there while something isn't on origin; the numbers of the others stay put.
-            $choice = $this->pick("Deploy {$server->name}:", [
+            $choice = $this->pick('Your changes', [
                 'show' => $left ? 'Show me the '.implode(' and ', $parts) : null,
                 'push' => $left ? ($changed > 0 ? (count($parts) > 1 ? 'Commit and push all of it' : 'Commit and push '.$parts[0]) : 'Push '.$parts[0]) : null,
                 'deploy' => 'Deploy'.($left ? " without {$them}" : ''),

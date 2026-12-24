@@ -37,7 +37,7 @@ class ReachTest extends TestCase
     public function test_the_deploy_hint_names_the_command_and_the_two_env_lines(): void
     {
         $hint = implode("\n", Reach::behindFirewallHint('shop'));
-        $this->assertStringContainsString('composer server setup shop', $hint);
+        $this->assertStringContainsString('composer server deploy shop', $hint);
         $this->assertStringContainsString('SERVER_KIT_n_DNS=cloudflare', $hint);
         $this->assertStringContainsString('SERVER_KIT_n_DNS_TOKEN', $hint);
     }

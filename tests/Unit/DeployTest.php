@@ -342,7 +342,7 @@ class DeployTest extends TestCase
             ->expectsOutputToContain('[1] PHPStan and Pint only')
             ->expectsOutputToContain('[2] PHPStan, Pint and Laravel Tests (default)')
             ->expectsQuestion('Choose', '2')   // Testing
-            ->expectsOutputToContain('Deploy test:')
+            ->expectsOutputToContain('Your changes')
             ->expectsOutputToContain('[0] Show me the 1 unpushed commit and 1 uncommitted change')
             ->expectsOutputToContain('[1] Commit and push all of it (default)')
             ->expectsOutputToContain('[2] Deploy without them')
@@ -414,7 +414,7 @@ class DeployTest extends TestCase
             ->expectsConfirmation('See the changes line by line?', 'no')
             ->expectsConfirmation('Commit all of it and push to origin/main?', 'yes')
             ->expectsQuestion('Commit message', 'the new file')
-            ->expectsOutputToContain('pushed to origin/main')
+            ->expectsOutputToContain('to origin/main')
             ->doesntExpectOutputToContain('will not be included')
             ->assertFailed();
 
@@ -440,7 +440,7 @@ class DeployTest extends TestCase
             ->expectsOutputToContain('[1] Commit and push 1 uncommitted change')
             ->expectsQuestion('Choose', '1')
             ->expectsQuestion('Commit message', 'the new file')
-            ->expectsOutputToContain('pushed to origin/main')
+            ->expectsOutputToContain('to origin/main')
             // nothing is left: no show or push, the numbers of the others stay put
             ->assertFailed();
 
@@ -457,7 +457,7 @@ class DeployTest extends TestCase
 
         $this->artisan('server:deploy', ['server-name' => 'test'])
             ->expectsQuestion('Choose', '2')   // Testing
-            ->doesntExpectOutputToContain('Deploy test:')
+            ->doesntExpectOutputToContain('Your changes')
             ->assertFailed();
     }
 
