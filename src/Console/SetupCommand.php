@@ -363,7 +363,9 @@ class SetupCommand extends Command
         $code = $this->report($server, $runner);
         if ($reachWarning !== null) {
             $this->newLine();
-            $this->line('<fg=yellow>!</> '.$reachWarning);
+            [$what, $fix] = array_pad(preg_split('/ (?=Run: )/', $reachWarning, 2) ?: [], 2, '');
+            $this->line('  <fg=yellow>!</> '.$what);
+            $fix !== '' && $this->line('    '.$fix);
         }
 
         return $code;
