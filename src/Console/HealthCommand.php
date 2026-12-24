@@ -4,7 +4,6 @@ namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\ConfigFile;
-use PaulBonnette\ServerKit\Health\Fixes;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\Health\Status;
@@ -78,25 +77,26 @@ class HealthCommand extends Command
     }
 
     /**
-     * The last line of a report that found something: the way out is the advice in blue under each problem.
+     * The last line of a report that found something: how many, and that the way out is the advice in blue.
      *
      * @param  array<string, ServerReport>  $reports
      */
     private function offerFixes(array $reports): void
     {
-        $worst = null;
-        foreach ($reports as $report) {
-            if ($report->server->supported && $report->worst() === Status::Fail) {
-                $worst = Status::Fail;
-            } elseif ($report->server->supported && $report->worst() === Status::Warn && $worst === null) {
-                $worst = Status::Warn;
-            }
-        }
-        if ($worst === null) {
+        $reports = array_filter($reports, fn (ServerReport $r) => $r->server->supported);
+        $failing = count(array_filter($reports, fn (ServerReport $r) => $r->worst() === Status::Fail));
+        $warnings = array_sum(array_map(fn (ServerReport $r) => $r->count(Status::Warn), $reports));
+        $warned = count(array_filter($reports, fn (ServerReport $r) => $r->count(Status::Warn) > 0));
+        if ($failing === 0 && $warnings === 0) {
             return;
         }
+        $n = fn (int $count, string $word) => $count.' '.$word.($count === 1 ? '' : 's');
+        $said = implode('. ', array_filter([
+            $failing > 0 ? $n($failing, 'server').' with failures' : null,
+            $warnings > 0 ? $n($warnings, 'warning').' on '.$n($warned, 'server') : null,
+        ]));
         $this->newLine();
-        $this->line(($worst === Status::Fail ? '<fg=red>✗</>' : '<fg=yellow>!</>').' Follow the <fg=cyan>blue advice</> to fix application health');
+        $this->line("{$said}.  <fg=cyan>→ Follow advice to fix server health</>");
     }
 
     protected function atTerminal(): bool
@@ -249,10 +249,6 @@ class HealthCommand extends Command
         if ($problems !== []) {
             $names = implode(',', array_slice($problems, 0, 5)).(count($problems) > 5 ? ',…' : '');
             $this->line("<fg=gray>The details, and what to do about each problem:</> composer server health --server={$names}");
-        }
-        $fixable = array_keys(array_filter($reports, fn (ServerReport $r) => $r->server->supported && Fixes::plan($r)['run'] !== []));
-        foreach (array_slice($fixable, 0, 5) as $i => $server) {
-            $this->line(($i === 0 ? '<fg=gray>Fix them, asked one step at a time:</>' : str_repeat(' ', 34))." composer server fix --server={$server}");
         }
     }
 }
