@@ -77,4 +77,26 @@ class ManualCertificateTest extends TestCase
         $this->assertSame('composer server certificate web', $manual[2]);
         $this->assertSame('ok', FinalChecks::certificateResult($this->server(['url' => 'shop.example.com', 'source' => 'git@github.com:you/shop.git']), $probe, 443, $now)[0], 'a renewing certificate is fine at 20 days');
     }
+
+    public function test_the_config_check_gets_the_dns_token_the_service_gets(): void
+    {
+        $script = Provision::caddy($this->server(['url' => 'shop.example.com', 'source' => 'git@github.com:you/shop.git', 'dns' => 'cloudflare', 'dns_token' => str_repeat('a', 40)]));
+        $this->assertStringContainsString('asroot cat /etc/caddy/dns.env', $script);
+        $this->assertStringContainsString('runuser -u caddy -- env $dnsenv caddy validate', $script);
+
+        // Run just that line with stand-ins: the validate sees the token only when it is handed over.
+        $dir = sys_get_temp_dir().'/sk-validate-'.bin2hex(random_bytes(4));
+        mkdir("{$dir}/bin", 0777, true);
+        file_put_contents("{$dir}/dns.env", "CLOUDFLARE_API_TOKEN=abc123\n");
+        $stub = fn (string $n, string $b) => file_put_contents("{$dir}/bin/{$n}", "#!/usr/bin/env bash\n{$b}\n") && chmod("{$dir}/bin/{$n}", 0755);
+        $stub('sudo', 'shift; exec "$@"');
+        $stub('runuser', 'shift; shift; shift; exec "$@"');
+        $stub('caddy', '[ -n "$CLOUDFLARE_API_TOKEN" ] && echo "valid, token seen" || { echo "API token empty"; exit 1; }');
+        $line = 'asroot() { sudo -n "$@"; }; dnsenv=$(asroot cat '.$dir.'/dns.env 2>/dev/null || true); out=$(asroot runuser -u caddy -- env $dnsenv caddy validate 2>&1) && echo "$out"';
+        $process = Process::fromShellCommandline($line, null, ['PATH' => "{$dir}/bin:".getenv('PATH')]);
+        $process->run();
+
+        $this->assertSame("valid, token seen\n", $process->getOutput());
+        (new Process(['rm', '-rf', $dir]))->run();
+    }
 }

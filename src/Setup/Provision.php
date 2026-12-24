@@ -1061,7 +1061,9 @@ final class Provision
         if ! asroot cmp -s "\$newmain" /etc/caddy/Caddyfile; then asroot install -m 644 "\$newmain" /etc/caddy/Caddyfile; changed=yes; fi
         if ! asroot cmp -s "\$newsite" "\$site" 2>/dev/null; then asroot install -m 644 "\$newsite" "\$site"; changed=yes; fi
         if [ "\$changed" = yes ]; then
-          if ! out=\$(asroot runuser -u caddy -- caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile 2>&1); then
+          # The service gets the DNS token from /etc/caddy/dns.env; the check needs the same, or {env.…} is empty.
+          dnsenv=\$(asroot cat /etc/caddy/dns.env 2>/dev/null || true)
+          if ! out=\$(asroot runuser -u caddy -- env \$dnsenv caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile 2>&1); then
             asroot install -m 644 "\$oldmain" /etc/caddy/Caddyfile
             if [ "\$had" = yes ]; then asroot install -m 644 "\$oldsite" "\$site"; else asroot rm -f "\$site"; fi
             rm -f "\$newmain" "\$newsite" "\$oldmain" "\$oldsite"
