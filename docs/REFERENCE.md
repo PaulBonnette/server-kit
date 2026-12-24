@@ -534,3 +534,7 @@ composer test
 `SERVER_KIT_n_PROVIDER` names a server's hosting platform; the **platform** check (on vaults and on servers with `BACKUP_TO`) reads it from the server's DMI (`sys_vendor`, `product_name`, the chassis tag for Azure, a Pi's model) when .env doesn't say, warns when .env and the firmware disagree, and fails a vault on the same platform as a source.
 
 Health runs the usual server checks and **vault**: the four timers are active, and for each source its newest backup is under `max_age_hours` old, the last restore check did not fail, it is under 90% of its quota and its last upload was not refused; a source named in `BACKUP_TO` that was never let in (`composer server vault --add`) is a warning.
+
+## A plain http site that redirects to https
+
+At the end of deploy, a site served as plain http that answers with a redirect to https is reported: `answers 301 and sends visitors to https://…, even though this site is plain http.` Deploy then looks, read-only, for what does it: `APP_URL=https` in the app's `.env`, `forceScheme(` or `forceHttps(` in the app, and Caddy or nginx files naming the domain with a redirect to https. What it finds is listed as `Found: 1) …`. When it finds nothing, it says it may be caused by the application forwarding, a left-over Caddy or nginx file, or browser caching, and doesn't claim one.

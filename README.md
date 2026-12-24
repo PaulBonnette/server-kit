@@ -115,7 +115,7 @@ For example:
 ### The website
 
 - **Caddy or nginx:** `laravel-caddy` or `laravel-nginx`. A wrong choice is a one-line change: set the type and run setup, which tests the new web server while the old one keeps serving, then swaps them and keeps the old one's settings. See [nginx, and switching web servers](docs/REFERENCE.md#nginx-and-switching-web-servers).
-- **PHP workers sized from the RAM:** setup replaces Ubuntu's 5 PHP workers with as many as the server's memory holds, and health tells you when visitors still waited. See [PHP workers](docs/REFERENCE.md#php-workers).
+- **PHP workers sized from the RAM:** setup replaces Ubuntu's 5 PHP workers with as many as the server's memory holds, and health tells you when visitors still waited. A quarter of the RAM goes to PHP, so a database and Redis keep theirs; `composer server workers NAME` measures what a worker really takes. See [PHP workers](docs/REFERENCE.md#php-workers).
 - **A password in front of a staging site:** `composer server edit staging --basic-auth=user:password`, then setup. Only a hash goes to the server; webhooks can stay open. See [A password in front of a staging site](docs/REFERENCE.md#a-password-in-front-of-a-staging-site).
 - **Ready for AI agents:** `composer server skill` writes a skill file that teaches Claude Code, Codex or Cursor how to check and debug your servers, at three levels (look, investigate, change), with the matching permission rules. See [For AI agents](docs/REFERENCE.md#for-ai-agents).
 - **Software recipes:** `SERVER_KIT_1_SOFTWARE=ibm-i-odbc,docker` installs vendor software (signed repositories or checksum-pinned files, never `curl | sh`), and health checks it. Thirty ready examples, and your own. See [Software recipes](docs/REFERENCE.md#software-recipes).
@@ -340,6 +340,8 @@ composer server health
 `add` asks for the address, a name and a type. `setup` asks before each part and is safe to run again. Point your domain at the server and the HTTPS certificate arrives by itself.
 
 **A Raspberry Pi** is the same three steps, with type `pi-python` (or `pi-python-http` for a web page). It needs Debian 13 (trixie), 64-bit: the current 64-bit Raspberry Pi OS. See [Raspberry Pi](docs/REFERENCE.md#raspberry-pi-pi-python).
+
+**A broken database login is repaired.** When the app's database is on the server and its `.env` login fails, deploy starts the database if it stopped and resets that user, password and rights to what `.env` says, before the migrations run. A site served as plain http that answers with a redirect to https gets the likely causes named at the end of deploy.
 
 **Broken code doesn't get deployed.** Before `deploy` touches a Laravel server, [PHPStan](https://phpstan.org), [Pint](https://laravel.com/docs/pint) and your tests must pass on a clean copy of exactly what is about to go there. One failure and nothing is deployed. To hear about it earlier, before the code reaches GitHub:
 
