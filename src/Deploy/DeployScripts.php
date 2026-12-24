@@ -457,7 +457,7 @@ final class DeployScripts
             echo "error=\$msg"; exit 1
           fi
           run 'composer install' composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress
-          echo "step=composer install (no dev packages)"
+          echo "step=composer installed (no dev packages)"
         fi
         # From here on, files are written for the group www-data (PHP-FPM) too. Owners and modes
         # are put right with sudo afterwards (Provision::storagePermissions).

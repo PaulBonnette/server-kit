@@ -43,7 +43,7 @@ class MissingExtensionTest extends TestCase
         $run = new Process(['bash'], input: "asroot() { \"\$@\"; }\n".$script);
         $run->run();
         $this->assertSame(1, $run->getExitCode());
-        $this->assertStringNotContainsString('composer install (no dev', $run->getOutput(), 'stopped before installing');
+        $this->assertStringNotContainsString('composer installed (no dev', $run->getOutput(), 'stopped before installing');
 
         return trim($run->getOutput());
     }
