@@ -616,7 +616,7 @@ class DeployCommand extends Command
     {
         $file = "{$server->path}/.env";
         if (($env['env'] ?? '') === 'made') {
-            $this->line("  <options=bold>.env</> created on {$server->name} for the first time, from {$env['env_from']}:");
+            $this->line("  <fg=green>✓</> <options=bold>.env</> created on {$server->name} for the first time, from {$env['env_from']}:");
             foreach ([$env['env_values'] ?? '', ...explode(';', $env['env_set'] ?? '')] as $item) {
                 if (trim($item) !== '') {
                     $this->line('    - '.trim($item));
@@ -624,7 +624,7 @@ class DeployCommand extends Command
             }
             $this->line("  Fill in the rest (mail, API keys, ...): composer server ssh {$server->name}, then sudo -u ".Provision::appUser($server)." nano {$file}");
         } elseif (($env['env'] ?? '') === 'kept') {
-            $this->line("  <options=bold>.env</> was already there: left as it is ({$file}).");
+            $this->line("  <fg=green>✓</> <options=bold>.env</> was already there: left as it is ({$file}).");
         }
         $this->newLine();
     }
@@ -717,10 +717,10 @@ class DeployCommand extends Command
 
         $this->newLine();
         $this->line("Deploying <options=bold>{$repo->host}/{$repo->path}</> to <options=bold>{$server->name}</>".($server->path !== null ? " ({$server->path})" : '').':');
-        $this->line("  branch {$server->branch} as it is there: ".substr($commit, 0, 7).($subject !== '' ? " {$subject}" : ''));
+        $this->line("  <fg=green>✓</> branch {$server->branch} as it is there: ".substr($commit, 0, 7).($subject !== '' ? " {$subject}" : ''));
         $this->line($external
             ? "  <fg=gray>The repository is SERVER_KIT_n_SOURCE; the server clones it from there, not from this computer.</>"
-            : "  <fg=gray>The repository is this project's git remote 'origin'; the server clones it from there, not from this computer.</>");
+            : "  <fg=green>✓</> <fg=gray>The repository is this project's git remote 'origin'; the server clones it from there, not from this computer.</>");
     }
 
     private function repository(): ?GitRemote
@@ -1140,7 +1140,7 @@ class DeployCommand extends Command
         $this->newLine();
         $this->components->info('Deployed '.($commit !== null ? substr($commit, 0, 7) : 'the folder')." to {$server->name} in ".PythonDeploy::path($server).'.');
         if ($env === 'made') {
-            $this->line('  <options=bold>.env</> was made from .env.example. Fill in its secrets (saving restarts its programs):');
+            $this->line('  <fg=green>✓</> <options=bold>.env</> was made from .env.example. Fill in its secrets (saving restarts its programs):');
             $this->line("    composer server env {$server->name}");
         }
 
