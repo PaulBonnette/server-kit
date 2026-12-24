@@ -241,12 +241,8 @@ class SetupCommand extends Command
             }
         }
 
-        // The question above was skipped (--yes, no terminal): the same mistake is still stopped here.
-        if (($only === null || $only === 'app') && ($this->option('yes') || ! $this->input->isInteractive()) && ($problem = Provision::reachProblem($server)) !== null) {
-            $this->components->error($problem);
-
-            return self::FAILURE;
-        }
+        // Checked here, said at the very end: setup goes on, the certificate can be fixed later.
+        $reachWarning = ($only === null || $only === 'app') ? Provision::reachProblem($server) : null;
 
         $firewall = ! $this->option('no-firewall') && in_array($only, [null, 'firewall'], true);
         $fwAnswers = null;
@@ -364,7 +360,13 @@ class SetupCommand extends Command
             return self::FAILURE;
         }
 
-        return $this->report($server, $runner);
+        $code = $this->report($server, $runner);
+        if ($reachWarning !== null) {
+            $this->newLine();
+            $this->line('<fg=yellow>!</> '.$reachWarning);
+        }
+
+        return $code;
     }
 
     /**

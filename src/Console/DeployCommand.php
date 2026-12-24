@@ -69,12 +69,8 @@ class DeployCommand extends Command
 
             return self::FAILURE;
         }
-        // The first thing checked: a domain Let's Encrypt can't reach. (Asked again below once a domain has been given.)
-        if (($problem = Provision::reachProblem($server)) !== null) {
-            $this->components->error($problem);
-
-            return self::FAILURE;
-        }
+        // Checked first, said last: a domain Let's Encrypt can't reach doesn't stop the deploy, the warning ends it.
+        $this->reachWarning = Provision::reachProblem($server);
         if (($code = $this->inItsProject($server)) !== null) {
             return $code;
         }
@@ -91,11 +87,7 @@ class DeployCommand extends Command
 
             return self::FAILURE;
         }
-        if (($problem = Provision::reachProblem($server)) !== null) {
-            $this->components->error($problem);
-
-            return self::FAILURE;
-        }
+        $this->reachWarning = Provision::reachProblem($server);   // again: the domain may have been given just now
         if ($server->app === 'laravel' && ($problem = Server::aliasProblem($server->name)) !== null) {
             // The alias names the app's database and its user.
             $this->components->error("{$problem} Rename the server first: composer server edit {$server->name} --alias=NEW");
@@ -270,6 +262,8 @@ class DeployCommand extends Command
 
         // 9. What a visitor gets now.
         if ($server->app !== 'laravel' || $this->siteState($ssh, $server)) {
+            $this->warnAboutReach();
+
             return self::SUCCESS;
         }
 
@@ -279,8 +273,20 @@ class DeployCommand extends Command
             $this->line('<fg=yellow>!</> The site fails with the new code: going back to the deploy before it.');
             $this->call('server:rollback', ['--server' => $server->name, '--yes' => true, '--auto' => true]);
         }
+        $this->warnAboutReach();
 
         return self::FAILURE;
+    }
+
+    /** What the early check found about the domain, said after everything else. */
+    protected ?string $reachWarning = null;
+
+    protected function warnAboutReach(): void
+    {
+        if ($this->reachWarning !== null) {
+            $this->newLine();
+            $this->line('<fg=yellow>!</> '.$this->reachWarning);
+        }
     }
 
     /** The last HTTP status the site answered with after this deploy (null: no answer). */
@@ -497,7 +503,7 @@ class DeployCommand extends Command
             if ($state === 'failed' || $waited >= (\PaulBonnette\ServerKit\Setup\Provision::dnsChallenge($server) !== null ? 180 : 60)) {
                 $this->line("<fg=red>✗</> <options=bold>{$server->url}</> doesn't work: {$what}.");
                 $this->line('  '.($state === 'failed' ? $why : 'Caddy is still getting it: look again in a few minutes with composer server info'));
-                if (Provision::dnsChallenge($server) === null) {
+                if (Provision::dnsChallenge($server) === null && $this->reachWarning === null) {
                     foreach (\PaulBonnette\ServerKit\Setup\Reach::behindFirewallHint($server->name) as $hint) {
                         $this->line('  '.$hint);
                     }
