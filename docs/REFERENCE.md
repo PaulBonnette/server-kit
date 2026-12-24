@@ -538,3 +538,16 @@ Health runs the usual server checks and **vault**: the four timers are active, a
 ## A plain http site that redirects to https
 
 At the end of deploy, a site served as plain http that answers with a redirect to https is reported: `answers 301 and sends visitors to https://…, even though this site is plain http.` Deploy then looks, read-only, for what does it: `APP_URL=https` in the app's `.env`, `forceScheme(` or `forceHttps(` in the app, and Caddy or nginx files naming the domain with a redirect to https. What it finds is listed as `Found: 1) …`. When it finds nothing, it says it may be caused by the application forwarding, a left-over Caddy or nginx file, or browser caching, and doesn't claim one.
+
+## Final checks
+
+The last thing deploy does for a Laravel server, under the heading `Final checks`:
+
+- the web server (Caddy or nginx), PHP-FPM and Redis (when the app uses it on this server) are running;
+- the app's database answers to the login in its `.env` (PostgreSQL, MySQL or MariaDB on this server; SQLite: the file is there);
+- the site answers, with its status and time;
+- the https certificate is valid, who issued it and how many days are left (a warning under 14);
+- the port that forwards to https (`:80,443` in the URL) really does send visitors there;
+- the domain has an A record (`no valid A record` is a failure), and a domain that points at a private address with no DNS provider gets the warning last.
+
+A line that fails shows the command that fixes it right under it. Any failure ends deploy with a failing exit code; only the site not answering also rolls back.

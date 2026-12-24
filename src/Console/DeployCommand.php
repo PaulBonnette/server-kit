@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Console;
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Deploy\AssetBuild;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
+use PaulBonnette\ServerKit\Deploy\FinalChecks;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
 use PaulBonnette\ServerKit\Deploy\PreDeployChecks;
 use PaulBonnette\ServerKit\Deploy\PrePushHook;
@@ -260,11 +261,18 @@ class DeployCommand extends Command
             $this->envSummary($server, self::pairs($env));
         }
 
-        // 9. What a visitor gets now.
-        if ($server->app !== 'laravel' || $this->siteState($ssh, $server)) {
-            $this->warnAboutReach();
-
+        // 9. Final checks: what the site needs is running, what a visitor gets, the certificate, the domain.
+        if ($server->app !== 'laravel') {
             return self::SUCCESS;
+        }
+        $this->newLine();
+        $this->line('<options=bold>Final checks</>');
+        $problems = $this->finalResults(FinalChecks::serviceResults((string) $this->remote($ssh, $server, FinalChecks::services($server), quiet: true), $server));
+        $siteOk = $this->siteState($ssh, $server);
+        $problems += $this->finalExtras($server, $siteOk);
+        $this->warnAboutReach();
+        if ($siteOk) {
+            return $problems === 0 ? self::SUCCESS : self::FAILURE;
         }
 
         // The new code answers with a server error: go back to the deploy before it, unless migrations ran (that is for you to decide).
@@ -273,7 +281,6 @@ class DeployCommand extends Command
             $this->line('<fg=yellow>!</> The site fails with the new code: going back to the deploy before it.');
             $this->call('server:rollback', ['--server' => $server->name, '--yes' => true, '--auto' => true]);
         }
-        $this->warnAboutReach();
 
         return self::FAILURE;
     }
@@ -450,9 +457,53 @@ class DeployCommand extends Command
      * no certificate yet, wait up to a minute for Caddy's first try, then say why
      * from Caddy's log. True when the site answers.
      */
+    /**
+     * Print results as check lines; the fix (if any) goes on the line under. Returns how many were failures.
+     *
+     * @param  list<array{0: string, 1: string, 2: string}>  $results
+     */
+    private function finalResults(array $results): int
+    {
+        $bad = 0;
+        foreach ($results as [$level, $text, $fix]) {
+            $this->line('  '.match ($level) {'ok' => '<fg=green>✓</>', 'warn' => '<fg=yellow>!</>', default => '<fg=red>✗</>'}." {$text}");
+            if ($fix !== '') {
+                $this->line("    {$fix}");
+            }
+            $bad += $level === 'bad' ? 1 : 0;
+        }
+
+        return $bad;
+    }
+
+    /** The checks after the site answered: the extra port, the certificate, where the domain points. Returns the failures. */
+    private function finalExtras(Server $server, bool $siteOk): int
+    {
+        if ($server->url === null) {
+            return 0;
+        }
+        $results = [];
+        $host = Provision::siteHost($server);
+        if ($siteOk && ! Provision::isPlain($server)) {
+            $results[] = FinalChecks::certificateResult($server, FinalChecks::probe($host, Provision::sitePort($server)), Provision::sitePort($server), time());
+        }
+        if ($siteOk && ($port = FinalChecks::forwarderPort($server)) !== null) {
+            try {
+                $response = \Illuminate\Support\Facades\Http::timeout(10)->withoutRedirecting()->get("http://{$host}:{$port}/");
+                $results[] = FinalChecks::forwarderResult($server, $port, $response->status(), (string) $response->header('Location'));
+            } catch (\Throwable) {
+                $results[] = FinalChecks::forwarderResult($server, $port, null, '');
+            }
+        }
+        if (($dns = FinalChecks::dnsResult($server)) !== null) {
+            $results[] = $dns;
+        }
+
+        return $this->finalResults($results);
+    }
+
     private function siteState(Ssh $ssh, Server $server): bool
     {
-        $this->newLine();
         if ($server->url === null) {
             $this->line("<fg=yellow>!</> <options=bold>The site</>: no domain, so nothing is served. Set one: composer server edit {$server->name} --url=example.com, then deploy again.");
 

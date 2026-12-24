@@ -254,3 +254,7 @@ Deploy's database step is tested with stand-ins for psql, pg_isready, sudo and r
 ## How is the site reached? (private network)
 
 `tests/Unit/ReachQuestionTest.php` answers setup's first question (default 2 for a private address, 1 for a public one; a wrong-shaped token is refused; the token is written to `.env` and never printed). `ReachProblemTest.php` covers the early check, `DeployWarnTest.php` that its warning comes last, `ReachTest.php` the steps and the default. Not run against a real Cloudflare zone.
+
+## Final checks
+
+`tests/Unit/FinalChecksTest.php` runs the services script with stand-ins for `sudo`, `systemctl`, `psql` and `mysql` (stopped service, refused login, database elsewhere, missing SQLite file) and judges the certificate, forwarding port and DNS results. The TLS connection itself and the remote script were not run against a real server.
