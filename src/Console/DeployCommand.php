@@ -214,7 +214,7 @@ class DeployCommand extends Command
         }
 
         $path = $server->app === 'python' ? PythonDeploy::path($server) : (string) $server->path;
-        if ($this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::removeSwap($path))) === null) {
+        if ($this->remote($ssh, $server, DeployScripts::asUser(self::appUser($server), DeployScripts::removeEditorCopies($path))) === null) {
             return self::FAILURE;
         }
 

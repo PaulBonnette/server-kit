@@ -1045,7 +1045,7 @@ class DeployTest extends TestCase
         $git($this->dir, 'clone', '-q', $origin, $app);
         file_put_contents("{$app}/.env", 'APP_KEY=kept');
 
-        $p = $sh(DeployScripts::removeSwap($app));
+        $p = $sh(DeployScripts::removeEditorCopies($app));
         $this->assertTrue($p->isSuccessful(), $p->getErrorOutput());
         $this->assertSame([], glob("{$app}/.env.sw*"));
         $this->assertStringContainsString('step=! .env.swp is in your repository too', $p->getOutput());
@@ -1057,23 +1057,53 @@ class DeployTest extends TestCase
             $p = $sh(DeployScripts::update($app, 'main', $commit));
             $this->assertTrue($p->isSuccessful(), $p->getOutput().$p->getErrorOutput());
             $this->assertSame($commit, $git($app, 'rev-parse', 'HEAD'));
-            $sh(DeployScripts::removeSwap($app));
+            $sh(DeployScripts::removeEditorCopies($app));
             $this->assertSame([], glob("{$app}/.env.sw*"));
         }
         $p = $sh(DeployScripts::rollback($app, 'main', $one));
         $this->assertTrue($p->isSuccessful(), $p->getOutput());
-        $sh(DeployScripts::removeSwap($app));
+        $sh(DeployScripts::removeEditorCopies($app));
         $this->assertSame([], glob("{$app}/.env.sw*"), 'an older commit brought it back');
 
         // One left by an edit on the server; then none: nothing to say.
         $git($app, 'rm', '-q', '--cached', '.env.swp', '.env.swo');
         file_put_contents("{$app}/.env.swp", 'SECRET=4');
         file_put_contents("{$app}/.env.swn", 'SECRET=5');
-        $p = $sh(DeployScripts::removeSwap($app));
+        $p = $sh(DeployScripts::removeEditorCopies($app));
         $this->assertStringNotContainsString('repository', $p->getOutput());
         $this->assertSame([], glob("{$app}/.env.sw*"));
-        $this->assertSame('', $sh(DeployScripts::removeSwap($app))->getOutput());
+        $this->assertSame('', $sh(DeployScripts::removeEditorCopies($app))->getOutput());
         $this->assertSame('APP_KEY=kept', file_get_contents("{$app}/.env"));
+    }
+
+    public function test_the_copies_other_editors_make_go_too_and_backups_made_by_hand_stay(): void
+    {
+        $sh = fn (string $script) => tap(new Process(['bash', '-s'], null, null, $script))->run();
+        $git = fn (string ...$args) => (new Process(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...$args], $this->dir))->mustRun();
+        $copies = ['.env.swp', '.env.swn', '..env.un~', '.env.save', '.env.save.1', '.env.save.12', '.env~', '#.env#', '..env.kate-swp'];
+        $stay = ['.env', '.env.example', '.env.bak', '.env.old', '.env.backup', '.env.production', 'notes.save', 'file'];
+        $git('init', '-q', '-b', 'main');
+        foreach ([...$copies, ...$stay] as $file) {
+            file_put_contents("{$this->dir}/{$file}", 'SECRET');
+        }
+        $git('add', '-f', '.');
+        $git('commit', '-qm', 'all of them, by mistake');
+        $first = trim($git('rev-parse', 'HEAD')->getOutput());
+        $git('commit', '-qm', 'next', '--allow-empty');
+
+        $p = $sh(DeployScripts::removeEditorCopies($this->dir));
+        $this->assertTrue($p->isSuccessful(), $p->getErrorOutput());
+        foreach ($copies as $file) {
+            $this->assertFileDoesNotExist("{$this->dir}/{$file}");
+            $this->assertStringContainsString("step={$file} deleted", $p->getOutput());
+            $this->assertStringContainsString("git rm --cached '{$file}'", $p->getOutput());
+        }
+        foreach ($stay as $file) {
+            $this->assertFileExists("{$this->dir}/{$file}");
+        }
+        $this->assertTrue($sh(DeployScripts::rollback($this->dir, 'main', $first))->isSuccessful(), 'missing copies are no change made on the server');
+        file_put_contents("{$this->dir}/file", 'edited on the server');
+        $this->assertStringContainsString('would be lost: file ', $sh(DeployScripts::rollback($this->dir, 'main', $first))->getOutput());
     }
 
     public function test_install_runs_composer_then_migrations_then_caches(): void
