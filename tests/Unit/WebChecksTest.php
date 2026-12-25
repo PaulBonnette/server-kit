@@ -117,12 +117,12 @@ class WebChecksTest extends TestCase
         exec('rm -rf '.escapeshellarg($dir));
     }
 
-    public function test_leaked_credentials_says_none_with_the_number_of_checks_or_lists_the_files(): void
+    public function test_leaks_says_none_with_the_number_of_checks_or_lists_the_files(): void
     {
         $dir = sys_get_temp_dir().'/sk-leaks-'.bin2hex(random_bytes(4));
         mkdir("{$dir}/public", 0777, true);
         $server = $this->server(['url' => 'https://example.com', 'path' => $dir]);
-        $check = new Checks\LeakedCredentials;
+        $check = new Checks\Leaks;
         $run = function () use ($check, $server) {
             $script = new Process(['bash', '-c', "asroot() { \"\$@\"; }\n".$check->command($server)]);
             $script->run();
@@ -142,7 +142,7 @@ class WebChecksTest extends TestCase
         $this->assertSame(Status::Fail, $result->status);
         $this->assertStringContainsString('dump.sql', $result->message);
         $this->assertStringContainsString('on the server: .env.swp, left by an editor', $result->message);
-        $this->assertSame(['env-copies'], \PaulBonnette\ServerKit\Health\Fixes::of('leaked-credentials', $result));
+        $this->assertSame(['env-copies'], \PaulBonnette\ServerKit\Health\Fixes::of('leaks', $result));
         exec('rm -rf '.escapeshellarg($dir));
     }
 

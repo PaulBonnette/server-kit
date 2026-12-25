@@ -155,7 +155,7 @@ class GitSecretsTest extends TestCase
         $result = $run();
         $this->assertSame(Status::Fail, $result->status);
         $this->assertEqualsCanonicalizing(['.env.swo', '#.env#', '.env.bak'], $result->details);
-        $this->assertSame(['env-copies'], Fixes::of('leaked-credentials', $result));
+        $this->assertSame(['env-copies'], Fixes::of('leaks', $result));
 
         array_map('unlink', ["{$this->dir}/.env.swo", "{$this->dir}/#.env#", "{$this->dir}/.env.bak"]);
         $this->assertSame(Status::Ok, $run()->status);

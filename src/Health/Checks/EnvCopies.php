@@ -10,7 +10,7 @@ use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /**
- * Part of leaked-credentials. Copies of .env in the app's folder on the server, which hold its secrets: those an editor left there (deploy
+ * Part of leaks. Copies of .env in the app's folder on the server, which hold its secrets: those an editor left there (deploy
  * deletes them) warn, and any other copy (.env.bak) fails when every user on the server can read it. Only names and
  * modes are read. Whether the website serves one is exposed's and public-files' job.
  */
@@ -29,7 +29,7 @@ class EnvCopies extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Run: composer server fix {$server->name} --check=leaked-credentials";
+        return "Run: composer server fix {$server->name} --check=leaks";
     }
 
     public function command(Server $server): ?string
@@ -72,7 +72,7 @@ class EnvCopies extends Check
         }
         if ($editor !== []) {
             $results[] = Result::warn('on the server: '.implode(', ', $editor).', left by an editor', $editor)
-                ->withHint("Run: composer server fix {$server->name} --check=leaked-credentials  (the next deploy deletes them too)");
+                ->withHint("Run: composer server fix {$server->name} --check=leaks  (the next deploy deletes them too)");
         }
 
         return Result::worst($results, 'no copies of .env left by an editor');

@@ -53,7 +53,7 @@ final class Fixes
             'restart' => $result->restart !== [],
             'updates' => $check === 'updates' && str_contains($hint, 'apt-get'),
             'reboot' => $check === 'reboot' && $hint !== '',
-            'env-copies' => $check === 'leaked-credentials' && str_contains($hint, '--check=leaked-credentials'),
+            'env-copies' => $check === 'leaks' && str_contains($hint, '--check=leaks'),
             'env-mode' => str_contains($hint, 'sudo chmod 640'),
             'app-key' => str_contains($hint, 'key:generate'),
             'app-keys' => $check === 'app-user' && str_contains($hint, 'truncate -s0'),

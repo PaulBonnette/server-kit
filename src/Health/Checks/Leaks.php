@@ -13,9 +13,9 @@ use PaulBonnette\ServerKit\Servers\Server;
  * Files with passwords or keys where others can get them, as one check: served by the website (Exposed, AttackServed),
  * lying in public/ (PublicFiles) or in the app's folder (EnvCopies), or in the project's git, on GitHub (GitSecrets).
  */
-class LeakedCredentials extends Check
+class Leaks extends Check
 {
-    public function name(): string { return 'leaked-credentials'; }
+    public function name(): string { return 'leaks'; }
 
     public function category(): string { return 'security'; }
 

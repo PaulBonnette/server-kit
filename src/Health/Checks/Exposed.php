@@ -10,7 +10,7 @@ use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\Provision;
 
 /**
- * Part of leaked-credentials. Local check: files that must never be public aren't. Bots ask for these all
+ * Part of leaks. Local check: files that must never be public aren't. Bots ask for these all
  * day (/.env, /.git/config, a forgotten backup…), so this asks first, all at
  * once. A file only counts as exposed when what comes back looks like it (a
  * site that answers 200 with its own "not found" page is fine). Only the start

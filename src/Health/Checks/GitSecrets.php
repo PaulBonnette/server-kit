@@ -9,7 +9,7 @@ use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /**
- * Part of leaked-credentials. Looks at this computer, not the server: .env and its copies (vim's .env.swp, nano's .env.save...) stay out of the
+ * Part of leaks. Looks at this computer, not the server: .env and its copies (vim's .env.swp, nano's .env.save...) stay out of the
  * project's git. Says when the GitHub project leaks credentials: one that was pushed, even if deleted since, and holds
  * a secret this computer's .env still uses, and whether the project is private. Fails when one is tracked (deploy
  * keeps .gitignore complete). Shows names of settings, never values.

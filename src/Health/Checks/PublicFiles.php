@@ -8,7 +8,7 @@ use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /**
- * Part of leaked-credentials. Nothing private in the app's public/ folder: the web server hands out
+ * Part of leaks. Nothing private in the app's public/ folder: the web server hands out
  * anything in it to whoever asks for its name, and bots guess names
  * (site-backup.zip, dump.sql…). exposed asks the site for names it knows;
  * this looks in the folder itself, so a name no one would guess is found too.

@@ -839,7 +839,7 @@ return [
             Checks\BasicAuthCheck::class,
             Checks\Sitemap::class,
             Checks\BrokenLinks::class,
-            Checks\LeakedCredentials::class,
+            Checks\Leaks::class,
         ],
         'python' => [
             Checks\OperatingSystem::class,
@@ -864,7 +864,7 @@ return [
             Checks\PythonUnits::class,
             Checks\EnvValues::class,
             Checks\Jobs::class,
-            Checks\LeakedCredentials::class,
+            Checks\Leaks::class,
         ],
     ],
 ];
