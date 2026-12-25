@@ -319,7 +319,7 @@ class SetupCommand extends Command
                     return self::FAILURE;
                 }
 
-                if ($server->app === 'laravel' && Provision::hasStats($server) && $this->remote($master, $server, Provision::stats(), timeout: 600) === null) {
+                if ($server->app === 'laravel' && Provision::hasStats($server) && $this->remote($master, $server, Provision::stats($server), timeout: 600) === null) {
                     return self::FAILURE;
                 }
             }

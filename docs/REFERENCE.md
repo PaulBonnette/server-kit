@@ -25,6 +25,20 @@ composer server stats website --trend      # visitors week by week, kept for goo
 
 From the site's own access log, read on the server with GoAccess: nothing goes to an outside service, and nothing is added to your pages. Addresses are hidden in reports, and the log itself is deleted after 14 days.
 
+## Attack attempts
+
+```bash
+composer server probes website                      # who asked for what, then the new addresses, for you to judge
+composer server probes website --evil=/api/config   # put one on the attack list (--harmless=/x: never show it again)
+```
+
+server-kit has a list of addresses attackers ask every site for (`/.env`, `/.git`, `/phpinfo.php`, `/telescope`...; anything below one counts too). `health` asks your site for each and fails if one is served (**exposed**), counts who asks for them, and fails if the log shows one was answered and it still is (**not-found**). `stats --trend` shows the attempts by week.
+
+- **You decide what joins the list.** A missing address isn't an attack by itself, so `probes` shows the ones not on it, those asked by a known attacker first. Your answers go into `config/server-kit-probes.json` (`{"/api/config": "evil"}`): commit it.
+- **A broken link is one your page really has.** Scanners claim to come from your pages, so `not-found` reads the page and warns only when the link is there. A link made by a JavaScript file isn't seen; it turns up in `probes` instead.
+- The daily counts use the list setup put on the server: after a change, `composer server setup website --no-upgrade`. Days already counted stay as they are. No visitor's address is kept or shown.
+- Caddy only, like `stats`. On nginx, `exposed` still checks the list.
+
 ## Servers in .env
 
 ```dotenv
@@ -502,7 +516,7 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 - **access:** the firewall matches the config and SSH isn't open to everyone, SSH keys only and no root login, the admin and app users, a backup key, fail2ban, login alerts reach your phone
 - **software:** the type's services run (named, e.g. `postgresql`), PHP and its extensions, **`basic-auth`** (a site with a password refuses a visitor without it and welcomes one with it), **`php-fpm`** (visitors waiting: how often PHP ran out of workers (`pm.max_children`) in the last 24 hours, requests stopped for taking too long, crashed workers, and whether that many workers fit in the RAM; it says how many do, and where to change it), Composer
 - **app:** the production `.env` (`APP_DEBUG` off, a key, who can read it), **`preflight`** (what a Laravel app gets wrong the day it goes live: keys defined twice in `.env`, keys `.env.example` has and `.env` hasn't, placeholder or guessable values, mail going to the log, sessions or cache that forget, jobs running inside the request, payment keys in test mode on a production site, migrations not run, queue workers older than the cached config, a missing `public/storage` link; only the names of keys are shown, never values; `app.preflight_migrations` = false stops it asking the app about migrations), a Python project's `.env` values that are blank on the server but set on your computer, **the server has the latest of its branch** (warns when a deploy was forgotten), **storage the app user and PHP can both write** (www-data owns storage, the app user bootstrap/cache, setgid 2770 folders, 0660 files), the scheduler, queue workers, scheduled jobs, **backups** (Laravel: spatie/laravel-backup, set up by `composer server backups`; fails without it and when the newest zip is over 26 hours old or empty), **offsite** (spatie's second disk, SFTP or S3/Spaces from the server's `.env`; the newest copy under 26 hours; fails until set up, `'offsite' => 'host'` warns instead), **restore-test** (`composer server backups --test-restore` within `restore_test_days`, 30 by default, `SERVER_KIT_RESTORE_TEST_DAYS` in `.env`; 0 = off)
-- **website:** DNS points here, Caddy and its certificate, the site answers, **no private file is served** (`.env` and its backups, `.git`, the SQLite database, dumps and archives, tokens, Laravel's debug tools) and **nothing private is in `public/`**, the sitemap, and 404s, with broken links
+- **website:** DNS points here, Caddy and its certificate, the site answers, **no private file is served** (`.env` and its backups, `.git`, the SQLite database, dumps and archives, tokens, Laravel's debug tools) and **nothing private is in `public/`**, the sitemap, and 404s, with broken links and attack attempts
 
 `--security` shows only **updates** and **access**, plus the private-file checks. A failed check says how to fix it.
 

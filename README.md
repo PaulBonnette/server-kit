@@ -289,6 +289,7 @@ The numbers come from your site's own log on your server. Nothing is added to yo
 | Set up | `setup` | turns a new server or Pi into a locked-down one that's ready for your project |
 | Deploy | `deploy`, `branch` | puts your project on a server from git or a folder; builds the front end on your computer |
 | Link checker | `links` | visits every page of your site and reports what's broken |
+| Attack attempts | `probes`, `stats --trend` | who tries `/.env`, `/.git` and the like on your site, and new addresses for you to judge; `health` fails if one is ever served |
 | What's on it | `list`, `info` | your servers, and each one's site, code version, services and firewall |
 | Settings | `env`, `cache` | edit a server's `.env` safely, and make the app use it |
 | AI agents | `skill` | a skill file for Claude Code, Codex and Cursor: what they may run on your servers, at three levels |
@@ -370,6 +371,7 @@ composer server health --list
 | `env`, `cache` | edit a server's `.env` (Laravel or Python); rebuild Laravel's config cache |
 | `ssh`, `run` | a shell on a server; one command on several at once |
 | `stats`, `links` | visitors; does every link work |
+| `probes` | attack attempts; judge new addresses |
 | `backups` | set up nightly backups, keep a copy offsite, test a restore |
 | `vault` | what a backup vault holds; let a source in or lock it out; restore-check it |
 | `add`, `edit`, `user`, `setup` | add or change a server and prepare it |

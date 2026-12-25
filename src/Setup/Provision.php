@@ -1133,9 +1133,10 @@ final class Provision
      * systemd timer just after midnight UTC, and once now for the days already
      * in the log. Safe to run again.
      */
-    public static function stats(): string
+    public static function stats(?Server $server = null): string
     {
         $script = escapeshellarg(rtrim((string) file_get_contents(dirname(__DIR__, 2).'/resources/daily-stats.py')));   // rtrim: $(cat) drops the last newline
+        $probes = escapeshellarg(\PaulBonnette\ServerKit\Health\Probes::json($server));   // the attack list the script counts
         $summary = self::STATS_SUMMARY;
         $unit = escapeshellarg(<<<UNIT
         # Written by server-kit (setup): changes here are replaced.
@@ -1164,6 +1165,7 @@ final class Provision
         changed=no
         put() { if [ "\$(asroot cat "\$1" 2>/dev/null)" != "\$2" ]; then asroot install -d "\$(dirname "\$1")"; printf '%s\n' "\$2" | asroot tee "\$1" >/dev/null; changed=yes; fi; }
         put /usr/local/lib/server-kit/daily-stats.py {$script}
+        put /usr/local/lib/server-kit/probes.json {$probes}
         put /etc/systemd/system/server-kit-stats.service {$unit}
         put /etc/systemd/system/server-kit-stats.timer {$timer}
         [ "\$changed" = yes ] && asroot systemctl daemon-reload

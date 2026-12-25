@@ -32,6 +32,9 @@ class StatsTest extends TestCase
         $months = Trend::periods(Trend::parse($jsonl), 'month');
         $this->assertSame(['2026-12'], array_column($months, 'period'));
         $this->assertSame(70, $months[0]['visitors']);
+        $this->assertNull($months[0]['attacks'], 'not counted then');
+        $counted = Trend::periods(Trend::parse($jsonl."\n".json_encode(['date' => '2026-12-09', 'attacks' => 7, 'attack_paths' => [['/.env', 7]]])), 'month');
+        $this->assertSame([7, ['/.env' => 7]], [$counted[0]['attacks'], $counted[0]['attack_paths']]);
         $this->assertSame('1.5 KB', Trend::bytes(1500));
     }
 
@@ -52,12 +55,17 @@ class StatsTest extends TestCase
             $entry($yesterday, '198.51.100.7', 'Firefox', '/app.js', type: 'text/javascript'),
             $entry($yesterday, '198.51.100.8', 'Chrome', '/nope', 404),
             $entry($yesterday, '198.51.100.9', 'Googlebot/2.1', '/'),
+            $entry($yesterday, '203.0.113.66', 'curl/8', '/.env', 404),
+            $entry($yesterday, '203.0.113.66', '', '//telescope/requests?x', 403),
+            $entry($yesterday, '198.51.100.7', 'server-kit exposed (+x)', '/.env', 404),
             $entry($yesterday, '198.51.100.8', 'Chrome', '/play', ref: 'https://www.example.com/'),
             $entry(time(), '198.51.100.10', 'Chrome', '/today'),
             'not json',
         ])."\n");
 
-        $script = dirname(__DIR__, 2).'/resources/daily-stats.py';
+        $script = "{$dir}/daily-stats.py";   // next to its attack list, as setup puts them
+        copy(dirname(__DIR__, 2).'/resources/daily-stats.py', $script);
+        file_put_contents("{$dir}/probes.json", \PaulBonnette\ServerKit\Health\Probes::json());
         $run = new Process(['python3', $script, "{$dir}/access.log", "{$dir}/out/stats.jsonl"]);
         $run->mustRun();
         $summary = (string) file_get_contents("{$dir}/out/stats.jsonl");
@@ -65,16 +73,19 @@ class StatsTest extends TestCase
         $again = (string) file_get_contents("{$dir}/out/stats.jsonl");
         array_map('unlink', glob("{$dir}/out/*") ?: []);
         @rmdir("{$dir}/out");
-        @unlink("{$dir}/access.log");
+        array_map('unlink', ["{$dir}/access.log", $script, "{$dir}/probes.json"]);
         @rmdir($dir);
 
         $day = json_decode(trim($summary), true);
         $this->assertSame(gmdate('Y-m-d', $yesterday), $day['date'], 'today is left until it is over');
         $this->assertSame(2, $day['visitors']);
         $this->assertSame(2, $day['page_views'], 'HTML pages only');
-        $this->assertSame(5, $day['requests']);
-        $this->assertSame(1, $day['not_found']);
-        $this->assertSame(1, $day['bot_requests']);
+        $this->assertSame(8, $day['requests']);
+        $this->assertSame(3, $day['not_found']);
+        $this->assertSame(4, $day['bot_requests'], 'server-kit itself is no visitor');
+        $this->assertSame([2, 1], [$day['attacks'], $day['attackers']], "health's own questions aren't attacks");
+        $this->assertSame([['/.env', 1], ['/telescope', 1]], $day['attack_paths']);
+        $this->assertStringNotContainsString('203.0.113', $summary);
         $this->assertSame([['/', 1], ['/play', 1]], $day['pages'], 'no query strings');
         $this->assertSame([['news.example.org', 1]], $day['referrers'], 'its own www. is not a referrer');
         $this->assertStringNotContainsString('198.51.100', $summary, 'no addresses are written');
@@ -99,6 +110,7 @@ class StatsTest extends TestCase
         $this->assertStringContainsString('OnCalendar=*-*-* 00:15:00 UTC', $script);
         $this->assertStringContainsString('Persistent=true', $script, 'a day missed while the server was off is added later');
         $this->assertStringContainsString('ExecStart=/usr/bin/python3 /usr/local/lib/server-kit/daily-stats.py /var/log/caddy/access.log /var/lib/server-kit/stats.jsonl', $script);
+        $this->assertStringContainsString('put /usr/local/lib/server-kit/probes.json', $script);
         $this->assertStringContainsString('systemctl enable --now server-kit-stats.timer', $script);
         $this->assertStringContainsString('systemctl start server-kit-stats.service', $script, 'the days already in the log are added now');
 

@@ -156,7 +156,7 @@ class StatsCommand extends Command
         $periods = array_slice($periods, -12);
         $this->line('<fg=gray>Daily summaries on '.$server->name.', by '.$by.' (UTC). A period\'s visitors add up its days: someone who comes on 3 days counts 3 times. Change: visitors a day, against the '.$by.' before.</>');
         $this->table(
-            [$by === 'week' ? 'week of' : 'month', 'days', 'visitors', 'a day', 'page views', 'data', '404s', 'bots', 'change'],
+            [$by === 'week' ? 'week of' : 'month', 'days', 'visitors', 'a day', 'page views', 'data', '404s', 'attacks', 'bots', 'change'],
             array_map(fn (array $p) => [
                 $p['period'],
                 $p['days'],
@@ -165,17 +165,22 @@ class StatsCommand extends Command
                 number_format($p['page_views']),
                 Trend::bytes($p['bytes']),
                 number_format($p['not_found']),
+                $p['attacks'] === null ? '–' : number_format($p['attacks']),
                 number_format($p['bot_requests']),
                 $p['change'] === null ? '' : ($p['change'] >= 0 ? '+' : '').round($p['change']).'%',
             ], $periods),
         );
 
         $last = end($periods);
-        foreach (['pages' => 'Top pages', 'referrers' => 'Top referrers'] as $list => $title) {
+        foreach (['pages' => 'Top pages', 'referrers' => 'Top referrers', 'attack_paths' => 'Top attacks'] as $list => $title) {
             if ($last[$list] !== []) {
                 $top = array_slice($last[$list], 0, 5, true);
                 $this->line("<options=bold>{$title}</>, {$by} of {$last['period']}: ".implode(', ', array_map(fn ($name, $count) => "{$name} ({$count})", array_keys($top), $top)));
             }
+        }
+
+        if ($last['attacks'] === null) {
+            $this->line("<fg=gray>Attacks aren't counted yet: composer server setup {$server->name} --no-upgrade starts it, for the days after.</>");
         }
 
         return self::SUCCESS;

@@ -68,6 +68,7 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\BackupsCommand::class,
             Console\VaultCommand::class,
             Console\LinksCommand::class,
+            Console\ProbesCommand::class,
             Console\UserCommand::class,
             Console\SetupCommand::class,
             Console\KeyCommand::class,

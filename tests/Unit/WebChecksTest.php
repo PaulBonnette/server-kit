@@ -98,6 +98,7 @@ class WebChecksTest extends TestCase
         $this->assertSame(Status::Ok, $result->status);
         $this->assertSame('340 of 3011 requests in 24 h were 404s (338 addresses); most asked: /sitemap.xml ×10, /.git/config ×8, /_next/static/x.js ×7', $result->message);
 
+        Http::fake(['https://example.com/blog' => Http::response('<a href="/blog/old-post">Old</a>')]);
         $broken = new Output("total=50\nmissing=2\npaths=1\ntop 2 /blog/old-post\nbroken 2 /blog/old-post /blog");
         $result = $check->evaluate($this->site(), $broken);
         $this->assertSame(Status::Warn, $result->status);

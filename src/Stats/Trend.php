@@ -30,7 +30,7 @@ final class Trend
 
     /**
      * @param  list<array<string, mixed>>  $days
-     * @return list<array{period: string, days: int, visitors: int, page_views: int, requests: int, bytes: int, not_found: int, bot_requests: int, per_day: float, change: ?float, pages: array<string, int>, referrers: array<string, int>}>
+     * @return list<array{period: string, days: int, visitors: int, page_views: int, requests: int, bytes: int, not_found: int, bot_requests: int, attacks: ?int, per_day: float, change: ?float, attack_paths: array<string, int>, pages: array<string, int>, referrers: array<string, int>}>
      */
     public static function periods(array $days, string $by = 'week'): array
     {
@@ -39,12 +39,15 @@ final class Trend
             $date = new DateTimeImmutable($day['date']);
             $key = $by === 'month' ? $date->format('Y-m') : $date->modify('-'.((int) $date->format('N') - 1).' days')->format('Y-m-d');
             $p = $periods[$key] ??= ['period' => $key, 'days' => 0, 'visitors' => 0, 'page_views' => 0, 'requests' => 0, 'bytes' => 0,
-                'not_found' => 0, 'bot_requests' => 0, 'per_day' => 0.0, 'change' => null, 'pages' => [], 'referrers' => []];
+                'not_found' => 0, 'bot_requests' => 0, 'per_day' => 0.0, 'change' => null, 'attacks' => null, 'attack_paths' => [], 'pages' => [], 'referrers' => []];
             $p['days']++;
             foreach (['visitors', 'page_views', 'requests', 'bytes', 'not_found', 'bot_requests'] as $field) {
                 $p[$field] += (int) ($day[$field] ?? 0);
             }
-            foreach (['pages', 'referrers'] as $list) {
+            if (isset($day['attacks'])) {   // days from before server-kit counted them have none
+                $p['attacks'] = (int) $p['attacks'] + (int) $day['attacks'];
+            }
+            foreach (['pages', 'referrers', 'attack_paths'] as $list) {
                 foreach ((array) ($day[$list] ?? []) as [$name, $count]) {
                     $p[$list][$name] = ($p[$list][$name] ?? 0) + (int) $count;
                 }
@@ -60,6 +63,7 @@ final class Trend
             $p['change'] = $before !== null && $before > 0 ? ($p['per_day'] - $before) / $before * 100 : null;
             arsort($p['pages']);
             arsort($p['referrers']);
+            arsort($p['attack_paths']);
             $out[] = $p;
             $before = $p['per_day'];
         }

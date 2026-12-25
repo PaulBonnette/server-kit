@@ -50,6 +50,7 @@ class SkillCommand extends Command
         'cache NAME' => "rebuilds Laravel's config cache after .env changed",
         'backups NAME [--test-restore]' => 'database backups and their restore test',
         'vault NAME …' => 'the backup vault: let a source in, lock it out, restore',
+        'probes NAME [--json] [--evil=/PATH] [--harmless=/PATH]' => 'attack attempts on the site, and missing addresses to judge (ask the user which are evil)',
         'alerts [--test|--off]' => 'login alerts to the phone',
         'key NAME --add=FILE' => 'adds an SSH key for the login user',
         'user' => 'makes the non-root user and turns off root and password login (only on a new server)',
@@ -169,7 +170,7 @@ class SkillCommand extends Command
     /** Every server-kit command, by its short name. */
     private static function commandNames(): array
     {
-        return ['list', 'info', 'health', 'audit', 'access', 'links', 'stats', 'config', 'run', 'check', 'branch', 'fix', 'deploy', 'rollback', 'setup', 'edit', 'add', 'env', 'cache', 'certificate', 'workers', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh'];
+        return ['list', 'info', 'health', 'audit', 'access', 'links', 'probes', 'stats', 'config', 'run', 'check', 'branch', 'fix', 'deploy', 'rollback', 'setup', 'edit', 'add', 'env', 'cache', 'certificate', 'workers', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh'];
     }
 
     public static function text(string $tier): string
