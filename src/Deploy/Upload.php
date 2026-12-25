@@ -15,7 +15,7 @@ final class Upload
     /** Never sent, never deleted on the server. */
     public static function excludes(Server $server): array
     {
-        $common = ['.env.swp', '.git/', '.DS_Store', '__pycache__/', '*.pyc', 'node_modules/', '/.env'];
+        $common = ['.env.sw[a-z]', '.git/', '.DS_Store', '__pycache__/', '*.pyc', 'node_modules/', '/.env'];
         if ($server->app === 'python') {
             return [...$common, '/'.trim((string) ($server->setting('python.venv') ?: '.venv'), '/').'/'];
         }

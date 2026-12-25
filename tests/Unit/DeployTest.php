@@ -1034,6 +1034,7 @@ class DeployTest extends TestCase
         $push = function (string $name, string $swap) use ($git, $work, $origin) {
             file_put_contents("{$work}/a.txt", $name);
             file_put_contents("{$work}/.env.swp", $swap);
+            file_put_contents("{$work}/.env.swo", $swap);
             $git($work, 'add', '-f', '.');
             $git($work, 'commit', '-qm', $name);
             $git($work, 'push', '-q', $origin, 'main');
@@ -1046,8 +1047,9 @@ class DeployTest extends TestCase
 
         $p = $sh(DeployScripts::removeSwap($app));
         $this->assertTrue($p->isSuccessful(), $p->getErrorOutput());
-        $this->assertFileDoesNotExist("{$app}/.env.swp");
+        $this->assertSame([], glob("{$app}/.env.sw*"));
         $this->assertStringContainsString('step=! .env.swp is in your repository too', $p->getOutput());
+        $this->assertStringContainsString('step=! .env.swo is in your repository too', $p->getOutput());
         $this->assertStringNotContainsString('SECRET', $p->getOutput());
 
         // The next deploys aren't refused because it is missing, whether it changed in the repository or not.
@@ -1056,19 +1058,20 @@ class DeployTest extends TestCase
             $this->assertTrue($p->isSuccessful(), $p->getOutput().$p->getErrorOutput());
             $this->assertSame($commit, $git($app, 'rev-parse', 'HEAD'));
             $sh(DeployScripts::removeSwap($app));
-            $this->assertFileDoesNotExist("{$app}/.env.swp");
+            $this->assertSame([], glob("{$app}/.env.sw*"));
         }
         $p = $sh(DeployScripts::rollback($app, 'main', $one));
         $this->assertTrue($p->isSuccessful(), $p->getOutput());
         $sh(DeployScripts::removeSwap($app));
-        $this->assertFileDoesNotExist("{$app}/.env.swp", 'an older commit brought it back');
+        $this->assertSame([], glob("{$app}/.env.sw*"), 'an older commit brought it back');
 
         // One left by an edit on the server; then none: nothing to say.
-        $git($app, 'rm', '-q', '--cached', '.env.swp');
+        $git($app, 'rm', '-q', '--cached', '.env.swp', '.env.swo');
         file_put_contents("{$app}/.env.swp", 'SECRET=4');
+        file_put_contents("{$app}/.env.swn", 'SECRET=5');
         $p = $sh(DeployScripts::removeSwap($app));
         $this->assertStringNotContainsString('repository', $p->getOutput());
-        $this->assertFileDoesNotExist("{$app}/.env.swp");
+        $this->assertSame([], glob("{$app}/.env.sw*"));
         $this->assertSame('', $sh(DeployScripts::removeSwap($app))->getOutput());
         $this->assertSame('APP_KEY=kept', file_get_contents("{$app}/.env"));
     }

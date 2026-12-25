@@ -523,7 +523,7 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 ## Safety
 
 - **Two users.** server-kit logs in as `admin` (sudo, your keys). The app runs as `deploy` (no sudo, no SSH login), so a bad package can't reach root.
-- **No copy of `.env` left behind.** Every deploy and rollback deletes `.env.swp`, vim's copy of `.env`, from the app's folder, and says so when it is in your repository.
+- **No copy of `.env` left behind.** Every deploy and rollback deletes vim's copies of `.env` (`.env.swp`, `.env.swo`...) from the app's folder, and says so when one is in your repository.
 - **You can't lock yourself out.** `user` and `setup` test a fresh login before keeping any SSH or firewall change, and undo it if it fails. Add a backup key (`composer server key production --add=~/.ssh/backup_ed25519.pub`); `health` warns until you do. If SSH fails anyway: see [If you are locked out](../README.md#if-you-are-locked-out).
 - **Login alerts.** A message through [ntfy](https://ntfy.sh) when root or admin logs in, or a login fails. `composer server alerts --test` proves it works.
 

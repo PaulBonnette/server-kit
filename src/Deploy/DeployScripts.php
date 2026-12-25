@@ -322,8 +322,8 @@ final class DeployScripts
         git config core.fileMode false   # storage is made group-writable: not a change to the code
         before=\$(git rev-parse HEAD)
         if [ "\$before" = {$c} ] && [ "\$(git branch --show-current)" = {$b} ]; then echo "step=code already at \$(git log -1 --format='%h %s' | cut -c1-60)"; exit 0; fi
-        if ! git diff --quiet HEAD -- . ':(exclude).env.swp' 2>/dev/null; then
-          echo "error=files were changed on the server and would be lost: \$(git diff --name-only HEAD -- . ':(exclude).env.swp' | head -3 | tr '\\n' ' ')(see them: cd {$path} && git diff; undo them: git checkout -- .)"; exit 1
+        if ! git diff --quiet HEAD -- . ':(exclude).env.sw[a-z]' 2>/dev/null; then
+          echo "error=files were changed on the server and would be lost: \$(git diff --name-only HEAD -- . ':(exclude).env.sw[a-z]' | head -3 | tr '\\n' ' ')(see them: cd {$path} && git diff; undo them: git checkout -- .)"; exit 1
         fi
         GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' git fetch -q origin {$b}
         git checkout -q -B {$b} {$c}
@@ -500,7 +500,7 @@ final class DeployScripts
         echo "layout=git"
         echo "head=\$(git rev-parse HEAD)"
         echo "branch=\$(git branch --show-current)"
-        echo "dirty=\$(git diff --name-only HEAD -- . ':(exclude).env.swp' 2>/dev/null | wc -l)"
+        echo "dirty=\$(git diff --name-only HEAD -- . ':(exclude).env.sw[a-z]' 2>/dev/null | wc -l)"
         if [ -f "\$gd/server-kit-deploys" ]; then
           tail -n 50 "\$gd/server-kit-deploys" | while read -r t c m k; do
             s=\$(git log -1 --format=%s "\$c" 2>/dev/null | tr '|' '/' | cut -c1-70); [ -n "\$s" ] || s='(no longer in the repository)'
@@ -523,8 +523,8 @@ final class DeployScripts
         return self::PRELUDE.<<<SH
         cd {$dir}; [ -d current ] && cd current
         git config core.fileMode false
-        if ! git diff --quiet HEAD -- . ':(exclude).env.swp' 2>/dev/null; then
-          echo "error=files were changed on the server and would be lost: \$(git diff --name-only HEAD -- . ':(exclude).env.swp' | head -3 | tr '\\n' ' ')(undo them: cd {$path} && git checkout -- .)"; exit 1
+        if ! git diff --quiet HEAD -- . ':(exclude).env.sw[a-z]' 2>/dev/null; then
+          echo "error=files were changed on the server and would be lost: \$(git diff --name-only HEAD -- . ':(exclude).env.sw[a-z]' | head -3 | tr '\\n' ' ')(undo them: cd {$path} && git checkout -- .)"; exit 1
         fi
         before=\$(git log -1 --format=%h)
         if ! git cat-file -e {$c}^{commit} 2>/dev/null; then
@@ -537,9 +537,10 @@ final class DeployScripts
     }
 
     /**
-     * vim's copy of .env, with every secret in it: gone after each deploy and rollback, wherever it came from (left
-     * by an edit on the server, or committed by mistake). Run as the app user, who owns the folder. When git tracks
-     * it, its absence isn't a change made on the server: update() and rollback() look past it.
+     * vim's copies of .env (.env.swp, then .env.swo, .env.swn... when there is one already), with every secret in them:
+     * gone after each deploy and rollback, wherever they came from (left by an edit on the server, or committed by
+     * mistake). Run as the app user, who owns the folder. When git tracks one, its absence isn't a change made on the
+     * server: update() and rollback() look past it.
      */
     public static function removeSwap(string $path): string
     {
@@ -547,12 +548,14 @@ final class DeployScripts
 
         return self::PRELUDE.<<<SH
         cd {$dir}; [ -d current ] && cd current
-        [ -e .env.swp ] || [ -L .env.swp ] || exit 0
-        rm -f .env.swp
-        echo "step=.env.swp deleted: an editor's copy of .env, with its secrets"
-        if git ls-files --error-unmatch .env.swp >/dev/null 2>&1; then
-          echo "step=! .env.swp is in your repository too: git rm --cached .env.swp, add *.swp to .gitignore, commit, and change the secrets it holds"
-        fi
+        for f in .env.sw[a-z]; do
+          [ -e "\$f" ] || [ -L "\$f" ] || continue
+          rm -f "\$f"
+          echo "step=\$f deleted: an editor's copy of .env, with its secrets"
+          if git ls-files --error-unmatch "\$f" >/dev/null 2>&1; then
+            echo "step=! \$f is in your repository too: git rm --cached \$f, add *.sw[a-z] to .gitignore, commit, and change the secrets it holds"
+          fi
+        done
         SH;
     }
 
