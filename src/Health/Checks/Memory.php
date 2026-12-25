@@ -15,7 +15,7 @@ class Memory extends Check
 
     public function advice(Server $server): ?string
     {
-        return "See what uses it: composer server run --server={$server->name} -- 'ps aux --sort=-%mem | head'. If it stays high, the server is too small";
+        return "See what uses it: composer server run --server={$server->name} -- 'ps aux --sort=-%mem | head'  (if it stays high, the server is too small)";
     }
 
     public function command(Server $server): ?string

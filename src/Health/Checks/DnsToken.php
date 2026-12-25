@@ -26,7 +26,7 @@ class DnsToken extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Make a new token in the DNS provider (Zone → Zone → Read, Zone → DNS → Edit for the domain's zone), then: composer server edit {$server->name} --dns-token=THE_TOKEN, and deploy again";
+        return "Make a new token in the DNS provider (Zone → Zone → Read, Zone → DNS → Edit for the domain's zone), then: composer server edit {$server->name} --dns-token=THE_TOKEN  (and deploy again)";
     }
 
     public function command(Server $server): ?string

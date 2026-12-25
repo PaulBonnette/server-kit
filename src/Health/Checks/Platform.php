@@ -68,7 +68,7 @@ class Platform extends Check
         if ($same !== []) {
             $who = $server->app === 'vault' ? implode(', ', $same).' push here' : "its vault {$same[0]}";
             return Result::fail("on {$own}, the same platform as {$who}: one outage or one lost account takes the backups with the servers")
-                ->withHint('Check: move the vault to another hosting platform (another provider, not only another account), then composer server setup on it. If the PROVIDER line in .env is wrong, correct it.');
+                ->withHint('Check: move the vault to another hosting platform (another provider, not only another account) and set it up there. If the PROVIDER line in .env is wrong, correct it.');
         }
         if ($unknown !== []) {
             return Result::warn("on {$own}; can't compare with ".implode(', ', $unknown).': its platform is not in .env')

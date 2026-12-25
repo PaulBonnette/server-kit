@@ -180,7 +180,7 @@ class StatsCommand extends Command
         }
 
         if ($last['attacks'] === null) {
-            $this->line("<fg=gray>Attacks aren't counted yet: composer server setup {$server->name} --no-upgrade starts it, for the days after.</>");
+            $this->line("<fg=gray>Attacks aren't counted yet: composer server setup {$server->name} --no-upgrade  (starts it, for the days after)</>");
         }
 
         return self::SUCCESS;

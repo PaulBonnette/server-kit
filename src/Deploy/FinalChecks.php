@@ -67,13 +67,13 @@ final class FinalChecks
             if (preg_match('/^svc=([^|]+)\|active$/', $line, $m)) {
                 $results[] = ['ok', "{$m[1]} is running", ''];
             } elseif (preg_match('/^svc=([^|]+)\|stopped\|(.+)$/', $line, $m)) {
-                $results[] = ['bad', "{$m[1]} isn't running", "sudo systemctl start {$m[2]} (on {$server->name}), then: composer server health {$server->name}"];
+                $results[] = ['bad', "{$m[1]} isn't running", "sudo systemctl start {$m[2]}  (on {$server->name}; then: composer server health {$server->name})"];
             } elseif (preg_match('/^db=([^|]+)\|ok$/', $line, $m)) {
                 $results[] = ['ok', $m[1] === 'SQLite' ? 'SQLite database file is there' : "{$m[1]} database answers to the app's login", ''];
             } elseif (preg_match('/^db=([^|]+)\|failed$/', $line, $m)) {
-                $results[] = ['bad', "{$m[1]} database refuses the app's login", "composer server deploy {$server->name} resets the user and password from .env; composer server health {$server->name} says more"];
+                $results[] = ['bad', "{$m[1]} database refuses the app's login", "composer server deploy {$server->name}  (resets the user and password from .env)"];
             } elseif (preg_match('/^db=SQLite\|missing$/', $line)) {
-                $results[] = ['bad', 'SQLite database file is missing', "composer server deploy {$server->name} makes it"];
+                $results[] = ['bad', 'SQLite database file is missing', "composer server deploy {$server->name}  (makes it)"];
             }
         }
 
@@ -125,7 +125,7 @@ final class FinalChecks
                     $results[] = ['ok', "{$m[1]} is running", ''];
                 }
             } elseif (preg_match('/^unit=timer\|([^|]+)\|([^|]*)\|/', $line, $m)) {
-                $results[] = $m[2] === 'active' ? ['ok', "{$m[1]} is waiting for its next run", ''] : ['bad', "{$m[1]} isn't waiting for its next run ({$m[2]})", "composer server deploy {$server->name} starts it again"];
+                $results[] = $m[2] === 'active' ? ['ok', "{$m[1]} is waiting for its next run", ''] : ['bad', "{$m[1]} isn't waiting for its next run ({$m[2]})", "composer server deploy {$server->name}  (starts it again)"];
             } elseif (preg_match('/^unit=oneshot\|([^|]+)\|([^|]*)\|/', $line, $m)) {
                 $results[] = $m[2] === 'success' ? ['ok', "{$m[1]} last ran fine", ''] : ['bad', "{$m[1]} failed the last time it ran ({$m[2]})", $logs($m[1])];
             } elseif ($line === 'clock=no') {
@@ -155,7 +155,7 @@ final class FinalChecks
     public static function pageResult(Server $server, string $url, ?int $code, int $ms): array
     {
         if ($code === null) {
-            return ['bad', "{$url} doesn't answer", "composer server health {$server->name} says why"];
+            return ['bad', "{$url} doesn't answer", "composer server health {$server->name}  (says why)"];
         }
 
         return $code >= 200 && $code < 400
@@ -176,13 +176,13 @@ final class FinalChecks
     {
         $host = Provision::siteHost($server);
         if ($code === null) {
-            return ['bad', "port {$port} doesn't answer, so visitors who type {$host} get nothing", "composer server setup {$server->name} opens it"];
+            return ['bad', "port {$port} doesn't answer, so visitors who type {$host} get nothing", "composer server setup {$server->name}  (opens it)"];
         }
         if (in_array($code, [301, 302, 307, 308], true) && str_starts_with(strtolower($location), 'https://')) {
             return ['ok', "port {$port} sends visitors to https ({$code})", ''];
         }
 
-        return ['bad', "port {$port} answers {$code} instead of sending visitors to https", "composer server setup {$server->name}, then deploy again"];
+        return ['bad', "port {$port} answers {$code} instead of sending visitors to https", "composer server setup {$server->name}  (then deploy again)"];
     }
 
     /** Opens the TLS connection and reads the certificate. @return array<string, mixed> ok, issuer, expires (unix time) or error */
@@ -213,17 +213,17 @@ final class FinalChecks
             $error = (string) ($probe['error'] ?? '');
             $why = str_contains($error, 'verify failed') ? "its certificate isn't trusted (self-signed, or for another name)" : ($error !== '' ? $error : 'no answer');
 
-            return ['bad', "no HTTPS certificate yet on {$host}:{$port}: {$why}", "composer server health {$server->name} says why"];
+            return ['bad', "no HTTPS certificate yet on {$host}:{$port}: {$why}", "composer server health {$server->name}  (says why)"];
         }
         $days = (int) floor(((int) $probe['expires'] - $now) / 86400);
         if ($days < 0) {
-            return ['bad', "the certificate of {$host} expired ".abs($days).' days ago', "composer server health {$server->name} says why it isn't renewing"];
+            return ['bad', "the certificate of {$host} expired ".abs($days).' days ago', "composer server health {$server->name}  (says why it isn't renewing)"];
         }
         if ((string) $server->setting('app.dns', '') === 'manual' && $days < 30) {
             return ['warn', "the certificate of {$host} runs out in {$days} days: manual DNS doesn't renew by itself", "composer server certificate {$server->name}"];
         }
         if ($days < 14) {
-            return ['warn', "the certificate of {$host} runs out in {$days} days and hasn't renewed yet", "composer server health {$server->name} says why"];
+            return ['warn', "the certificate of {$host} runs out in {$days} days and hasn't renewed yet", "composer server health {$server->name}  (says why)"];
         }
 
         return ['ok', "https certificate valid, from {$probe['issuer']}, {$days} days left", ''];

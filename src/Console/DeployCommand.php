@@ -532,7 +532,7 @@ class DeployCommand extends Command
     private function siteState(Ssh $ssh, Server $server): bool
     {
         if ($server->url === null) {
-            $this->line("  <fg=yellow>!</> <options=bold>The site</>: no domain, so nothing is served. Set one: composer server edit {$server->name} --url=example.com, then deploy again.");
+            $this->line("  <fg=yellow>!</> <options=bold>The site</>: no domain, so nothing is served. Set one: composer server edit {$server->name} --url=example.com  (then deploy again)");
 
             return false;
         }
@@ -571,7 +571,7 @@ class DeployCommand extends Command
 
             // nginx's certificate is made while setup and deploy run (certbot), so there is nothing to wait for.
             if (! $certificate || Provision::webServer($server) === 'nginx') {
-                $this->line("  <fg=red>✗</> <options=bold>{$server->url}</> {$what}".($certificate ? ': composer server health '.$server->name.' says why' : ''));
+                $this->line("  <fg=red>✗</> <options=bold>{$server->url}</> {$what}".($certificate ? ': composer server health '.$server->name.'  (says why)' : ''));
 
                 return false;
             }
@@ -637,7 +637,7 @@ class DeployCommand extends Command
                     $this->line('    - '.trim($item));
                 }
             }
-            $this->line("  Fill in the rest (mail, API keys, ...): composer server ssh {$server->name}, then sudo -u ".Provision::appUser($server)." nano {$file}");
+            $this->line("  Fill in the rest (mail, API keys, ...): composer server ssh {$server->name}  (then: sudo -u ".Provision::appUser($server)." nano {$file})");
         } elseif (($env['env'] ?? '') === 'kept') {
             $this->line("  <fg=green>✓</> <options=bold>.env</> was already there: left as it is ({$file}).");
         }

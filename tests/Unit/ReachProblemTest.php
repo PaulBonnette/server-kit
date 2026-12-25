@@ -28,7 +28,7 @@ class ReachProblemTest extends TestCase
         $this->assertStringContainsString('shop.example.com points at a private address (10.1.2.5)', $says);
         $this->assertStringContainsString("Let's Encrypt can't reach", $says);
         $this->assertStringContainsString("SERVER_KIT_n_DNS isn't set in .env", $says);
-        $this->assertStringContainsString('composer server deploy web and answer the question about the certificate', $says);
+        $this->assertStringContainsString('composer server deploy web  (and answer the question about the certificate', $says);
         $this->assertStringContainsString('--url=http://shop.example.com:80', $says);
     }
 

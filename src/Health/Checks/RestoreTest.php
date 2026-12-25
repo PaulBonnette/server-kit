@@ -26,7 +26,7 @@ class RestoreTest extends Check
 
     public function advice(Server $server): ?string
     {
-        return "composer server backups --server={$server->name} --test-restore restores the newest backup into a throwaway place and checks it.";
+        return "composer server backups --server={$server->name} --test-restore  (restores the newest backup into a throwaway place and checks it)";
     }
 
     public function command(Server $server): ?string
@@ -55,7 +55,7 @@ class RestoreTest extends Check
 
         if (($p['result'] ?? '') !== 'ok') {
             return Result::fail('the last restore test failed: '.($p['detail'] ?? 'no reason given'))
-                ->withHint("composer server backups --server={$server->name} --test-restore runs it again, after you have put right what it says.");
+                ->withHint("composer server backups --server={$server->name} --test-restore  (runs it again, after you have put right what it says)");
         }
         if ($age > $days * 86400) {
             return Result::warn('the last restore test was '.self::ago($age)." (every {$days} days)")->withHint($this->advice($server));

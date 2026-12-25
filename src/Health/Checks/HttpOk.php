@@ -25,7 +25,7 @@ class HttpOk extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Why: composer server run --server={$server->name} -- sudo journalctl -n 50, and the app's log in storage/logs";
+        return "Why: composer server run --server={$server->name} -- sudo journalctl -n 50  (the app's own log is in storage/logs)";
     }
 
     public function command(Server $server): ?string

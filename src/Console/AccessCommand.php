@@ -74,7 +74,7 @@ class AccessCommand extends Command
             $this->components->warn('Only your usual login was tested. List your backup private keys in security.backup_keys (or pass --key=) to test them too.');
         }
         if ($failed) {
-            $this->components->error("Some logins failed. Fix them while you still have a way in: composer server health shows which, composer server ssh NAME tests one.");
+            $this->components->error("Some logins failed. Fix them while you still have a way in: composer server health (shows which) or composer server ssh NAME (tests one).");
 
             return self::FAILURE;
         }
@@ -97,7 +97,7 @@ class AccessCommand extends Command
             $error = trim((string) preg_replace('/^Warning: Permanently added.*$/m', '', $process->getErrorOutput()));
             $error = $error === '' ? 'could not log in' : strtok($error, "\n");
 
-            return ['✗ '.$error.(str_contains($error, 'ermission denied') ? ' (key not installed for this user: composer server setup --server=NAME, or its passphrase is not in ssh-agent)' : ''), '–'];
+            return ['✗ '.$error.(str_contains($error, 'ermission denied') ? ' (its passphrase is not in ssh-agent, or the key is not installed for this user: composer server setup --server=NAME)' : ''), '–'];
         }
 
         return ['✓ as '.$pairs['user'], ($pairs['sudo'] ?? '') === 'ok' ? '✓' : '✗ sudo asks for a password (server-kit needs it without one)'];

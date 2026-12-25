@@ -7,6 +7,7 @@ use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Health\Fixes;
 use PaulBonnette\ServerKit\Health\HealthRunner;
+use PaulBonnette\ServerKit\Health\HintLine;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\Health\Status;
@@ -215,7 +216,10 @@ class FixCommand extends Command
         foreach ($problems as $check => $result) {
             $this->problem($check, $result);
             foreach (explode("\n", (string) $result->hint) as $line) {
-                $line === '' || $this->line("    <fg=cyan>→ {$line}</>");
+                if (trim($line) !== '') {
+                    [, $text, $comment] = HintLine::parse($line);
+                    $this->line('    <fg=cyan>→</> '.HintLine::show($text, $comment));
+                }
             }
         }
     }

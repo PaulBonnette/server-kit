@@ -1820,7 +1820,7 @@ final class Provision
         }
 
         return "{$host} points at a private address (".implode(', ', $addresses)."), so Let's Encrypt can't reach {$server->name}, and SERVER_KIT_n_DNS isn't set in .env: no way to get a certificate yet. "
-            ."Run: composer server deploy {$server->name} and answer the question about the certificate (1 Cloudflare DNS, 2 manual DNS, 0 skip). Or serve it as plain http: composer server edit {$server->name} --url=http://{$host}:80";
+            ."Run: composer server deploy {$server->name}  (and answer the question about the certificate: 1 Cloudflare DNS, 2 manual DNS, 0 skip). Or serve it as plain http: composer server edit {$server->name} --url=http://{$host}:80";
     }
 
     /** What is wrong with SERVER_KIT_n_DNS and its token, in plain words, or null. */
@@ -1836,7 +1836,7 @@ final class Provision
             return "{$name} has a DNS token in .env but no SERVER_KIT_n_DNS saying which provider it is for. Run: composer server edit {$name} --dns=cloudflare";
         }
         if (in_array($provider, ['manual', 'none'], true)) {
-            return $token === '' ? null : "{$name} has a DNS token in .env but its SERVER_KIT_n_DNS is {$provider}, which doesn't use one. Run: composer server edit {$name} --dns=cloudflare, or remove the token: composer server edit {$name} --dns-token=-";
+            return $token === '' ? null : "{$name} has a DNS token in .env but its SERVER_KIT_n_DNS is {$provider}, which doesn't use one. Run: composer server edit {$name} --dns=cloudflare  (or remove the token: composer server edit {$name} --dns-token=-)";
         }
         if (! isset(self::DNS_PROVIDERS[$provider])) {
             return "{$name}: the DNS provider '{$provider}' isn't supported (cloudflare is). To go back to certificates over port 443, run: composer server edit {$name} --dns=-";

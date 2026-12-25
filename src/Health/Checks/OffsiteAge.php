@@ -27,7 +27,7 @@ class OffsiteAge extends Check
 
     public function advice(Server $server): ?string
     {
-        return "composer server backups --server={$server->name} --offsite sets up copies on an SFTP server or S3/Spaces.";
+        return "composer server backups --server={$server->name} --offsite  (sets up copies on an SFTP server or S3/Spaces)";
     }
 
     public function command(Server $server): ?string
@@ -58,18 +58,18 @@ class OffsiteAge extends Check
             }
 
             return Result::fail('the backups are only on this server: losing it loses them')
-                ->withHint("composer server backups --server={$server->name} --offsite sets up copies on an SFTP server or S3/Spaces.\n"
+                ->withHint("composer server backups --server={$server->name} --offsite  (sets up copies on an SFTP server or S3/Spaces)\n"
                     ."Or, if your host's own backups are the copy: 'offsite' => 'host' in config/server-kit.php");
         }
         if (isset($found['error'])) {
             return Result::fail("can't reach the offsite storage: {$found['error']}")
-                ->withHint("composer server backups --server={$server->name} --offsite asks for the login again.");
+                ->withHint("composer server backups --server={$server->name} --offsite  (asks for the login again)");
         }
 
         $files = (array) ($found['files'] ?? []);
         if ($files === []) {
             return Result::fail('nothing has been copied offsite yet')
-                ->withHint("composer server backups --server={$server->name} makes a backup now, and copies it.");
+                ->withHint("composer server backups --server={$server->name}  (makes a backup now, and copies it)");
         }
 
         usort($files, fn ($a, $b) => (int) $b['time'] <=> (int) $a['time']);
@@ -82,7 +82,7 @@ class OffsiteAge extends Check
         }
         if ($age > self::seconds('26 hours')) {
             return Result::fail('the newest offsite copy is from '.self::ago($age).' (limit 26 hours)', [$newest['path']])
-                ->withHint("composer server backups --server={$server->name} makes a backup now, and shows why the copy fails if it does.");
+                ->withHint("composer server backups --server={$server->name}  (makes a backup now, and shows why the copy fails if it does)");
         }
 
         return Result::ok('newest '.self::ago($age)." on {$found['disks'][0]} ({$mb} MB, ".count($files).' files)', [$newest['path']]);

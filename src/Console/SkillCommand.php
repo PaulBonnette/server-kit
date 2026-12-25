@@ -247,7 +247,7 @@ class SkillCommand extends Command
         - **Final checks** close every Laravel deploy: services running, the database login, the site's answer, the certificate and its days left, the forwarding port, the domain's DNS (a Pi: its programs, timers, clock and page). Each ✗ names its fix command: quote it.
         - **Database login**: deploy tests the app's login to a local database and repairs it (starts the service, resets the user, password and rights from `.env`) before migrating; it never prints the password. A plain http site that redirects to https is reported at the end with what was found (app forwarding, a left-over Caddy or nginx file) or the possible causes; don't claim one without that evidence.
         - **`php-fpm`** says PHP ran out of workers (visitors waited): workers are sized from the RAM by setup (`standards.php.fpm`), not by hand-editing the pool.
-        - **`preflight`** names keys in the app's `.env` that are duplicated, missing, placeholders or test-mode payment keys, never their values.
+        - **`preflight`** names keys in the app's `.env` that are duplicated, placeholders or test-mode payment keys, never their values.
         - **`software`** is the vendor software the server's `SERVER_KIT_n_SOFTWARE` asks for (ODBC drivers, Docker, ...).
         - Several servers failing the same way points at this project's config or `.env`, not at the servers.
 

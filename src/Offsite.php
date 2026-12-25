@@ -142,7 +142,7 @@ final class Offsite
     /** The .env.example lines that tell the next person what the offsite values are. */
     public static function exampleLines(): string
     {
-        return "\n# Offsite copies of the backups (composer server backups --offsite sets these on the server)\n"
+        return "\n# Offsite copies of the backups (set on the server by: composer server backups --offsite)\n"
             ."# BACKUP_OFFSITE=sftp   (BACKUP_SFTP_HOST, _USERNAME, _PORT, _ROOT, _PRIVATE_KEY, _HOST_FINGERPRINT)\n"
             ."# BACKUP_OFFSITE=s3     (BACKUP_S3_ENDPOINT, _REGION, _KEY, _SECRET, _BUCKET; Spaces: endpoint https://nyc3.digitaloceanspaces.com)\n"
             ."BACKUP_OFFSITE=\n";

@@ -33,7 +33,7 @@ class ConfigCommand extends Command
 
         if ($this->option('compare')) {
             if (! $exists) {
-                $this->line('No config/server-kit.php: every setting has its standard value. composer server config writes the file.');
+                $this->line('No config/server-kit.php: every setting has its standard value. To write the file: composer server config');
 
                 return self::SUCCESS;
             }

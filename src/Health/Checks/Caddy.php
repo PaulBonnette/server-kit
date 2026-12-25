@@ -130,7 +130,7 @@ class Caddy extends Check
         }
 
         if (Provision::accessLogDays($server) !== null && ($p['access_log'] ?? '1') === '0' && ($p['site_'.$names[0]] ?? 'no') === 'yes') {
-            $results[] = Result::warn('no access log, so composer server stats has nothing to show')
+            $results[] = Result::warn('no access log, so there are no visitor numbers (composer server stats)')
                 ->withHint("Run: composer server deploy --server={$server->name}");
         }
 
@@ -165,7 +165,7 @@ class Caddy extends Check
             ? " {$errors} failed attempt".($errors === 1 ? '' : 's').' to get or renew it in the last 24h'.($lastError !== '' ? ": {$lastError}" : '')
             : '';
         $why = $provider !== null
-            ? "The certificate is made through ".Provision::DNS_PROVIDERS[$provider]['name']."'s DNS: its token must be valid and allowed to edit {$name}'s zone (see the dns-token check). Why: composer server run -- sudo journalctl -u caddy -n 30"
+            ? "The certificate is made through ".Provision::DNS_PROVIDERS[$provider]['name']."'s DNS: its token must be valid and allowed to edit {$name}'s zone (see the dns-token check)\nWhy: composer server run -- sudo journalctl -u caddy -n 30"
             : "Let's Encrypt must reach this server on port 443 directly, and {$name} must point here.";
 
         if ($expires === 0) {

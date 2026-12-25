@@ -88,7 +88,7 @@ class PhpFpm extends Check
             $timed = (int) ($p["timed_{$k}"] ?? 0);
             $crashed = (int) ($p["crashed_{$k}"] ?? 0);
             // Setup writes the pool from the RAM, so a hand edit of the pool file would be undone by it: say where to change it.
-            $edit = "Setup sizes the workers from the RAM (standards.php.fpm in config/server-kit.php): run composer server setup {$server->name}, or give it a number: 'fpm' => ['max_children' => N]";
+            $edit = "Run: composer server setup {$server->name}  (sizes the workers from the RAM; for a number of your own, set standards.php.fpm.max_children in config/server-kit.php)";
             $mb = $rssKb > 0 ? (int) round($rssKb / 1024) : null;
             $sizeKb = max($rssKb, self::MIN_WORKER_KB);
             $sizeMb = (int) round($sizeKb / 1024);

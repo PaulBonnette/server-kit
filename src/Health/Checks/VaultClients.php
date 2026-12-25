@@ -25,7 +25,7 @@ class VaultClients extends Check
 
     public function advice(Server $server): ?string
     {
-        return "composer server setup --server={$server->name} --only=app puts the vault's jobs back.";
+        return "composer server setup --server={$server->name} --only=app  (puts the vault's jobs back)";
     }
 
     public function command(Server $server): ?string
@@ -58,12 +58,12 @@ class VaultClients extends Check
         }
         if ($down !== []) {
             return Result::fail('not running: '.implode(', ', $down).' (the vault is not keeping, rotating or watching backups)')
-                ->withHint("composer server setup --server={$name} --only=app puts them back.");
+                ->withHint("composer server setup --server={$name} --only=app  (puts them back)");
         }
         $status = json_decode($p['status'] ?? '', true);
         if (! is_array($status)) {
             return Result::fail("can't read the vault's ledger: ".substr($p['status'] ?? 'no answer', 0, 160))
-                ->withHint("composer server setup --server={$name} --only=app puts it back.");
+                ->withHint("composer server setup --server={$name} --only=app  (puts it back)");
         }
 
         $limit = (int) ($status['max_age_hours'] ?? 26) * 3600;
@@ -106,7 +106,7 @@ class VaultClients extends Check
             $kb = round(($newest['bytes'] ?? 0) / 1048576, 1);
             if ($restore !== null && $restore['result'] === 'failed') {
                 $results[] = Result::fail("{$source}: the newest backup does not restore: {$detail}")
-                    ->withHint("Check: composer server run --server={$source} -- sudo -u deploy php artisan backup:run, then composer server vault --server={$name} --restore={$source}");
+                    ->withHint("Check: composer server run --server={$source} -- sudo -u deploy php artisan backup:run\nCheck: composer server vault --server={$name} --restore={$source}");
 
                 continue;
             }

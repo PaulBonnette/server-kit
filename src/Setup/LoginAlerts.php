@@ -284,7 +284,7 @@ final class LoginAlerts
 
         # A test message when something changed (or always, when asked): a setup run again stays quiet.
         if [ \$changed = no ] && [ {$always} = no ]; then
-          echo "step=login alerts already in place, nothing changed (composer server alerts --test sends a test message)"
+          echo "step=login alerts already in place, nothing changed (to send a test message: composer server alerts --test)"
           exit 0
         fi
         if ! out=\$(curl -fsS -m 10 -H "Title: server-kit on "{$name} -H "Tags: key" -d "Login alerts are on for "{$name}". This is a test." {$url} 2>&1); then

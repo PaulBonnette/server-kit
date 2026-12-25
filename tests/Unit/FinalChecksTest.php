@@ -72,7 +72,7 @@ class FinalChecksTest extends TestCase
         $this->assertStringContainsString('sudo systemctl start caddy', $text);
         $this->assertStringContainsString("MySQL isn't running", $text);
         $this->assertStringContainsString("MySQL database refuses the app's login", $text);
-        $this->assertStringContainsString('composer server deploy web resets the user and password', $text);
+        $this->assertStringContainsString('composer server deploy web  (resets the user and password', $text);
         $this->assertSame(3, count(array_filter($results, fn ($r) => $r[0] === 'bad')));
     }
 

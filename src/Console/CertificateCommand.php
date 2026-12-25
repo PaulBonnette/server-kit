@@ -37,7 +37,7 @@ class CertificateCommand extends Command
         }
         $host = Provision::siteHost($server);
         if ($server->app !== 'laravel' || $host === '' || (string) $server->setting('app.dns', '') !== 'manual') {
-            $this->components->error("{$server->name} doesn't use manual DNS. To use it: composer server edit {$server->name} --dns=manual, then run this again.");
+            $this->components->error("{$server->name} doesn't use manual DNS. To use it: composer server edit {$server->name} --dns=manual  (then run this again)");
 
             return self::FAILURE;
         }

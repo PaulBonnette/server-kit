@@ -121,7 +121,7 @@ final class Probes
         }
         $data = json_decode((string) file_get_contents($file), true);
         if (! is_array($data)) {
-            throw new InvalidArgumentException("config/server-kit-probes.json isn't valid JSON: correct it, or delete it and run composer server probes again.");
+            throw new InvalidArgumentException("config/server-kit-probes.json isn't valid JSON: correct it, or delete it and decide again: composer server probes");
         }
         foreach ($data as $path => $verdict) {
             if (($problem = self::problem((string) $path)) !== null || ! in_array($verdict, ['evil', 'harmless'], true)) {

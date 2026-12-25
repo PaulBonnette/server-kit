@@ -10,8 +10,7 @@ use PaulBonnette\ServerKit\Setup\Provision;
 
 /**
  * What a Laravel app often gets wrong the day it goes live, read from the server: keys defined twice in
- * .env (only the first counts), keys that .env.example has and .env hasn't, placeholder values, mail that goes
- * nowhere, jobs run inside the request, sessions or cache that forget, payment keys in test mode on a production
+ * .env (only the first counts), placeholder values, mail that goes nowhere, jobs run inside the request, sessions or cache that forget, payment keys in test mode on a production
  * site, migrations not run, queue workers older than the cached config, and a storage link that isn't there.
  * Only the NAMES of keys are ever printed, never a value (the mailer, queue and cache drivers aside, which hold no secret).
  */
@@ -47,9 +46,8 @@ class Preflight extends Check
         base={$path}; d="\$base"; [ -d "\$d/current" ] && d="\$d/current"
         if [ ! -d "\$d" ]; then echo "NO-DIR=yes"; exit 0; fi
         if ! asroot test -r "\$d/.env"; then echo "NO-ENV=yes"; exit 0; fi
-        ex="\$d/.env.example"; files="\$ex \$d/.env"; asroot test -f "\$ex" || { ex=; files="\$d/.env"; }
         # Names only, never values (apart from a few drivers).
-        asroot awk -v ex="\$ex" '
+        asroot awk '
           function clean(line,   k, v) {
             sub(/^[ \\t]*(export[ \\t]+)?/, "", line); k = line; sub(/=.*/, "", k); v = substr(line, length(k) + 2)
             gsub(/\\r/, "", v); sub(/^[ \\t]+/, "", v)
@@ -58,7 +56,6 @@ class Preflight extends Check
           }
           /^[ \\t]*(export[ \\t]+)?[A-Za-z_][A-Za-z0-9_]*=/ {
             clean(\$0)
-            if (ex != "" && FILENAME == ex) { example[KEY] = 1; next }
             if (++seen[KEY] == 2) print "dup=" KEY
             if (seen[KEY] > 1) next
             val[KEY] = VAL; lower = tolower(VAL)
@@ -68,11 +65,9 @@ class Preflight extends Check
             if (KEY ~ /(PAYPAL|PADDLE|BRAINTREE|MOLLIE|STRIPE|SQUARE|LEMON|PAYMENT).*(SANDBOX|_ENV|_MODE)\$/ && lower ~ /^(true|1|sandbox|test)\$/) print "testkey=" KEY
           }
           END {
-            for (k in example) if (!(k in seen)) print "missing=" k
-            print "has_example=" (ex != "" ? "yes" : "no")
             n = split("APP_ENV MAIL_MAILER QUEUE_CONNECTION CACHE_STORE CACHE_DRIVER SESSION_DRIVER", names, " ")
             for (i = 1; i <= n; i++) if (names[i] in val) print "v_" names[i] "=" val[names[i]]
-          }' \$files 2>/dev/null | sort -u
+          }' "\$d/.env" 2>/dev/null | sort -u
         # Migrations (run as the app user, so its own settings apply).
         {$migrations}
         # Queue workers started before the config was last cached may run old code and old settings.
@@ -105,9 +100,6 @@ class Preflight extends Check
 
         if ($dup = $names('dup=')) {
             $results[] = Result::warn('defined twice in .env, and only the first counts: '.$list($dup))->withHint($edit);
-        }
-        if ($missing = $names('missing=')) {
-            $results[] = Result::warn('in .env.example but not in .env (a new setting nobody set?): '.$list($missing))->withHint($edit);
         }
         if ($weak = $names('weak=')) {
             $results[] = Result::fail('a password or secret that anyone would guess: '.$list($weak))->withHint($edit);

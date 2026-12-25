@@ -15,7 +15,7 @@ class DiskSpace extends Check
 
     public function advice(Server $server): ?string
     {
-        return "See what takes the room: composer server run --server={$server->name} -- 'sudo du -xh --max-depth=2 / | sort -h | tail -20', then delete or move what you don't need";
+        return "See what takes the room: composer server run --server={$server->name} -- 'sudo du -xh --max-depth=2 / | sort -h | tail -20'  (then delete or move what you don't need)";
     }
 
     public function command(Server $server): ?string

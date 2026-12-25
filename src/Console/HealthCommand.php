@@ -163,7 +163,7 @@ class HealthCommand extends Command
                 if ($result->hint !== null && $result->status !== Status::Ok) {
                     foreach (array_filter(array_map('trim', explode("\n", $result->hint))) as $hint) {
                         [$label, $text, $comment] = HintLine::parse($hint);
-                        $this->line(str_repeat(' ', 14).'<fg=cyan>'."→ {$label}".str_repeat(' ', max(1, 12 - mb_strlen($label))).$text.'</>'.($comment !== '' ? "  <fg=gray>({$comment})</>" : ''));
+                        $this->line(str_repeat(' ', 14).'<fg=cyan>'."→ {$label}".str_repeat(' ', max(1, 12 - mb_strlen($label))).'</>'.HintLine::show($text, $comment));
                     }
                 }
             }

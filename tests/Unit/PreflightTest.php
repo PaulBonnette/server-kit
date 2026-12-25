@@ -53,14 +53,12 @@ class PreflightTest extends TestCase
         $this->assertSame(Status::Ok, $result->status, $result->message);
     }
 
-    public function test_duplicates_missing_keys_and_placeholders_are_named_but_no_values_are_shown(): void
+    public function test_duplicates_and_placeholders_are_named_but_no_values_are_shown(): void
     {
         $result = $this->run_("APP_ENV=production\nAPP_NAME=one\nAPP_NAME=two\nSTRIPE_WEBHOOK=your-webhook-secret\nSOME_URL=<set me>\n", "APP_ENV=\nAPP_NAME=\nNEW_FEATURE_FLAG=\n# COMMENTED=1\n");
         $this->assertSame(Status::Warn, $result->status);
         $this->assertStringContainsString('defined twice in .env, and only the first counts: APP_NAME', $result->message);
-        $this->assertStringContainsString('in .env.example but not in .env', $result->message);
-        $this->assertStringContainsString('NEW_FEATURE_FLAG', $result->message);
-        $this->assertStringNotContainsString('COMMENTED', $result->message);
+        $this->assertStringNotContainsString('NEW_FEATURE_FLAG', $result->message, '.env.example is a template: .env needs none of its keys');
         $this->assertStringContainsString('still a placeholder value: ', $result->message);
         $this->assertStringContainsString('STRIPE_WEBHOOK', $result->message);
         $this->assertStringContainsString('SOME_URL', $result->message);

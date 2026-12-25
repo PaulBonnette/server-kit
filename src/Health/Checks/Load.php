@@ -15,7 +15,7 @@ class Load extends Check
 
     public function advice(Server $server): ?string
     {
-        return "See what is busy: composer server run --server={$server->name} -- 'ps aux --sort=-%cpu | head'. If it stays high, the server is too small";
+        return "See what is busy: composer server run --server={$server->name} -- 'ps aux --sort=-%cpu | head'  (if it stays high, the server is too small)";
     }
 
     public function command(Server $server): ?string

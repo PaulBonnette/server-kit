@@ -24,7 +24,7 @@ class EnvCommand extends Command
     protected $signature = 'server:env
         {server-name? : Shortcut for --server}
         {--server= : Server name}
-        {--no-cache : Don\'t rebuild the config cache after a change (composer server cache does it later)}';
+        {--no-cache : Don\'t rebuild the config cache after a change (later: composer server cache)}';
 
     protected $description = "Edit the app's .env on a server as its user; if it changed, the app is made to use it";
 

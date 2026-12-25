@@ -155,8 +155,8 @@ class BackupsCommand extends Command
         $this->output->writeln(trim($process->getOutput().$process->getErrorOutput()), OutputInterface::OUTPUT_RAW);
         if (! $process->isSuccessful()) {
             $this->components->error($process->getExitCode() === 3
-                ? "The server doesn't have the backup package yet: composer server deploy {$server->name} --commit-and-push, then composer server backups {$server->name}"
-                : "The backup failed: see above. If it names a missing program or PHP extension: composer server setup {$server->name} --only=app, then composer server backups {$server->name}");
+                ? "The server doesn't have the backup package yet: composer server deploy {$server->name} --commit-and-push  (then: composer server backups {$server->name})"
+                : "The backup failed: see above. If it names a missing program or PHP extension: composer server setup {$server->name} --only=app  (then: composer server backups {$server->name})");
 
             return self::FAILURE;
         }
@@ -352,7 +352,7 @@ class BackupsCommand extends Command
 
         $this->newLine();
         if (! $this->confirm("Put it on {$server->name} now? (deploy, which shows the changes and asks before it commits)", true)) {
-            $this->line("  To finish: composer server deploy {$server->name} --commit-and-push, then composer server backups --offsite --server={$server->name}");
+            $this->line("  To finish: composer server deploy {$server->name} --commit-and-push  (then: composer server backups --offsite --server={$server->name})");
 
             return false;
         }

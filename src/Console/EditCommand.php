@@ -154,7 +154,7 @@ class EditCommand extends Command
             $this->components->task(".env: {$field} {$was} → ".($value === '' ? '(none)' : $value), fn () => true);
         }
         if (isset($new['type']) && str_starts_with((string) $new['type'], 'laravel-') && $server->type !== $new['type'] && str_starts_with($server->type, 'laravel-')) {
-            $this->line("  The web server changes with the type: composer server setup {$name} asks first, tests the new config while the old web server keeps serving, then swaps them. The old one's settings stay on the server.");
+            $this->line("  The web server changes with the type: composer server setup {$name}  (asks first, tests the new config while the old web server keeps serving, then swaps them; the old one's settings stay on the server)");
         }
         if (isset($new['apt-install'])) {
             $this->line("  Setup installs it: composer server setup {$name}. (Packages taken out of this list stay installed.)");

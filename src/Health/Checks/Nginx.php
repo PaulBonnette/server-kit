@@ -102,7 +102,7 @@ class Nginx extends Check
 
         $provider = Provision::dnsChallenge($server);
         $label = $provider !== null ? Provision::DNS_PROVIDERS[$provider]['name'] : 'the DNS provider';
-        $why = "The certificate is made through {$label}'s DNS: its token must be valid and allowed to edit {$host}'s zone (see the dns-token check). Why: composer server run --server={$server->name} -- sudo journalctl -u certbot.service -n 30";
+        $why = "The certificate is made through {$label}'s DNS: its token must be valid and allowed to edit {$host}'s zone (see the dns-token check)\nWhy: composer server run --server={$server->name} -- sudo journalctl -u certbot.service -n 30";
         $now = (int) ($p['now'] ?? time());
         $min = (int) ($server->setting('app.certificate_min_days') ?? 14);
         $expires = (int) ($p['expires'] ?? 0);

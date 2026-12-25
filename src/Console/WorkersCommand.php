@@ -67,7 +67,7 @@ class WorkersCommand extends Command
     public function report(string $name, array $sizes, int $ramMb, int $current, int $share): array
     {
         if ($sizes === []) {
-            return ["<fg=red>✗</> {$name}: no PHP-FPM workers are running. Start them: composer server ssh {$name}, then: sudo systemctl start php-fpm (use the PHP version's name, e.g. php8.3-fpm)"];
+            return ["<fg=red>✗</> {$name}: no PHP-FPM workers are running. Start them: composer server ssh {$name}  (then: sudo systemctl start php-fpm, with the PHP version's name, e.g. php8.3-fpm)"];
         }
         $count = count($sizes);
         $max = (int) ceil(max($sizes));

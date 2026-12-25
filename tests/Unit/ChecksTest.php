@@ -479,7 +479,7 @@ class ChecksTest extends TestCase
 
         $noLog = $check->evaluate($site, $out("access_log=0\nsite_example.com=yes\nexpires_example.com={$days(80)}\nerrors_example.com=0"));
         $this->assertSame(Status::Warn, $noLog->status);
-        $this->assertSame('no access log, so composer server stats has nothing to show', $noLog->message);
+        $this->assertSame('no access log, so there are no visitor numbers (composer server stats)', $noLog->message);
         $this->assertSame(Status::Ok, $check->evaluate($site, $out("access_log=1\nsite_example.com=yes\nexpires_example.com={$days(80)}\nerrors_example.com=0"))->status);
 
         $renewing = $check->evaluate($site, $out("site_example.com=yes\nexpires_example.com={$days(50)}\nerrors_example.com=3\nlast_error_example.com=timeout"));

@@ -73,7 +73,7 @@ final class ServerFixes
         $user = Provision::appUser($server);
         // Emptying the login user's own keys would lock everyone out.
         if ($user === $server->user) {
-            throw new InvalidArgumentException("server-kit logs in as {$user}, the app user: run composer server user --server={$server->name} first.");
+            throw new InvalidArgumentException("server-kit logs in as {$user}, the app user. First run: composer server user --server={$server->name}");
         }
 
         return self::PRELUDE.'u='.escapeshellarg($user)."\n".<<<'SH'
