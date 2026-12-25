@@ -524,6 +524,8 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 
 - **Two users.** server-kit logs in as `admin` (sudo, your keys). The app runs as `deploy` (no sudo, no SSH login), so a bad package can't reach root.
 - **No copy of `.env` left behind.** Every deploy and rollback deletes the copies of `.env` editors leave (vim's `.env.swp`, nano's `.env.save`, `.env~`...) from the app's folder, and says so when one is in your repository. `.env.bak`, `.env.old` and `.env.backup` stay: someone made those on purpose.
+- **No copy of `.env` in git.** `deploy` adds the lines your `.gitignore` lacks for `.env` and all those copies, and says which. `health` (`git-secrets`) tells you when your GitHub project leaks credentials: a copy that was pushed, even if deleted since, with a secret your `.env` still uses. It asks GitHub, without logging in, whether the project is public (✗) or private (!). It names the settings, never their values, and compares with the `.env` on this computer, not the server's.
+- **No copy of `.env` on the server.** `health` (`env-copies`) names those in the app's folder; `exposed` and `public-files` check that the website doesn't hand one out. `composer server fix` deletes them and completes `.gitignore`.
 - **You can't lock yourself out.** `user` and `setup` test a fresh login before keeping any SSH or firewall change, and undo it if it fails. Add a backup key (`composer server key production --add=~/.ssh/backup_ed25519.pub`); `health` warns until you do. If SSH fails anyway: see [If you are locked out](../README.md#if-you-are-locked-out).
 - **Login alerts.** A message through [ntfy](https://ntfy.sh) when root or admin logs in, or a login fails. `composer server alerts --test` proves it works.
 

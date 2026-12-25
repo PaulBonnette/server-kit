@@ -1,0 +1,80 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Health\Checks;
+
+use PaulBonnette\ServerKit\Deploy\DeployScripts;
+use PaulBonnette\ServerKit\Deploy\PythonDeploy;
+use PaulBonnette\ServerKit\Health\Check;
+use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Servers\Server;
+
+/**
+ * Copies of .env in the app's folder on the server, which hold its secrets: those an editor left there (deploy
+ * deletes them) warn, and any other copy (.env.bak) fails when every user on the server can read it. Only names and
+ * modes are read. Whether the website serves one is exposed's and public-files' job.
+ */
+class EnvCopies extends Check
+{
+    public function name(): string { return 'env-copies'; }
+
+    public function category(): string { return 'security'; }
+
+    public function group(): string { return 'app'; }
+
+    public function applies(Server $server): bool
+    {
+        return $server->app === 'python' || ($server->app === 'laravel' && $server->path !== null);
+    }
+
+    public function advice(Server $server): ?string
+    {
+        return "Run: composer server fix {$server->name} --check=env-copies";
+    }
+
+    public function command(Server $server): ?string
+    {
+        $path = self::arg($server->app === 'python' ? PythonDeploy::path($server) : (string) $server->path);
+
+        return <<<SH
+        d={$path}
+        asroot test -d "\$d/current" && d="\$d/current"
+        if ! asroot test -d "\$d"; then echo "folder=none"; exit 0; fi
+        echo "folder=\$d"
+        asroot find "\$d/" -maxdepth 1 -type f \\( -name '.env?*' -o -name '..env*' -o -name '#.env#' \\) ! -name .env.example -printf 'file=%m %f\\n' 2>/dev/null | head -20
+        SH;
+    }
+
+    public function evaluate(Server $server, ?Output $output): Result
+    {
+        $folder = $output?->pairs()['folder'] ?? null;
+        if ($folder === 'none') {
+            return Result::skip('nothing deployed yet');
+        }
+        if ($folder === null) {
+            return Result::warn('could not look in the app\'s folder');
+        }
+        $editor = $open = [];
+        foreach ($output->lines() as $line) {
+            if (! preg_match('/^file=(\d+) (.+)$/', $line, $m)) {
+                continue;
+            }
+            if (array_filter(DeployScripts::EDITOR_COPIES, fn ($p) => fnmatch($p, $m[2])) !== []) {
+                $editor[] = $m[2];
+            } elseif (((int) substr($m[1], -1)) & 4) {
+                $open[] = $m[2];
+            }
+        }
+        $results = [];
+        if ($open !== []) {
+            $results[] = Result::fail(implode(', ', $open).' can be read by every user on the server', $open)
+                ->withHint("Delete it if you don't need it, or close it: composer server run {$server->name} -- sudo chmod o= ".implode(' ', array_map(fn ($f) => escapeshellarg("{$folder}/{$f}"), $open)));
+        }
+        if ($editor !== []) {
+            $results[] = Result::warn('an editor left '.implode(', ', $editor).', with the secrets of .env', $editor)
+                ->withHint("Run: composer server fix {$server->name} --check=env-copies  (the next deploy deletes them too)");
+        }
+
+        return Result::worst($results, 'no copies of .env left by an editor');
+    }
+}

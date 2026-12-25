@@ -22,7 +22,7 @@ class PublicFiles extends Check
         // data: dumps, databases, archives
         '*.sql', '*.sql.gz', '*.sqlite', '*.sqlite3', '*.db', '*.zip', '*.tar', '*.tar.gz', '*.tgz', '*.7z', '*.rar',
         // leftovers: backups and editor copies
-        '*.bak', '*.old', '*.orig', '*.save', '*.swp', '*~',
+        '*.bak', '*.old', '*.orig', '*.save', '*.sw[k-p]', '*~', '#*#', '*.kate-swp',
         // settings, passwords and keys
         '.env*', 'auth.json', '*.pem', '*.key', 'id_rsa*', 'id_ed25519*',
         // logs, versions and the server's setup

@@ -63,7 +63,7 @@ trait CommitsChanges
                 }, 9).$path);
             }
             // git add takes everything .gitignore doesn't: point at what looks like it holds a secret.
-            $secret = preg_grep('~(^|/)(\.env(\.(?!example$)[^/]*)?|id_(rsa|ed25519|ecdsa)|auth\.json)$|\.(pem|key|p12)$~', array_keys($changes));
+            $secret = preg_grep('~(^|/)(\.env(\.(?!example$)[^/]*|\~)?|#\.env#|\.\.env\.[^/]*|id_(rsa|ed25519|ecdsa)|auth\.json)$|\.(pem|key|p12)$~', array_keys($changes));
             if ($secret !== []) {
                 $this->line('<fg=yellow>!</> These may hold passwords or keys: '.implode(', ', $secret));
                 $this->line('  <fg=gray>To keep one out: answer no, add it to .gitignore, and run this again.</>');

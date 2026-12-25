@@ -25,17 +25,17 @@ class PushHook extends Check
         return Standards::from(fn (string $key, mixed $default) => $server->setting($key, $default))->any()
             && file_exists($this->project($server).'/.git')
             && (new PrePushHook($this->project($server)))->canRun()
-            && $this->deploysThisProject($server);
+            && self::deploys($server, $this->project($server));
     }
 
-    /** A push here says nothing about a server whose code comes from a folder or another repository. */
-    private function deploysThisProject(Server $server): bool
+    /** Does this server get the code of the project in $folder? Not when it comes from a folder or another repository. */
+    public static function deploys(Server $server, string $folder): bool
     {
         $source = Source::of($server);
         if (! $source->isGit()) {
             return $source->isOrigin();
         }
-        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], $this->project($server));
+        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], $folder);
         $origin = $git->run() === 0 ? GitRemote::parse($git->getOutput()) : null;
 
         return $origin !== null && $origin->name() === $source->remote()?->name();

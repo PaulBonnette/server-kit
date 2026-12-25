@@ -44,6 +44,14 @@ final class Probes
         '/.env~' => self::ENV,
         '/.env.local' => self::ENV,
         '/.env.production' => self::ENV,
+        // and the ones editors leave: vim, nano, Kate, Emacs, and the backup of most
+        '/.env.swp' => '/^b0VIM/',
+        '/.env.swo' => '/^b0VIM/',
+        '/.env.swn' => '/^b0VIM/',
+        '/..env.un~' => '/^Vim.UnDo/s',
+        '/.env.save.1' => self::ENV,
+        '/..env.kate-swp' => null,
+        '/#.env#' => self::ENV,
         '/config.php.bak' => null,
         '/wp-config.php.bak' => null,
         // the code's history
@@ -140,7 +148,7 @@ final class Probes
     {
         return match (true) {
             preg_match('~^/[!-;=\x3f-\x7e]+$~', $path) !== 1 => "'{$path}' isn't an address on the site: it starts with / and has more after it (/api/config)",
-            str_contains($path, '?') || str_contains($path, '#') => "'{$path}': leave out the ? or # and what follows it",
+            str_contains($path, '?') || str_contains(str_replace('#.env#', '', $path), '#') => "'{$path}': leave out the ? or # and what follows it",
             str_ends_with($path, '/') => "'{$path}': leave out the / at the end",
             default => null,
         };
@@ -163,7 +171,7 @@ final class Probes
             $answers += Http::pool(fn (Pool $pool) => array_map(
                 fn (string $path) => BasicAuth::apply($pool->as($path), $server)->withUserAgent(self::AGENT)->timeout(8)->withoutRedirecting()
                     ->withHeaders(['Range' => 'bytes=0-65535'])   // the start is enough to tell
-                    ->get(rtrim((string) $server->url, '/').$path),
+                    ->get(rtrim((string) $server->url, '/').str_replace('#', '%23', $path)),
                 $batch,
             ));
         }

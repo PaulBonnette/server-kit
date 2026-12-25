@@ -111,6 +111,7 @@ class DeployCommand extends Command
         if ($folder === null && ! $external && ($server = $this->branchMenu($server)) === null) {
             return self::FAILURE;
         }
+        $this->ignoreEnvCopies($server);   // after a switch of branch, which an edited .gitignore could stop
         $this->askTesting($server);
         if (($server = $this->askReach($server)) === null) {
             return self::FAILURE;
@@ -380,6 +381,15 @@ class DeployCommand extends Command
         $this->reportFailure($failure, "nothing was deployed: {$server->name} is as it was", 'deploy', $home);
 
         return false;
+    }
+
+    /** .env and its copies must never get into git: add what .gitignore lacks, before anything is committed. */
+    private function ignoreEnvCopies(Server $server): void
+    {
+        $added = \PaulBonnette\ServerKit\Deploy\GitIgnore::of($server)?->add();
+        if ($added !== null && $added !== []) {
+            $this->line('  <fg=yellow>!</> .gitignore let copies of .env, with its secrets, into git: added '.implode(', ', $added).'. Commit it.');
+        }
     }
 
     /** No pre-push check in the project: say so and offer it. Never installed without a yes. */

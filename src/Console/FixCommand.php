@@ -3,6 +3,9 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Deploy\DeployScripts;
+use PaulBonnette\ServerKit\Deploy\GitIgnore;
+use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Health\Fixes;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\Result;
@@ -11,6 +14,7 @@ use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Access;
+use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Setup\ServerFixes;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 
@@ -148,6 +152,14 @@ class FixCommand extends Command
             'alerts' => $artisan('server:alerts', ['--server' => $name], "composer server alerts --server={$name}"),
             'hooks' => $artisan('server:hooks', ['action' => 'install'], 'composer server hooks install', 'Changes this computer, not the server.'),
             'env-set' => $this->setEnv($server, $ssh, array_merge(...array_values(array_map(fn (Result $r) => $r->env, $results)))),
+            'env-copies' => $remote(DeployScripts::asUser(
+                $server->app === 'python' ? PythonDeploy::user($server) : Provision::appUser($server),
+                DeployScripts::removeEditorCopies($server->app === 'python' ? PythonDeploy::path($server) : (string) $server->path),
+            ), 'delete the copies of .env an editor left in the app\'s folder'),
+            'gitignore' => ['add the missing lines to the project\'s .gitignore', 'Changes this computer, not the server. Commit it afterwards.', function () use ($server) {
+                $added = GitIgnore::of($server)?->add();
+                $added === null ? $this->components->error('Couldn\'t write .gitignore: check you may write there.') : $this->line('  <fg=green>✓</> added: '.implode(', ', $added));
+            }],
             'env-mode' => $remote(ServerFixes::envMode($server), "sudo chmod 640 {$server->path}/.env"),
             'app-key' => $remote(ServerFixes::appKey($server), 'php artisan key:generate', 'A new APP_KEY logs everyone out, and anything encrypted with the old one can no longer be read.'),
             'app-keys' => $remote(fn () => ServerFixes::removeAppKeys($server), "empty the app user's authorized_keys", 'Anything that logs in as the app user over SSH stops working.'),

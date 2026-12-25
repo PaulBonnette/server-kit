@@ -94,6 +94,8 @@ class SelftestCommand extends Command
         'access' => ['ok', 'warn'],     // warn: one key only
         'app-env' => ['fail'],          // no app deployed yet
         'public-files' => ['skip'],     // no public/ before a deploy
+        'env-copies' => ['skip'],       // no app folder yet
+        'git-secrets' => ['ok', 'warn'],   // the test app's .gitignore
         'deployed' => ['skip'],         // nothing deployed yet
         'storage' => ['skip'],          // nothing deployed yet
         // Nothing to serve yet: the web checks may say anything but crash.
@@ -108,10 +110,11 @@ class SelftestCommand extends Command
     private const AS_BROWSER = ['allow_redirects' => false, 'headers' => ['Accept' => 'text/html']];
 
     /** The checks that look at the deployed app, not the server. */
-    public const APP_CHECKS = ['app-env', 'deployed', 'storage', 'public-files', 'http', 'exposed', 'sitemap', 'not-found', 'certificate'];
+    public const APP_CHECKS = ['app-env', 'env-copies', 'deployed', 'storage', 'public-files', 'http', 'exposed', 'sitemap', 'not-found', 'certificate'];
 
     /** After a deploy: the site is there, so the web checks pass too. */
     public const EXPECTED_AFTER_DEPLOY = [
+        'git-secrets' => ['ok', 'warn'],
         'firewall' => ['ok', 'warn'],
         'access' => ['ok', 'warn'],
         'sitemap' => ['ok', 'warn'],    // the test app has no sitemap

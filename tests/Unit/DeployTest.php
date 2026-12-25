@@ -189,6 +189,7 @@ class DeployTest extends TestCase
         $git('config', "url.{$this->dir}/origin.git.insteadOf", 'https://github.com/Owner/app.git');
         $git('remote', 'add', 'origin', 'https://github.com/Owner/app.git');
         file_put_contents("{$this->dir}/.gitignore", "origin.git/\n.env\n");
+        (new \PaulBonnette\ServerKit\Deploy\GitIgnore($this->dir))->add();   // deploy would, and that is a change of its own
         $git('add', '.gitignore');
         $git('commit', '-q', '-m', 'one');
         $git('push', '-q', 'origin', 'main');
@@ -200,6 +201,22 @@ class DeployTest extends TestCase
     }
 
     private ?\Closure $gitIn = null;
+
+    public function test_deploy_completes_gitignore_and_offers_to_commit_it(): void
+    {
+        $this->project();
+        file_put_contents("{$this->dir}/.gitignore", "origin.git/\n.env\n");
+        ($this->gitIn)('commit', '-qam', 'fewer');
+        ($this->gitIn)('push', '-q', 'origin', 'main');
+
+        $this->artisan('server:deploy', ['server-name' => 'test', '--commit-and-push' => true])
+            ->expectsQuestion('Choose', '2')   // Testing
+            ->expectsOutputToContain('.gitignore let copies of .env, with its secrets, into git: added')
+            ->expectsConfirmation('See the changes line by line?', 'no')
+            ->expectsConfirmation('Commit all of it and push to origin/main?', 'no')
+            ->assertFailed();
+        $this->assertStringContainsString('.env.save', (string) file_get_contents("{$this->dir}/.gitignore"));
+    }
 
     public function test_a_server_without_a_source_is_asked_and_it_is_written_down(): void
     {
