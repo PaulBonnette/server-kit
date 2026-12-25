@@ -107,6 +107,7 @@ class RollbackCommand extends Command
         $this->newLine();
         foreach ([
             DeployScripts::asUser($user, DeployScripts::rollback($server->path, $branch !== '' ? $branch : $history->branch, $target['commit'])),
+            DeployScripts::asUser($user, DeployScripts::removeSwap($server->path)),
             DeployScripts::database($server->path, $server->name),
             DeployScripts::asUser($user, DeployScripts::install($server->path, 'rollback', $server->name, (array) $server->setting('standards.php.extensions', []))),
             Provision::storagePermissions($server),
