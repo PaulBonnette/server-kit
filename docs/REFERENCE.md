@@ -32,12 +32,13 @@ composer server probes website                      # who asked for what, then t
 composer server probes website --evil=/api/config   # put one on the attack list (--harmless=/x: never show it again)
 ```
 
-server-kit has a list of addresses attackers ask every site for (`/.env`, `/.git`, `/phpinfo.php`, `/telescope`...; anything below one counts too). `health` asks your site for each and fails if one is served (**exposed**), counts who asks for them, and fails if the log shows one was answered and it still is (**not-found**). `stats --trend` shows the attempts by week.
+server-kit has a list of addresses attackers ask every site for (`/.env`, `/.git`, `/phpinfo.php`, `/telescope`...; anything below one counts too). `health` asks your site for each and fails if one is served, or was in the last day (**leaked-credentials**). `stats --trend` shows the attempts by week.
 
 - **You decide what joins the list.** A missing address isn't an attack by itself, so `probes` shows the ones not on it, those asked by a known attacker first. Your answers go into `config/server-kit-probes.json` (`{"/api/config": "evil"}`): commit it.
-- **A broken link is one your page really has.** Scanners claim to come from your pages, so `not-found` reads the page and warns only when the link is there. A link made by a JavaScript file isn't seen; it turns up in `probes` instead.
+- **A broken link is one your page really has.** Scanners claim to come from your pages, so `broken-links` reads the page and warns only when the link is there. A link made by a JavaScript file isn't seen; it turns up in `probes` instead.
+- **One may stay broken.** `composer server links website --allow=/old-post`: `health` and `links` no longer report it (`--disallow` takes that back). Kept in `config/server-kit-links.json`: commit it.
 - The daily counts use the list setup put on the server: after a change, `composer server setup website --no-upgrade`. Days already counted stay as they are. No visitor's address is kept or shown.
-- Caddy only, like `stats`. On nginx, `exposed` still checks the list.
+- Caddy only, like `stats`. On nginx, `leaked-credentials` still checks the list.
 
 ## Servers in .env
 
@@ -524,8 +525,8 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 
 - **Two users.** server-kit logs in as `admin` (sudo, your keys). The app runs as `deploy` (no sudo, no SSH login), so a bad package can't reach root.
 - **No copy of `.env` left behind.** Every deploy and rollback deletes the copies of `.env` editors leave (vim's `.env.swp`, nano's `.env.save`, `.env~`...) from the app's folder, and says so when one is in your repository. `.env.bak`, `.env.old` and `.env.backup` stay: someone made those on purpose.
-- **No copy of `.env` in git.** `deploy` adds the lines your `.gitignore` lacks for `.env` and all those copies, and says which. `health` (`git-secrets`) tells you when your GitHub project leaks credentials: a copy that was pushed, even if deleted since, with a secret your `.env` still uses. It asks GitHub, without logging in, whether the project is public (✗) or private (!). It names the settings, never their values, and compares with the `.env` on this computer, not the server's.
-- **No copy of `.env` on the server.** `health` (`env-copies`) names those in the app's folder; `exposed` and `public-files` check that the website doesn't hand one out. `composer server fix` deletes them and completes `.gitignore`.
+- **No copy of `.env` in git.** `deploy` adds the lines your `.gitignore` lacks for `.env` and all those copies, and says which. `health` (`leaked-credentials`) tells you when your GitHub project leaks credentials: a copy that was pushed, even if deleted since, with a secret your `.env` still uses. It asks GitHub, without logging in, whether the project is public (✗) or private (!). It names the settings, never their values, and compares with the `.env` on this computer, not the server's.
+- **No copy of `.env` on the server.** `leaked-credentials` also names those in the app's folder, and checks that the website doesn't hand one out. It says `none` and how many checks it made, or lists the files. `composer server fix` deletes what an editor left.
 - **You can't lock yourself out.** `user` and `setup` test a fresh login before keeping any SSH or firewall change, and undo it if it fails. Add a backup key (`composer server key production --add=~/.ssh/backup_ed25519.pub`); `health` warns until you do. If SSH fails anyway: see [If you are locked out](../README.md#if-you-are-locked-out).
 - **Login alerts.** A message through [ntfy](https://ntfy.sh) when root or admin logs in, or a login fails. `composer server alerts --test` proves it works.
 

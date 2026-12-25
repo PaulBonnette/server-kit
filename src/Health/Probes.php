@@ -13,7 +13,7 @@ use PaulBonnette\ServerKit\Setup\BasicAuth;
 /**
  * The addresses attackers ask every site for: private files, forgotten backups, open tools.
  * One list, three uses: `exposed` asks the site for each and fails when one is served,
- * `not-found` and the daily stats count who asks for them.
+ * `leaked-credentials` and the daily stats count who asks for them.
  *
  * STANDARD ships with server-kit. A project adds its own, or takes one out, in
  * config/server-kit-probes.json (`composer server probes` writes it): {"/api/config": "evil"}.

@@ -11,7 +11,7 @@ final class Fixes
     /** The commands fix runs, in the order they should run: the login first, then the server, then the app. */
     public const ORDER = [
         'user', 'backup-key', 'app-keys', 'setup:base', 'setup:app', 'setup:firewall', 'setup', 'deploy', 'backups', 'restore-test', 'env-set', 'env', 'cache',
-        'env-copies', 'gitignore', 'env-mode', 'app-key', 'restart', 'alerts', 'hooks', 'updates', 'reboot',   // updates and reboot last
+        'env-copies', 'env-mode', 'app-key', 'restart', 'alerts', 'hooks', 'updates', 'reboot',   // updates and reboot last
     ];
 
     /** Which part of setup puts a check right. A check not listed here gets all of setup, which asks about each part. */
@@ -53,8 +53,7 @@ final class Fixes
             'restart' => $result->restart !== [],
             'updates' => $check === 'updates' && str_contains($hint, 'apt-get'),
             'reboot' => $check === 'reboot' && $hint !== '',
-            'env-copies' => $check === 'env-copies' && str_contains($hint, '--check=env-copies'),
-            'gitignore' => $check === 'git-secrets' && str_contains($hint, '--check=git-secrets'),
+            'env-copies' => $check === 'leaked-credentials' && str_contains($hint, '--check=leaked-credentials'),
             'env-mode' => str_contains($hint, 'sudo chmod 640'),
             'app-key' => str_contains($hint, 'key:generate'),
             'app-keys' => $check === 'app-user' && str_contains($hint, 'truncate -s0'),

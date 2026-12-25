@@ -5,6 +5,12 @@ namespace PaulBonnette\ServerKit\Links;
 /** What a crawl found: every link checked, and the ones that don't work. */
 final class Report
 {
+    /** How many of the site's own broken links the project allows. */
+    public int $allowed = 0;
+
+    /** @var array<string, true> */
+    private array $let = [];
+
     /**
      * @param  array<string, int>  $status  url => HTTP status (0 = no answer)
      * @param  array<string, string>  $errors  url => why there was no answer
@@ -20,15 +26,26 @@ final class Report
         public readonly bool $stoppedEarly,
     ) {}
 
+    /** @param  callable(string): bool  $isAllowed  given the path of an address on the site */
+    public function allow(callable $isAllowed): void
+    {
+        foreach (array_keys($this->broken()) as $url) {
+            if ($this->internal($url) && $isAllowed((string) (parse_url($url, PHP_URL_PATH) ?: '/'))) {
+                $this->let[$url] = true;
+                $this->allowed++;
+            }
+        }
+    }
+
     /**
      * Broken for sure: on the site itself any error or no answer; on another site
      * 404, 410, or a name that doesn't exist any more.
      */
     public function broken(): array
     {
-        return array_filter($this->status, fn ($s, $url) => $this->internal($url)
+        return array_filter($this->status, fn ($s, $url) => ! isset($this->let[$url]) && ($this->internal($url)
             ? $s === 0 || $s >= 400
-            : $s === 404 || $s === 410 || ($s === 0 && preg_match('/resolve host|name or service not known|NXDOMAIN/i', $this->errors[$url] ?? '')),
+            : $s === 404 || $s === 410 || ($s === 0 && preg_match('/resolve host|name or service not known|NXDOMAIN/i', $this->errors[$url] ?? ''))),
             ARRAY_FILTER_USE_BOTH);
     }
 
@@ -40,7 +57,7 @@ final class Report
     {
         $broken = $this->broken();
 
-        return array_filter($this->status, fn ($s, $url) => ($s === 0 || $s >= 400) && ! isset($broken[$url]), ARRAY_FILTER_USE_BOTH);
+        return array_filter($this->status, fn ($s, $url) => ($s === 0 || $s >= 400) && ! isset($broken[$url]) && ! isset($this->let[$url]), ARRAY_FILTER_USE_BOTH);
     }
 
     public function internal(string $url): bool
@@ -81,6 +98,7 @@ final class Report
             'links' => $this->links,
             'checked' => count($this->status),
             'stopped_early' => $this->stoppedEarly,
+            'allowed' => $this->allowed,
             'broken' => $rows($this->broken()),
             'doubtful' => $rows($this->doubtful()),
         ];

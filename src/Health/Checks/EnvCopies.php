@@ -10,7 +10,7 @@ use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /**
- * Copies of .env in the app's folder on the server, which hold its secrets: those an editor left there (deploy
+ * Part of leaked-credentials. Copies of .env in the app's folder on the server, which hold its secrets: those an editor left there (deploy
  * deletes them) warn, and any other copy (.env.bak) fails when every user on the server can read it. Only names and
  * modes are read. Whether the website serves one is exposed's and public-files' job.
  */
@@ -29,7 +29,7 @@ class EnvCopies extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Run: composer server fix {$server->name} --check=env-copies";
+        return "Run: composer server fix {$server->name} --check=leaked-credentials";
     }
 
     public function command(Server $server): ?string
@@ -67,12 +67,12 @@ class EnvCopies extends Check
         }
         $results = [];
         if ($open !== []) {
-            $results[] = Result::fail(implode(', ', $open).' can be read by every user on the server', $open)
+            $results[] = Result::fail('on the server: '.implode(', ', $open).', which every user there can read', $open)
                 ->withHint("Delete it if you don't need it, or close it: composer server run {$server->name} -- sudo chmod o= ".implode(' ', array_map(fn ($f) => escapeshellarg("{$folder}/{$f}"), $open)));
         }
         if ($editor !== []) {
-            $results[] = Result::warn('an editor left '.implode(', ', $editor).', with the secrets of .env', $editor)
-                ->withHint("Run: composer server fix {$server->name} --check=env-copies  (the next deploy deletes them too)");
+            $results[] = Result::warn('on the server: '.implode(', ', $editor).', left by an editor', $editor)
+                ->withHint("Run: composer server fix {$server->name} --check=leaked-credentials  (the next deploy deletes them too)");
         }
 
         return Result::worst($results, 'no copies of .env left by an editor');

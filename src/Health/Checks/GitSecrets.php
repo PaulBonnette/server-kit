@@ -9,10 +9,10 @@ use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /**
- * Looks at this computer, not the server: .env and its copies (vim's .env.swp, nano's .env.save...) stay out of the
+ * Part of leaked-credentials. Looks at this computer, not the server: .env and its copies (vim's .env.swp, nano's .env.save...) stay out of the
  * project's git. Says when the GitHub project leaks credentials: one that was pushed, even if deleted since, and holds
- * a secret this computer's .env still uses, and whether the project is private. Fails when one is tracked; warns when
- * .gitignore would let one in. Shows names of settings, never values.
+ * a secret this computer's .env still uses, and whether the project is private. Fails when one is tracked (deploy
+ * keeps .gitignore complete). Shows names of settings, never values.
  */
 class GitSecrets extends Check
 {
@@ -29,7 +29,7 @@ class GitSecrets extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Run: composer server fix {$server->name} --check=git-secrets";
+        return "Remove it from git, and change every password and key in it";
     }
 
     public function command(Server $server): ?string
@@ -45,52 +45,48 @@ class GitSecrets extends Check
         }
         $results = [];
         $pushed = $git->pushed();
-        $old = false;
         if ($pushed !== []) {
             $remote = $git->remote();
-            $project = $remote === null ? 'your project\'s origin' : 'your '.($remote->isGitHub() ? 'GitHub ' : '')."project {$remote->path}";
             $public = $git->isPublic();
-            $who = match ($public) {
-                true => 'It is PUBLIC: anyone can read them',
-                false => 'It is private: only people you gave access can read them',
-                null => 'Couldn\'t tell whether it is private: check that',
-            };
+            $where = 'on '.($remote?->isGitHub() ? 'GitHub' : 'your git remote').' ('.($remote->path ?? 'origin').', '.match ($public) {
+                true => 'PUBLIC: anyone can read it',
+                false => 'private',
+                null => 'couldn\'t tell whether it is private',
+            }.'): ';
             $used = $git->stillUsed(true);
             $close = $public === true ? "Make it private now: https://github.com/{$remote?->path}/settings (at the bottom, under Danger Zone)\n" : '';
             if ($used !== []) {
-                $message = "{$project} leaks credentials that are still in use: ".self::list($used).". {$who}";
+                $message = $where.self::list($used);
                 $results[] = ($public === true ? Result::fail($message, $pushed) : Result::warn($message, $pushed))
                     ->withHint($close.'Change '.(count($used) === 1 ? 'it' : 'them').' everywhere it is used. Deleting the file isn\'t enough: git keeps every old version.');
             } elseif ($public === true) {
-                $results[] = Result::warn("{$project} has old copies of .env in its history: ".implode(', ', $pushed).". {$who}", $pushed)
+                $results[] = Result::warn($where.implode(', ', $pushed).' in its history', $pushed)
                     ->withHint($close.'Change any secret in them that a server still uses; this computer\'s .env has none of them.');
-            } else {
-                $old = true;
             }
         }
         $tracked = $git->tracked();
         if ($tracked !== []) {
             $names = implode(' ', array_map('escapeshellarg', $tracked));
-            $results[] = Result::fail('git still has '.implode(', ', $tracked).', with the secrets in it', $tracked)
+            $results[] = Result::fail('still in git: '.implode(', ', $tracked), $tracked)
                 ->withHint("Remove it from git (your file stays), commit and push: cd {$git->dir()} && git rm --cached {$names}");
         }
         $local = $pushed === [] ? $git->stillUsed() : [];
         if ($local !== []) {
-            $results[] = Result::warn('committed on this computer, not pushed: '.self::list($local).', still in use', array_keys($local))
+            $results[] = Result::warn('committed on this computer, not pushed: '.self::list($local), array_keys($local))
                 ->withHint('Take that commit out before you push, or change the secrets.');
         }
-        $missing = $git->missing();
-        if ($missing !== []) {
-            $results[] = Result::warn('.gitignore lets copies of .env into git: '.implode(', ', $missing), $missing)
-                ->withHint("Run: composer server fix {$server->name} --check=git-secrets");
-        }
 
-        return Result::worst($results, '.env and its copies stay out of git'.($old ? '; old copies in its history hold nothing this computer\'s .env still uses' : ''));
+        return Result::worst($results, '.env and its copies stay out of git');
     }
 
     /** @param  array<string, string>  $used  setting => file */
     private static function list(array $used): string
     {
-        return implode(', ', array_map(fn ($key, $file) => "{$key} (in {$file})", array_keys($used), $used));
+        $files = [];
+        foreach ($used as $key => $file) {
+            $files[$file][] = $key;
+        }
+
+        return implode(', ', array_map(fn ($file, $keys) => $file.', with '.implode(', ', $keys).' still in use', array_keys($files), $files));
     }
 }

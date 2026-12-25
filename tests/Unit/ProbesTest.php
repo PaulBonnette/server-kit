@@ -68,63 +68,57 @@ class ProbesTest extends TestCase
     {
         $home = 'https://example.com/';
         $scanner = '203.0.113.66';
-        $out = new Output($this->readLog((new Checks\NotFound)->command($this->site()), [
+        $out = new Output($this->readLog((new Checks\BrokenLinks)->command($this->site()), [
             $this->entry(200, '/', $scanner),
             ...array_map(fn ($uri) => $this->entry(404, $uri, $scanner, $home), ['/phpinfo.php', '/storage/logs/laravel.log', '/telescope/requests', '/config.php.bak', '/api/config']),
             $this->entry(200, '/', '198.51.100.7'),
             $this->entry(404, '/old-post', '198.51.100.7', $home),
         ]));
-        $this->assertSame('4', $out->pairs()['attempts'], '/api/config is on no list: a person decides');
-        $this->assertSame('1', $out->pairs()['attackers']);
 
         Http::fake(['https://example.com/' => Http::response('<a href="/old-post">Old</a>'), '*' => Http::response('', 404)]);
-        $result = (new Checks\NotFound)->evaluate($this->site(), $out);
+        $result = (new Checks\BrokenLinks)->evaluate($this->site(), $out);
         $this->assertSame(Status::Warn, $result->status);
-        $this->assertSame('1 broken link on your own pages: /old-post (linked from /, ×1)', $result->message);
+        $this->assertSame('/old-post (on /)', $result->message);
 
         Http::swap(new \Illuminate\Http\Client\Factory);
         Http::fake(['https://example.com/' => Http::response('<a href="/new-post">New</a>'), '*' => Http::response('', 404)]);
-        $result = (new Checks\NotFound)->evaluate($this->site(), $out);
+        $result = (new Checks\BrokenLinks)->evaluate($this->site(), $out);
         $this->assertSame(Status::Ok, $result->status, 'no page links there: nothing to fix');
-        $this->assertStringContainsString('4 attack attempts from 1 address, refused', $result->message);
-        $this->assertStringContainsString("2 missing addresses claim a link on your pages that isn't there (review: composer server probes web)", $result->message);
+        $this->assertSame('none', $result->message);
     }
 
     public function test_a_page_behind_a_login_is_not_called_a_broken_link(): void
     {
         Http::fake(['*' => Http::response('', 302, ['Location' => '/login'])]);
-        $result = (new Checks\NotFound)->evaluate($this->site(), new Output("total=9\nmissing=1\npaths=1\ntop 1 /x\nbroken 1 /x /account"));
+        $result = (new Checks\BrokenLinks)->evaluate($this->site(), new Output("total=9\nbroken 1 /x /account"));
         $this->assertSame(Status::Ok, $result->status);
-        $this->assertStringContainsString("1 possible broken link couldn't be checked", $result->message);
+        $this->assertSame("none (1 couldn't be checked: the page needs a login)", $result->message);
     }
 
     public function test_an_attack_address_answered_with_200_fails_while_it_is_served(): void
     {
-        $out = new Output($this->readLog((new Checks\NotFound)->command($this->site()), [$this->entry(200, '//%2eenv?x=1', '203.0.113.66'), $this->entry(200, '/.git/logs/HEAD', '203.0.113.66')]));
+        $out = new Output($this->readLog((new Checks\AttackServed)->command($this->site()), [$this->entry(200, '//%2eenv?x=1', '203.0.113.66'), $this->entry(200, '/.git/logs/HEAD', '203.0.113.66')]));
         $this->assertContains('served 1 /%2eenv', $out->lines(), 'written another way, it is still .env');
 
         Http::fake(['https://example.com/%2eenv' => Http::response("APP_KEY=base64:abc\n"), 'https://example.com/.git/logs/HEAD' => Http::response('0000 abc'), '*' => Http::response('', 404)]);
-        $result = (new Checks\NotFound)->evaluate($this->site(), $out);
+        $result = (new Checks\AttackServed)->evaluate($this->site(), $out);
         $this->assertSame(Status::Fail, $result->status);
         $this->assertStringContainsString('attackers got an answer from', $result->message);
         $this->assertEqualsCanonicalizing(['/%2eenv', '/.git/logs/HEAD'], $result->details);
 
         Http::swap(new \Illuminate\Http\Client\Factory);
         Http::fake(['*' => Http::response('', 404)]);
-        $result = (new Checks\NotFound)->evaluate($this->site(), $out);
+        $result = (new Checks\AttackServed)->evaluate($this->site(), $out);
         $this->assertSame(Status::Warn, $result->status, 'gone now, but it may have been copied');
         $this->assertStringContainsString('change them', $result->hint);
 
         Http::swap(new \Illuminate\Http\Client\Factory);
         Http::fake(['*' => Http::response('<html>Page not found</html>')]);
-        $this->assertSame(Status::Ok, (new Checks\NotFound)->evaluate($this->site(), $out)->status, 'a site that answers 200 for everything leaked nothing');
+        $this->assertSame(Status::Ok, (new Checks\AttackServed)->evaluate($this->site(), $out)->status, 'a site that answers 200 for everything leaked nothing');
     }
 
-    public function test_healths_own_questions_are_not_attacks(): void
+    public function test_health_says_who_asks(): void
     {
-        $out = new Output($this->readLog((new Checks\NotFound)->command($this->site()), [$this->entry(404, '/.env', '198.51.100.7', null, Probes::AGENT)]));
-        $this->assertSame('0', $out->pairs()['attempts']);
-
         Http::fake(['*' => Http::response('', 404)]);
         (new Checks\Exposed)->evaluate($this->site(), null);
         Http::assertSent(fn ($r) => $r->header('User-Agent') === [Probes::AGENT]);

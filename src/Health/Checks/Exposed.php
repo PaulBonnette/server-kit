@@ -10,14 +10,14 @@ use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\Provision;
 
 /**
- * Local check: files that must never be public aren't. Bots ask for these all
+ * Part of leaked-credentials. Local check: files that must never be public aren't. Bots ask for these all
  * day (/.env, /.git/config, a forgotten backup…), so this asks first, all at
  * once. A file only counts as exposed when what comes back looks like it (a
  * site that answers 200 with its own "not found" page is fine). Only the start
  * of each file is asked for, so a big backup isn't downloaded.
  *
  * The list is Probes; a project adds its own with `composer server probes`.
- * Names are guesses; the public-files check looks in public/ itself.
+ * Names are guesses; PublicFiles looks in public/ itself.
  */
 class Exposed extends Check
 {

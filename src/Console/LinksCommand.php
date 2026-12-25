@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Links\Allowed;
 use PaulBonnette\ServerKit\Links\Crawler;
 use PaulBonnette\ServerKit\Links\Report;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
@@ -21,6 +22,8 @@ class LinksCommand extends Command
         {servers?* : Shortcut for --server (names or tags)}
         {--server=* : Server names or tags, repeatable or comma-separated (default: every server with a domain)}
         {--tag=* : Only servers with this tag}
+        {--allow=* : Let this address on your site be broken (/old-post): no longer reported by health and links}
+        {--disallow=* : Report it again}
         {--external : Also check links to other sites (one request each)}
         {--max=500 : Read at most this many pages per site}
         {--json : Print the results as JSON}';
@@ -43,6 +46,22 @@ class LinksCommand extends Command
             return self::FAILURE;
         }
 
+        $allow = $this->listOption('allow');
+        $disallow = $this->listOption('disallow');
+        if ($allow !== [] || $disallow !== []) {
+            if (count($sites) > 1) {
+                $this->components->error('Say which site: composer server links NAME '.implode(' ', [...array_map(fn ($p) => "--allow={$p}", $allow), ...array_map(fn ($p) => "--disallow={$p}", $disallow)]));
+
+                return self::FAILURE;
+            }
+            $server = array_values($sites)[0];
+            Allowed::change($server, $allow, $disallow);
+            $now = Allowed::all($server);
+            $this->components->info('Saved in config/server-kit-links.json. Allowed to be broken: '.($now === [] ? 'none' : implode(', ', $now)).'. Commit it with your project.');
+
+            return self::SUCCESS;
+        }
+
         $reports = [];
         foreach ($sites as $url => $server) {
             $name = $server->name;
@@ -50,6 +69,7 @@ class LinksCommand extends Command
                 $this->line("<fg=gray>Following every link on {$url} ({$name})…</>");
             }
             $reports[$name] = (new Crawler($url, (bool) $this->option('external'), max(1, (int) $this->option('max')), auth: \PaulBonnette\ServerKit\Setup\BasicAuth::credentials($server)))->crawl();
+            $reports[$name]->allow(fn (string $path) => Allowed::has($server, $path));
         }
 
         if ($this->option('json')) {
@@ -94,6 +114,9 @@ class LinksCommand extends Command
             $this->from($report, $url);
         }
 
+        if ($report->allowed > 0) {
+            $this->line("    <fg=gray>{$report->allowed} broken, allowed in config/server-kit-links.json</>");
+        }
         if ($broken === [] && $doubtful === []) {
             $this->line('    <fg=green>every link works</>'.($this->option('external') ? '' : ' <fg=gray>(--external checks links to other sites too)</>'));
         }

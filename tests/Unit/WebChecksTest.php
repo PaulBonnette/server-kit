@@ -9,7 +9,7 @@ use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
-/** exposed, sitemap and not-found: what the site shows the outside world. */
+/** exposed, sitemap and broken-links: what the site shows the outside world. */
 class WebChecksTest extends TestCase
 {
     private function site()
@@ -90,25 +90,64 @@ class WebChecksTest extends TestCase
         $this->assertFalse(Checks\Sitemap::blocksEveryone("User-agent: BadBot\nDisallow: /\n\nUser-agent: *\nDisallow:\n"));
     }
 
-    public function test_not_found_reports_404s_and_warns_on_broken_links(): void
+    public function test_broken_links_says_none_or_lists_them_and_nothing_else(): void
     {
-        $check = new Checks\NotFound;
-        $quiet = new Output("total=3011\nmissing=340\npaths=338\ntop 10 /sitemap.xml\ntop 8 /.git/config\ntop 7 /_next/static/x.js");
-        $result = $check->evaluate($this->site(), $quiet);
-        $this->assertSame(Status::Ok, $result->status);
-        $this->assertSame('340 of 3011 requests in 24 h were 404s (338 addresses); most asked: /sitemap.xml ×10, /.git/config ×8, /_next/static/x.js ×7', $result->message);
+        $dir = sys_get_temp_dir().'/sk-links-'.bin2hex(random_bytes(4));
+        mkdir("{$dir}/config", 0777, true);
+        config(['server-kit.project' => $dir, 'server-kit.servers' => ['web' => ['host' => '203.0.113.9', 'user' => 'admin', 'url' => 'https://example.com']]]);
+        $check = new Checks\BrokenLinks;
+        $this->assertSame('broken-links', $check->name());
+        $result = $check->evaluate($this->site(), new Output('total=3011'));
+        $this->assertSame([Status::Ok, 'none'], [$result->status, $result->message]);
 
         Http::fake(['https://example.com/blog' => Http::response('<a href="/blog/old-post">Old</a>')]);
-        $broken = new Output("total=50\nmissing=2\npaths=1\ntop 2 /blog/old-post\nbroken 2 /blog/old-post /blog");
+        $broken = new Output("total=50\nbroken 2 /blog/old-post /blog\nbroken 1 /made-up /blog");
         $result = $check->evaluate($this->site(), $broken);
-        $this->assertSame(Status::Warn, $result->status);
-        $this->assertSame('1 broken link on your own pages: /blog/old-post (linked from /blog, ×2)', $result->message);
+        $this->assertSame([Status::Warn, '/blog/old-post (on /blog)'], [$result->status, $result->message]);
+        $this->assertStringContainsString('composer server links web --allow=/blog/old-post', (string) $result->hint);
+
+        // Allowed: kept in the project, and quiet from then on, until taken back.
+        $this->artisan('server:links', ['servers' => ['web'], '--allow' => ['https://example.com/blog/old-post?x=1']])->assertSuccessful();
+        $this->assertSame(['allowed' => ['/blog/old-post']], json_decode((string) file_get_contents("{$dir}/config/server-kit-links.json"), true));
+        $this->assertSame('none', $check->evaluate($this->site(), $broken)->message);
+        $this->artisan('server:links', ['servers' => ['web'], '--disallow' => ['/blog/old-post']])->assertSuccessful();
+        $this->assertSame(Status::Warn, $check->evaluate($this->site(), $broken)->status);
 
         $this->assertSame(Status::Skip, $check->evaluate($this->site(), new Output('log=none'))->status);
+        exec('rm -rf '.escapeshellarg($dir));
+    }
+
+    public function test_leaked_credentials_says_none_with_the_number_of_checks_or_lists_the_files(): void
+    {
+        $dir = sys_get_temp_dir().'/sk-leaks-'.bin2hex(random_bytes(4));
+        mkdir("{$dir}/public", 0777, true);
+        $server = $this->server(['url' => 'https://example.com', 'path' => $dir]);
+        $check = new Checks\LeakedCredentials;
+        $run = function () use ($check, $server) {
+            $script = new Process(['bash', '-c', "asroot() { \"\$@\"; }\n".$check->command($server)]);
+            $script->run();
+
+            return $check->evaluate($server, new Output($script->getOutput()));
+        };
+        Http::fake(['*' => Http::response('', 404)]);
+
+        // The addresses, public/, the app's folder; there is no access log here (a part that stops early stops only itself).
+        $result = $run();
+        $this->assertSame(Status::Ok, $result->status, $result->message);
+        $this->assertSame('none ('.(count(\PaulBonnette\ServerKit\Health\Probes::STANDARD) + 2).' checks)', $result->message);
+
+        touch("{$dir}/.env.swp");
+        touch("{$dir}/public/dump.sql");
+        $result = $run();
+        $this->assertSame(Status::Fail, $result->status);
+        $this->assertStringContainsString('dump.sql', $result->message);
+        $this->assertStringContainsString('on the server: .env.swp, left by an editor', $result->message);
+        $this->assertSame(['env-copies'], \PaulBonnette\ServerKit\Health\Fixes::of('leaked-credentials', $result));
+        exec('rm -rf '.escapeshellarg($dir));
     }
 
     /** The script itself, on a small access log in Caddy's JSON format. */
-    public function test_not_found_reads_caddys_log(): void
+    public function test_broken_links_reads_caddys_log(): void
     {
         if ((new Process(['python3', '--version']))->run() !== 0) {
             $this->markTestSkipped('no python3');
@@ -136,17 +175,16 @@ class WebChecksTest extends TestCase
             'not json',
         ])."\n");
 
-        $command = str_replace(escapeshellarg('/var/log/caddy/access.log'), escapeshellarg($log), (new Checks\NotFound)->command($this->site()));
+        $command = str_replace(escapeshellarg('/var/log/caddy/access.log'), escapeshellarg($log), (new Checks\BrokenLinks)->command($this->site()));
         $process = Process::fromShellCommandline("asroot() { \"\$@\"; }\n".$command);
         $process->run();
         unlink($log);
 
         $out = new Output($process->getOutput());
-        $this->assertSame(['total' => '9', 'missing' => '7', 'paths' => '5'], array_intersect_key($out->pairs(), array_flip(['total', 'missing', 'paths'])));
-        $this->assertContains('top 3 /.git/config', $out->lines());
+        $this->assertSame('9', $out->pairs()['total']);
         $this->assertContains('broken 1 /blog/old /blog', $out->lines());
         $this->assertSame(['broken 1 /blog/old /blog'], array_values(preg_grep('/^broken /', $out->lines())), "a crawler's or a scanner's 404 isn't a broken link");
         // Only Caddy and root can open /var/log/caddy: looking for the log without root says it isn't there.
-        $this->assertStringContainsString("asroot test -e '/var/log/caddy/access.log'", (new Checks\NotFound)->command($this->site()));
+        $this->assertStringContainsString("asroot test -e '/var/log/caddy/access.log'", (new Checks\BrokenLinks)->command($this->site()));
     }
 }

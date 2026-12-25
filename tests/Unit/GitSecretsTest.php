@@ -93,7 +93,7 @@ class GitSecretsTest extends TestCase
         $result = $this->check();
 
         $this->assertSame(Status::Fail, $result->status);
-        $this->assertStringContainsString('your GitHub project acme/shop leaks credentials that are still in use: API_TOKEN (in .env.swp). It is PUBLIC', $result->message);
+        $this->assertStringContainsString('on GitHub (acme/shop, PUBLIC: anyone can read it): .env.swp, with API_TOKEN still in use', $result->message);
         $this->assertStringContainsString('Make it private now', (string) $result->hint);
         $this->assertStringNotContainsString(self::SECRET, json_encode($result->toArray()));
         Http::assertSent(fn ($request) => ! $request->hasHeader('Authorization'));
@@ -106,12 +106,11 @@ class GitSecretsTest extends TestCase
         file_put_contents("{$this->dir}/.env", 'API_TOKEN='.self::SECRET."\n");
         $result = $this->check();
         $this->assertSame(Status::Warn, $result->status);
-        $this->assertStringContainsString('It is private', $result->message);
+        $this->assertStringContainsString('on GitHub (acme/shop, private)', $result->message);
 
         file_put_contents("{$this->dir}/.env", "API_TOKEN=a-new-token-67890\n");
         $result = $this->check();
         $this->assertSame(Status::Ok, $result->status, $result->message);
-        $this->assertStringContainsString('old copies in its history', $result->message);
     }
 
     public function test_no_answer_from_github_is_said_and_an_unpushed_leak_isnt_githubs(): void
@@ -119,14 +118,14 @@ class GitSecretsTest extends TestCase
         Http::fake(['github.com/*' => Http::response('', 503)]);
         $this->leak(pushed: false);
         file_put_contents("{$this->dir}/.env", 'API_TOKEN='.self::SECRET."\n");
-        $this->assertStringContainsString('committed on this computer, not pushed: API_TOKEN', $this->check()->message);
+        $this->assertStringContainsString('committed on this computer, not pushed: .env.swp, with API_TOKEN', $this->check()->message);
         Http::assertNothingSent();
 
         $this->git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-        $this->assertStringContainsString("Couldn't tell whether it is private", $this->check()->message);
+        $this->assertStringContainsString("couldn't tell whether it is private", $this->check()->message);
     }
 
-    public function test_a_tracked_copy_fails_and_missing_lines_can_be_fixed(): void
+    public function test_a_tracked_copy_fails(): void
     {
         Http::fake();
         file_put_contents("{$this->dir}/.env.save", 'x');
@@ -136,8 +135,6 @@ class GitSecretsTest extends TestCase
 
         $this->assertSame(Status::Fail, $result->status);
         $this->assertStringContainsString("git rm --cached '.env.save'", (string) $result->hint);
-        $this->assertStringContainsString('.gitignore lets copies of .env into git', $result->message);
-        $this->assertSame(['gitignore'], Fixes::of('git-secrets', $result));
     }
 
     public function test_copies_on_the_server_are_found_by_name(): void
@@ -158,7 +155,7 @@ class GitSecretsTest extends TestCase
         $result = $run();
         $this->assertSame(Status::Fail, $result->status);
         $this->assertEqualsCanonicalizing(['.env.swo', '#.env#', '.env.bak'], $result->details);
-        $this->assertSame(['env-copies'], Fixes::of('env-copies', $result));
+        $this->assertSame(['env-copies'], Fixes::of('leaked-credentials', $result));
 
         array_map('unlink', ["{$this->dir}/.env.swo", "{$this->dir}/#.env#", "{$this->dir}/.env.bak"]);
         $this->assertSame(Status::Ok, $run()->status);
