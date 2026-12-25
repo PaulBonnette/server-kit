@@ -110,7 +110,7 @@ class HealthCommand extends Command
     {
         $this->newLine();
         $this->line(sprintf(
-            '<options=bold>%s</> · %d server%s · %s · %.1fs',
+            '<options=bold>%s</> · %d server%s · %s · checked in %.1fs',
             $this->title, count($reports), count($reports) === 1 ? '' : 's', now()->format('Y-m-d H:i'), $seconds,
         ));
 
