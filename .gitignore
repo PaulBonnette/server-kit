@@ -4,3 +4,16 @@ composer.lock
 .phpunit.result.cache
 CLAUDE.md
 AGENTS.md
+
+# .env and the copies editors make of it: they hold its secrets
+.env
+.env.bak
+.env.old
+.env.backup
+.env.sw[a-z]
+..env.un~
+.env.save
+.env.save.[0-9]*
+.env~
+\#.env#
+..env.kate-swp

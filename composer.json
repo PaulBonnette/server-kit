@@ -46,7 +46,8 @@
         }
     },
     "scripts": {
-        "test": "phpunit"
+        "test": "phpunit",
+        "hooks": "git config core.hooksPath .githooks"
     },
     "config": {
         "sort-packages": true

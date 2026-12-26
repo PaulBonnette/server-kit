@@ -2,8 +2,18 @@
 
 Two kinds of tests:
 
-- **Unit tests** (`composer test`): every command and script, on this computer, without a server. CI runs them on every push.
+- **Unit tests** (`composer test`): every command and script, on this computer, without a server. `tests/parallel.sh` runs them many at a time. GitHub runs them on PHP 8.3 to 8.6 when asked, before a release: `gh workflow run tests`.
 - **The selftest** (`composer server selftest`): server-kit, start to finish, on a real brand-new server. Run it before a release, and after any change to setup or deploy.
+
+## Before a push
+
+Once on each computer where you work on server-kit itself:
+
+```bash
+composer hooks
+```
+
+From then on `git push` first makes sure that no `.env` or copy of it is in the commits on their way out, and that the unit tests pass on a clean copy of the pushed commit. A commit that passed isn't tested again. `git push --no-verify` skips it once.
 
 ## The selftest
 
