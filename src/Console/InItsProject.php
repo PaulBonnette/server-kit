@@ -25,7 +25,7 @@ trait InItsProject
 
         if (! is_file("{$folder}/vendor/paulbonnette/server-kit/composer.json")) {
             $this->components->warn("{$server->name} is {$project}'s server, but server-kit isn't installed in {$folder}, so this runs here: "
-                ."{$project}'s config/server-kit.php is not used. To use it: {$there}composer require paulbonnette/server-kit:dev-main");
+                ."{$project}'s config/server-kit.php is not used. To use it: {$there}composer require --dev paulbonnette/server-kit");
 
             return null;
         }

@@ -1,0 +1,22 @@
+# Changelog
+
+What changed in each version, and what to do about it. Versions follow [Semantic Versioning](https://semver.org): below 1.0, a new middle number (0.1 to 0.2) can rename or remove things, and a new last number (0.1.0 to 0.1.1) can't. `composer update` stays within the middle number.
+
+## 0.1.0 - 2026-12-26
+
+The first version. server-kit is still a work in progress: don't rely on it for servers you care about yet.
+
+**What it does**
+
+- **Sets up** Ubuntu 26.04 servers (Debian 13 on a Raspberry Pi) for Laravel behind Caddy or nginx, for Python on a Raspberry Pi, and as a backup vault: users, SSH, firewall, updates, fail2ban, certificates.
+- **Deploys** a project from git or a folder, once PHPStan, Pint and its tests pass, and goes back to the previous deploy when the site breaks and no migration ran.
+- **Checks** servers with `composer server health`: every problem in plain words, with the command that fixes it.
+- **The rest:** backups with test restores, visitor stats, broken links, a nightly sitemap, login alerts, software recipes, and a skill file for AI agents.
+
+**If you used `dev-main` before 0.1.0**
+
+- `composer server fix` is gone: `health` shows the command for each problem.
+- The check `leaks` is now `leaked-secrets`. The nightly sitemap job has a check of its own, `sitemap-job`.
+- No setting hides a check any more. Removed from `config/server-kit.php`: `checks.skip`, `security.fail2ban`, `security.unattended_upgrades`, `security.min_keys`, `app.scheduler`, `app.sitemap_package` and `standards.composer`. Say why a check may fail instead: `composer server excuse --check=NAME --reason="why"`.
+- A `SERVER_KIT_` name in `.env` that server-kit doesn't have stops every command, with the nearest right name.
+- To move from `dev-main`: `composer require --dev paulbonnette/server-kit`

@@ -315,8 +315,10 @@ The package isn't on Packagist yet. In your Laravel project's `composer.json`:
 ```
 
 ```bash
-composer require --dev paulbonnette/server-kit:dev-main
+composer require --dev paulbonnette/server-kit
 ```
+
+That takes the newest version, and `composer update` then brings fixes but no renamed or removed commands: see the [changelog](CHANGELOG.md).
 
 Allow the plugin when Composer asks: it adds `composer server`. You need `ssh` where you run it (on the host, not inside Sail).
 
@@ -488,6 +490,7 @@ You see all their servers there. To `deploy` or `setup` a Laravel project's serv
 ## More
 
 - [Reference](docs/REFERENCE.md): every `.env` setting, the Raspberry Pi, several apps on one server, nginx and switching web servers, software recipes, types and config, what health checks, safety.
+- [Changelog](CHANGELOG.md): what changed in each version, and what to do about it.
 - [Testing](TESTING.md): the unit tests and the selftest on a real server.
 
 Planned: a central project that checks every server on a schedule.
