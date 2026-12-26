@@ -170,10 +170,13 @@ Python projects are not checked.
 
 ```bash
 composer server hooks install    # status (the default), install or remove
+composer server hooks gitignore  # add the lines that keep .env and its copies out of git
 composer server check            # the same checks by hand, on your latest commit
 ```
 
 git runs the hook on your computer before it sends anything. PHPStan and Pint run on every branch, tests only for branches a server deploys (`main` and `master` when there is no server yet), so unfinished work can still be pushed elsewhere. With `ci`, tests are left to CI.
+
+Before all that, and also when tests are skipped, it stops a push that has `.env` or a copy of it (`.env.swp`, `.env.save`, `.env.bak`...) in any commit on its way out, even one deleted again later, or whose committed `.gitignore` would let one in. `deploy --commit-and-push` stops on such a file before it commits.
 
 `deploy` offers the hook when a project lacks it, and `health` warns. An existing pre-push hook of your own is never replaced: you're shown the line to add. git doesn't send hooks to GitHub, so each computer installs its own, and `git push --no-verify` skips it. The check at deploy is the one that counts.
 

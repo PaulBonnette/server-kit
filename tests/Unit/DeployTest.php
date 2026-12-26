@@ -414,6 +414,19 @@ class DeployTest extends TestCase
         $this->assertSame("?? new.txt\n", (string) shell_exec('git -C '.escapeshellarg($this->dir).' status --porcelain -- new.txt'));
     }
 
+    public function test_deploy_commit_stops_before_committing_a_copy_of_env(): void
+    {
+        $this->project();
+        file_put_contents("{$this->dir}/.env.swp", 'x');
+        ($this->gitIn)('add', '-f', '.env.swp');
+
+        $this->artisan('server:deploy', ['server-name' => 'test', '--commit-and-push' => true])
+            ->expectsQuestion('Choose', '2')   // Testing
+            ->expectsOutputToContain('Nothing was committed or pushed: a copy of .env')
+            ->expectsOutputToContain("git rm --cached '.env.swp'")
+            ->assertFailed();
+    }
+
     public function test_deploy_commit_commits_and_pushes_what_was_agreed_to(): void
     {
         $this->project();

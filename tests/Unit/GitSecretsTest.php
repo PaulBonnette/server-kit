@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\GitIgnore;
+use PaulBonnette\ServerKit\Deploy\PushGuard;
 use PaulBonnette\ServerKit\Health\Checks\EnvCopies;
 use PaulBonnette\ServerKit\Health\Checks\GitSecrets;
 use PaulBonnette\ServerKit\Health\Fixes;
@@ -123,6 +124,60 @@ class GitSecretsTest extends TestCase
 
         $this->git('update-ref', 'refs/remotes/origin/main', 'HEAD');
         $this->assertStringContainsString("couldn't tell whether it is private", $this->check()->message);
+    }
+
+    public function test_a_copy_in_a_commit_on_its_way_out_is_stopped_with_the_fix_that_works(): void
+    {
+        (new GitIgnore($this->dir))->add();
+        $this->git('add', '.gitignore');
+        $this->git('commit', '-qm', 'first');
+        $this->git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+        $this->assertNull(PushGuard::problem($this->dir, 'HEAD', 'origin'));
+        $first = trim($this->git('rev-parse', '--short', 'HEAD'));
+
+        // In the last commit: amend it.
+        file_put_contents("{$this->dir}/.env.swp", self::SECRET);
+        $this->git('add', '-f', '.env.swp');
+        $this->git('commit', '-qm', 'oops');
+        [$message, $fix] = PushGuard::problem($this->dir, 'HEAD', 'origin');
+        $this->assertStringContainsString('.env.swp (in commit '.trim($this->git('rev-parse', '--short', 'HEAD')).')', $message);
+        $this->assertStringContainsString('git commit --amend', $fix);
+
+        // Deleted by a later commit: still in the history.
+        $this->git('rm', '-q', '.env.swp');
+        $this->git('commit', '-qm', 'gone');
+        [, $fix] = PushGuard::problem($this->dir, 'HEAD', 'origin');
+        $this->assertStringStartsWith("git reset --soft {$first} && ", $fix);
+        (new Process(['bash', '-c', explode('  (', $fix)[0]], $this->dir))->mustRun();
+        $this->git('commit', '-qm', 'again', '--allow-empty');
+        $this->assertNull(PushGuard::problem($this->dir, 'HEAD', 'origin'), 'the fix works');
+
+        $this->assertSame(['a/.env.save', '.env', '#.env#'], PushGuard::copies(['a/.env.save', '.env', '.env.example', '#.env#', 'x.php']));
+    }
+
+    public function test_the_committed_gitignore_counts_not_the_one_in_the_folder(): void
+    {
+        $this->git('commit', '-qm', 'none', '--allow-empty');
+        (new GitIgnore($this->dir))->add();   // not committed
+        [$message, $fix] = PushGuard::problem($this->dir, 'HEAD', 'origin');
+        $this->assertStringContainsString('.env.save', $message);
+        $this->assertStringContainsString('composer server hooks gitignore', $fix);
+        $this->assertNull(PushGuard::problem($this->dir, 'HEAD', 'origin', false));
+
+        $this->git('add', '.gitignore');
+        $this->git('commit', '-qm', 'lines');
+        $this->assertNull(PushGuard::problem($this->dir, 'HEAD', 'origin'));
+
+        // A project in a folder of a bigger repository: the rules of the root count.
+        mkdir("{$this->dir}/app");
+        $this->assertNull(PushGuard::problem("{$this->dir}/app", 'HEAD', 'origin'));
+    }
+
+    public function test_hooks_gitignore_adds_the_lines(): void
+    {
+        config(['server-kit.project' => $this->dir]);
+        $this->artisan('server:hooks', ['action' => 'gitignore'])->expectsOutputToContain('Added to .gitignore: .env')->assertSuccessful();
+        $this->artisan('server:hooks', ['action' => 'gitignore'])->expectsOutputToContain('already keeps')->assertSuccessful();
     }
 
     public function test_a_tracked_copy_fails(): void

@@ -51,9 +51,17 @@ final class GitIgnore
             : [str_replace('[0-9]*', '1', $pattern)];
     }
 
-    /** The lines .gitignore needs. Only the project's own rules count: another computer doesn't have yours. @return list<string> */
-    public function missing(): array
+    /**
+     * The lines .gitignore needs. Only the project's own rules count: another computer doesn't have yours.
+     *
+     * @param  string|null  $commit  as it is in this commit; null: as it is in the folder now
+     * @return list<string>
+     */
+    public function missing(?string $commit = null): array
     {
+        if ($commit !== null) {
+            return $this->missingIn($commit);
+        }
         $samples = [];
         foreach (self::patterns() as $pattern) {
             foreach (self::samples($pattern) as $name) {
@@ -70,6 +78,82 @@ final class GitIgnore
             fn ($p) => str_starts_with($p, '#') ? '\\'.$p : $p,   // a line that starts with # is a comment
             array_diff_key($samples, array_flip($ignored)),
         )));
+    }
+
+    /** The .gitignore files of a commit, from the repository's root down to the project, asked in an empty repository. */
+    private function missingIn(string $commit): array
+    {
+        $prefix = trim($this->git(['rev-parse', '--show-prefix'])->getOutput(), "/\n");
+        $dir = sys_get_temp_dir().'/server-kit-ignore-'.bin2hex(random_bytes(6));
+        if (! @mkdir($prefix === '' ? $dir : "{$dir}/{$prefix}", 0700, true)) {
+            return [];
+        }
+        try {
+            $asked = new self($dir);
+            $asked->git(['init', '--quiet', '--template=']);
+            $at = '';
+            foreach (['', ...($prefix === '' ? [] : explode('/', $prefix))] as $folder) {
+                $at .= $folder === '' ? '' : "{$folder}/";
+                $file = $this->git(['cat-file', 'blob', "{$commit}:{$at}.gitignore"]);
+                if ($file->isSuccessful()) {
+                    file_put_contents("{$dir}/{$at}.gitignore", $file->getOutput());
+                }
+            }
+
+            return (new self($prefix === '' ? $dir : "{$dir}/{$prefix}"))->missing();
+        } finally {
+            (new Process(['rm', '-rf', $dir]))->run();
+        }
+    }
+
+    /**
+     * Files with secrets in the commits up to this one that the remote doesn't have, also those deleted again later.
+     *
+     * @return array<string, string> file => the (short) commit it is in
+     */
+    public function unpushed(string $commit, ?string $remote = null): array
+    {
+        $files = [];
+        foreach ($this->offending($commit, $remote) as [$in, $file]) {
+            $files[$file] = $in;
+        }
+
+        return $files;
+    }
+
+    /** Are they all in this one commit? */
+    public function onlyIn(string $commit, ?string $remote = null): bool
+    {
+        $short = trim($this->git(['rev-parse', '--short', $commit])->getOutput());
+
+        return array_filter($this->offending($commit, $remote), fn ($o) => $o[0] !== $short) === [];
+    }
+
+    /** The commit before the first of them, or null when that is the project's first. */
+    public function before(string $commit, ?string $remote = null): ?string
+    {
+        $all = $this->offending($commit, $remote);
+        $parent = $all === [] ? null : $this->git(['rev-parse', '--short', '--verify', '--quiet', $all[count($all) - 1][0].'^']);
+
+        return $parent !== null && $parent->isSuccessful() ? trim($parent->getOutput()) : null;
+    }
+
+    /** @return list<array{0: string, 1: string}> [short commit, file], newest first */
+    private function offending(string $commit, ?string $remote): array
+    {
+        $known = $remote !== null && in_array($remote, explode("\n", trim($this->git(['remote'])->getOutput())), true) ? "--remotes={$remote}" : '--remotes';
+        $log = $this->git(['-c', 'core.quotePath=false', 'log', $commit, '--not', $known, '--topo-order', '--no-renames', '--diff-filter=AM', '--name-only', '--relative', '--format=commit %h', '--', ...self::pathspecs()])->getOutput();
+        $found = [];
+        $in = '';
+        foreach (array_filter(explode("\n", $log)) as $line) {
+            if (preg_match('/^commit ([0-9a-f]+)$/', $line, $m)) {
+                $in = $m[1];
+            } else {
+                $found[] = [$in, $line];
+            }
+        }
+
+        return $found;
     }
 
     /** Add what is missing at the end of .gitignore. @return list<string>|null the lines added; null when it can't be written */

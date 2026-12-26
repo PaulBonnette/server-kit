@@ -50,6 +50,13 @@ class StandardsRealTest extends TestCase
 
     public function test_1_clean_code_arrives_and_the_missing_phpstan_setup_is_added(): void
     {
+        // Laravel's own .gitignore lets editors' copies of .env in: stopped, with the command that fixes it.
+        [$code, $printed] = self::push('main');
+        $this->assertSame(1, $code, $printed);
+        $this->assertStringContainsString('Nothing was pushed: the .gitignore you committed', $printed);
+        self::ok(['php', 'artisan', 'server:hooks', 'gitignore']);
+        self::commit('ignore copies of .env');
+
         [$code, $printed] = self::push('main');
 
         $this->assertSame(0, $code, $printed);

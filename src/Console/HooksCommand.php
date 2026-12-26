@@ -3,13 +3,14 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Deploy\GitIgnore;
 use PaulBonnette\ServerKit\Deploy\PrePushHook;
 use PaulBonnette\ServerKit\Project;
 
 /** The pre-push check in this project: show it, install it or remove it. */
 class HooksCommand extends Command
 {
-    protected $signature = 'server:hooks {action? : status (default), install or remove}';
+    protected $signature = 'server:hooks {action? : status (default), install, remove, or gitignore (add the lines that keep .env and its copies out of git)}';
 
     protected $description = 'Check PHPStan, Pint and tests before git push: show, install or remove';
 
@@ -35,8 +36,19 @@ class HooksCommand extends Command
 
             return self::SUCCESS;
         }
+        if ($action === 'gitignore') {
+            $added = (new GitIgnore(Project::path()))->add();
+            if ($added === null) {
+                $this->components->error("Couldn't write ".Project::path().'/.gitignore: check who owns it.');
+
+                return self::FAILURE;
+            }
+            $this->components->info($added === [] ? '.gitignore already keeps .env and its copies out of git.' : 'Added to .gitignore: '.implode(', ', $added).'. Now commit it.');
+
+            return self::SUCCESS;
+        }
         if ($action !== 'status') {
-            $this->components->error("{$action} isn't something hooks does: status, install or remove.");
+            $this->components->error("{$action} isn't something hooks does: status, install, remove or gitignore.");
 
             return self::FAILURE;
         }

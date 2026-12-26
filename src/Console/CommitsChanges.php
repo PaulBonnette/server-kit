@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Console;
 
+use PaulBonnette\ServerKit\Deploy\PushGuard;
 use PaulBonnette\ServerKit\Project;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
@@ -45,6 +46,21 @@ trait CommitsChanges
             $this->line('  <fg=green>✓</> nothing to commit or push');
 
             return true;
+        }
+
+        // Secrets can't be taken back once they are pushed: stop before anything is committed.
+        $copies = PushGuard::copies(array_keys(array_filter($changes, fn ($state) => ! str_contains($state, 'D'))));
+        if ($copies !== []) {
+            $this->components->error('Nothing was committed or pushed: a copy of .env, with its secrets, would go to your git remote: '.implode(', ', $copies));
+            $this->line('  <fg=cyan>→ Fix</>  git rm --cached '.implode(' ', array_map('escapeshellarg', $copies)).'  (takes it out of git; the file stays on this computer)');
+
+            return false;
+        }
+        if ($unpushed > 0 && ($problem = PushGuard::problem(Project::path(), 'HEAD', 'origin', false)) !== null) {
+            $this->components->error("Nothing was committed or pushed: {$problem[0]}");
+            $this->line("  <fg=cyan>→ Fix</>  {$problem[1]}");
+
+            return false;
         }
 
         $raw = fn (string $text) => $this->output->writeln($text, OutputInterface::OUTPUT_RAW);

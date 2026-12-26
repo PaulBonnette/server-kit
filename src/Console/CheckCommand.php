@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Deploy\PreDeployChecks;
+use PaulBonnette\ServerKit\Deploy\PushGuard;
 use PaulBonnette\ServerKit\Deploy\Standards;
 use PaulBonnette\ServerKit\Project;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
@@ -39,6 +40,20 @@ class CheckCommand extends Command
                 return self::FAILURE;
             }
             $pushed = [trim($head->getOutput()) => null];
+        }
+
+        // First, and also when the tests are skipped: secrets can't be taken back once they are pushed.
+        if ($this->option('push')) {
+            foreach ($pushed as $commit => $branches) {
+                $problem = PushGuard::problem($project, (string) $commit, (string) $this->argument('remote'), $branches !== []);
+                if ($problem !== null) {
+                    $this->newLine();
+                    $this->components->error("Nothing was pushed: {$problem[0]}");
+                    $this->line("  <fg=cyan>→ Fix</>  {$problem[1]}");
+
+                    return self::FAILURE;
+                }
+            }
         }
 
         // Set by deploy for the push it makes: 0 skips the check, 1 leaves out the tests.
