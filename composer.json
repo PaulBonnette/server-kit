@@ -49,6 +49,8 @@
     },
     "scripts": {
         "test": "phpunit",
+        "check": "tests/check.sh",
+        "format": "pint",
         "hooks": "git config core.hooksPath .githooks"
     },
     "config": {

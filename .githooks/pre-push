@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# git runs this before a push of server-kit itself: no .env or copy of it goes out, and the unit tests pass on the
-# commit that is pushed. Switch it on, once on each computer: composer hooks. Skip it once: git push --no-verify
+# git runs this before a push of server-kit itself: no .env or copy of it goes out, and PHPStan, Pint and the
+# unit tests pass on the commit that is pushed. Switch it on, once on each computer: composer hooks. Skip it once: git push --no-verify
 remote=$1
 lines=$(cat)
 unset $(git rev-parse --local-env-vars)
@@ -27,14 +27,14 @@ done <<< "$lines"
 for commit in $(printf '%s\n' "${commits[@]}" | sort -u); do
   short=${commit:0:7}
   if grep -qsx "$commit" "$passed"; then echo "  ✓ $short passed before"; continue; fi
-  echo "  … testing $short before it is pushed (about half a minute)"
+  echo "  … checking $short before it is pushed (about half a minute)"
   # A clean copy of the commit: what isn't committed doesn't count. vendor is copied, since a link would load src from here.
   copy=$(mktemp -d) || exit 1
   trap 'rm -rf "$copy"' EXIT
   git clone -q --no-checkout . "$copy/kit" && git -C "$copy/kit" checkout -q --detach "$commit" && cp -r vendor "$copy/kit/vendor" || stop "couldn't make a copy of $short to test."
-  [ -f "$copy/kit/tests/parallel.sh" ] || stop "$short has no tests/parallel.sh: it is from before this hook. Skip the check once: git push --no-verify"
-  result=$(bash "$copy/kit/tests/parallel.sh" 2>&1) || { printf '%s\n' "$result" >&2; stop "the tests fail on $short."; }
-  echo "  ✓ $short: $result"
+  [ -f "$copy/kit/tests/check.sh" ] || stop "$short has no tests/check.sh: it is from before this hook. Skip the check once: git push --no-verify"
+  result=$(bash "$copy/kit/tests/check.sh" 2>&1) || { printf '%s\n' "$result" >&2; stop "$short doesn't pass, see above."; }
+  printf '%s\n' "$result" | sed 's/^/  /'
   echo "$commit" >> "$passed"
   rm -rf "$copy"
 done
