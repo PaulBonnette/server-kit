@@ -77,7 +77,7 @@ class ProbesTest extends TestCase
 
         Http::fake(['https://example.com/' => Http::response('<a href="/old-post">Old</a>'), '*' => Http::response('', 404)]);
         $result = (new Checks\BrokenLinks)->evaluate($this->site(), $out);
-        $this->assertSame(Status::Warn, $result->status);
+        $this->assertSame(Status::Fail, $result->status);
         $this->assertSame('/old-post (on /)', $result->message);
 
         Http::swap(new \Illuminate\Http\Client\Factory);

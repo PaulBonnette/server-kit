@@ -48,10 +48,10 @@ composer server probes website --evil=/api/config   # put one on the attack list
 server-kit has a list of addresses attackers ask every site for (`/.env`, `/.git`, `/phpinfo.php`, `/telescope`...; anything below one counts too). `health` asks your site for each and fails if one is served, or was in the last day (**leaks**). `stats --trend` shows the attempts by week.
 
 - **You decide what joins the list.** A missing address isn't an attack by itself, so `probes` shows the ones not on it, those asked by a known attacker first. Your answers go into `config/server-kit-probes.json` (`{"/api/config": "evil"}`): commit it.
-- **A broken link is one your page really has.** Scanners claim to come from your pages, so `broken-links` reads the page and warns only when the link is there. A link made by a JavaScript file isn't seen; it turns up in `probes` instead.
+- **A broken link is one your page really has.** Scanners claim to come from your pages, so `broken-links` reads the page and fails only when the link is there. A link made by a JavaScript file isn't seen; it turns up in `probes` instead.
 - **One may stay broken.** `composer server links website --allow=/old-post`: `health` and `links` no longer report it (`--disallow` takes that back). Kept in `config/server-kit-links.json`: commit it.
 - The daily counts use the list setup put on the server: after a change, `composer server setup website --no-upgrade`. Days already counted stay as they are. No visitor's address is kept or shown.
-- Caddy only, like `stats`. On nginx, `leaks` still checks the list.
+- Caddy only, like `stats`. On nginx, `leaks` still checks the list, and `broken-links` knows what the nightly sitemap job found.
 
 ## Servers in .env
 
@@ -545,15 +545,20 @@ composer server sitemap website
 
 Gives a Laravel site a sitemap that stays up to date, with [spatie/laravel-sitemap](https://github.com/spatie/laravel-sitemap) (PHP 8.4 and up). The first time it changes the project on this computer, after showing what and asking: the package, a command (`app/Console/Commands/GenerateSitemap.php`), its schedule (every night at 03:00, in `routes/console.php`), and a line in `.gitignore` and `public/robots.txt`. Deploy that, and run it again to make the first sitemap right away.
 
-The command visits the site at `APP_URL` and lists the pages it finds links to. Redirects, downloads, broken pages and pages with `noindex` are left out. If the site doesn't answer, the old sitemap stays. The command is the project's own: change `belongs()` to leave out more.
+The command visits the site at `APP_URL` and lists the pages it finds links to. Redirects, downloads, broken pages, private ones (`/login`, `/admin`...) and pages with `noindex` are left out. If the site doesn't answer, the old sitemap stays. The links it finds broken go into `storage/app/broken-links.json`, for `health`. The command is the project's own: change `belongs()` to leave out more.
 
-The `sitemap` health check warns when:
+`health` has two checks for this, each ✓ or ✗:
 
-- the package isn't installed, or no sitemap was made yet
-- the sitemap is over a week old, so the nightly job doesn't run (`'sitemap_days'`)
-- `/sitemap.xml` doesn't answer, `robots.txt` doesn't name it or shuts every search engine out, or it lists `/up` (Laravel's health page)
+**`sitemap`** fails when:
 
-**A site that makes its own sitemap** turns the first two off in `config/server-kit.php`:
+- there is no sitemap, no job in Laravel's schedule makes it, or it is over a week old, so the job doesn't run (`'sitemap_days'`)
+- it lists addresses on another domain (a wrong `APP_URL`), the same one twice, private pages, `/up` (Laravel's health page), pages `robots.txt` shuts out, or more than 50000
+
+It warns (!) when the site has a sitemap but not the package, and when `robots.txt` is missing, doesn't name the sitemap or shuts every search engine out.
+
+**`broken-links`** fails when a page of the site links to an address on it that doesn't work. It knows from the nightly job, which visits every page it can reach, and from visitors who ran into one in the last day (Caddy only). Each is tried again first, so a repair shows at once. A page that needs a login isn't broken. `composer server links website` looks at everything now, pictures and scripts too.
+
+**A site that makes its own sitemap** turns the package off in `config/server-kit.php`; the job and the age are then not checked, and `broken-links` only knows what visitors ran into:
 
 ```php
 'app' => ['sitemap_package' => false],

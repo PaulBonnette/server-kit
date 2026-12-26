@@ -148,26 +148,46 @@ final class SitemapSetup
 
         namespace App\Console\Commands;
 
+        use GuzzleHttp\Exception\RequestException;
         use Illuminate\Console\Command;
+        use Illuminate\Support\Facades\Http;
+        use Spatie\Crawler\Crawler;
+        use Spatie\Crawler\CrawlProgress;
         use Spatie\Crawler\CrawlResponse;
         use Spatie\Sitemap\SitemapGenerator;
         use Spatie\Sitemap\Tags\Url;
+        use Throwable;
 
         /**
-         * Makes public/sitemap.xml by visiting the site (APP_URL) and following its links. It runs every night
-         * (routes/console.php). Added by composer server sitemap, and yours to change: leave pages out in belongs().
+         * Makes public/sitemap.xml by visiting the site (APP_URL) and following its links, and saves the links that are
+         * broken in storage/app/broken-links.json, for composer server health. It runs every night (routes/console.php).
+         * Added by composer server sitemap, and yours to change: leave pages out in belongs().
          */
         class GenerateSitemap extends Command
         {
             protected $signature = 'sitemap:generate';
 
-            protected $description = 'Make public/sitemap.xml from the pages the site links to';
+            protected $description = 'Make public/sitemap.xml from the pages the site links to, and note its broken links';
 
             public function handle(): int
             {
                 $site = (string) config('app.url');
+                $visited = 0;
+                $failed = [];   // address => the page that links to it
+                // An error is then always reported below, also when the error page says noindex.
+                config(['sitemap.guzzle_options.http_errors' => true]);
+
                 $sitemap = SitemapGenerator::create($site)
-                    ->hasCrawled(fn (Url $url, ?CrawlResponse $page = null) => $this->belongs($page) ? $url : null)
+                    ->configureCrawler(function (Crawler $crawler) use (&$failed): void {
+                        $crawler->onFailed(function (string $url, RequestException $why, CrawlProgress $progress, ?string $page = null) use (&$failed): void {
+                            $failed[$url] = $page;
+                        });
+                    })
+                    ->hasCrawled(function (Url $url, ?CrawlResponse $page = null) use (&$visited): ?Url {
+                        $visited++;
+
+                        return $this->belongs($url->url, $page) ? $url : null;
+                    })
                     ->getSitemap();
                 $pages = count($sitemap->getTags());
                 if ($pages === 0) {
@@ -177,20 +197,50 @@ final class SitemapSetup
                 }
 
                 $sitemap->writeToFile(public_path('sitemap.xml'));
-                $this->info("public/sitemap.xml lists {$pages} ".($pages === 1 ? 'page' : 'pages').'.');
+                $broken = $this->broken($site, $failed);
+                file_put_contents(storage_path('app/broken-links.json'), json_encode(['checked' => time(), 'pages' => $visited, 'broken' => $broken], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
+                $this->info("public/sitemap.xml lists {$pages} ".($pages === 1 ? 'page' : 'pages').'; broken links: '.(count($broken) ?: 'none').'.');
 
                 return self::SUCCESS;
             }
 
-            /** Pages that work, except redirects, downloads and those that ask search engines to stay away (noindex). */
-            private function belongs(?CrawlResponse $page): bool
+            /** Pages that work, except redirects, downloads, private ones and those that ask search engines to stay away (noindex). */
+            private function belongs(string $url, ?CrawlResponse $page): bool
             {
                 return $page !== null
                     && $page->status() === 200
                     && ! $page->wasRedirected()
+                    && preg_match('~^/(up|login|logout|admin|dashboard|forgot-password|reset-password|horizon|telescope|pulse|nova)(/|$)~', (string) parse_url($url, PHP_URL_PATH)) !== 1
                     && str_contains((string) $page->header('Content-Type'), 'text/html')
                     && ! str_contains((string) $page->header('X-Robots-Tag'), 'noindex')
                     && preg_match('/<meta[^>]+name=["\']robots["\'][^>]*noindex/i', $page->body()) !== 1;
+            }
+
+            /**
+             * The site's own addresses that still fail when asked again: one slow answer is no broken link, and neither
+             * is a page that only needs a login (401, 403) or asks to slow down (429).
+             *
+             * @param  array<string, ?string>  $failed
+             * @return list<array{url: string, status: int, page: ?string}>
+             */
+            private function broken(string $site, array $failed): array
+            {
+                $broken = [];
+                foreach (array_slice($failed, 0, 200, true) as $url => $page) {
+                    if (parse_url($url, PHP_URL_HOST) !== parse_url($site, PHP_URL_HOST)) {
+                        continue;
+                    }
+                    try {
+                        $status = Http::timeout(10)->get($url)->status();
+                    } catch (Throwable) {
+                        $status = 0;   // no answer
+                    }
+                    if ($status === 0 || ($status >= 400 && ! in_array($status, [401, 403, 429], true))) {
+                        $broken[] = ['url' => $url, 'status' => $status, 'page' => $page];
+                    }
+                }
+
+                return $broken;
             }
         }
 

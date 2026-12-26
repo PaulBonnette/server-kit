@@ -88,7 +88,7 @@ class WebChecksTest extends TestCase
         foreach (['https://example.com/up', 'https://example.com/up/', '<![CDATA[https://example.com/up]]>'] as $url) {
             $sitemap = "<url><loc>{$url}</loc></url>";
             $result = (new Checks\Sitemap)->evaluate($this->site(), null);
-            $this->assertSame(Status::Warn, $result->status, $url);
+            $this->assertSame(Status::Fail, $result->status, $url);
             $this->assertStringContainsString('the sitemap lists /up', $result->message);
             $this->assertStringContainsString('generated::', (string) $result->hint);
         }
@@ -116,7 +116,7 @@ class WebChecksTest extends TestCase
         $this->assertSame([Status::Ok, 'sitemap lists 1 page, made 6 days ago, robots.txt points to it'], array_slice($says('yes', 7 * $day - 1), 0, 2));
 
         [$status, $message, $hint] = $says('yes', 9 * $day);
-        $this->assertSame([Status::Warn, "the sitemap is 9 days old: its nightly job doesn't run, or fails"], [$status, $message]);
+        $this->assertSame([Status::Fail, "the sitemap is 9 days old: its nightly job doesn't run, or fails"], [$status, $message]);
         $this->assertStringContainsString('composer server sitemap web', $hint);
         $this->assertStringContainsString('schedule:list', $hint);
         $this->assertSame(Status::Ok, $says('yes', 9 * $day, ['app.sitemap_days' => 30])[0]);
@@ -136,10 +136,11 @@ class WebChecksTest extends TestCase
     /** What it asks the server, run for real against a pretend app. */
     public function test_the_sitemap_check_reads_the_package_and_the_age_on_the_server(): void
     {
+        Http::fake(['*' => Http::response('<urlset><url><loc>https://example.com/</loc></url></urlset>')]);
         $server = $this->server(['url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git']);
         $dir = sys_get_temp_dir().'/sk-sitemap-'.bin2hex(random_bytes(4));
         $ask = function () use ($server, $dir): array {
-            $p = new Process(['bash', '-c', 'asroot() { "$@"; }; '.str_replace((string) $server->path, $dir, (string) (new Checks\Sitemap)->command($server))]);
+            $p = new Process(['bash', '-c', 'asroot() { "$@"; }; sudo() { shift 3; "$@"; }; '.str_replace((string) $server->path, $dir, (string) (new Checks\Sitemap)->command($server))]);
             $p->run();
 
             return (new Output($p->getOutput()))->pairs();
@@ -152,6 +153,14 @@ class WebChecksTest extends TestCase
             mkdir("{$dir}/current/vendor/spatie/laravel-sitemap", 0755, true);
             touch("{$dir}/current/public/sitemap.xml", 1_700_000_000);
             $this->assertSame(['yes', '1700000000'], [$ask()['sitemap_package'], $ask()['sitemap_made']]);
+            $this->assertArrayNotHasKey('sitemap_job', $ask(), 'Laravel said nothing: not known');
+            file_put_contents("{$dir}/current/artisan", '<?php echo "0 3 * * *  php artisan sitemap:generate\n";');
+            $this->assertSame('yes', $ask()['sitemap_job']);
+            file_put_contents("{$dir}/current/artisan", '<?php echo "INFO  No scheduled tasks have been defined.\n";');
+            $this->assertSame('no', $ask()['sitemap_job']);
+            $answer = (new Checks\Sitemap)->evaluate($server, new Output("sitemap_package=yes\nsitemap_made=1\nsitemap_now=2\nsitemap_job=no"));
+            $this->assertSame(Status::Fail, $answer->status);
+            $this->assertStringContainsString('no job makes the sitemap', $answer->message);
         } finally {
             exec('rm -rf '.escapeshellarg($dir));
         }
@@ -164,7 +173,7 @@ class WebChecksTest extends TestCase
             'example.com/sitemap.xml' => Http::response('Not found', 404),
         ]);
         $result = (new Checks\Sitemap)->evaluate($this->site(), null);
-        $this->assertSame(Status::Warn, $result->status);
+        $this->assertSame(Status::Fail, $result->status);
         $this->assertStringContainsString('no sitemap: /sitemap.xml answered 404', $result->message);
         $this->assertStringContainsString('shuts every search engine out', $result->message);
         $this->assertStringContainsString('Run: composer server sitemap web  (adds spatie/laravel-sitemap', (string) $result->hint);
@@ -189,10 +198,10 @@ class WebChecksTest extends TestCase
         $result = $check->evaluate($this->site(), new Output('total=3011'));
         $this->assertSame([Status::Ok, 'none'], [$result->status, $result->message]);
 
-        Http::fake(['https://example.com/blog' => Http::response('<a href="/blog/old-post">Old</a>')]);
+        Http::fake(['https://example.com/blog' => Http::response('<a href="/blog/old-post">Old</a>'), '*' => Http::response('', 404)]);
         $broken = new Output("total=50\nbroken 2 /blog/old-post /blog\nbroken 1 /made-up /blog");
         $result = $check->evaluate($this->site(), $broken);
-        $this->assertSame([Status::Warn, '/blog/old-post (on /blog)'], [$result->status, $result->message]);
+        $this->assertSame([Status::Fail, '/blog/old-post (on /blog)'], [$result->status, $result->message]);
         $this->assertStringContainsString('composer server links web --allow=/blog/old-post', (string) $result->hint);
 
         // Allowed: kept in the project, and quiet from then on, until taken back.
@@ -200,7 +209,7 @@ class WebChecksTest extends TestCase
         $this->assertSame(['allowed' => ['/blog/old-post']], json_decode((string) file_get_contents("{$dir}/config/server-kit-links.json"), true));
         $this->assertSame('none', $check->evaluate($this->site(), $broken)->message);
         $this->artisan('server:links', ['servers' => ['web'], '--disallow' => ['/blog/old-post']])->assertSuccessful();
-        $this->assertSame(Status::Warn, $check->evaluate($this->site(), $broken)->status);
+        $this->assertSame(Status::Fail, $check->evaluate($this->site(), $broken)->status);
 
         $this->assertSame(Status::Skip, $check->evaluate($this->site(), new Output('log=none'))->status);
         exec('rm -rf '.escapeshellarg($dir));
@@ -236,6 +245,80 @@ class WebChecksTest extends TestCase
     }
 
     /** The script itself, on a small access log in Caddy's JSON format. */
+    /** The list sitemap:generate leaves, read on the server and checked again before anything is reported. */
+    public function test_broken_links_reports_what_the_nightly_job_found_until_it_is_repaired(): void
+    {
+        $dir = sys_get_temp_dir().'/sk-nightly-'.bin2hex(random_bytes(4));
+        mkdir("{$dir}/storage/app", 0755, true);
+        $list = fn (int $age) => file_put_contents("{$dir}/storage/app/broken-links.json", json_encode(['checked' => time() - $age, 'pages' => 103, 'broken' => [
+            ['url' => 'https://example.com/gone?x=1', 'status' => 404, 'page' => 'https://example.com/blog'],
+            ['url' => 'https://example.com/repaired', 'status' => 404, 'page' => 'https://example.com/blog'],
+            ['url' => 'https://example.com/unlinked', 'status' => 500, 'page' => 'https://example.com/blog'],
+            ['url' => "https://example.com/a;b\e[31m<fg=red>", 'status' => 0, 'page' => 'https://example.com/members'],
+        ]]));
+        $server = $this->server(['url' => 'https://example.com', 'path' => $dir], ['app.web_server' => 'nginx']);
+        $check = new Checks\BrokenLinks;
+        $run = function () use ($check, $server): \PaulBonnette\ServerKit\Health\Result {
+            $script = new Process(['bash', '-c', "asroot() { \"\$@\"; }\n".str_replace(escapeshellarg('/var/log/caddy/access.log'), '/nowhere', (string) $check->command($server))]);
+            $script->run();
+
+            return $check->evaluate($server, new Output($script->getOutput()));
+        };
+        $this->assertSame(Status::Skip, $run()->status, 'no list and no log');
+
+        Http::fake([
+            'example.com/blog' => Http::response('<a href="/gone?x=1">a</a><a href="/repaired">b</a>'),
+            'example.com/repaired' => Http::response('', 301, ['Location' => '/blog']),
+            'example.com/members' => Http::response('', 302, ['Location' => '/login']),
+            '*' => Http::response('', 404),
+        ]);
+        $list(5 * 3600);
+        $result = $run();
+        $this->assertSame(Status::Fail, $result->status);
+        $this->assertSame(['/gone?x=1 (on /blog)', '/a;b_[31m%3Cfg=red%3E (on /members)'], $result->details);
+        $this->assertStringEndsWith('--allow=/gone', (string) $result->hint);
+        $this->assertSame($result->message, $run()->message, 'the same answer every time');
+
+        // Repaired: it shows at once, without waiting for the next night.
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(['*' => Http::response('', 200)]);
+        $result = $run();
+        $this->assertSame([Status::Ok, 'none (103 pages visited 5h ago)'], [$result->status, $result->message]);
+
+        $list(8 * 86400);
+        $this->assertSame(Status::Skip, $run()->status, 'too old to go by');
+        exec('rm -rf '.escapeshellarg($dir));
+    }
+
+    public function test_the_addresses_in_the_sitemap_are_checked_without_opening_them(): void
+    {
+        $says = function (array $urls, string $robots = "User-agent: *\nDisallow:\n"): \PaulBonnette\ServerKit\Health\Result {
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::fake([
+                'example.com/robots.txt' => Http::response($robots."Sitemap: https://example.com/sitemap.xml\n"),
+                'example.com/sitemap.xml' => Http::response('<urlset>'.implode('', array_map(fn ($u) => "<url><loc>{$u}</loc></url>", $urls)).'</urlset>'),
+            ]);
+            $result = (new Checks\Sitemap)->evaluate($this->site(), null);
+            Http::assertSentCount(2);
+
+            return $result;
+        };
+        $home = 'https://example.com/';
+        $this->assertSame(Status::Ok, $says([$home, 'https://example.com', 'https://EXAMPLE.com/uploads', 'https://example.com/administration'])->status);
+        foreach ([
+            'not on https://example.com: http://example.com/a, https://example.com.evil.test/' => [[$home, 'http://example.com/a', 'https://example.com.evil.test/']],
+            'the same address twice: /a' => [[$home, 'https://example.com/a', 'https://example.com/a']],
+            'private pages: /login, /admin/users' => [[$home, 'https://example.com/login', 'https://example.com/admin/users']],
+            'tells search engines to skip: /drafts/x, /a.pdf' => [[$home, 'https://example.com/drafts/x', 'https://example.com/drafts/open', 'https://example.com/a.pdf'],
+                "User-agent: Other\nDisallow: /\n\nUser-agent: *\nDisallow: /drafts/\nAllow: /drafts/open\nDisallow: /*.pdf$\n"],
+        ] as $message => $given) {
+            $result = $says(...$given);
+            $this->assertSame(Status::Fail, $result->status, $message);
+            $this->assertStringEndsWith($message, $result->message);
+            $this->assertNotNull($result->hint);
+        }
+    }
+
     public function test_broken_links_reads_caddys_log(): void
     {
         if ((new Process(['python3', '--version']))->run() !== 0) {

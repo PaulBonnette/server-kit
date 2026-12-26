@@ -99,7 +99,7 @@ class SelftestCommand extends Command
         'http' => ['ok', 'warn', 'fail', 'skip'],
         'leaks' => ['ok', 'warn', 'fail', 'skip'],
         'sitemap' => ['ok', 'warn', 'fail', 'skip'],
-        'broken-links' => ['ok', 'warn', 'skip'],
+        'broken-links' => ['ok', 'warn', 'fail', 'skip'],
         'certificate' => ['ok', 'warn', 'fail', 'skip'],
     ];
 
@@ -114,8 +114,8 @@ class SelftestCommand extends Command
         'leaks' => ['ok', 'warn'],   // the test project's git
         'firewall' => ['ok', 'warn'],
         'access' => ['ok', 'warn'],
-        'sitemap' => ['ok', 'warn'],    // the test app has no sitemap
-        'broken-links' => ['ok', 'warn', 'skip'],
+        'sitemap' => ['ok', 'warn', 'fail'],    // the test app has no sitemap
+        'broken-links' => ['ok', 'skip'],
     ];
 
     private string $dir;

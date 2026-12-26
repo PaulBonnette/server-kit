@@ -46,6 +46,33 @@ final class PageLinks
         return array_map(fn (array $pair) => isset($bodies[$pair[1]]) ? self::has($bodies[$pair[1]], $site.$pair[1], $pair[0]) : null, $pairs);
     }
 
+    /**
+     * Which of these addresses on the site answer now: repaired, or redirected. A page that only needs a login (401, 403)
+     * or asks to slow down (429) isn't broken either. Those past the first 50 aren't asked for.
+     *
+     * @param  list<string>  $addresses  as paths
+     * @return list<string>
+     */
+    public static function working(Server $server, array $addresses): array
+    {
+        $site = rtrim((string) $server->url, '/');
+        $works = [];
+        foreach (array_chunk(array_slice($addresses, 0, 50), 5) as $batch) {
+            $answers = Http::pool(fn (Pool $pool) => array_map(
+                fn (string $address) => BasicAuth::apply($pool->as($address), $server)->withUserAgent(Crawler::AGENT)->timeout(10)->withoutRedirecting()->get($site.$address),
+                $batch,
+            ));
+            foreach ($batch as $address) {
+                $answer = $answers[$address] ?? null;
+                if ($answer instanceof Response && ($answer->status() < 400 || in_array($answer->status(), [401, 403, 429], true))) {
+                    $works[] = $address;
+                }
+            }
+        }
+
+        return $works;
+    }
+
     /** Is $path linked in this page: a link, picture or script, or its address written in the page's own JavaScript? */
     public static function has(string $html, string $pageUrl, string $path): bool
     {
