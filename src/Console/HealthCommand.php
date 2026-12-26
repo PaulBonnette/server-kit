@@ -84,14 +84,14 @@ class HealthCommand extends Command
     private function lastLine(array $reports): string
     {
         [$failed, $warned] = self::totals($reports);
-        $tip = fn (string $only) => $this->option('warn') ? '' : "  <fg=gray>(--warn shows only {$only})</>";
         if ($failed === '' && $warned === '') {
-            return '<fg=green>No failures, no warnings.</>'.$tip('warnings and failures');
+            return '<fg=green>No failures, no warnings.</>';
         }
         $one = in_array($failed.$warned, ['1 failure.', '1 warning.'], true);
+        $tip = $this->option('warn') ? '' : '  <fg=gray>(--warn shows only '.($one ? 'this' : 'these').')</>';
         $said = array_filter([$failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
 
-        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.$tip($one ? 'this' : 'these');
+        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.$tip;
     }
 
     /**

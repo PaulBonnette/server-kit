@@ -45,7 +45,7 @@ class HealthSummaryTest extends TestCase
     public function test_a_healthy_report_and_warn(): void
     {
         $this->assertSame('1 failure.  → Follow the advice above to fix it', $this->said(['web' => $this->report(['a' => Result::fail('x')])], ['--warn' => true]));
-        $this->assertSame('No failures, no warnings.  (--warn shows only warnings and failures)', $this->said(['web' => $this->report(['a' => Result::ok('fine')])]));
+        $this->assertSame('No failures, no warnings.', $this->said(['web' => $this->report(['a' => Result::ok('fine')])]));
     }
 
     public function test_a_problem_shows_its_fix_as_an_arrow_row_under_the_check_name(): void
