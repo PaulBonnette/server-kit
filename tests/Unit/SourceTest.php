@@ -318,7 +318,7 @@ class SourceTest extends TestCase
             [$code, $out] = $run();
             $this->assertSame(1, $code);
             $this->assertStringContainsString("oldname=old\n", $out);
-            $this->assertStringContainsString('composer server rename old blog', $out);
+            $this->assertStringContainsString('composer server rename --old=old --new=blog', $out);
             $this->assertStringNotContainsString('sudo rm', $out);
             unlink("{$etc}/caddy/sites/old.caddy");
 

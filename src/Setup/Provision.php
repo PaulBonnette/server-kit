@@ -1622,7 +1622,7 @@ final class Provision
         taken() {
           if grep -qF -e "root * $mine/public" -e "root * $mine/current/public" -e "root $mine/public;" -e "root $mine/current/public;" "$other"; then
             echo "oldname=$name"
-            echo "error=$shown is this same app, called '$name' on the server and '$me' in .env. Give it the new name there too: composer server rename $name $me  (the database and files stay; or change SERVER_KIT_n_ALIAS in .env back to $name)"
+            echo "error=$shown is this same app, called '$name' on the server and '$me' in .env. Give it the new name there too: composer server rename --old=$name --new=$me  (the database and files stay; or change SERVER_KIT_n_ALIAS in .env back to $name)"
           else
             echo "error=$shown is already served by '$name' on this server ($other). If you changed SERVER_KIT_n_ALIAS in .env, change it back to $name. To drop the old site instead: composer server run --server=$me -- sudo rm $other  (removes only its web server settings, not its files or database; then run this again)"
           fi

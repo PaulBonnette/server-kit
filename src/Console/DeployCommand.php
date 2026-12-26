@@ -92,7 +92,7 @@ class DeployCommand extends Command
         $this->reachWarning = Provision::reachProblem($server);   // again: the domain may have been given just now
         if ($server->app === 'laravel' && ($problem = Server::aliasProblem($server->name)) !== null) {
             // The alias names the app's database and its user.
-            $this->components->error("{$problem} Rename the server first: composer server rename {$server->name} NEW");
+            $this->components->error("{$problem} Rename the server first: composer server rename --old={$server->name} --new=NAME");
 
             return self::FAILURE;
         }

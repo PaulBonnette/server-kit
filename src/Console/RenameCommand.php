@@ -35,10 +35,10 @@ class RenameCommand extends Command
         $old = $this->option('old') ?? array_shift($names);
         $new = $this->option('new') ?? array_shift($names);
         if ($names !== []) {
-            return $this->stop('Too many names. Use: composer server rename OLD NEW');
+            return $this->stop('Too many names. Use: composer server rename --old=NAME --new=NAME');
         }
         if (($old === null || $new === null) && ! $this->input->isInteractive()) {
-            return $this->stop('Say both names: composer server rename OLD NEW');
+            return $this->stop('Say both names: composer server rename --old=NAME --new=NAME');
         }
         $old ??= $this->ask('Which server? Its name now ('.implode(', ', array_keys($servers->all())).')');
         $new ??= $this->ask("New name for {$old} (lowercase letters and digits)");
@@ -63,7 +63,7 @@ class RenameCommand extends Command
         }
         $envOnly = (bool) $this->option('env-only');
         if (! $envOnly && ($problem = Rename::problem($server)) !== null) {
-            return $this->stop("{$problem} Not set up yet? Then only .env has the name: composer server rename {$old} {$new} --env-only");
+            return $this->stop("{$problem} Not set up yet? Then only .env has the name: composer server rename --old={$old} --new={$new} --env-only");
         }
         $senders = array_keys(array_filter($all, fn (Server $s) => $s->setting('backup_to') === $old));
         if ($senders !== []) {
@@ -94,7 +94,7 @@ class RenameCommand extends Command
         // The server first: when that fails, it puts itself back and .env still has the name that is right.
         if (! $envOnly && ! $this->onServer($ssh, $server, $old, $new)) {
             $this->line($finish ? "  .env still says {$new}." : "  .env wasn't changed: it is still called {$old}.");
-            $this->line("  <fg=cyan>→ Fix</>  composer server rename {$old} {$new} --env-only  (only if the server isn't set up yet, or is gone)");
+            $this->line("  <fg=cyan>→ Fix</>  composer server rename --old={$old} --new={$new} --env-only  (only if the server isn't set up yet, or is gone)");
 
             return self::FAILURE;
         }

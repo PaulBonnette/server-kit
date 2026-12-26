@@ -199,7 +199,8 @@ class RenameTest extends TestCase
         $this->assertSame('portfolio', $this->alias());
 
         $this->env();
-        $this->artisan('server:rename', ['old-name' => 'website', '--no-interaction' => true])->assertFailed();
+        $this->artisan('server:rename', ['old-name' => 'website', '--no-interaction' => true])
+            ->expectsOutputToContain('--old=NAME --new=NAME')->assertFailed();
         $this->artisan('server:rename', ['old-name' => 'website', 'new-name' => 'shop', '--new' => 'portfolio', '--yes' => true])->assertFailed();
         $this->assertSame('website', $this->alias());
     }
