@@ -80,6 +80,26 @@ class HealthSummaryTest extends TestCase
         return (new \ReflectionMethod(HealthCommand::class, 'subject'))->invoke(null, $this->server($entry + ['source' => 'git@github.com:you/shop.git']));
     }
 
+    public function test_a_group_is_named_once(): void
+    {
+        $groups = function (array $results, array $groups, array $options = []): array {
+            $command = new HealthCommand;
+            $out = new BufferedOutput;
+            $command->setLaravel($this->app);
+            $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
+            $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('warn'), new InputOption('details'), new InputOption('list')])));
+            $report = new ServerReport($this->server([]), true, null, $results, [], 0.1, $groups);
+            (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 0.1);
+            preg_match_all('/^  ([a-z]+)$/m', $out->fetch(), $m);
+
+            return $m[1];
+        };
+        $ok = Result::ok('x');
+        $this->assertSame(['check', 'system', 'app'], $groups(['names' => Result::fail('x'), 'os' => $ok, 'disk' => $ok, 'env' => $ok], ['names' => 'check', 'os' => 'system', 'disk' => 'system', 'env' => 'app']));
+        $this->assertSame(['check', 'system'], $groups(['names' => Result::fail('x')], ['names' => 'check']));
+        $this->assertSame(['app'], $groups(['os' => $ok, 'env' => Result::warn('x')], ['os' => 'system', 'env' => 'app'], ['--warn' => true]));
+    }
+
     public function test_a_healthy_report_and_warn(): void
     {
         $this->assertSame('1 failure.  → Follow the advice above to fix it, or: composer server excuse --server=web --check=a', $this->said(['web' => $this->report(['a' => Result::fail('x')])], ['--warn' => true]));
@@ -111,9 +131,16 @@ class HealthSummaryTest extends TestCase
         $this->assertSame(1, count(preg_grep('/1 failure/', $lines)), 'the count is said once');
         $this->assertSame('', $lines[0]);
         $this->assertStringStartsWith('✗ Unhealthy', $lines[1], 'no heading above it');
-        $this->assertSame('  check     ✓ type            laravel-caddy', $lines[2]);
-        $this->assertSame('            ✓ at              '.now()->format('M j, Y'), $lines[3]);
-        $this->assertSame('            ✓ duration        9.2s', $lines[4]);
+        $this->assertSame([
+            '  check',
+            '            ✓ at              '.now()->format('M j, Y'),
+            '            ✓ duration        9.2s',
+            '  system',
+            '            ✓ alias           web',
+            '            ✓ type            laravel-caddy',
+            '  access',
+            '            ✗ firewall        SSH (22/tcp) is open to everyone',
+        ], array_slice($lines, 2, 8));
         $row = array_values(array_filter($lines, fn ($l) => str_contains($l, 'firewall')))[0];
         $fix = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server setup web')))[0];
         $why = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server run web')))[0];

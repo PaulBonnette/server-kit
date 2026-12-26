@@ -572,7 +572,8 @@ composer server excuse --check=sitemap --as=normal                 # ends it: th
 Without a terminal nothing is asked: a missing check or reason is refused, with an example.
 
 ```
-  website   ✓ sitemap         Excused: done elsewhere  (until 2027-01-26)
+  website
+            ✓ sitemap         Excused: done elsewhere  (until 2027-01-26)
 ```
 
 - **No reason, no excuse.** A line in `.env` without one is ignored: the ✗ stays and `health` says the reason is missing.
@@ -687,4 +688,4 @@ Every command prints in sections: a bold heading with `▸` in front, and under 
 | `?` | yellow | a question: it waits for your answer |
 | `…` | gray | in progress |
 
-The command that fixes a `!` or `✗` is on the line under it, indented one level more. There are no `INFO` or `ERROR` badges. The `health` table keeps its own layout: the group is its left column.
+The command that fixes a `!` or `✗` is on the line under it, indented one level more. There are no `INFO` or `ERROR` badges. The `health` table keeps its own layout: each group's name is on a line above its checks.

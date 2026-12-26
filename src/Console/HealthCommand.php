@@ -230,9 +230,22 @@ class HealthCommand extends Command
         };
     }
 
-    private function row(string $group, Status $status, string $check, string $message): void
+    private function which(Server $server): void
     {
-        $this->line(sprintf('  <fg=gray>%-9s</> <fg=%s>%s</> %-15s %s', $group, $status->color(), $status->symbol(), $check, $message));
+        $this->group('system');
+        $this->row(Status::Ok, 'alias', $server->name);
+        $this->row(Status::Ok, 'type', $server->type);
+    }
+
+    /** A group's name, on a line of its own above its checks. */
+    private function group(string $name): void
+    {
+        $this->line("  <fg=gray>{$name}</>");
+    }
+
+    private function row(Status $status, string $check, string $message): void
+    {
+        $this->line(sprintf('            <fg=%s>%s</> %-15s %s', $status->color(), $status->symbol(), $check, $message));
     }
 
     /** @param  array<string, ServerReport>  $reports */
@@ -270,19 +283,27 @@ class HealthCommand extends Command
             $this->line(implode(' · ', [$head, ...$counts]));
             if (! $this->option('warn')) {   // which shows only problems
                 $took = count($reports) === 1 ? $seconds : $report->seconds;
-                $this->row('check', Status::Ok, 'type', $report->server->type);
-                $this->row('', Status::Ok, 'at', now()->format(self::DATE));
-                $this->row('', Status::Ok, 'duration', sprintf('%.1fs', $took));
+                $this->group('check');
+                $this->row(Status::Ok, 'at', now()->format(self::DATE));
+                $this->row(Status::Ok, 'duration', sprintf('%.1fs', $took));
             }
 
-            $shown = null;   // the group whose heading is out
+            $shown = $this->option('warn') ? null : 'check';   // the group whose name is out
+            $which = ! $this->option('warn');              // which server it is: still to say, at the top of system
             $indent = str_repeat(' ', 30);
             foreach ($report->results as $check => $result) {
                 if ($this->option('warn') && ! in_array($result->status, [Status::Fail, Status::Warn, Status::Excused], true)) {
                     continue;
                 }
                 $group = $report->groups[$check] ?? '';
-                $this->row($group === $shown ? '' : $group, $result->status, $check, $this->said($result));
+                if ($which && $group !== 'check') {
+                    $this->which($report->server);
+                    [$which, $shown] = [false, 'system'];
+                }
+                if ($group !== $shown) {
+                    $this->group($group);
+                }
+                $this->row($result->status, $check, $this->said($result));
                 $shown = $group;
                 if ($this->option('details') || $result->status === Status::Fail) {
                     foreach (array_slice($result->details, 0, 15) as $detail) {
@@ -298,6 +319,7 @@ class HealthCommand extends Command
                     }
                 }
             }
+            $which && $this->which($report->server);
         }
 
         $this->newLine();
