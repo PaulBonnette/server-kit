@@ -8,7 +8,9 @@ use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\HintLine;
 use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Provision;
 
 class HealthCommand extends Command
 {
@@ -128,13 +130,22 @@ class HealthCommand extends Command
         return defined('STDIN') && stream_isatty(STDIN);
     }
 
+    /** The site as its visitors type it: example.com, or example.com:4443 on any other port than 80 and 443. The server's name when it has none. */
+    private static function site(Server $server): string
+    {
+        $host = Provision::siteHost($server);
+        $port = Provision::sitePort($server);
+
+        return $host === '' ? $server->name : $host.(in_array($port, [80, 443], true) ? '' : ":{$port}");
+    }
+
     /** @param  array<string, ServerReport>  $reports */
     private function render(array $reports, float $seconds): void
     {
         $this->newLine();
         $this->line(sprintf(
-            '<options=bold>%s</>%s · checked at %s in %.1fs',
-            $this->title, count($reports) === 1 ? '' : ' · '.count($reports).' servers', now()->format('Y-m-d'), $seconds,
+            '<options=bold>%s</> of %s, checked at %s in %.1fs',
+            $this->title, count($reports) === 1 ? self::site(reset($reports)->server) : count($reports).' servers', now()->format('Y-m-d'), $seconds,
         ));
 
         $width = max(array_map(fn ($r) => mb_strlen($r->server->name), $reports)) + 2;

@@ -42,6 +42,26 @@ class HealthSummaryTest extends TestCase
         ]));
     }
 
+    public function test_the_heading_names_the_site_with_a_port_that_is_not_80_or_443(): void
+    {
+        foreach ([
+            'example.com' => 'example.com',
+            'https://example.com' => 'example.com',
+            'http://example.com' => 'example.com',
+            'https://example.com:443' => 'example.com',
+            'https://example.com:4443' => 'example.com:4443',
+            'example.com:4443' => 'example.com:4443',
+        ] as $url => $shown) {
+            $this->assertSame($shown, $this->site(['url' => $url]), $url);
+        }
+        $this->assertSame('web', $this->site([]), 'no site: the name of the server');
+    }
+
+    private function site(array $entry): string
+    {
+        return (new \ReflectionMethod(HealthCommand::class, 'site'))->invoke(null, $this->server($entry + ['source' => 'git@github.com:you/shop.git']));
+    }
+
     public function test_a_healthy_report_and_warn(): void
     {
         $this->assertSame('1 failure.  → Follow the advice above to fix it', $this->said(['web' => $this->report(['a' => Result::fail('x')])], ['--warn' => true]));
@@ -63,12 +83,12 @@ class HealthSummaryTest extends TestCase
             ['firewall' => 'security'], 0.1, ['firewall' => 'access'],
         );
         (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report, 'shop' => $report], 9.24);
-        $this->assertStringContainsString('Health · 2 servers · checked at '.now()->format('Y-m-d').' in 9.2s', $out->fetch());
+        $this->assertStringContainsString('Health of 2 servers, checked at '.now()->format('Y-m-d').' in 9.2s', $out->fetch());
 
         (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 9.24);
         $lines = preg_split('/\R/', $out->fetch());
         $this->assertSame(1, count(preg_grep('/1 failure/', $lines)), 'the count is said once');
-        $this->assertContains('Health · checked at '.now()->format('Y-m-d').' in 9.2s', $lines, 'one server is not counted');
+        $this->assertContains('Health of shop.example.com, checked at '.now()->format('Y-m-d').' in 9.2s', $lines, 'one server is not counted');
         $row = array_values(array_filter($lines, fn ($l) => str_contains($l, 'firewall')))[0];
         $fix = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server setup web')))[0];
         $why = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server run web')))[0];
