@@ -76,6 +76,28 @@ class WebChecksTest extends TestCase
         $this->assertSame('sitemap lists 2 pages, robots.txt points to it', $result->message);
     }
 
+    public function test_the_health_page_does_not_belong_in_the_sitemap(): void
+    {
+        $sitemap = '';
+        Http::fake([
+            'example.com/robots.txt' => Http::response("User-agent: *\nDisallow:\nSitemap: https://example.com/sitemap.xml\n"),
+            'example.com/sitemap.xml' => function () use (&$sitemap) {
+                return Http::response("<urlset><url><loc>https://example.com/</loc></url>{$sitemap}</urlset>");
+            },
+        ]);
+        foreach (['https://example.com/up', 'https://example.com/up/', '<![CDATA[https://example.com/up]]>'] as $url) {
+            $sitemap = "<url><loc>{$url}</loc></url>";
+            $result = (new Checks\Sitemap)->evaluate($this->site(), null);
+            $this->assertSame(Status::Warn, $result->status, $url);
+            $this->assertStringContainsString('the sitemap lists /up', $result->message);
+            $this->assertStringContainsString('generated::', (string) $result->hint);
+        }
+        foreach (['https://example.com/upgrade', 'https://example.com/blog/up'] as $url) {
+            $sitemap = "<url><loc>{$url}</loc></url>";
+            $this->assertSame(Status::Ok, (new Checks\Sitemap)->evaluate($this->site(), null)->status, $url);
+        }
+    }
+
     public function test_a_missing_sitemap_and_a_closed_robots_txt_warn(): void
     {
         Http::fake([

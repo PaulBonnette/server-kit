@@ -180,7 +180,7 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 | Software | a recipe's package is missing, its pinned file changed, its commands or files don't work, its service is down, or the vendor has a newer version |
 | Domain and certificate | the domain points elsewhere, or the certificate is running out |
 | Website | it doesn't answer |
-| Sitemap and links | no sitemap, search engines shut out, or broken links on your own pages |
+| Sitemap and links | no sitemap, `/up` listed in it, search engines shut out, or broken links on your own pages |
 | Laravel settings | debugging on, no app key, insecure session cookies, `.env` readable by all |
 | PHP workers | PHP ran out of workers so visitors waited, more workers than the RAM holds, requests cut off for taking too long, crashed workers |
 | Preflight | keys defined twice in `.env`, placeholder or guessable passwords, mail going to the log, test-mode payment keys on a live site, migrations not run, queue workers on old code, no `public/storage` link |

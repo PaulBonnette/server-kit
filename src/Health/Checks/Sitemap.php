@@ -14,6 +14,7 @@ use Throwable;
  * doesn't shut every search engine out, and names a sitemap; the sitemap
  * answers with a list of pages. Search engines ask for /sitemap.xml whether or
  * not there is one, so a missing one shows up as 404s in the access log.
+ * Laravel's health page (/up) is not for visitors, so it doesn't belong in the sitemap.
  */
 class Sitemap extends Check
 {
@@ -60,6 +61,10 @@ class Sitemap extends Check
             $results[] = Result::warn("robots.txt doesn't name the sitemap")
                 ->withHint("Add this line to public/robots.txt: Sitemap: {$server->url}/sitemap.xml");
         }
+        if (self::listsHealthPage($body)) {
+            $results[] = Result::warn("the sitemap lists /up, Laravel's health page: it is not for visitors or search engines")
+                ->withHint("Leave /up out where the sitemap is made. Made from the app's routes? With the routes cached, as on the server, a route without a name gets one that starts with generated:: so leave those out.");
+        }
         if ($text === null) {
             $results[] = Result::warn('no robots.txt: /robots.txt answered '.$robots->status());
         } elseif (self::blocksEveryone($text)) {
@@ -67,6 +72,14 @@ class Sitemap extends Check
         }
 
         return Result::worst($results, "sitemap lists {$pages} ".($pages === 1 ? 'page' : 'pages').', robots.txt points to it');
+    }
+
+    /** Whether it lists /up, Laravel's health page. */
+    private static function listsHealthPage(string $sitemap): bool
+    {
+        preg_match_all('~<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)~', $sitemap, $m);
+
+        return array_filter($m[1], fn (string $url) => rtrim((string) parse_url($url, PHP_URL_PATH), '/') === '/up') !== [];
     }
 
     /** "User-agent: *" followed by "Disallow: /" in the same group. */
