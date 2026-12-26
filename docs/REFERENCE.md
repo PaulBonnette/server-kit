@@ -537,6 +537,28 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 
 `--security` shows only **updates** and **access**, plus the private-file checks. A failed check says how to fix it.
 
+## A sitemap for search engines
+
+server-kit checks the sitemap of a site; the site makes it. The `sitemap` check warns when there is none, when `robots.txt` doesn't name it or shuts every search engine out, and when it lists `/up` (Laravel's health page).
+
+No sitemap yet? The package [spatie/laravel-sitemap](https://github.com/spatie/laravel-sitemap) makes one by visiting the site and following its links. In the project:
+
+```bash
+composer require spatie/laravel-sitemap
+```
+
+Then, in `routes/console.php`, make it every night (setup already runs Laravel's scheduler):
+
+```php
+use Illuminate\Support\Facades\Schedule;
+use Spatie\Sitemap\SitemapGenerator;
+
+Schedule::call(fn () => SitemapGenerator::create(config('app.url'))->writeToFile(public_path('sitemap.xml')))
+    ->name('sitemap')->dailyAt('03:00');
+```
+
+Add `/public/sitemap.xml` to `.gitignore`, name it in `public/robots.txt` (`Sitemap: https://example.com/sitemap.xml`), and deploy. The first one is there after the next night. It has only the pages that something links to.
+
 ## Safety
 
 - **Two users.** server-kit logs in as `admin` (sudo, your keys). The app runs as `deploy` (no sudo, no SSH login), so a bad package can't reach root.

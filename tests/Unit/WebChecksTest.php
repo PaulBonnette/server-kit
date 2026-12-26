@@ -108,6 +108,15 @@ class WebChecksTest extends TestCase
         $this->assertSame(Status::Warn, $result->status);
         $this->assertStringContainsString('no sitemap: /sitemap.xml answered 404', $result->message);
         $this->assertStringContainsString('shuts every search engine out', $result->message);
+        $this->assertStringContainsString("Run: composer require spatie/laravel-sitemap  (", (string) $result->hint);
+        $this->assertStringContainsString('Sitemap: https://example.com/sitemap.xml', (string) $result->hint);
+
+        // One that breaks isn't missing: no package needed.
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(['example.com/robots.txt' => Http::response("User-agent: *\nDisallow:\n"), 'example.com/sitemap.xml' => Http::response('', 500)]);
+        $broken = (new Checks\Sitemap)->evaluate($this->site(), null);
+        $this->assertStringContainsString('answered 500', $broken->message);
+        $this->assertStringNotContainsString('composer require', (string) $broken->hint);
 
         $this->assertFalse(Checks\Sitemap::blocksEveryone("User-agent: BadBot\nDisallow: /\n\nUser-agent: *\nDisallow:\n"));
     }

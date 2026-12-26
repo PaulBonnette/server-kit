@@ -56,7 +56,11 @@ class Sitemap extends Check
         $pages = preg_match('/<(urlset|sitemapindex)\b/', $body) ? preg_match_all('/<loc>/', $body) : null;
         if ($pages === null) {
             $results[] = Result::warn('no sitemap: '.($named ?? '/sitemap.xml').' answered '.$sitemap->status())
-                ->withHint('Add a /sitemap.xml that lists the site\'s pages (and their dates), and a "Sitemap: https://…/sitemap.xml" line in public/robots.txt.');
+                ->withHint($sitemap->status() === 404
+                    // Advice only: the package has no command that makes one, and the schedule is the app's own code.
+                    ? "Run: composer require spatie/laravel-sitemap  (in the project: the package makes a sitemap by visiting your pages)\n"
+                        ."Then schedule it to run every night (https://github.com/spatie/laravel-sitemap), or make /sitemap.xml yourself, and name it in robots.txt: Sitemap: {$server->url}/sitemap.xml"
+                    : 'See why '.($named ?? '/sitemap.xml').' answers '.$sitemap->status().': it must be a list of the site\'s pages.');
         } elseif ($named === null && $text !== null) {
             $results[] = Result::warn("robots.txt doesn't name the sitemap")
                 ->withHint("Add this line to public/robots.txt: Sitemap: {$server->url}/sitemap.xml");
