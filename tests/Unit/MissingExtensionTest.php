@@ -89,7 +89,7 @@ class MissingExtensionTest extends TestCase
         }
         // The checks run in a clean environment, so the extra files are given to the step itself.
         $checks = new PreDeployChecks(sys_get_temp_dir(), new CheckTimings(sys_get_temp_dir().'/sk-t-'.bin2hex(random_bytes(3))));
-        $failure = (new \ReflectionMethod($checks, 'step'))->invoke($checks, 'composer install --no-interaction', $this->dir, ['PHP_INI_SCAN_DIR' => ":{$this->dir}/ini"], fn () => null, null);
+        $failure = (new \ReflectionMethod($checks, 'step'))->invoke($checks, 'composer install --no-interaction', $this->dir, ['PHP_INI_SCAN_DIR' => ":{$this->dir}/ini"] + PreDeployChecks::cleanEnvironment(), fn () => null, null);
         $this->assertStringContainsString("This computer's PHP lacks: nonexistentzip.", (string) $failure['output']);
         $this->assertStringNotContainsString('-more.ini', $failure['output']);
     }
