@@ -325,6 +325,9 @@ final class ServerRepository
         if (isset($entry['provider'])) {   // SERVER_KIT_n_PROVIDER: the hosting platform it is on (digitalocean, hetzner...)
             $config['provider'] = strtolower(trim((string) $entry['provider']));
         }
+        if (isset($entry['excuses'])) {   // SERVER_KIT_n_EXCUSE_CHECK: see Health\Excuse
+            $config['excuses'] = array_map('strval', (array) $entry['excuses']);
+        }
         if (isset($entry['backup_to'])) {   // SERVER_KIT_n_BACKUP_TO: the vault (a server of type sftp-backup) it pushes backups to
             $config['backup_to'] = strtolower(trim((string) $entry['backup_to']));
         }

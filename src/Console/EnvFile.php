@@ -159,6 +159,14 @@ final class EnvFile
         return $n === null ? null : self::tidy(self::set($content, $n, $key, $value));
     }
 
+    /** Take the server's SERVER_KIT_n_{KEY} line out. Null if no ALIAS line names that server. */
+    public static function removeServerValue(string $content, string $server, string $key): ?string
+    {
+        $n = self::serverIndex($content, $server);
+
+        return $n === null ? null : (string) preg_replace("/^SERVER_KIT_{$n}_{$key}=.*(?:\R|\z)/m", '', $content);
+    }
+
     /** Whether the server's SERVER_KIT_n_{KEY} line exists, even with an empty value. */
     public static function hasServerValue(string $content, string $server, string $key): bool
     {

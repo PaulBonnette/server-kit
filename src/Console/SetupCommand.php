@@ -47,6 +47,7 @@ class SetupCommand extends Command
     use NtfyTopic;
     use InstallsKey;
     use RemoteSteps;
+    use ShowsExcuses;
     use Targets;
 
     protected $signature = 'server:setup
@@ -645,6 +646,7 @@ class SetupCommand extends Command
 
         foreach ($report->results as $check => $result) {
             $this->line(sprintf('  <fg=%s>%s</> %-13s %s', $result->status->color(), $result->status->symbol(), $check, $result->message));
+            $this->excuseLine($server, $check, $result);
         }
 
         $this->newLine();

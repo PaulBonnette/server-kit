@@ -49,7 +49,7 @@ final class HealthRunner
                 }
             }
             $jobs[$name] = [
-                'server' => $server, 'checks' => $checks, 'commands' => $commands, 'local' => $local,
+                'server' => $server, 'checks' => $checks, 'skipped' => $this->skippedFor($server, $categories, $only), 'everything' => $categories === [] && $only === [], 'commands' => $commands, 'local' => $local,
                 'process' => null, 'error' => null, 'started' => microtime(true), 'seconds' => null, 'localResults' => null,
             ];
         }
@@ -180,19 +180,61 @@ final class HealthRunner
     /** @return list<Check> */
     public function checksFor(Server $server, array $categories = [], array $only = []): array
     {
-        $classes = (array) $server->setting('health_checks', []);
+        return $this->pick($server, $categories, $only, false);
+    }
 
-        $checks = [];
-        foreach ($classes as $class) {
+    /** The checks config/server-kit.php turns off ('checks' => ['skip' => ...]) that would run here. @return list<Check> */
+    public function skippedFor(Server $server, array $categories = [], array $only = []): array
+    {
+        return $this->pick($server, $categories, $only, true);
+    }
+
+    /** Names health uses for rows of its own. */
+    private const OWN_ROWS = ['type', 'checked', 'names', 'excuses'];
+
+    /**
+     * Every check has a name of its own (lowercase letters, digits, dashes): --check and excuses go by it, and of two
+     * with one name only one result would be seen. Those that break this don't run, and health fails until it is put right.
+     *
+     * @return array{0: list<Check>, 1: list<string>, 2: list<string>}  the good ones; what is wrong; the wrong classes
+     */
+    private function named(Server $server): array
+    {
+        $checks = $problems = $classes = [];
+        foreach ((array) $server->setting('health_checks', []) as $class) {
             /** @var Check $check */
             $check = class_exists((string) $class) ? $this->container->make($class) : new Checks\Missing((string) $class);
+            $name = $check->name();
+            $problem = match (true) {
+                $name === '' => 'has no name',
+                preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/D', $name) !== 1 => 'has a name that is not lowercase letters, digits and dashes: '.preg_replace('/[^\x20-\x7e]/', '?', $name),
+                in_array($name, self::OWN_ROWS, true) => "has a name health uses itself: {$name}",
+                isset($checks[$name]) => "has the same name as another check: {$name}",
+                default => null,
+            };
+            if ($problem === null) {
+                $checks[$name] = $check;
+            } else {
+                $problems[] = "{$class} {$problem}";
+                $classes[] = (string) $class;
+            }
+        }
+
+        return [array_values($checks), $problems, $classes];
+    }
+
+    /** @return list<Check> */
+    private function pick(Server $server, array $categories, array $only, bool $skipped): array
+    {
+        $checks = [];
+        foreach ($this->named($server)[0] as $check) {
             if ($categories !== [] && ! in_array($check->category(), $categories, true)) {
                 continue;
             }
             if ($only !== [] && ! in_array($check->name(), $only, true)) {
                 continue;
             }
-            if (in_array($check->name(), (array) $server->setting('checks.skip', []), true)) {
+            if (in_array($check->name(), (array) $server->setting('checks.skip', []), true) !== $skipped) {
                 continue;
             }
             if (! $check->applies($server)) {
@@ -229,6 +271,7 @@ final class HealthRunner
             $outputs = RemoteScript::parse($process->getOutput())['outputs'];
         }
 
+        $excuses = (array) $server->setting('excuses', []);
         $local = $job['localResults'] ?? $this->evaluateLocal($server, $job['local']);
 
         $results = [];
@@ -258,6 +301,39 @@ final class HealthRunner
                 $results[$check->name()] = $result->withHint($check->advice($server));
             }
         }
+
+        // Turned off in config/server-kit.php: said, never silent. A reason belongs with it, as with every excuse.
+        foreach ($job['skipped'] as $check) {
+            $name = $check->name();
+            $categories[$name] = $check->category();
+            $groups[$name] = $check->group();
+            $results[$name] = new Result(Status::Note, "not checked: 'checks' => ['skip'] in config/server-kit.php turns it off");
+            if (! isset($excuses[$name])) {
+                $results[$name] = $results[$name]->withHint("Better: composer server excuse --server={$server->name} --check={$name} --as=".(in_array($name, Excuse::ONLY_WARNING, true) ? 'warning' : 'note')." --reason=\"why\"  (then take it out of 'skip': it is checked, and your reason is shown)");
+            }
+        }
+        foreach ($excuses as $name => $text) {
+            if (isset($results[$name])) {
+                $results[$name] = $results[$name]->withExcuse(Excuse::parse((string) $text, check: (string) $name));
+            }
+        }
+        // A name with a typing error would excuse nothing and never be noticed.
+        [$named, $problems, $classes] = $this->named($server);
+        $known = array_map(fn (Check $check) => $check->name(), $named);
+        $unknown = array_diff(array_map('strval', array_keys($excuses)), $known);
+        if ($job['everything'] && $unknown !== []) {
+            $results['excuses'] = Result::warn('.env excuses what is no check: '.implode(', ', array_map(fn ($n) => 'SERVER_KIT_n_'.Excuse::key($n), $unknown)))
+                ->withHint("Correct the name in .env, or take it out: composer server excuse --server={$server->name} --check=".reset($unknown).' --as=normal');
+            [$categories['excuses'], $groups['excuses']] = ['system', 'check'];
+        }
+        if ($problems !== []) {   // after the excuses: this one can't have any
+            $results['names'] = Result::fail(implode('; ', $problems).'. Not run until it has a name of its own')
+                ->withHint('In '.implode(', ', $classes).', let name() return a name no other check has, in lowercase letters, digits and dashes (queue-depth).');
+            [$categories['names'], $groups['names']] = ['system', 'check'];
+        }
+        // The turned-off ones among their own group.
+        $order = array_flip(['check', ...Check::GROUPS]);
+        uksort($results, fn ($a, $b) => ($order[$groups[$a] ?? ''] ?? 99) <=> ($order[$groups[$b] ?? ''] ?? 99));
 
         return new ServerReport($server, true, null, $results, $categories, $seconds, $groups);
     }

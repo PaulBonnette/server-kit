@@ -11,10 +11,12 @@ use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
+use Symfony\Component\Console\Output\OutputInterface;
 
 class HealthCommand extends Command
 {
     use FirstServer;
+    use ShowsExcuses;
     use Targets;
 
     protected $signature = 'server:health
@@ -25,7 +27,7 @@ class HealthCommand extends Command
         {--check=* : Only these checks, by name}
         {--security : Only the security and patch checks: firewall, SSH, users and keys, fail2ban, updates, private files}
         {--list : One line per server: how many checks passed, warned and failed (with --warn: only servers with problems)}
-        {--warn : Only warnings and failures (every server still gets its summary line)}
+        {--warn : Only warnings, failures and excused checks (every server still gets its summary line)}
         {--details : Detail lines for every check, not only for failures}
         {--json : Print the results as JSON}';
 
@@ -64,7 +66,7 @@ class HealthCommand extends Command
         $seconds = microtime(true) - $started;
 
         if ($this->option('json')) {
-            $this->line(json_encode(array_values(array_map(fn ($r) => $r->toArray(), $reports)), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            $this->output->writeln((string) json_encode(array_values(array_map(fn ($r) => $r->toArray(), $reports)), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), OutputInterface::OUTPUT_RAW);   // <...> in a message is text, not a colour
         } else {
             if ($this->title === 'Health' && $this->listOption('check') !== []) {
                 $this->title = 'Some checks';
@@ -90,13 +92,21 @@ class HealthCommand extends Command
     {
         [$failed, $warned] = self::totals($reports);
         if ($failed === '' && $warned === '') {
-            return '<fg=green>No failures, no warnings.</>';
+            return '<fg=green>No failures, no warnings.</>'.self::notes($reports);
         }
         $one = in_array($failed.$warned, ['1 failure.', '1 warning.'], true);
         $tip = $this->option('warn') ? '' : '  <fg=gray>(--warn shows only '.($one ? 'this' : 'these').')</>';
         $said = array_filter([$failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
 
-        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.$tip;
+        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.$tip.self::notes($reports);
+    }
+
+    /** @param  array<string, ServerReport>  $reports */
+    private static function notes(array $reports): string
+    {
+        $notes = array_sum(array_map(fn (ServerReport $r) => $r->count(Status::Note), $reports));
+
+        return $notes === 0 ? '' : "\n<fg=blue>".($notes === 1 ? '1 note' : "{$notes} notes").'</> <fg=gray>(excused, so not counted: is the reason still true?)</>';
     }
 
     /**
@@ -193,6 +203,7 @@ class HealthCommand extends Command
                 $report->count(Status::Ok) ? "<fg=green>{$report->count(Status::Ok)} ok</>" : null,
                 $report->count(Status::Warn) ? "<fg=yellow>{$report->count(Status::Warn)} warning".($report->count(Status::Warn) > 1 ? 's' : '').'</>' : null,
                 $report->count(Status::Fail) ? "<fg=red>{$report->count(Status::Fail)} failed</>" : null,
+                $report->count(Status::Note) ? "<fg=blue>{$report->count(Status::Note)} note".($report->count(Status::Note) > 1 ? 's' : '').'</>' : null,
                 $report->count(Status::Skip) ? "<fg=gray>{$report->count(Status::Skip)} skipped</>" : null,
             ]);
             $this->line(implode(' · ', [$head, ...$counts]));
@@ -205,7 +216,7 @@ class HealthCommand extends Command
             $shown = null;   // the group whose heading is out
             $indent = str_repeat(' ', 28);
             foreach ($report->results as $check => $result) {
-                if ($this->option('warn') && ! in_array($result->status, [Status::Fail, Status::Warn], true)) {
+                if ($this->option('warn') && ! in_array($result->status, [Status::Fail, Status::Warn, Status::Note], true)) {
                     continue;
                 }
                 $group = $report->groups[$check] ?? '';
@@ -216,7 +227,9 @@ class HealthCommand extends Command
                         $this->line("{$indent}<fg=gray>{$detail}</>");
                     }
                 }
-                if ($result->hint !== null && $result->status !== Status::Ok) {
+                $this->excuseLine($report->server, $check, $result);
+                // An excused one needs no repair: how to do it is in --details.
+                if ($result->hint !== null && $result->status !== Status::Ok && ($result->was === null || $result->status !== Status::Note || $this->option('details'))) {
                     foreach (array_filter(array_map('trim', explode("\n", $result->hint))) as $hint) {
                         [$label, $text, $comment] = HintLine::parse($hint);
                         $this->line(str_repeat(' ', 14).'<fg=cyan>'."→ {$label}".str_repeat(' ', max(1, 12 - mb_strlen($label))).'</>'.HintLine::show($text, $comment));
@@ -256,10 +269,12 @@ class HealthCommand extends Command
         $openWidth = array_filter($reports, fn ($r) => $open($r) !== '') === [] ? 0
             : max(mb_strlen('Open ports'), ...array_values(array_map($shownWidth, $reports))) + 2;
 
+        $hasNotes = array_filter($reports, fn (ServerReport $r) => $r->count(Status::Note) > 0) !== [];
+
         $this->newLine();
         if ($shown !== []) {
             $this->line('<fg=gray>'.mb_str_pad('Server', $width).mb_str_pad('Domain', $domainWidth).mb_str_pad('Address', $hostWidth).($tagsWidth === 0 ? '' : mb_str_pad('Tags', $tagsWidth))
-                .($openWidth === 0 ? '' : mb_str_pad('Open ports', $openWidth)).'Pass  Warn  Fail</>');
+                .($openWidth === 0 ? '' : mb_str_pad('Open ports', $openWidth)).'Pass  Warn  Fail'.($hasNotes ? '  Note' : '').'</>');
         }
         foreach ($shown as $report) {
             $name = str_pad($report->server->name, $width);
@@ -274,7 +289,7 @@ class HealthCommand extends Command
             }
             // One column each, as wide as its heading; a zero is left blank.
             $counts = '';
-            foreach ([[Status::Ok, 'green'], [Status::Warn, 'yellow'], [Status::Fail, 'red']] as [$status, $color]) {
+            foreach ([[Status::Ok, 'green'], [Status::Warn, 'yellow'], [Status::Fail, 'red'], ...($hasNotes ? [[Status::Note, 'blue']] : [])] as [$status, $color]) {
                 $n = $report->count($status);
                 $counts .= ($n ? "<fg={$color}>{$n}</>" : '').str_repeat(' ', 6 - ($n ? strlen((string) $n) : 0));
             }

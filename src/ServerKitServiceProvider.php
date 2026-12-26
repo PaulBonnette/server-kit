@@ -69,6 +69,7 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\LinksCommand::class,
             Console\ProbesCommand::class,
             Console\SitemapCommand::class,
+            Console\ExcuseCommand::class,
             Console\UserCommand::class,
             Console\SetupCommand::class,
             Console\KeyCommand::class,

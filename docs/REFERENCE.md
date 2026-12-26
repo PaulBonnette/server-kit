@@ -537,6 +537,42 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 
 `--security` shows only **updates** and **access**, plus the private-file checks. A failed check says how to fix it.
 
+## Excuse a check, and say why
+
+Sometimes a failure is all right on one server. Say so, with the reason, and it no longer counts:
+
+```bash
+composer server excuse --server=website --check=backups --as=note --reason="the host makes a nightly snapshot"
+composer server excuse --server=website --check=sitemap --as=warning --reason="new site in March" --until=2027-03-01
+composer server excuse --server=website --check=sitemap --as=normal    # no excuse any more: it counts again
+```
+
+| `--as` | What it does |
+|---|---|
+| `warning` | a failure (✗) becomes a warning (!) |
+| `note` | a failure or warning becomes a note (•): no problem, and `health` doesn't exit 1 for it |
+| `normal` | ends the excuse; needs no reason |
+
+```
+  website   • sitemap       no sitemap: /sitemap.xml answered 404
+              → Excused     done elsewhere  (a failure without this, since 2026-12-26, still true?)
+```
+
+- **No reason, no excuse.** Without one the command changes nothing, and a line in `.env` without one is ignored: the ✗ stays and `health` says the reason is missing.
+- **It never goes quiet.** The check still runs, and `health` shows what it found and your reason every time, also with `--warn`: a reason can stop being true.
+- **`--until`** is the last day it counts. After it the failure is back, with your old reason beside it, so you decide again.
+- When the check passes, `health` says the excuse isn't needed.
+- `leaks` can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed.
+- `'checks' => ['skip' => [...]]` in `config/server-kit.php` still turns a check off for every server, and `health` now shows it as a note that asks for a reason.
+
+It is one line in the project's `.env` on this computer, `SERVER_KIT_n_EXCUSE_` and the check's name with `_` for `-`. Nothing goes on the server or into git, so a teammate or CI still sees the failure:
+
+```
+SERVER_KIT_1_EXCUSE_LOGIN_ALERTS="note since 2026-12-26 until 2027-03-01: no phone until March"
+```
+
+**Every check has a name of its own**, in lowercase letters, digits and dashes. `health` fails (`names`) when a check your project adds has none, or one that is taken, and doesn't run it until that is put right.
+
 ## A sitemap for search engines
 
 ```bash
@@ -628,6 +664,8 @@ Every command prints in sections: a bold heading with `▸` in front, and under 
 | `✓` | green | good: done, or checked and fine |
 | `!` | yellow | warning: look at it, but it didn't stop anything |
 | `✗` | red | failure: it needs fixing |
+| `•` | blue | note: a health check that doesn't pass, and you said why that is all right ([excuses](#excuse-a-check-and-say-why)) |
+| `?` | yellow | a question: it waits for your answer |
 | `…` | gray | in progress |
 
 The command that fixes a `!` or `✗` is on the line under it, indented one level more. There are no `INFO` or `ERROR` badges. The `health` table keeps its own layout: the group is its left column.

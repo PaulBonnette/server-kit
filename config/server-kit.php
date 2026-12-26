@@ -771,7 +771,8 @@ return [
     |--------------------------------------------------------------------------
     | Every check in a server's list runs. 'skip' turns checks off by name
     | ('sitemap', 'node'...), 'add' runs your own check classes too, on every
-    | server.
+    | server; each needs a name() of its own. To excuse a check on one server,
+    | with the reason, which is better than 'skip': composer server excuse
     */
     'checks' => [
         'skip' => [],

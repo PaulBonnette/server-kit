@@ -26,6 +26,7 @@ final class HintLine
         'key' => 'adds an SSH key to the server',
         'vault' => 'sets up the backup server',
         'health' => 'checks again',
+        'excuse' => 'says why it is all right; health keeps showing the reason',
         'sitemap' => 'adds a sitemap made every night, or makes it now',
         'links' => 'follows every link on the site',
         'probes' => 'shows attack attempts, for you to review',

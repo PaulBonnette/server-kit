@@ -11,7 +11,17 @@ final class Result
         public readonly array $details = [],
         public readonly ?string $hint = null,
         public readonly ?string $open = null,   // the firewall check: what the server lets in, in a few words
+        public readonly ?Excuse $excuse = null,   // from .env (HealthRunner puts it here)
+        public readonly ?Status $was = null,      // what it is without the excuse, when that counts
     ) {}
+
+    /** The same result with the admin's excuse, which lowers a failure or warning when it counts. */
+    public function withExcuse(Excuse $excuse): self
+    {
+        $counts = $excuse->problem === null && in_array($this->status, [Status::Fail, Status::Warn], true);
+
+        return new self($excuse->status($this->status), $this->message, $this->details, $this->hint, $this->open, $excuse, $counts ? $this->status : null);
+    }
 
     /** The same result with a "how to fix it" line. */
     public function withHint(?string $hint): self
@@ -73,6 +83,6 @@ final class Result
 
     public function toArray(): array
     {
-        return ['status' => $this->status->value, 'message' => $this->message, 'details' => $this->details, 'hint' => $this->hint];
+        return ['status' => $this->status->value, 'message' => $this->message, 'details' => $this->details, 'hint' => $this->hint, 'was' => $this->was?->value, 'excuse' => $this->excuse?->toArray()];
     }
 }
