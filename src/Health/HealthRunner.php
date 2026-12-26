@@ -178,7 +178,7 @@ final class HealthRunner
     }
 
     /** Names health uses for rows of its own. */
-    public const OWN_ROWS = ['type', 'checked', 'names'];
+    public const OWN_ROWS = ['type', 'at', 'duration', 'names'];
 
     /**
      * Every check has a name of its own (lowercase letters, digits, dashes): --check and excuses go by it, and of two

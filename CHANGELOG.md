@@ -6,6 +6,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 - `health` ends with the command that excuses a problem, and `backups` and `sitemap` offer "Excuse the error" as a choice.
 - `composer server excuse` asks until when, and says less. No end date is now `--until=forever`; `never` still works.
+- `health` shows when it ran and how long it took as two rows: `at` and `duration`.
 - `composer server version` says which server-kit is installed, and `composer server` alone starts with it. (`composer server --version` can't: Composer answers that itself.)
 - An excused check takes one line in `health`: `✓ backups  Excused: your reason  (until 2027-01-26)`, in magenta, a colour used only for excuses. What the check found is in `--details`.
 - A project that schedules its own backup is told that server-kit can't check it, instead of "there are no backups".

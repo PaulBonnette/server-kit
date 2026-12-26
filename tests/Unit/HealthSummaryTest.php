@@ -103,7 +103,7 @@ class HealthSummaryTest extends TestCase
         (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report, 'shop' => $report], 9.24);
         $two = $out->fetch();
         $this->assertSame(2, substr_count($two, 'Unhealthy Server "web" shop.example.com · 1 failed'));
-        $this->assertSame(2, substr_count($two, now()->format('Y-m-d').' in 0.1s'), 'each server its own time');
+        $this->assertSame(2, substr_count($two, '✓ duration        0.1s'), 'each server its own time');
 
         (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 9.24);
         $lines = preg_split('/\R/', $out->fetch());
@@ -112,7 +112,8 @@ class HealthSummaryTest extends TestCase
         $this->assertSame('', $lines[0]);
         $this->assertStringStartsWith('✗ Unhealthy', $lines[1], 'no heading above it');
         $this->assertSame('  check     ✓ type            laravel-caddy', $lines[2]);
-        $this->assertSame('            ✓ checked         '.now()->format('Y-m-d').' in 9.2s', $lines[3]);
+        $this->assertSame('            ✓ at              '.now()->format('M j, Y'), $lines[3]);
+        $this->assertSame('            ✓ duration        9.2s', $lines[4]);
         $row = array_values(array_filter($lines, fn ($l) => str_contains($l, 'firewall')))[0];
         $fix = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server setup web')))[0];
         $why = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server run web')))[0];

@@ -21,6 +21,9 @@ class HealthCommand extends Command
     use ShowsExcuses;
     use Targets;
 
+    /** When it ran, to read: Dec 26, 2026. Dates to type stay 2026-12-26. */
+    private const DATE = 'M j, Y';
+
     protected $signature = 'server:health
         {servers?* : Shortcut for --server (names or tags)}
         {--server=* : Server names or tags, repeatable or comma-separated (default: all)}
@@ -239,7 +242,7 @@ class HealthCommand extends Command
         if ($this->option('list')) {
             // A table has no place for the time by each server.
             $servers = count($reports) === 1 ? '1 server' : count($reports).' servers';
-            $this->line(sprintf('<options=bold>%s</> of %s, checked at %s in %.1fs', $this->title, $servers, now()->format('Y-m-d'), $seconds));
+            $this->line(sprintf('<options=bold>%s</> of %s, at %s, in %.1fs', $this->title, $servers, now()->format(self::DATE), $seconds));
             $this->renderList($reports, max(array_map(fn ($r) => mb_strlen($r->server->name), $reports)) + 2);
 
             return;
@@ -268,7 +271,8 @@ class HealthCommand extends Command
             if (! $this->option('warn')) {   // which shows only problems
                 $took = count($reports) === 1 ? $seconds : $report->seconds;
                 $this->row('check', Status::Ok, 'type', $report->server->type);
-                $this->row('', Status::Ok, 'checked', now()->format('Y-m-d').sprintf(' in %.1fs', $took));
+                $this->row('', Status::Ok, 'at', now()->format(self::DATE));
+                $this->row('', Status::Ok, 'duration', sprintf('%.1fs', $took));
             }
 
             $shown = null;   // the group whose heading is out
