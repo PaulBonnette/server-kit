@@ -15,7 +15,7 @@ class ServerCommand extends BaseCommand
     protected function configure(): void
     {
         $this->setName('server')
-            ->setDescription('server-kit: list, add, edit, rename, config, ssh, env, cache, run, health, excuse, backups, vault, links, sitemap, probes, info, stats, user, setup, deploy, check, hooks, branch, path, key, access, alerts, selftest (forwards to php artisan server:*)')
+            ->setDescription('server-kit: list, add, edit, rename, config, ssh, env, cache, run, health, excuse, backups, vault, links, sitemap, probes, info, stats, user, setup, deploy, check, hooks, branch, path, key, access, alerts, selftest, version (forwards to php artisan server:*)')
             ->addArgument('args', InputArgument::IS_ARRAY | InputArgument::OPTIONAL, 'Sub-command and its arguments')
             ->ignoreValidationErrors();
     }
@@ -59,7 +59,7 @@ class ServerCommand extends BaseCommand
 
         $sub = $rest[0] ?? null;
         if ($sub === null || str_starts_with($sub, '-') || in_array($sub, ['help', 'commands'], true)) {
-            return [$php, 'artisan', 'list', 'server'];
+            return [$php, 'artisan', 'server:version', '--commands'];
         }
 
         return [$php, 'artisan', "server:{$sub}", ...array_slice($rest, 1)];

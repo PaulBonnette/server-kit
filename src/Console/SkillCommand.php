@@ -30,6 +30,7 @@ class SkillCommand extends Command
         'workers NAME' => 'measures what a PHP worker really takes and says what standards.php.fpm.worker_mb should be (changes nothing)',
         'config --all' => 'every setting with its standard value and what it does',
         'config --compare' => 'what this project changes from the standard',
+        'version' => 'which server-kit is installed here',
     ];
 
     private const DEBUGGER = [
@@ -172,7 +173,7 @@ class SkillCommand extends Command
     /** Every server-kit command, by its short name. */
     private static function commandNames(): array
     {
-        return ['list', 'info', 'health', 'excuse', 'audit', 'access', 'links', 'sitemap', 'probes', 'stats', 'config', 'run', 'check', 'branch', 'deploy', 'rollback', 'setup', 'edit', 'rename', 'add', 'env', 'cache', 'certificate', 'workers', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh'];
+        return ['list', 'info', 'health', 'excuse', 'audit', 'access', 'links', 'sitemap', 'probes', 'stats', 'config', 'run', 'check', 'branch', 'deploy', 'rollback', 'setup', 'edit', 'rename', 'add', 'env', 'cache', 'certificate', 'workers', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh', 'version'];
     }
 
     public static function text(string $tier): string

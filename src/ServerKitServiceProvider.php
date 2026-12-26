@@ -90,6 +90,7 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\SelftestCommand::class,
             Console\CheckCommand::class,
             Console\HooksCommand::class,
+            Console\VersionCommand::class,
         ]);
     }
 }

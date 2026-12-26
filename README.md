@@ -382,6 +382,7 @@ composer server health --list
 | `add`, `edit`, `rename`, `user`, `setup` | add, change or rename a server and prepare it |
 | `key`, `access`, `alerts` | backup keys; test that you can log in; phone alerts |
 | `config`, `selftest` | change a standard; test server-kit on a brand-new server |
+| `version` | which server-kit is installed here (`composer server --version` shows Composer's own) |
 
 Each is `composer server <command>`. Name a server, a tag, a list (`shop,blog`) or `all`.
 
