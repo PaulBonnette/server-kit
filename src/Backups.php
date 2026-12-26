@@ -26,6 +26,22 @@ final class Backups
         return isset($composer['require'][self::PACKAGE]);
     }
 
+    /** The nightly backup this project makes in its own way (backup:database, or the command's class), or null. */
+    public static function own(string $folder): ?string
+    {
+        foreach (['routes/console.php', 'bootstrap/app.php', 'app/Console/Kernel.php'] as $file) {
+            foreach (@file("{$folder}/{$file}") ?: [] as $line) {
+                if (! preg_match('~^\s*(//|#|\*|/\*)~', $line)
+                    && preg_match('~\bcommand\(\s*(?:[\'"]([\w:-]*backup[\w:-]*)|\\\\?(?:\w+\\\\)*(\w*Backup\w*)::class)~i', $line, $m) === 1
+                    && ! preg_match('/^backup:(run|clean|monitor|list)$/', $m[1])) {   // those are spatie's
+                    return $m[1] !== '' ? $m[1] : $m[2];
+                }
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Where the backups are, or null when this server has none: spatie/laravel-backup writes them (composer server
      * backups sets it up) into storage/app/private, which also holds uploads, so only its zip files count.

@@ -29,7 +29,7 @@ trait PicksFromLists
         foreach ($options as $id => $label) {
             $labels[$id] = $label.($id === $default ? ' (default)' : '').($id === $current ? ' (currently)' : '');
         }
-        if ($this->option('yes')) {
+        if ($this->hasOption('yes') && $this->option('yes')) {
             return $default;
         }
         // The list, then "Choose [1]:": only the number is shown as the default, since the labels are long.

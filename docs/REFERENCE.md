@@ -552,7 +552,7 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 Sometimes a failure is all right on one server. Say why, and it no longer counts:
 
 ```bash
-composer server excuse                                            # asks which check, and why
+composer server excuse                                            # asks which check, why, and until when
 composer server excuse --check=sitemap --reason="done elsewhere"   # excused for a month
 composer server excuse --server=website --check=sitemap --reason="new site in March" --as=warning --until=2027-03-01
 composer server excuse --server=all --check=sitemap --reason="new sites in March"   # on every server
@@ -565,7 +565,9 @@ composer server excuse --check=sitemap --as=normal                 # ends it: th
 | `--check` | the check's name in `health` | it asks, and lists the checks that don't pass now |
 | `--reason` | why it is all right | it asks; without one nothing changes |
 | `--as` | `excused`: no problem, `health` doesn't exit 1 for it. `warning`: a failure becomes a warning. `normal`: ends the excuse | `excused` |
-| `--until` | the last day it counts, or `never` | one month from today |
+| `--until` | the last day it counts, or `forever` | it asks when it asks why, else one month from today |
+
+`health` ends with this command when something fails or warns, and `composer server backups` and `composer server sitemap` offer it as a choice.
 
 Without a terminal nothing is asked: a missing check or reason is refused, with an example.
 
@@ -615,7 +617,7 @@ The command visits the site at `APP_URL` and lists the pages it finds links to. 
 **A site that makes its own sitemap** says so. What is in it is still checked, and `broken-links` only knows what visitors ran into:
 
 ```bash
-composer server excuse --check=sitemap-job --until=never --reason="the site makes its own sitemap"
+composer server excuse --check=sitemap-job --until=forever --reason="the site makes its own sitemap"
 ```
 
 A site behind a password (`BASIC_AUTH`) isn't asked for the package: search engines can't see it.

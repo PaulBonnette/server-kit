@@ -23,6 +23,8 @@ class SitemapCommand extends Command
 {
     use FirstServer;
     use InItsProject;
+    use OffersExcuse;
+    use PicksFromLists;
     use RemoteSteps;
     use Targets;
 
@@ -112,8 +114,7 @@ class SitemapCommand extends Command
         if (self::hasRoute()) {
             $this->newLine();
             $this->line('  <fg=yellow>!</> This project makes /sitemap.xml itself, with a route. The new file is served instead of it, and lists only');
-            $this->line('    pages that something links to. Take the route out, or keep yours, leave this and say so:');
-            $this->line("    composer server excuse --server={$server->name} --check=sitemap-job --until=never --reason=\"the site makes its own sitemap\"");
+            $this->line('    pages that something links to. Take the route out, or keep yours and excuse the error.');
         }
         $this->newLine();
         if (! $this->option('yes') && ! $this->input->isInteractive()) {
@@ -121,7 +122,11 @@ class SitemapCommand extends Command
 
             return self::FAILURE;
         }
-        if (! $this->option('yes') && ! $this->confirm('Add it now?', true)) {
+        $do = $this->pick("Sitemap for {$server->name}", ['leave' => 'Leave as is', 'add' => 'Add it', 'excuse' => 'Excuse the error'], 'add');
+        if ($do === 'excuse') {
+            return $this->excuse($server, 'sitemap-job');
+        }
+        if ($do === 'leave') {
             $this->line('  Nothing was changed.');
 
             return self::FAILURE;

@@ -22,6 +22,8 @@ use Symfony\Component\Process\Process;
 class BackupsCommand extends Command
 {
     use InItsProject;
+    use OffersExcuse;
+    use PicksFromLists;
     use RemoteSteps;
     use Targets;
 
@@ -68,8 +70,18 @@ class BackupsCommand extends Command
         $installed = Backups::spatie($folder);
         $changed = false;
         if (! $installed) {
-            $this->line('  '.Backups::PACKAGE.' copies your database every night, and can send copies to S3 or DigitalOcean Spaces.');
-            if (! $this->input->isInteractive() || ! $this->confirm('Install it in this project? (composer require, on this computer)', true)) {
+            if (($own = Backups::own($folder)) !== null) {
+                $this->line("  <fg=yellow>!</> This project makes its own: {$own}. Installing this adds a second one: take yours out after.");
+            }
+            $do = ! $this->input->isInteractive() ? 'leave' : $this->pick("Backups for {$server->name}", [
+                'leave' => 'Leave as is',
+                'install' => 'Install '.Backups::PACKAGE.': a copy of the database and files every night',
+                'excuse' => 'Excuse the error',
+            ], $own === null ? 'install' : 'leave');
+            if ($do === 'excuse') {
+                return $this->excuse($server, 'backups');
+            }
+            if ($do === 'leave') {
                 $this->line('  Nothing was changed. To set it up, run this in a terminal: composer server backups '.$server->name);
 
                 return self::FAILURE;

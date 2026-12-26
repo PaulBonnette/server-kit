@@ -31,15 +31,19 @@ class HealthSummaryTest extends TestCase
     public function test_the_last_line_counts_and_points_at_the_advice(): void
     {
         $says = $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]);
-        $this->assertSame('1 failure, 2 warnings.  → Follow the advice above to fix them  (--warn shows only these)', $says);
+        $this->assertSame('1 failure, 2 warnings.  → Follow the advice above to fix them, or: composer server excuse --server=web --check=NAME  (--warn shows only these)', $says);
 
-        $this->assertSame('3 warnings.  → Follow the advice above to fix them  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
-        $this->assertSame('1 warning.  → Follow the advice above to fix it  (--warn shows only this)', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
-        $this->assertSame('2 failures.  → Follow the advice above to fix them  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::fail('y')])]));
+        $this->assertSame('3 warnings.  → Follow the advice above to fix them, or: composer server excuse --server=web --check=NAME  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
+        $this->assertSame('1 warning.  → Follow the advice above to fix it, or: composer server excuse --server=web --check=a  (--warn shows only this)', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
+        $this->assertSame('2 failures.  → Follow the advice above to fix them, or: composer server excuse --server=web --check=NAME  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::fail('y')])]));
         $this->assertSame('1 failure.  → Follow the advice above to fix it  (--warn shows only this)', $this->said(['web' => $this->report([], reachable: false)]), 'a server that does not answer');
 
+        // Nothing that can be excused: a warning at the lowest it can go, and a problem health has itself.
+        $this->assertStringNotContainsString('excuse', $this->said(['web' => $this->report(['leaked-secrets' => Result::warn('x'), 'names' => Result::fail('y')])]));
+        $this->assertStringContainsString('--check=leaked-secrets', $this->said(['web' => $this->report(['leaked-secrets' => Result::fail('x')])]));
+
         // More than one server: how many of them.
-        $this->assertSame('1 server with failures. 2 warnings on 1 server.  → Follow the advice above to fix them  (--warn shows only these)', $this->said([
+        $this->assertSame('1 server with failures. 2 warnings on 1 server.  → Follow the advice above to fix them, or: composer server excuse --server=web --check=NAME  (--warn shows only these)', $this->said([
             'web' => $this->report(['a' => Result::fail('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')]),
             'shop' => $this->report(['a' => Result::ok('fine')]),
         ]));
@@ -78,7 +82,7 @@ class HealthSummaryTest extends TestCase
 
     public function test_a_healthy_report_and_warn(): void
     {
-        $this->assertSame('1 failure.  → Follow the advice above to fix it', $this->said(['web' => $this->report(['a' => Result::fail('x')])], ['--warn' => true]));
+        $this->assertSame('1 failure.  → Follow the advice above to fix it, or: composer server excuse --server=web --check=a', $this->said(['web' => $this->report(['a' => Result::fail('x')])], ['--warn' => true]));
         $this->assertSame('No failures, no warnings.', $this->said(['web' => $this->report(['a' => Result::ok('fine')])]));
     }
 

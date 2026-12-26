@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Backups;
 use PaulBonnette\ServerKit\Console\BackupsCommand;
+use PaulBonnette\ServerKit\Console\ExcuseCommand;
 use PaulBonnette\ServerKit\Health\Checks\BackupAge;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Status;
@@ -24,8 +25,7 @@ class BackupsTest extends TestCase
 
     protected function tearDown(): void
     {
-        @unlink("{$this->project}/composer.json");
-        @rmdir($this->project);
+        exec('rm -rf '.escapeshellarg($this->project));
         parent::tearDown();
     }
 
@@ -87,5 +87,55 @@ class BackupsTest extends TestCase
         $this->artisan('server:backups', ['--server' => 'web', '--offsite' => true, '--no-interaction' => true])
             ->expectsOutputToContain("isn't used any more")
             ->assertSuccessful();
+    }
+
+    private function schedule(string $line): void
+    {
+        file_put_contents("{$this->project}/composer.json", '{"require": {}}');
+        is_dir("{$this->project}/routes") || mkdir("{$this->project}/routes");
+        file_put_contents("{$this->project}/routes/console.php", "<?php\n\n{$line}\n");
+    }
+
+    public function test_a_backup_of_the_projects_own_is_not_called_no_backups(): void
+    {
+        foreach ([
+            "Schedule::command('backup:database')->dailyAt('03:00');" => 'backup:database',
+            'Schedule::command(\\App\\Console\\Commands\\BackupDatabase::class)->daily();' => 'BackupDatabase',
+            '$schedule->command("db:backup --quiet")->daily();' => 'db:backup',
+            "// Schedule::command('backup:database')->daily();" => null,
+            "Schedule::command('backup:run')->daily();" => null,
+            "Schedule::command('sitemap:generate')->daily();" => null,
+        ] as $line => $own) {
+            $this->schedule($line);
+            $this->assertSame($own, Backups::own($this->project), $line);
+        }
+        $server = $this->server(['path' => '/var/www/site']);
+        $this->assertStringContainsString('there are no backups', (new BackupAge)->evaluate($server, null)->message);
+        $this->schedule("Schedule::command('backup:database')->daily();");
+        $result = (new BackupAge)->evaluate($server, null);
+        $this->assertSame(Status::Fail, $result->status);
+        $this->assertSame("this project makes its own (backup:database), which server-kit can't check", $result->message);
+    }
+
+    public function test_the_error_can_be_excused_from_the_question(): void
+    {
+        $this->schedule("Schedule::command('backup:database')->daily();");
+        file_put_contents("{$this->project}/.env", "SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=deploy\nSERVER_KIT_1_PATH=/var/www/site\n");
+        $this->app->useEnvironmentPath($this->project);
+        config(['server-kit.servers' => ['web' => ['host' => '203.0.113.9', 'user' => 'deploy', 'path' => '/var/www/site', 'type' => 'laravel-caddy']]]);
+
+        $this->artisan('server:backups', ['--server' => 'web'])
+            ->expectsOutputToContain('This project makes its own: backup:database')
+            ->expectsQuestion('Choose', '0')->expectsOutputToContain('Nothing was changed')->assertFailed();
+
+        $this->artisan('server:backups', ['--server' => 'web'])
+            ->expectsQuestion('Choose', '2')
+            ->expectsOutputToContain('composer server excuse --server=web --check=backups')
+            ->expectsQuestion('Why excused', 'the host copies the server')
+            ->expectsQuestion('Until what date (YYYY-MM-DD) or forever', 'forever')
+            ->expectsOutputToContain('✓ excused forever  (to end it: add --as=normal)')
+            ->assertSuccessful();
+        $this->assertStringContainsString('SERVER_KIT_1_EXCUSE_BACKUPS="the host copies the server"', (string) file_get_contents("{$this->project}/.env"));
+        $this->assertFalse(config(ExcuseCommand::OFFERED));
     }
 }

@@ -17,6 +17,9 @@ class MarkedOutputStyle extends OutputStyle
 {
     public const MARK = '<fg=yellow;options=bold>?</>';
 
+    /** Questions right under each other, without the blank lines around them. */
+    public bool $tight = false;
+
     private InputInterface $in;
 
     public function __construct(InputInterface $input, OutputInterface $output)
@@ -34,6 +37,9 @@ class MarkedOutputStyle extends OutputStyle
             }
             // The answer is typed on the question's own line (after Laravel put its helper in: ours replaces it).
             (new ReflectionProperty(SymfonyStyle::class, 'questionHelper'))->setValue($this, new InlineQuestionHelper);
+            if ($this->tight && $this->in->isInteractive()) {
+                return (new InlineQuestionHelper)->ask($this->in, $this, $question);
+            }
         }
 
         return parent::askQuestion($question);

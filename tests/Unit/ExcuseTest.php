@@ -67,7 +67,7 @@ class ExcuseTest extends TestCase
         foreach (['fails', 'warns'] as $check) {
             [$code, $said] = $this->excuse(['--check' => $check, '--reason' => $reason]);   // the rest by itself
             $this->assertSame(0, $code, $said);
-            $this->assertStringContainsString("{$check} on web is excused until {$month}", $said);
+            $this->assertStringContainsString("{$check} on web: excused until {$month}  (to end it: composer server excuse --server=web --check={$check} --as=normal)", $said);
         }
         $this->excuse(['--server' => 'web', '--check' => 'leaked-secrets', '--reason' => 'old copy', '--until' => 'never']);
         $env = (string) file_get_contents("{$this->dir}/.env");
@@ -106,7 +106,7 @@ class ExcuseTest extends TestCase
         $this->assertStringContainsString('until 2099-03-01', $said);
 
         // A new one replaces every line of the old one.
-        $this->excuse(['--check' => 'fails', '--reason' => 'other', '--until' => 'never']);
+        $this->excuse(['--check' => 'fails', '--reason' => 'other', '--until' => 'forever']);
         $env = (string) file_get_contents("{$this->dir}/.env");
         $this->assertStringNotContainsString('EXCUSE_FAILS_AS', $env);
         $this->assertStringNotContainsString('EXCUSE_FAILS_UNTIL', $env);
@@ -117,10 +117,16 @@ class ExcuseTest extends TestCase
     {
         $this->artisan('server:excuse')
             ->expectsQuestion('Which check (not passing now: fails, warns, leaked-secrets)', 'fails')
-            ->expectsQuestion('Why is that all right', 'done elsewhere')
-            ->expectsOutputToContain('fails on web is excused until')->assertSuccessful();
+            ->expectsQuestion('Why excused', 'done elsewhere')
+            ->expectsQuestion('Until what date (YYYY-MM-DD) or forever', 'tomorrow')
+            ->expectsQuestion('Until what date (YYYY-MM-DD) or forever', '2020-01-01')
+            ->expectsQuestion('Until what date (YYYY-MM-DD) or forever', 'Forever')
+            ->expectsOutputToContain('fails on web: excused forever')->assertSuccessful();
+        $env = (string) file_get_contents("{$this->dir}/.env");
+        $this->assertStringContainsString('EXCUSE_FAILS="done elsewhere"', $env);
+        $this->assertStringNotContainsString('EXCUSE_FAILS_UNTIL', $env);
         $this->artisan('server:excuse', ['--check' => 'warns'])
-            ->expectsQuestion('Why is that all right', '')
+            ->expectsQuestion('Why excused', '')
             ->expectsOutputToContain('No reason, no excuse')->assertFailed();
         $this->assertStringNotContainsString('WARNS', (string) file_get_contents("{$this->dir}/.env"));
 
@@ -169,6 +175,10 @@ class ExcuseTest extends TestCase
         $env = ['reason' => 'new site in March', 'until' => '2027-03-01'];
         $this->assertNull(Excuse::from($env, 'x', '2027-03-01')->problem, 'the last day still counts');
         $this->assertTrue(Excuse::from($env, 'x', '2027-03-02')->ended);
+        foreach (['forever', 'Never', ''] as $noEnd) {   // typed in .env by hand, too
+            $excuse = Excuse::from(['until' => $noEnd] + $env, 'x', '2099-01-01');
+            $this->assertSame([null, null], [$excuse->problem, $excuse->until], $noEnd);
+        }
         $this->load("SERVER_KIT_1_EXCUSE_FAILS=\"new site in March\"\nSERVER_KIT_1_EXCUSE_FAILS_AS=warning\nSERVER_KIT_1_EXCUSE_FAILS_UNTIL=2020-01-31\n");
         [$code, $said] = $this->run_('server:health', ['--check' => ['fails']]);
         $this->assertSame(1, $code);
@@ -217,7 +227,7 @@ class ExcuseTest extends TestCase
         $this->load();
         [$code, $said] = $this->excuse(['--server' => 'all', '--check' => 'fails', '--reason' => 'new sites in March', '--as' => 'warning', '--until' => '2099-03-01']);
         $this->assertSame(0, $code, $said);
-        $this->assertStringContainsString('fails on all servers is only a warning until 2099-03-01', $said);
+        $this->assertStringContainsString('✓ only a warning until 2099-03-01  (to end it: add --as=normal)', $said);
         $this->excuse(['--server' => 'all', '--check' => 'passes-now2', '--reason' => 'why not']);
         $today = date('Y-m-d');
         $env = (string) file_get_contents("{$this->dir}/.env");

@@ -61,7 +61,7 @@ class SitemapCommandTest extends TestCase
         $this->ssh('touch '.$this->dir.'/contacted');
         $this->artisan('server:sitemap', ['server-name' => 'web'])
             ->expectsOutputToContain('run it every night at 03:00')
-            ->expectsConfirmation('Add it now?', 'no')->assertFailed();
+            ->expectsQuestion('Choose', '0')->assertFailed();
         $this->artisan('server:sitemap', ['server-name' => 'web', '--no-interaction' => true])->expectsOutputToContain('no terminal to ask in')->assertFailed();
         $this->assertFileDoesNotExist("{$this->dir}/composer.log");
 
@@ -133,7 +133,7 @@ class SitemapCommandTest extends TestCase
 
         // Said no: nothing is deployed or made, and the command to do it is there.
         $this->artisan('server:sitemap', ['server-name' => 'web'])
-            ->expectsConfirmation('Add it now?', 'yes')->expectsConfirmation($question, 'no')
+            ->expectsQuestion('Choose', '1')->expectsConfirmation($question, 'no')
             ->expectsOutputToContain('composer server deploy web --commit-and-push')->assertSuccessful();
         $this->assertSame([], SitemapDeploy::$calls);
 

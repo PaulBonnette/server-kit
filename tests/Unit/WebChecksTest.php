@@ -129,7 +129,7 @@ class WebChecksTest extends TestCase
         $this->assertStringContainsString('no sitemap made yet', $says('yes', null)[1]);
         [$status, $message, $hint] = $says('no', null, ['app.sitemap_package' => false]);
         $this->assertSame([Status::Warn, "spatie/laravel-sitemap isn't installed, so nothing keeps the sitemap up to date"], [$status, $message], 'the old setting hides nothing');
-        $this->assertStringContainsString('composer server excuse --server=web --check=sitemap-job --until=never', $hint, 'the way out');
+        $this->assertStringContainsString('composer server excuse --server=web --check=sitemap-job --until=forever', $hint, 'the way out');
         $this->assertSame(Status::Skip, (new Checks\SitemapJob)->evaluate($this->site(), new Output(''))->status, 'nothing deployed');
         Http::assertNothingSent();
 

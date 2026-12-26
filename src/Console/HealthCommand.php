@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Console;
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\Health\Check;
+use PaulBonnette\ServerKit\Health\Excuse;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\HintLine;
 use PaulBonnette\ServerKit\Health\ServerReport;
@@ -138,7 +139,32 @@ class HealthCommand extends Command
         $tip = $this->option('warn') ? '' : '  <fg=gray>(--warn shows only '.($one ? 'this' : 'these').')</>';
         $said = array_filter([$failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
 
-        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.$tip.self::excused($reports);
+        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.self::orExcuse($reports, $one).$tip.self::excused($reports);
+    }
+
+    /**
+     * ", or: composer server excuse …": the other way out, said once. Not for what can't be excused: a server that
+     * doesn't answer, a problem health has itself, a warning that is one already because of its excuse.
+     *
+     * @param  array<string, ServerReport>  $reports
+     */
+    private static function orExcuse(array $reports, bool $one): string
+    {
+        $checks = [];
+        foreach ($reports as $report) {
+            foreach ($report->problems() as $check => $result) {
+                $lowest = $result->status === Status::Warn && in_array($check, Excuse::ONLY_WARNING, true);
+                if ($result->was === null && ! $lowest && ! in_array($check, HealthRunner::OWN_ROWS, true)) {
+                    $checks[] = [$report->server->name, $check];
+                }
+            }
+        }
+        if ($checks === []) {
+            return '';
+        }
+        $names = array_unique(array_column($checks, 0));
+
+        return '<fg=cyan>, or: composer server excuse --server='.(count($names) === 1 ? $names[0] : 'NAME').' --check='.($one ? $checks[0][1] : 'NAME').'</>';
     }
 
     /** @param  array<string, ServerReport>  $reports */

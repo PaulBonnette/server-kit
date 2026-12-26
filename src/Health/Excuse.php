@@ -7,7 +7,7 @@ namespace PaulBonnette\ServerKit\Health;
  *   SERVER_KIT_1_EXCUSE_SITEMAP="new site in March"      the reason: without one there is no excuse
  *   SERVER_KIT_1_EXCUSE_SITEMAP_AS=warning               only to make a failure a warning; left out: excused, no problem
  *   SERVER_KIT_1_EXCUSE_SITEMAP_SINCE=2026-12-26         only information
- *   SERVER_KIT_1_EXCUSE_SITEMAP_UNTIL=2027-01-26         the last day it counts; left out: no end
+ *   SERVER_KIT_1_EXCUSE_SITEMAP_UNTIL=2027-01-26         the last day it counts; left out, or forever: no end
  * SERVER_KIT_ALL_EXCUSE_SITEMAP is for every server in that .env; a server's own comes first.
  * The check still runs, and health always shows what it found and the reason: a reason can stop being true.
  */
@@ -18,6 +18,9 @@ final class Excuse
 
     /** The lines after the reason's own. No check's name may end like one of them (HealthRunner). */
     public const PARTS = ['AS', 'SINCE', 'UNTIL'];
+
+    /** What --until and .env call no end date (never: the word 0.1 used). */
+    public const FOREVER = ['forever', 'never'];
 
     /** @param  ?string  $problem  why it is ignored, or null when it counts */
     private function __construct(
@@ -40,6 +43,7 @@ final class Excuse
     {
         $said = array_map(self::clean(...), $env) + ['reason' => '', 'as' => '', 'since' => '', 'until' => '', 'key' => self::key($check)];
         $as = strtolower($said['as']);
+        $said['until'] = in_array(strtolower($said['until']), self::FOREVER, true) ? '' : $said['until'];
         $onlyWarning = in_array($check, self::ONLY_WARNING, true);
         [$problem, $line] = match (true) {
             ! self::isReason($said['reason']) => ['the reason is missing', ''],

@@ -2,6 +2,12 @@
 
 What changed in each version, and what to do about it. Versions follow [Semantic Versioning](https://semver.org): below 1.0, a new middle number (0.1 to 0.2) can rename or remove things, and a new last number (0.1.0 to 0.1.1) can't. `composer update` stays within the middle number.
 
+## Not released yet
+
+- `health` ends with the command that excuses a problem, and `backups` and `sitemap` offer "Excuse the error" as a choice.
+- `composer server excuse` asks until when, and says less. No end date is now `--until=forever`; `never` still works.
+- A project that schedules its own backup is told that server-kit can't check it, instead of "there are no backups".
+
 ## 0.1.1 - 2026-12-26
 
 - `composer server vault --add=NAME --from=ADDRESS` works for a source that isn't in this project's `.env`. It always stopped with "No server named NAME".

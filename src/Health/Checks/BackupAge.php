@@ -55,7 +55,9 @@ class BackupAge extends Check
     {
         $path = (string) (Backups::settings($server)['path'] ?? '');
         if ($path === '') {
-            return Result::fail('there are no backups: nothing checks that this server is backed up')
+            $own = Backups::own(Backups::folder($server));
+
+            return Result::fail($own !== null ? "this project makes its own ({$own}), which server-kit can't check" : 'there are no backups: nothing checks that this server is backed up')
                 ->withHint("composer server backups --server={$server->name}  (sets up nightly backups of the database and files, with spatie/laravel-backup)");
         }
         $p = $output->pairs();

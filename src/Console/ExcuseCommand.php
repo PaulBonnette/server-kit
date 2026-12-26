@@ -16,19 +16,25 @@ class ExcuseCommand extends Command
 {
     use FirstServer;
 
+    /** Set while another command offers the excuse: its own output has the notice already. */
+    public const OFFERED = 'server-kit.excuse_offered';
+
     protected $signature = 'server:excuse
         {words?* : (not used: every value has its own option)}
         {--server= : Server name, or all (left out: your only one, or it asks)}
         {--check= : The check, by its name in health, e.g. sitemap}
         {--reason= : Why that is all right. Always needed, and always shown by health}
         {--as=excused : excused (no problem), warning (a failure becomes a warning) or normal (ends the excuse)}
-        {--until= : The last day it counts, e.g. 2027-03-01, or never (left out: one month from today)}';
+        {--until= : The last day it counts, e.g. 2027-03-01, or forever (left out: one month from today)}';
 
     protected $description = 'Excuse a health check on a server, with the reason why';
 
     public function handle(ServerRepository $servers, HealthRunner $runner): int
     {
-        Warning::show($this);
+        config(self::OFFERED) || Warning::show($this);
+        if ($this->output instanceof MarkedOutputStyle) {
+            $this->output->tight = true;
+        }
 
         $all = $servers->all();
         $name = strtolower(trim((string) $this->option('server')));
@@ -39,9 +45,10 @@ class ExcuseCommand extends Command
         if (! in_array($as, ['excused', 'warning', 'normal'], true)) {
             return $this->stop("--as={$as} isn't one of these: excused (no problem), warning (a failure becomes a warning) or normal (ends the excuse).", $name ?: array_key_first($all));
         }
-        $until = strtolower(trim((string) ($this->option('until') ?? now()->addMonthNoOverflow()->format('Y-m-d'))));
-        if ($until !== 'never' && (! Excuse::isDate($until) || $until < date('Y-m-d'))) {
-            return $this->stop("--until={$until} must be a day from today on, written as ".now()->addMonthNoOverflow()->format('Y-m-d').', or never.', $name ?: array_key_first($all));
+        $month = now()->addMonthNoOverflow()->format('Y-m-d');
+        $until = self::until((string) ($this->option('until') ?? $month));
+        if ($until === null) {
+            return $this->stop("--until={$this->option('until')} must be a day from today on, written as {$month}, or forever.", $name ?: array_key_first($all));
         }
 
         if ($name === '') {
@@ -93,7 +100,7 @@ class ExcuseCommand extends Command
         }
 
         if ($as === 'normal') {
-            $said = "{$check} on {$where} counts again: its excuse is gone from .env";
+            $said = "{$check} on {$where} counts again";
         } else {
             $onlyWarning = in_array($check, Excuse::ONLY_WARNING, true);
             if ($onlyWarning && $as === 'excused' && $this->input->hasParameterOption('--as')) {
@@ -102,23 +109,33 @@ class ExcuseCommand extends Command
             $warning = $onlyWarning || $as === 'warning';
             $reason = (string) $this->option('reason');
             if ($this->option('reason') === null && $this->input->isInteractive()) {
-                $reason = (string) $this->ask('Why is that all right');
+                $reason = (string) $this->ask('Why excused');
+                $askUntil = $this->option('until') === null;
             }
             $reason = Excuse::clean($reason);
             if (! Excuse::isReason($reason)) {
                 return $this->stop('No reason, no excuse: nothing was changed. Say why it is all right, so you can judge later whether that is still true.', $name, $check);
+            }
+            while ($askUntil ?? false) {
+                $until = self::until((string) $this->ask('Until what date (YYYY-MM-DD) or forever', $month));
+                if ($until !== null) {
+                    break;
+                }
+                $this->line("  <fg=red>✗</> A day from today on, such as {$month}, or forever.");
             }
             $values = array_filter([
                 // In double quotes, as Laravel reads .env: a \, " or $ in the reason stays what it is.
                 $lines[0] => '"'.addcslashes($reason, '\\"$').'"',
                 "{$lines[0]}_AS" => $warning ? 'warning' : null,
                 "{$lines[0]}_SINCE" => date('Y-m-d'),
-                "{$lines[0]}_UNTIL" => $until === 'never' ? null : $until,
+                "{$lines[0]}_UNTIL" => $until === 'forever' ? null : $until,
             ], fn ($value) => $value !== null);
             foreach ($values as $line => $value) {
                 $new = (string) EnvFile::setServerValue($new, $name, $line, $value);
             }
-            $said = "{$check} on {$where} ".($warning ? 'is only a warning' : 'is excused').($until === 'never' ? ', with no end date' : " until {$until}").'. Health shows your reason every time';
+            $named = trim((string) $this->option('server')) !== '' && trim((string) $this->option('check')) !== '';
+            $said = ($named ? '' : "{$check} on {$where}: ").($warning ? 'only a warning ' : 'excused ').($until === 'forever' ? $until : "until {$until}")
+                .'  <fg=gray>(to end it: '.($named ? 'add --as=normal' : 'composer server excuse --server='.($forAll ? 'all' : $name)." --check={$check} --as=normal").')</>';
         }
 
         if (@file_put_contents($env, $new) === false) {
@@ -126,9 +143,19 @@ class ExcuseCommand extends Command
         }
         self::loadServersFrom($new, $forAll ? '' : (string) $servers[$name]->setting('home', ''));
         $this->line("  <fg=green>✓</> {$said}");
-        $this->line('  See it: composer server health '.($forAll ? '' : "--server={$name} ")."--check={$check}");
 
         return self::SUCCESS;
+    }
+
+    /** A day from today on, or forever; null for anything else. */
+    private static function until(string $typed): ?string
+    {
+        $typed = strtolower(trim($typed));
+        if (in_array($typed, Excuse::FOREVER, true)) {
+            return 'forever';
+        }
+
+        return Excuse::isDate($typed) && $typed >= date('Y-m-d') ? $typed : null;
     }
 
     /**
