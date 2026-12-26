@@ -65,7 +65,6 @@ class HealthCommand extends Command
             $this->line(json_encode(array_values(array_map(fn ($r) => $r->toArray(), $reports)), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         } else {
             $this->render($reports, $seconds);
-            $this->option('list') || $this->offerFixes($reports);
         }
 
         foreach ($reports as $report) {
@@ -78,19 +77,21 @@ class HealthCommand extends Command
     }
 
     /**
-     * The last line of a report that found something: how many, and that the way out is the advice in blue.
+     * The end of the report: how many problems, that the advice above fixes them, and how to see only those.
      *
      * @param  array<string, ServerReport>  $reports
      */
-    private function offerFixes(array $reports): void
+    private function lastLine(array $reports): string
     {
-        $reports = array_filter($reports, fn (ServerReport $r) => $r->server->supported);
-        $said = trim(implode(' ', self::totals($reports)));
-        if ($said === '') {
-            return;
+        [$failed, $warned] = self::totals($reports);
+        $tip = fn (string $only) => $this->option('warn') ? '' : "  <fg=gray>(--warn shows only {$only})</>";
+        if ($failed === '' && $warned === '') {
+            return '<fg=green>No failures, no warnings.</>'.$tip('warnings and failures');
         }
-        $this->newLine();
-        $this->line("{$said}  <fg=cyan>→ Follow advice to fix server health</>");
+        $one = in_array($failed.$warned, ['1 failure.', '1 warning.'], true);
+        $said = array_filter([$failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
+
+        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.$tip($one ? 'this' : 'these');
     }
 
     /**
@@ -192,13 +193,7 @@ class HealthCommand extends Command
         }
 
         $this->newLine();
-        $tip = $this->option('warn') ? '' : ' <fg=gray>(--warn shows only warnings and failures)</>';
-        // Warnings too, so the last line never reads as all clear when it isn't.
-        [$failed, $warned] = self::totals($reports);
-        $alsoWarn = $warned === '' ? '' : " <fg=yellow>{$warned}</>";
-        $failed === ''
-            ? $this->line(($warned === '' ? '<fg=green>No failures, no warnings.</>' : '<fg=green>No failures.</>').$alsoWarn.$tip)
-            : $this->line("<fg=red>{$failed}</>".$alsoWarn.$tip);
+        $this->line($this->lastLine($reports));
     }
 
     /**

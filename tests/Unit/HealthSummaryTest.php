@@ -12,14 +12,12 @@ use Symfony\Component\Console\Output\BufferedOutput;
 
 class HealthSummaryTest extends TestCase
 {
-    private function said(array $reports): string
+    private function said(array $reports, array $options = []): string
     {
-        $out = new BufferedOutput;
         $command = new HealthCommand;
-        $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
-        (new \ReflectionMethod($command, 'offerFixes'))->invoke($command, $reports);
+        $command->setInput(new ArrayInput($options, new \Symfony\Component\Console\Input\InputDefinition([new \Symfony\Component\Console\Input\InputOption('warn')])));
 
-        return trim($out->fetch());
+        return strip_tags((string) (new \ReflectionMethod($command, 'lastLine'))->invoke($command, $reports));
     }
 
     private function report(array $results, bool $reachable = true): ServerReport
@@ -30,23 +28,24 @@ class HealthSummaryTest extends TestCase
     public function test_the_last_line_counts_and_points_at_the_advice(): void
     {
         $says = $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]);
-        $this->assertSame('1 failure, 2 warnings.  → Follow advice to fix server health', $says);
+        $this->assertSame('1 failure, 2 warnings.  → Follow the advice above to fix them  (--warn shows only these)', $says);
 
-        $this->assertSame('3 warnings.  → Follow advice to fix server health', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
-        $this->assertSame('1 warning.  → Follow advice to fix server health', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
-        $this->assertSame('2 failures.  → Follow advice to fix server health', $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::fail('y')])]));
-        $this->assertSame('1 failure.  → Follow advice to fix server health', $this->said(['web' => $this->report([], reachable: false)]), 'a server that does not answer');
+        $this->assertSame('3 warnings.  → Follow the advice above to fix them  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
+        $this->assertSame('1 warning.  → Follow the advice above to fix it  (--warn shows only this)', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
+        $this->assertSame('2 failures.  → Follow the advice above to fix them  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::fail('y')])]));
+        $this->assertSame('1 failure.  → Follow the advice above to fix it  (--warn shows only this)', $this->said(['web' => $this->report([], reachable: false)]), 'a server that does not answer');
 
         // More than one server: how many of them.
-        $this->assertSame('1 server with failures. 2 warnings on 1 server.  → Follow advice to fix server health', $this->said([
+        $this->assertSame('1 server with failures. 2 warnings on 1 server.  → Follow the advice above to fix them  (--warn shows only these)', $this->said([
             'web' => $this->report(['a' => Result::fail('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')]),
             'shop' => $this->report(['a' => Result::ok('fine')]),
         ]));
     }
 
-    public function test_a_healthy_report_says_nothing(): void
+    public function test_a_healthy_report_and_warn(): void
     {
-        $this->assertSame('', $this->said(['web' => $this->report(['a' => Result::ok('fine')])]));
+        $this->assertSame('1 failure.  → Follow the advice above to fix it', $this->said(['web' => $this->report(['a' => Result::fail('x')])], ['--warn' => true]));
+        $this->assertSame('No failures, no warnings.  (--warn shows only warnings and failures)', $this->said(['web' => $this->report(['a' => Result::ok('fine')])]));
     }
 
     public function test_a_problem_shows_its_fix_as_an_arrow_row_under_the_check_name(): void
@@ -68,6 +67,7 @@ class HealthSummaryTest extends TestCase
 
         (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 9.24);
         $lines = preg_split('/\R/', $out->fetch());
+        $this->assertSame(1, count(preg_grep('/1 failure/', $lines)), 'the count is said once');
         $this->assertContains('Health · checked at '.now()->format('Y-m-d').' in 9.2s', $lines, 'one server is not counted');
         $row = array_values(array_filter($lines, fn ($l) => str_contains($l, 'firewall')))[0];
         $fix = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server setup web')))[0];
