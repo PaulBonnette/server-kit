@@ -42,7 +42,7 @@ class HealthSummaryTest extends TestCase
         ]));
     }
 
-    public function test_the_heading_names_the_server_and_its_site_with_a_port_that_is_not_80_or_443(): void
+    public function test_a_report_names_the_server_and_its_site_with_a_port_that_is_not_80_or_443(): void
     {
         foreach ([
             'example.com' => 'example.com',
@@ -52,9 +52,20 @@ class HealthSummaryTest extends TestCase
             'https://example.com:4443' => 'example.com:4443',
             'example.com:4443' => 'example.com:4443',
         ] as $url => $shown) {
-            $this->assertSame("\"web\", {$shown}", $this->subject(['url' => $url]), $url);
+            $this->assertSame("\"web\" {$shown}", $this->subject(['url' => $url]), $url);
         }
         $this->assertSame('"web"', $this->subject([]), 'no site: only the name');
+    }
+
+    public function test_the_verdict_before_the_name(): void
+    {
+        $verdict = fn (ServerReport $report, HealthCommand $command = new HealthCommand) => (new \ReflectionMethod(HealthCommand::class, 'verdict'))->invoke($command, $report);
+
+        $this->assertSame('Healthy Server', $verdict($this->report(['a' => Result::ok('x')])));
+        $this->assertSame('Server with warnings', $verdict($this->report(['a' => Result::warn('x')])));
+        $this->assertSame('Unhealthy Server', $verdict($this->report(['a' => Result::warn('x'), 'b' => Result::fail('x')])));
+        $this->assertSame('Unreachable Server', $verdict($this->report([], reachable: false)));
+        $this->assertSame('Security of Server', $verdict($this->report(['a' => Result::ok('x')]), new \PaulBonnette\ServerKit\Console\AuditCommand));
     }
 
     private function subject(array $entry): string
@@ -83,13 +94,18 @@ class HealthSummaryTest extends TestCase
             ['firewall' => 'security'], 0.1, ['firewall' => 'access'],
         );
         (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report, 'shop' => $report], 9.24);
-        $this->assertStringContainsString('Health of 2 servers, checked at '.now()->format('Y-m-d').' in 9.2s', $out->fetch());
+        $two = $out->fetch();
+        $this->assertSame(2, substr_count($two, 'Unhealthy Server "web" shop.example.com · 1 failed'));
+        $this->assertSame(2, substr_count($two, now()->format('Y-m-d').' in 0.1s'), 'each server its own time');
 
         (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 9.24);
         $lines = preg_split('/\R/', $out->fetch());
-        $this->assertCount(1, preg_grep('/^✗ "web" deploy@203\.0\.113\.9 · laravel-caddy  1 failed$/u', $lines), implode("\n", $lines));
+        $this->assertCount(1, preg_grep('/^✗ Unhealthy Server "web" shop\.example\.com · 1 failed$/u', $lines), implode("\n", $lines));
         $this->assertSame(1, count(preg_grep('/1 failure/', $lines)), 'the count is said once');
-        $this->assertContains('Health of "web", shop.example.com, checked at '.now()->format('Y-m-d').' in 9.2s', $lines, 'one server is not counted');
+        $this->assertSame('', $lines[0]);
+        $this->assertStringStartsWith('✗ Unhealthy', $lines[1], 'no heading above it');
+        $this->assertSame('  check     ✓ type          laravel-caddy', $lines[2]);
+        $this->assertSame('            ✓ checked       '.now()->format('Y-m-d').' in 9.2s', $lines[3]);
         $row = array_values(array_filter($lines, fn ($l) => str_contains($l, 'firewall')))[0];
         $fix = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server setup web')))[0];
         $why = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server run web')))[0];

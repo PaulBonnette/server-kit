@@ -66,6 +66,9 @@ class HealthCommand extends Command
         if ($this->option('json')) {
             $this->line(json_encode(array_values(array_map(fn ($r) => $r->toArray(), $reports)), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         } else {
+            if ($this->title === 'Health' && $this->listOption('check') !== []) {
+                $this->title = 'Some checks';
+            }
             $this->render($reports, $seconds);
         }
 
@@ -131,7 +134,7 @@ class HealthCommand extends Command
     }
 
     /**
-     * "website", example.com: the server's name, and its site as visitors type it, with the port when that is
+     * "website" example.com: the server's name, and its site as visitors type it, with the port when that is
      * not 80 or 443 (example.com:4443). Only the name for a server without a site.
      */
     private static function subject(Server $server): string
@@ -139,46 +142,65 @@ class HealthCommand extends Command
         $host = Provision::siteHost($server);
         $port = Provision::sitePort($server);
 
-        return "\"{$server->name}\"".($host === '' ? '' : ", {$host}".(in_array($port, [80, 443], true) ? '' : ":{$port}"));
+        return "\"{$server->name}\"".($host === '' ? '' : " {$host}".(in_array($port, [80, 443], true) ? '' : ":{$port}"));
+    }
+
+    /** What the report comes to, before the server's name: Healthy Server, Unhealthy Server, ... */
+    private function verdict(ServerReport $report): string
+    {
+        return match (true) {
+            ! $report->reachable => 'Unreachable Server',
+            $this->title !== 'Health' => "{$this->title} of Server",   // only some of the checks: no word on its health
+            default => match ($report->worst()) {
+                Status::Fail => 'Unhealthy Server',
+                Status::Warn => 'Server with warnings',
+                default => 'Healthy Server',
+            },
+        };
+    }
+
+    private function row(string $group, Status $status, string $check, string $message): void
+    {
+        $this->line(sprintf('  <fg=gray>%-9s</> <fg=%s>%s</> %-13s %s', $group, $status->color(), $status->symbol(), $check, $message));
     }
 
     /** @param  array<string, ServerReport>  $reports */
     private function render(array $reports, float $seconds): void
     {
         $this->newLine();
-        $this->line(sprintf(
-            '<options=bold>%s</> of %s, checked at %s in %.1fs',
-            $this->title, count($reports) === 1 ? self::subject(reset($reports)->server) : count($reports).' servers', now()->format('Y-m-d'), $seconds,
-        ));
-
-        $width = max(array_map(fn ($r) => mb_strlen($r->server->name), $reports)) + 2;
-
         if ($this->option('list')) {
-            $this->renderList($reports, $width);
+            // A table has no place for the time by each server.
+            $servers = count($reports) === 1 ? '1 server' : count($reports).' servers';
+            $this->line(sprintf('<options=bold>%s</> of %s, checked at %s in %.1fs', $this->title, $servers, now()->format('Y-m-d'), $seconds));
+            $this->renderList($reports, max(array_map(fn ($r) => mb_strlen($r->server->name), $reports)) + 2);
 
             return;
         }
 
-        foreach ($reports as $report) {
-            $this->newLine();
-            $name = str_pad("\"{$report->server->name}\"", $width + 1);   // the quotes, and one space
-            $host = "<fg=gray>{$report->server->destination()} · {$report->server->type}</>";
+        foreach (array_values($reports) as $i => $report) {
+            $i === 0 || $this->newLine();
+            $worst = $report->worst();
+            $head = "<fg={$worst->color()}>{$worst->symbol()}</> <options=bold>{$this->verdict($report)} ".self::subject($report->server).'</>';
 
             if (! $report->reachable) {
-                $this->line("<fg=red>✗</> <options=bold>{$name}</>{$host}");
+                $this->line("{$head} <fg=gray>· {$report->server->destination()}</>");
                 $this->line("    <fg=red>{$report->error}</>");
 
                 continue;
             }
 
-            $worst = $report->worst();
             $counts = array_filter([
                 $report->count(Status::Ok) ? "<fg=green>{$report->count(Status::Ok)} ok</>" : null,
                 $report->count(Status::Warn) ? "<fg=yellow>{$report->count(Status::Warn)} warning".($report->count(Status::Warn) > 1 ? 's' : '').'</>' : null,
                 $report->count(Status::Fail) ? "<fg=red>{$report->count(Status::Fail)} failed</>" : null,
                 $report->count(Status::Skip) ? "<fg=gray>{$report->count(Status::Skip)} skipped</>" : null,
             ]);
-            $this->line("<fg={$worst->color()}>{$worst->symbol()}</> <options=bold>{$name}</>{$host}  ".implode(' · ', $counts));
+            $this->line(implode(' · ', [$head, ...$counts]));
+            if (! $this->option('warn')) {   // which shows only problems
+                $took = count($reports) === 1 ? $seconds : $report->seconds;
+                $this->row('check', Status::Ok, 'type', $report->server->type);
+                $this->row('', Status::Ok, 'checked', now()->format('Y-m-d').sprintf(' in %.1fs', $took));
+            }
 
             $shown = null;   // the group whose heading is out
             $indent = str_repeat(' ', 28);
@@ -187,10 +209,7 @@ class HealthCommand extends Command
                     continue;
                 }
                 $group = $report->groups[$check] ?? '';
-                $this->line(sprintf(
-                    '  <fg=gray>%-9s</> <fg=%s>%s</> %-13s %s',
-                    $group === $shown ? '' : $group, $result->status->color(), $result->status->symbol(), $check, $result->message,
-                ));
+                $this->row($group === $shown ? '' : $group, $result->status, $check, $result->message);
                 $shown = $group;
                 if ($this->option('details') || $result->status === Status::Fail) {
                     foreach (array_slice($result->details, 0, 15) as $detail) {

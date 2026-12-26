@@ -97,7 +97,7 @@ For example:
 
 ```
   access    ✗ firewall      SSH (22/tcp) is open to everyone
-                            → Allow SSH only from your addresses: composer server setup --server=staging --no-upgrade
+              → Fix         composer server setup --server=staging --no-upgrade  (allow SSH only from your addresses)
 ```
 
 ## Security set up for you, automatically
@@ -246,15 +246,17 @@ workshop    no domain         admin@192.168.1.51  sensors          22 80      pi
 **What's wrong, and how do I fix it?** (`composer server health --server=staging`, shortened)
 
 ```
-✗ staging admin@203.0.113.12 · laravel-caddy  27 ok · 2 warnings · 2 failed
+✗ Unhealthy Server "staging" test.example.com · 27 ok · 2 warnings · 2 failed
+  check     ✓ type          laravel-caddy
+            ✓ checked       2026-12-26 in 9.8s
   ...
   access    ✗ firewall      SSH (22/tcp) is open to everyone
                             → Allow SSH only from your addresses: composer server setup --server=staging --no-upgrade
   ...
   app       ✗ app-env       APP_DEBUG is on: error pages show secrets
-                            → Edit it: composer server env --server=staging  (it rebuilds the config cache after a change)
+              → Fix         composer server env --server=staging  (edit it; it rebuilds the config cache after a change)
             ! deployed      out of date: a1b2c3d is 3 commits behind main on origin (e4f5a6b)
-                            → Deploy it: composer server deploy staging
+              → Fix         composer server deploy staging  (deploy it)
   ...
 ```
 

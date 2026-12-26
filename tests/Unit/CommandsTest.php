@@ -290,6 +290,8 @@ class CommandsTest extends TestCase
 
     public function test_check_and_tag_options_take_comma_lists(): void
     {
+        Artisan::call('server:health', ['servers' => ['web'], '--check' => ['os,disk']]);
+        $this->assertStringContainsString('Some checks of Server "web"', Artisan::output(), 'not a word on its health');
         Artisan::call('server:health', ['servers' => ['web'], '--check' => ['os,disk'], '--json' => true]);
         $checks = array_column(json_decode(Artisan::output(), true)[0]['checks'], 'check');
 
