@@ -30,7 +30,7 @@ final class Fixes
     {
         $fixes = [];
         foreach (explode("\n", (string) $result->hint) as $line) {
-            if (preg_match(self::BY_HAND_FIRST, $line) || ! preg_match_all('/composer server (user|setup|deploy|backups|env|cache|alerts|hooks install)(?![\w-])/', $line, $found)) {
+            if (preg_match(self::BY_HAND_FIRST, $line) || ! preg_match_all('/composer server (user|setup|deploy|backups|env|cache|sitemap|alerts|hooks install)(?![\w-])/', $line, $found)) {
                 continue;
             }
             if (str_contains($line, '--test-restore')) {

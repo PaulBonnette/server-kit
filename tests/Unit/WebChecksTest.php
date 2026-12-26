@@ -125,6 +125,7 @@ class WebChecksTest extends TestCase
         [$status, $message, $hint] = $says('no', null);
         $this->assertSame([Status::Warn, "spatie/laravel-sitemap isn't installed, so nothing keeps the sitemap up to date"], [$status, $message]);
         $this->assertStringContainsString("'sitemap_package' => false", $hint, 'the way out');
+        $this->assertSame(['sitemap'], \PaulBonnette\ServerKit\Health\Fixes::of('sitemap', \PaulBonnette\ServerKit\Health\Result::warn($message)->withHint($hint)), 'composer server fix runs it');
 
         // A site that makes its own, or that nobody can see without a password: not asked for.
         $this->assertSame(Status::Ok, $says('no', null, ['app.sitemap_package' => false])[0]);
