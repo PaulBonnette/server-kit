@@ -342,9 +342,7 @@ class BackupsCommand extends Command
                 return false;
             }
         }
-        if ($patchedBackup !== null) {
-            file_put_contents("{$folder}/config/backup.php", $patchedBackup);
-        }
+        file_put_contents("{$folder}/config/backup.php", $patchedBackup);
         if (is_file("{$folder}/.env.example") && ! str_contains((string) file_get_contents("{$folder}/.env.example"), 'BACKUP_OFFSITE')) {
             file_put_contents("{$folder}/.env.example", rtrim((string) file_get_contents("{$folder}/.env.example"))."\n".Offsite::exampleLines());
         }

@@ -42,7 +42,7 @@ class UnattendedUpgrades extends Check
         if (($p['installed'] ?? '0') !== '1') {
             return Result::fail('unattended-upgrades is not installed')->withHint("Run: composer server setup --server={$server->name}");
         }
-        if (($p['periodic'] ?? '0') === '0' || ($p['periodic'] ?? '') === '') {
+        if (in_array($p['periodic'] ?? '', ['', '0'], true)) {
             return Result::fail('unattended-upgrades is installed but switched off (APT::Periodic::Unattended-Upgrade)')->withHint("Run: composer server setup --server={$server->name}");
         }
         if (($p['timer'] ?? '') !== 'active') {

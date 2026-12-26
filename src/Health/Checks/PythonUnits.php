@@ -104,7 +104,7 @@ class PythonUnits extends Check
             $restarts = (int) ($u['NRestarts'] ?? 0);
 
             return match (true) {
-                $state !== 'active' => Result::fail("{$name} is {$state}".(($u['Result'] ?? '') !== '' && ($u['Result'] ?? '') !== 'success' ? " ({$u['Result']})" : '')),
+                $state !== 'active' => Result::fail("{$name} is {$state}".(! in_array($u['Result'] ?? '', ['', 'success'], true) ? " ({$u['Result']})" : '')),
                 $restarts >= 3 => Result::warn("{$name} is running but has restarted {$restarts} times since it started"),
                 default => Result::ok("{$name} running"),
             };

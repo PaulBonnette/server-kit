@@ -123,7 +123,7 @@ final class UfwStatus
             return [new UfwRule($to, 'app', self::normaliseSource($from), $comment)];
         }
 
-        $protos = isset($m[2]) && $m[2] !== '' ? [strtolower($m[2])] : ['tcp', 'udp'];
+        $protos = isset($m[2]) ? [strtolower($m[2])] : ['tcp', 'udp'];
         $source = self::normaliseSource($from);
 
         return array_map(fn ($p) => new UfwRule($m[1], $p, $source, $comment), $protos);

@@ -549,4 +549,27 @@ class VaultTest extends TestCase
             ->expectsOutputToContain('both on hetzner')
             ->assertFailed();
     }
+
+    /** --add takes "its alias in .env, or a name": a source that isn't in .env needs --from, since its address isn't known. */
+    public function test_a_source_that_is_not_in_env_can_be_let_in_with_its_address(): void
+    {
+        config(['server-kit.servers' => ['vault' => ['host' => '198.51.100.7', 'user' => 'admin', 'type' => 'sftp-backup']]]);
+        $key = sys_get_temp_dir().'/sk-vault-'.bin2hex(random_bytes(4)).'.pub';
+        file_put_contents($key, 'ssh-ed25519 '.base64_encode("\0\0\0\x0bssh-ed25519\0\0\0\x20".str_repeat('k', 32)).' test');
+        $add = ['--server' => 'vault', '--add' => 'elsewhere', '--key' => $key, '--no-interaction' => true];
+
+        $this->artisan('server:vault', $add)
+            ->expectsOutputToContain("elsewhere isn't a server in this .env, so the address it pushes from isn't known")
+            ->assertFailed();
+
+        // In place of ssh: a script that keeps what the server would have been sent.
+        file_put_contents("{$key}.ssh", "#!/bin/sh\necho \"$*\" > {$key}.sent\ncat >> {$key}.sent\n");
+        chmod("{$key}.ssh", 0700);
+        $this->app->instance(\PaulBonnette\ServerKit\Ssh\Ssh::class, new \PaulBonnette\ServerKit\Ssh\Ssh([], "{$key}.ssh"));
+        $this->artisan('server:vault', $add + ['--from' => '203.0.113.50'])->assertSuccessful();
+        $sent = (string) file_get_contents("{$key}.sent");
+        $this->assertStringContainsString("add-client 'elsewhere'", $sent);
+        $this->assertStringContainsString("--from '203.0.113.50'", $sent);
+        array_map('unlink', glob("{$key}*"));
+    }
 }

@@ -109,7 +109,7 @@ class PhpFpm extends Check
                 $need = (int) round($max * $sizeKb / 1024);
                 $have = (int) round($memKb / 1024);
                 $results[] = Result::warn("PHP {$v}: if all {$max} workers get busy they use about {$need} MB of this server's {$have} MB, and it would swap or the kernel would kill processes")
-                    ->withHint(($fits !== null ? "Lower pm.max_children to about {$fits}. " : '').$edit);
+                    ->withHint("Lower pm.max_children to about {$fits}. {$edit}");
             }
             if ($timed > 0) {
                 $results[] = Result::warn("PHP {$v}: {$timed} request".($timed === 1 ? ' was' : 's were').' stopped for taking too long (or logged as slow) in the last 24h')

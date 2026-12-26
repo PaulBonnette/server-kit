@@ -29,10 +29,10 @@ final class ServerRepository
     /** Names of the servers that have an alias and a host but no SERVER_KIT_n_USER. @return list<string> */
     public function withoutUser(): array
     {
-        return array_values(array_map(
+        return array_map(
             fn ($name) => (string) $name,
             array_keys(array_filter((array) ($this->config['servers'] ?? []), fn ($entry) => trim((string) (((array) $entry)['user'] ?? '')) === '')),
-        ));
+        );
     }
 
     /** @return array<string, Server> keyed by name */
@@ -519,11 +519,6 @@ final class ServerRepository
         }
 
         return [$parsed['url'], $parsed['forward']];
-    }
-
-    private static function url(string $name, mixed $url, string $app, bool $web, string $type): ?string
-    {
-        return self::urlAndForward($name, $url, $app, $web, $type)[0];
     }
 
     /** SERVER_KIT_n_QUEUE_WORKERS: a whole number, or null when not set. */

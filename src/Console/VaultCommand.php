@@ -98,7 +98,7 @@ class VaultCommand extends Command
 
     private function add(ServerRepository $servers, Ssh $ssh, \PaulBonnette\ServerKit\Servers\Server $vault, string $source): int
     {
-        $pushing = $servers->find($source);
+        $pushing = $servers->all()[$source] ?? null;   // null: a source that isn't in this .env
         if ($pushing !== null && ($platform = \PaulBonnette\ServerKit\Setup\Platform::declared($vault)) !== null && $platform === \PaulBonnette\ServerKit\Setup\Platform::declared($pushing)) {
             $this->components->error("{$source} and the vault {$vault->name} are both on {$platform}: one outage or one lost account would take the backups with the server. Put the vault on another hosting platform, then try again. (If a PROVIDER line in .env is wrong, correct it.)");
 
@@ -117,8 +117,13 @@ class VaultCommand extends Command
             return self::FAILURE;
         }
         $address = (string) $this->option('from');
-        if ($address === '' && ($other = $servers->find($source)) !== null) {
-            $found = \PaulBonnette\ServerKit\Firewall\FirewallPolicy::validAddress($other->host) ? [$other->host] : (\PaulBonnette\ServerKit\Servers\Dns::resolve($other->host) ?? []);
+        if ($address === '') {
+            if ($pushing === null) {
+                $this->components->error("{$source} isn't a server in this .env, so the address it pushes from isn't known. Add it: composer server vault --server={$vault->name} --add={$source} --key={$file} --from=ADDRESS  (when it is in .env under another name, use that: ".implode(', ', array_keys($servers->all())).')');
+
+                return self::FAILURE;
+            }
+            $found = \PaulBonnette\ServerKit\Firewall\FirewallPolicy::validAddress($pushing->host) ? [$pushing->host] : (\PaulBonnette\ServerKit\Servers\Dns::resolve($pushing->host) ?? []);
             $address = $found[0] ?? '';
         }
         $out = $this->remote($ssh, $vault, Vault::addClient($source, $key, $address !== '' ? $address : null));

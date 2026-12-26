@@ -52,7 +52,7 @@ final class RemoteScript
             }
 
             $parts = explode(' ', trim(substr($line, strlen(self::MARK))));
-            switch ($parts[0] ?? '') {
+            switch ($parts[0]) {
                 case 'META':
                     if (preg_match('/now=(\d+)/', $line, $m)) {
                         $now = (int) $m[1];

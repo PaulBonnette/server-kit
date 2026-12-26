@@ -119,7 +119,7 @@ final class Provision
      */
     public static function base(bool $upgrade = true, array $neverBan = []): string
     {
-        $ignore = implode(' ', ['127.0.0.1/8', '::1', ...array_values(array_filter($neverBan, fn ($a) => is_string($a) && preg_match('~^[0-9A-Fa-f.:]+(/\d{1,3})?$~', $a)))]);
+        $ignore = implode(' ', ['127.0.0.1/8', '::1', ...array_values(array_filter($neverBan, fn ($a) => preg_match('~^[0-9A-Fa-f.:]+(/\d{1,3})?$~', $a)))]);
         $jail = escapeshellarg("# Written by server-kit (setup): changes here are replaced.\n[sshd]\nenabled = true\nbackend = systemd\n# Your own addresses (SERVER_KIT_SSH_FROM) are never banned.\nignoreip = {$ignore}\n");
         $upgradeStep = $upgrade
             ? "echo 'step=installing updates (apt dist-upgrade)'; apt_get dist-upgrade >/dev/null"
@@ -431,7 +431,7 @@ final class Provision
         $web = match (self::webServer($server)) {
             'caddy' => $host !== '' && $server->path !== null
                 ? 'Caddy serving '.self::siteUrl($server).' once its DNS points here'.(self::alias($host) !== null && self::sitePort($server) === 443 && ! self::isPlain($server) ? ' (and '.self::alias($host).' too, if it does)' : '')
-                    .(self::isPlain($server) ? ': plain http, no certificate' : (self::dnsChallenge($server) !== null ? ": certificate through ".self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS, renews itself" : ': certificate over port 443, renews itself').($server->setting('app.http_redirect', false) && ! self::isPlain($server) ? '; port '.(int) $server->setting('app.redirect_port', 80).' only redirects to https' : ''))
+                    .(self::isPlain($server) ? ': plain http, no certificate' : (self::dnsChallenge($server) !== null ? ": certificate through ".self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS, renews itself" : ': certificate over port 443, renews itself').($server->setting('app.http_redirect', false) ? '; port '.(int) $server->setting('app.redirect_port', 80).' only redirects to https' : ''))
                 : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder",
             'nginx' => $host !== '' && $server->path !== null
                 ? 'nginx serving '.self::siteUrl($server).', HTTPS only (port 443): certificate through '.(self::dnsChallenge($server) !== null ? self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS" : 'a DNS provider (set SERVER_KIT_n_DNS)').', renewed by certbot'
@@ -1665,7 +1665,7 @@ final class Provision
             return null;
         }
 
-        return isset($m[2]) && $m[2] !== '' ? (int) $m[2] : (int) $m[1];
+        return (int) ($m[2] ?? $m[1]);
     }
 
     /** Is this site plain http (no certificate)? That is what http:// at the start of its URL says. */
@@ -1688,10 +1688,10 @@ final class Provision
         if (preg_match('#^(?:(https?)://)?([^/:@\s]+)(?::(\d+)(?:,(\d+))?)?$#i', $url, $m) !== 1) {
             throw new InvalidArgumentException("'{$url}' isn't a web address. Write it like example.com, example.com:4430 or http://example.com:80.");
         }
-        $scheme = strtolower($m[1] ?? '') ?: 'https';
+        $scheme = strtolower($m[1]) ?: 'https';
         $host = strtolower($m[2]);
         $first = isset($m[3]) && $m[3] !== '' ? (int) $m[3] : null;
-        $second = isset($m[4]) && $m[4] !== '' ? (int) $m[4] : null;
+        $second = isset($m[4]) ? (int) $m[4] : null;
         foreach ([$first, $second] as $p) {
             if ($p !== null && ($p < 1 || $p > 65535)) {
                 throw new InvalidArgumentException("port {$p} in '{$url}': a port is 1 to 65535.");

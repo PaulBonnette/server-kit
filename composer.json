@@ -24,6 +24,8 @@
     },
     "require-dev": {
         "composer/composer": "^2.7",
+        "larastan/larastan": "^3.16",
+        "laravel/pint": "^1.33",
         "orchestra/testbench": "^10.0|^11.0",
         "phpunit/phpunit": "^11.5|^12.0"
     },

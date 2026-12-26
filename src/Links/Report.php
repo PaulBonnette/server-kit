@@ -85,12 +85,12 @@ final class Report
 
     public function toArray(): array
     {
-        $rows = fn (array $list) => array_values(array_map(fn ($url) => [
+        $rows = fn (array $list) => array_map(fn ($url) => [
             'url' => $url,
             'status' => $this->status[$url],
             'error' => $this->errors[$url] ?? null,
             'linked_from' => $this->linkedFrom($url),
-        ], array_keys($list)));
+        ], array_keys($list));
 
         return [
             'site' => $this->site,

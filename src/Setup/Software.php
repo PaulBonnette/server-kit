@@ -218,7 +218,7 @@ final class Software
         if (! preg_match('/^deb(?: \[([^\]]*)\])? (.+)$/', $line, $m)) {
             return $line;
         }
-        $options = array_values(array_filter(preg_split('/\s+/', $m[1] ?? '') ?: [], fn ($o) => $o !== '' && ! str_starts_with($o, 'signed-by=')));
+        $options = array_values(array_filter(preg_split('/\s+/', $m[1]) ?: [], fn ($o) => $o !== '' && ! str_starts_with($o, 'signed-by=')));
         $options[] = "signed-by={$keyring}";
 
         return 'deb ['.implode(' ', $options).'] '.$m[2];

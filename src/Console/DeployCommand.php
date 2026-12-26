@@ -865,7 +865,7 @@ class DeployCommand extends Command
             return null;
         }
         $commit = strtok(trim($remote->getOutput()), "\t");
-        if ($commit === false || $commit === '') {
+        if ($commit === false) {
             $this->components->error("{$server->branch} isn't on origin yet: push it first (git push -u origin {$server->branch}).");
 
             return null;
@@ -943,17 +943,15 @@ class DeployCommand extends Command
 
         while (true) {
             $parts = array_values(array_filter([$unpushed > 0 ? $count($unpushed, 'unpushed commit') : null, $changed > 0 ? $count($changed, 'uncommitted change') : null]));
-            $left = $parts !== [];
-            if (! $left) {
+            if ($parts === []) {
                 return $commit;   // everything is on origin now: nothing left to choose
             }
             $them = count($parts) > 1 || $unpushed + $changed > 1 ? 'them' : 'it';
-            // 0 and 1 are only there while something isn't on origin; the numbers of the others stay put.
             $choice = $this->pick('Your changes', [
-                'show' => $left ? 'Show me the '.implode(' and ', $parts) : null,
-                'push' => $left ? ($changed > 0 ? (count($parts) > 1 ? 'Commit and push all of it' : 'Commit and push '.$parts[0]) : 'Push '.$parts[0]) : null,
-                'deploy' => 'Deploy'.($left ? " without {$them}" : ''),
-            ], $left ? 'push' : 'deploy');   // what the server would miss is offered first
+                'show' => 'Show me the '.implode(' and ', $parts),
+                'push' => $changed > 0 ? (count($parts) > 1 ? 'Commit and push all of it' : 'Commit and push '.$parts[0]) : 'Push '.$parts[0],
+                'deploy' => "Deploy without {$them}",
+            ], 'push');   // what the server would miss is offered first
             if ($choice === 'show') {
                 $this->showNotOnOrigin($commit, $base, $unpushed > 0, $changed > 0);
 
@@ -1160,7 +1158,7 @@ class DeployCommand extends Command
             return null;
         }
         $commit = strtok(trim($remote->getOutput()), "\t");
-        if ($commit === false || $commit === '') {
+        if ($commit === false) {
             $this->components->error("{$server->branch} isn't in that repository.");
 
             return null;

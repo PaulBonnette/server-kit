@@ -99,7 +99,7 @@ final class PreDeployChecks
      *
      * @return list<string>
      */
-    public static function commands(string|array|null $setting, string $dir): array
+    public static function commands(string|array|false|null $setting, string $dir): array
     {
         if ($setting === null || $setting === false) {
             return [];
@@ -134,7 +134,7 @@ final class PreDeployChecks
      * @param  bool  $runTests  false = standards only (a push to a branch that isn't deployed, or one CI tests later)
      * @return array{command: string, output: string}|null
      */
-    public function run(array $source, string|array|null $setting, ?array $assets, callable $step, ?callable $live = null, ?GitRemote $repo = null, ?Standards $standards = null, ?string $home = null, bool $runTests = true): ?array
+    public function run(array $source, string|array|false|null $setting, ?array $assets, callable $step, ?callable $live = null, ?GitRemote $repo = null, ?Standards $standards = null, ?string $home = null, bool $runTests = true): ?array
     {
         $standards ??= Standards::off();
         $dir = sys_get_temp_dir().'/server-kit-checks-'.getmypid();
@@ -278,7 +278,7 @@ final class PreDeployChecks
         }
         $this->progress !== null && ($this->progress)($output === null ? 'done' : 'failed', $command, $took, '', $usually);
 
-        if ($output !== null && str_starts_with($command, 'composer install') && preg_match_all("/PHP's ([a-z0-9_]+) extension/", $output, $m) && $m[1] !== []) {
+        if ($output !== null && str_starts_with($command, 'composer install') && preg_match_all("/PHP's ([a-z0-9_]+) extension/", $output, $m)) {
             $names = array_values(array_unique($m[1]));
             $output .= "\n\nThis computer's PHP lacks: ".implode(', ', $names).'. The checks run the project here, so install '.(count($names) === 1 ? 'it' : 'them').' (Ubuntu: sudo apt install '.implode(' ', array_map(fn ($n) => "php-{$n}", $names)).') and run this again.';
         }

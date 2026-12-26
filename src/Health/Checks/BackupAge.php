@@ -32,7 +32,7 @@ class BackupAge extends Check
         }
         $find = Backups::pathScript($server);
 
-        $files = (string) (Backups::settings($server)['files'] ?? '');
+        $files = Backups::settings($server)['files'];
         $files = $files === '' ? '' : ' -name '.self::arg($files);
 
         return <<<SH

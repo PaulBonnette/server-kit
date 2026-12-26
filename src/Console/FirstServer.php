@@ -23,7 +23,7 @@ trait FirstServer
     {
         try {
             return parent::execute($input, $output);
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {   // @phpstan-ignore catch.neverThrown (the command's handle() throws it; PHPStan can't see that call)
             $this->components->error($e->getMessage());
 
             return self::FAILURE;

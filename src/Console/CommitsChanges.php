@@ -42,7 +42,7 @@ trait CommitsChanges
 
         $ahead = $git(['rev-list', '--count', "origin/{$branch}..HEAD"]);
         $unpushed = $ahead->isSuccessful() ? (int) $ahead->getOutput() : 0;
-        if ($changes === [] && $unpushed === 0) {
+        if (count($changes) + $unpushed === 0) {
             $this->line('  <fg=green>✓</> nothing to commit or push');
 
             return true;

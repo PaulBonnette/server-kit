@@ -397,7 +397,7 @@ class SetupCommand extends Command
 
                 return ['switch' => false, 'remove' => false];
             }
-            $server = $allowed ?? $server;
+            $server = $allowed;
             $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
         }
 
@@ -472,9 +472,9 @@ class SetupCommand extends Command
      * computer). The choice is written to .env and used for this run.
      *
      * @param  list<string>  $now  who can reach SSH on the server now (UfwStatus::reachableFrom)
-     * @return Server|false|null the server with the new list; false: leave the firewall alone
+     * @return Server|false the server with the new list; false: leave the firewall alone
      */
-    private function allowSshFrom(Server $server, string $client, array $now): Server|false|null
+    private function allowSshFrom(Server $server, string $client, array $now): Server|false
     {
         $admin = ServerList::addresses($server->setting('firewall.sources.admin', []));
         $existing = array_values(array_filter($now, fn ($range) => $range !== 'any' && FirewallPolicy::validAddress($range)));
@@ -500,7 +500,7 @@ class SetupCommand extends Command
         $env = EnvFile::pathFor($this->laravel, $server);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
         // The whole list in force, then the new ones: a .env with no list of its own must not end up with only the new ones.
-        $updated = $content;
+        [$updated, $key] = [$content, 'SERVER_KIT_SSH_FROM'];
         foreach ([...$admin, ...$add] as $address) {
             [$updated, $key] = EnvFile::addSshFrom($updated, $server->name, $address);
         }

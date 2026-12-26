@@ -2,6 +2,10 @@
 
 What changed in each version, and what to do about it. Versions follow [Semantic Versioning](https://semver.org): below 1.0, a new middle number (0.1 to 0.2) can rename or remove things, and a new last number (0.1.0 to 0.1.1) can't. `composer update` stays within the middle number.
 
+## Not released yet
+
+- `composer server vault --add=NAME --from=ADDRESS` works for a source that isn't in this project's `.env`. It always stopped with "No server named NAME".
+
 ## 0.1.0 - 2026-12-26
 
 The first version. server-kit is still a work in progress: don't rely on it for servers you care about yet.
