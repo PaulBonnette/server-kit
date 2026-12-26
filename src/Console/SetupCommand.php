@@ -644,7 +644,7 @@ class SetupCommand extends Command
         }
 
         foreach ($report->results as $check => $result) {
-            $this->line(sprintf('  <fg=%s>%s</> %-13s %s', $result->status->color(), $result->status->symbol(), $check, $result->message));
+            $this->line(sprintf('  <fg=%s>%s</> %-15s %s', $result->status->color(), $result->status->symbol(), $check, $this->said($result)));
             $this->excuseLine($server, $check, $result);
         }
 

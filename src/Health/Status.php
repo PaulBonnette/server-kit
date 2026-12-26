@@ -17,7 +17,7 @@ enum Status: string
             self::Warn => '!',
             self::Fail => '✗',
             self::Skip => '–',
-            self::Excused => '•',
+            self::Excused => '☑',
         };
     }
 

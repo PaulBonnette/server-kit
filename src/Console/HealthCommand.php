@@ -133,13 +133,13 @@ class HealthCommand extends Command
     {
         [$failed, $warned] = self::totals($reports);
         if ($failed === '' && $warned === '') {
-            return '<fg=green>No failures, no warnings.</>'.self::excused($reports);
+            return '<fg=green>No failures, no warnings.</>';
         }
         $one = in_array($failed.$warned, ['1 failure.', '1 warning.'], true);
         $tip = $this->option('warn') ? '' : '  <fg=gray>(--warn shows only '.($one ? 'this' : 'these').')</>';
         $said = array_filter([$failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
 
-        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.self::orExcuse($reports, $one).$tip.self::excused($reports);
+        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.self::orExcuse($reports, $one).$tip;
     }
 
     /**
@@ -165,14 +165,6 @@ class HealthCommand extends Command
         $names = array_unique(array_column($checks, 0));
 
         return '<fg=cyan>, or: composer server excuse --server='.(count($names) === 1 ? $names[0] : 'NAME').' --check='.($one ? $checks[0][1] : 'NAME').'</>';
-    }
-
-    /** @param  array<string, ServerReport>  $reports */
-    private static function excused(array $reports): string
-    {
-        $count = array_sum(array_map(fn (ServerReport $r) => $r->count(Status::Excused), $reports));
-
-        return $count === 0 ? '' : "\n<fg=blue>{$count} excused</>, so not counted: ".($count === 1 ? 'is the reason' : 'are the reasons').' still true?';
     }
 
     /**
@@ -286,14 +278,14 @@ class HealthCommand extends Command
                     continue;
                 }
                 $group = $report->groups[$check] ?? '';
-                $this->row($group === $shown ? '' : $group, $result->status, $check, $result->message);
+                $this->row($group === $shown ? '' : $group, $result->status, $check, $this->said($result));
                 $shown = $group;
                 if ($this->option('details') || $result->status === Status::Fail) {
                     foreach (array_slice($result->details, 0, 15) as $detail) {
                         $this->line("{$indent}<fg=gray>{$detail}</>");
                     }
                 }
-                $this->excuseLine($report->server, $check, $result);
+                $this->excuseLine($report->server, $check, $result, (bool) $this->option('details'));
                 // An excused one needs no repair: how to do it is in --details.
                 if ($result->hint !== null && $result->status !== Status::Ok && ($result->was === null || $result->status !== Status::Excused || $this->option('details'))) {
                     foreach (array_filter(array_map('trim', explode("\n", $result->hint))) as $hint) {

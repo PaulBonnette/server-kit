@@ -572,12 +572,11 @@ composer server excuse --check=sitemap --as=normal                 # ends it: th
 Without a terminal nothing is asked: a missing check or reason is refused, with an example.
 
 ```
-  website   • sitemap       no sitemap: /sitemap.xml answered 404
-              → Excused     done elsewhere  (a failure without this, since 2026-12-26, until 2027-01-26, still true?)
+  website   ☑ sitemap         Excused: done elsewhere  (until 2027-01-26)
 ```
 
 - **No reason, no excuse.** A line in `.env` without one is ignored: the ✗ stays and `health` says the reason is missing.
-- **It never goes quiet.** The check still runs, and `health` shows what it found and your reason every time, also with `--warn`: a reason can stop being true. `--list` has an `Excused` column.
+- **It never goes quiet.** The check still runs, and `health` shows your reason every time, also with `--warn`. `--details` adds what the check found: look now and then, since a reason can stop being true. `--list` has an `Excused` column.
 - **After its last day** the failure is back, with your old reason and the command to renew it, so you decide again.
 - When the check passes, `health` says the excuse isn't needed.
 - `leaked-secrets` can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed.
@@ -684,7 +683,7 @@ Every command prints in sections: a bold heading with `▸` in front, and under 
 | `✓` | green | good: done, or checked and fine |
 | `!` | yellow | warning: look at it, but it didn't stop anything |
 | `✗` | red | failure: it needs fixing |
-| `•` | blue | excused: a health check that doesn't pass, and you said why that is all right ([excuses](#excuse-a-check-and-say-why)) |
+| `☑` | blue | excused: a health check that doesn't pass, and you said why that is all right ([excuses](#excuse-a-check-and-say-why)) |
 | `?` | yellow | a question: it waits for your answer |
 | `…` | gray | in progress |
 
