@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Console;
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Access;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 
 use function Laravel\Prompts\select;
@@ -55,7 +56,7 @@ class SshCommand extends Command
         $code = $ssh->interactive($server, $remote);
         if ($code === 255) {   // ssh itself failed (no connection, or the login was refused), not the shell you were in
             $this->newLine();
-            $this->components->warn("SSH couldn't log in to {$server->name}. Locked out? ".\PaulBonnette\ServerKit\Setup\Access::LOCKED_OUT.". To see why: composer server access --server={$server->name}");
+            $this->components->warn("SSH couldn't log in to {$server->name}. Locked out? ".Access::LOCKED_OUT.". To see why: composer server access --server={$server->name}");
         }
 
         return $code;

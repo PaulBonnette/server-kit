@@ -2,12 +2,20 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Illuminate\Console\OutputStyle;
+use PaulBonnette\ServerKit\Console\DeployCommand;
 use PaulBonnette\ServerKit\Console\EnvFile;
 use PaulBonnette\ServerKit\Deploy\AssetBuild;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
+use PaulBonnette\ServerKit\Deploy\GitIgnore;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
 use PaulBonnette\ServerKit\Deploy\SiteCheck;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerList;
+use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Process\Process;
 
 class DeployTest extends TestCase
@@ -65,7 +73,7 @@ class DeployTest extends TestCase
             DeployScripts::folder('/var/www/app'), DeployScripts::folder('/var/www/app', 'deploy'),
             DeployScripts::probe('/var/www/app', 'deploy'),
             DeployScripts::asUser('deploy', DeployScripts::canRead($repo->sshUrl())),
-            DeployScripts::cloneInto($repo->sshUrl(), "/var/www/app", "feature/x"),
+            DeployScripts::cloneInto($repo->sshUrl(), '/var/www/app', 'feature/x'),
         ] as $script) {
             $bash = new Process(['bash', '-n']);
             $bash->setInput($script);
@@ -162,7 +170,7 @@ class DeployTest extends TestCase
             ->assertSuccessful();
 
         $this->assertSame(
-            "APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\n".\PaulBonnette\ServerKit\Console\EnvFile::SOURCE_COMMENT."\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
+            "APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\n".EnvFile::SOURCE_COMMENT."\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
     }
@@ -189,7 +197,7 @@ class DeployTest extends TestCase
         $git('config', "url.{$this->dir}/origin.git.insteadOf", 'https://github.com/Owner/app.git');
         $git('remote', 'add', 'origin', 'https://github.com/Owner/app.git');
         file_put_contents("{$this->dir}/.gitignore", "origin.git/\n.env\n");
-        (new \PaulBonnette\ServerKit\Deploy\GitIgnore($this->dir))->add();   // deploy would, and that is a change of its own
+        (new GitIgnore($this->dir))->add();   // deploy would, and that is a change of its own
         $git('add', '.gitignore');
         $git('commit', '-q', '-m', 'one');
         $git('push', '-q', 'origin', 'main');
@@ -557,7 +565,7 @@ class DeployTest extends TestCase
 
             file_put_contents("{$this->dir}/rename-ssh", "#!/bin/sh\ncat >/dev/null\necho renamed=yes\n");
             chmod("{$this->dir}/rename-ssh", 0755);
-            $this->app->bind(\PaulBonnette\ServerKit\Ssh\Ssh::class, fn () => new \PaulBonnette\ServerKit\Ssh\Ssh([], "{$this->dir}/rename-ssh"));
+            $this->app->bind(Ssh::class, fn () => new Ssh([], "{$this->dir}/rename-ssh"));
             $this->artisan('server:edit', ['--server' => 'test', '--alias' => 'staging'])
                 ->expectsConfirmation('Rename it now?', 'yes')
                 ->expectsOutputToContain('test is now called staging')
@@ -700,7 +708,7 @@ class DeployTest extends TestCase
         $this->artisan('server:config', ['--all' => true])->expectsOutputToContain("'laravel-nginx' => [")->assertSuccessful();
 
         $this->assertSame(
-            "# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n".str_replace("production\n", "production\nSERVER_KIT_1_TYPE=laravel-caddy\n", $env)."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_TYPE=laravel-caddy\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
+            "# server-kit is a work in progress: not recommended for servers you care about yet.\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n".str_replace("production\n", "production\nSERVER_KIT_1_TYPE=laravel-caddy\n", $env)."\nSERVER_KIT_2_ALIAS=staging\nSERVER_KIT_2_TYPE=laravel-caddy\nSERVER_KIT_2_HOST=198.51.100.2\nSERVER_KIT_2_USER=root\n",
             file_get_contents("{$this->dir}/.env"),
         );
         $this->assertArrayHasKey('staging', config('server-kit.servers'));
@@ -710,7 +718,7 @@ class DeployTest extends TestCase
     {
         $this->app->setBasePath($this->dir);
         file_put_contents("{$this->dir}/.env", '');
-        config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9', 'user' => 'deploy',]]]);
+        config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9', 'user' => 'deploy']]]);
 
         $this->artisan('server:add')
             ->expectsQuestion("Server's IP address or domain", '203.0.113.9')
@@ -723,7 +731,7 @@ class DeployTest extends TestCase
     {
         $this->app->setBasePath($this->dir);
         file_put_contents("{$this->dir}/.env", '');
-        config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9', 'user' => 'deploy',]]]);
+        config(['server-kit.servers' => ['production' => ['host' => '203.0.113.9', 'user' => 'deploy']]]);
 
         $this->artisan('server:add', ['name' => 'web2', '--no-interaction' => true])->assertFailed();
         $this->artisan('server:add', ['name' => 'web-2', '--host' => '198.51.100.2', '--user' => 'root', '--no-interaction' => true])
@@ -742,14 +750,14 @@ class DeployTest extends TestCase
         $notice = EnvFile::NOTICE;
 
         // Nothing yet: at the end. Already there: unchanged.
-        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n", EnvFile::withHeader("APP_NAME=x\n"));
-        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n", EnvFile::withHeader(EnvFile::withHeader("APP_NAME=x\n")));
+        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n", EnvFile::withHeader("APP_NAME=x\n"));
+        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n", EnvFile::withHeader(EnvFile::withHeader("APP_NAME=x\n")));
 
         // Servers before it: the block goes above them, with their heading.
-        $this->assertSame("A=1\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n# Servers\nSERVER_KIT_1_HOST=a\n", EnvFile::withHeader("A=1\n# Servers\nSERVER_KIT_1_HOST=a\n"));
+        $this->assertSame("A=1\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n# Servers\nSERVER_KIT_1_HOST=a\n", EnvFile::withHeader("A=1\n# Servers\nSERVER_KIT_1_HOST=a\n"));
 
         // Only SSH_FROM there: the notice goes right above it and its comment.
-        $this->assertSame("A=1\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=1.2.3.4\n", EnvFile::withHeader("A=1\n\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=1.2.3.4\n"));
+        $this->assertSame("A=1\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=1.2.3.4\n", EnvFile::withHeader("A=1\n\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=1.2.3.4\n"));
 
         // Only the notice: SSH_FROM goes right below it.
         $this->assertSame("{$notice}\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\nSERVER_KIT_1_HOST=a\n", EnvFile::withHeader("{$notice}\nSERVER_KIT_1_HOST=a\n"));
@@ -759,7 +767,7 @@ class DeployTest extends TestCase
             "SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=pi-python\nSERVER_KIT_3_ALIAS=blank\n",
             EnvFile::withTypes("SERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\nSERVER_KIT_2_ALIAS=pi\nSERVER_KIT_2_HOST=b\nSERVER_KIT_2_TYPE=pi-python\nSERVER_KIT_3_ALIAS=blank\n"),
         );
-        $this->assertSame([1 => 'web'], \PaulBonnette\ServerKit\Servers\ServerList::untyped(['SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b', 'SERVER_KIT_2_TYPE' => 'pi-python']));
+        $this->assertSame([1 => 'web'], ServerList::untyped(['SERVER_KIT_1_ALIAS' => 'web', 'SERVER_KIT_1_HOST' => 'a', 'SERVER_KIT_2_ALIAS' => 'pi', 'SERVER_KIT_2_HOST' => 'b', 'SERVER_KIT_2_TYPE' => 'pi-python']));
 
         // Any change adds it: here, setting a value.
         $this->assertStringStartsWith("A=1\n\n{$notice}", (string) EnvFile::setServerValue("A=1\nSERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_HOST=a\n", 'web', 'URL', 'x.com'));
@@ -770,13 +778,13 @@ class DeployTest extends TestCase
         // An empty .env: the first server, with a heading.
         [$text, $n] = EnvFile::addServer('', ['ALIAS' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
         $this->assertSame(1, $n);
-        $this->assertSame("# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\n".\PaulBonnette\ServerKit\Console\EnvFile::SOURCE_COMMENT."\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n", $text);
+        $this->assertSame("# server-kit is a work in progress: not recommended for servers you care about yet.\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\n# Servers for `composer server ...` (server-kit)\n".EnvFile::SOURCE_COMMENT."\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\n", $text);
 
         // A block copied from .env.example with no HOST yet is filled in, not duplicated.
         $example = "APP_NAME=x\n\nSERVER_KIT_1_ALIAS=production\nSERVER_KIT_1_HOST=\nSERVER_KIT_1_USER=\nSERVER_KIT_1_PATH=\n\nOTHER=1\n";
         [$text, $n] = EnvFile::addServer($example, ['ALIAS' => 'test', 'HOST' => '203.0.113.9', 'USER' => 'root']);
         $this->assertSame(1, $n);
-        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".\PaulBonnette\ServerKit\Console\EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\nSERVER_KIT_1_PATH=\n\nOTHER=1\n", $text);
+        $this->assertSame("APP_NAME=x\n\n# server-kit is a work in progress: not recommended for servers you care about yet.\n".EnvFile::SSH_FROM_COMMENT."\nSERVER_KIT_SSH_FROM=\n\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=root\nSERVER_KIT_1_PATH=\n\nOTHER=1\n", $text);
 
         // Servers already there: the next number.
         [$text, $n] = EnvFile::addServer($text, ['ALIAS' => 'web2', 'HOST' => '198.51.100.2']);
@@ -809,7 +817,9 @@ class DeployTest extends TestCase
             'build' => 'mkdir -p public/build/assets && cp app.js public/build/assets/app.js && cp .env public/build/assets/env.txt && echo {} > public/build/manifest.json && touch public/build/hot',
         ]);
         $steps = [];
-        $result = $build->build($commit, "VITE_APP_NAME=Shop\n", function (string $s) use (&$steps) { $steps[] = $s; });
+        $result = $build->build($commit, "VITE_APP_NAME=Shop\n", function (string $s) use (&$steps) {
+            $steps[] = $s;
+        });
 
         $out = "{$this->dir}/out";
         mkdir($out);
@@ -871,7 +881,9 @@ class DeployTest extends TestCase
         $this->assertTrue($build->canBuildHere(substr($commit, 0, 7)));
 
         $steps = [];
-        $result = $build->buildHere($commit, "VITE_APP_NAME=Shop\nOTHER=1\n", function (string $s) use (&$steps) { $steps[] = $s; });
+        $result = $build->buildHere($commit, "VITE_APP_NAME=Shop\nOTHER=1\n", function (string $s) use (&$steps) {
+            $steps[] = $s;
+        });
         $out = "{$this->dir}/out";
         mkdir($out);
         (new Process(['tar', '-xzf', $result['archive'], '-C', $out]))->mustRun();
@@ -953,13 +965,13 @@ class DeployTest extends TestCase
 
     public function test_deploy_says_which_repository_branch_and_commit_go_up(): void
     {
-        $command = $this->app->make(\PaulBonnette\ServerKit\Console\DeployCommand::class);
+        $command = $this->app->make(DeployCommand::class);
         $command->setLaravel($this->app);
-        $buffer = new \Symfony\Component\Console\Output\BufferedOutput;
-        $command->setOutput(new \Illuminate\Console\OutputStyle(new \Symfony\Component\Console\Input\ArrayInput([]), $buffer));
+        $buffer = new BufferedOutput;
+        $command->setOutput(new OutputStyle(new ArrayInput([]), $buffer));
         $say = new \ReflectionMethod($command, 'say');
         $say->invoke($command, GitRemote::parse('git@github.com:Owner/shop.git'),
-            new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', path: '/var/www/shop'), str_repeat('a', 40));
+            new Server('web', '203.0.113.9', path: '/var/www/shop'), str_repeat('a', 40));
 
         $out = $buffer->fetch();
         $this->assertStringContainsString('Deploying github.com/Owner/shop to web (/var/www/shop):', $out);
@@ -1155,8 +1167,8 @@ class DeployTest extends TestCase
         file_put_contents("{$this->dir}/old.php", "<?php\nreturn [\n    'servers' => ServerList::fromEnv(),\n];\n");
         file_put_contents("{$this->dir}/new.php", "<?php\nreturn [\n    'servers' => class_exists(ServerList::class) ? ServerList::fromEnv() : [],\n];\n");
 
-        $this->assertStringContainsString('class_exists', (string) \PaulBonnette\ServerKit\Console\DeployCommand::configProblem("{$this->dir}/old.php"));
-        $this->assertNull(\PaulBonnette\ServerKit\Console\DeployCommand::configProblem("{$this->dir}/new.php"));
-        $this->assertNull(\PaulBonnette\ServerKit\Console\DeployCommand::configProblem(dirname(__DIR__, 2).'/config/server-kit.php'));
+        $this->assertStringContainsString('class_exists', (string) DeployCommand::configProblem("{$this->dir}/old.php"));
+        $this->assertNull(DeployCommand::configProblem("{$this->dir}/new.php"));
+        $this->assertNull(DeployCommand::configProblem(dirname(__DIR__, 2).'/config/server-kit.php'));
     }
 }

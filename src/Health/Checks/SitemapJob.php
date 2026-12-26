@@ -15,9 +15,15 @@ use PaulBonnette\ServerKit\Setup\Provision;
  */
 class SitemapJob extends Check
 {
-    public function name(): string { return 'sitemap-job'; }
+    public function name(): string
+    {
+        return 'sitemap-job';
+    }
 
-    public function category(): string { return 'web'; }
+    public function category(): string
+    {
+        return 'web';
+    }
 
     /** Not for a site behind a password (a staging copy): search engines can't see it, nor can the package. */
     public function applies(Server $server): bool

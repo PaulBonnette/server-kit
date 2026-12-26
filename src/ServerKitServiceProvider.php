@@ -2,7 +2,12 @@
 
 namespace PaulBonnette\ServerKit;
 
+use Illuminate\Console\OutputStyle;
+use Illuminate\Console\View\Components\Factory;
+use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Support\ServiceProvider;
+use PaulBonnette\ServerKit\Console\Components;
+use PaulBonnette\ServerKit\Console\MergeProjects;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 
@@ -11,10 +16,10 @@ class ServerKitServiceProvider extends ServiceProvider
     public function register(): void
     {
         // Questions of the server: commands start with a ? (the style leaves every other command alone).
-        $this->app->bind(\Illuminate\Console\OutputStyle::class, Console\MarkedOutputStyle::class);
+        $this->app->bind(OutputStyle::class, Console\MarkedOutputStyle::class);
 
         // The project's config/server-kit.php only holds what it changes; lay it over the defaults.
-        if (! ($this->app instanceof \Illuminate\Contracts\Foundation\CachesConfiguration && $this->app->configurationIsCached())) {
+        if (! ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached())) {
             $config = $this->app['config'];
             $config->set('server-kit', ConfigMerge::merge(
                 require __DIR__.'/../config/server-kit.php',
@@ -23,7 +28,7 @@ class ServerKitServiceProvider extends ServiceProvider
         }
 
         // A failure is shown as a red ✗ and what to do, never as an "ERROR" badge.
-        $this->app->bind(\Illuminate\Console\View\Components\Factory::class, \PaulBonnette\ServerKit\Console\Components::class);
+        $this->app->bind(Factory::class, Components::class);
 
         $this->app->bind(ServerRepository::class, fn ($app) => new ServerRepository($app['config']->get('server-kit', [])));
         $this->app->bind(Ssh::class, fn ($app) => new Ssh(
@@ -37,7 +42,7 @@ class ServerKitServiceProvider extends ServiceProvider
         // SERVER_KIT_PROJECTS: those folders' servers join this one's. A mistake in the list is told when servers are read.
         if ($this->app->runningInConsole()) {
             try {
-                config(['server-kit.servers' => \PaulBonnette\ServerKit\Console\MergeProjects::into((array) config('server-kit.servers', []), $this->app->basePath())]);
+                config(['server-kit.servers' => MergeProjects::into((array) config('server-kit.servers', []), $this->app->basePath())]);
             } catch (\InvalidArgumentException $e) {
                 config(['server-kit.projects_problem' => $e->getMessage()]);
             }

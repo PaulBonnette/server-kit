@@ -10,9 +10,15 @@ use PaulBonnette\ServerKit\Servers\Server;
 /** PHP CLI version is at least standards.php.version and has the required extensions. */
 class Php extends Check
 {
-    public function name(): string { return 'php'; }
+    public function name(): string
+    {
+        return 'php';
+    }
 
-    public function category(): string { return 'software'; }
+    public function category(): string
+    {
+        return 'software';
+    }
 
     public function advice(Server $server): ?string
     {

@@ -22,9 +22,15 @@ class PhpFpm extends Check
     /** Idle workers are small; a Laravel request under load needs at least this much, so sizing never assumes less. */
     private const MIN_WORKER_KB = 40960;
 
-    public function name(): string { return 'php-fpm'; }
+    public function name(): string
+    {
+        return 'php-fpm';
+    }
 
-    public function category(): string { return 'software'; }
+    public function category(): string
+    {
+        return 'software';
+    }
 
     public function applies(Server $server): bool
     {

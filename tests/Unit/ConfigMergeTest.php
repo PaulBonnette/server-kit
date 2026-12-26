@@ -4,6 +4,9 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\ConfigMerge;
+use PaulBonnette\ServerKit\Health\HealthRunner;
+use PaulBonnette\ServerKit\ServerKitServiceProvider;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Tests\TestCase;
 
 class ConfigMergeTest extends TestCase
@@ -34,7 +37,7 @@ class ConfigMergeTest extends TestCase
     public function test_a_setting_the_project_file_lacks_gets_its_standard_value(): void
     {
         $this->app['config']->set('server-kit', ['app' => ['queue_workers' => 3]]);
-        (new \PaulBonnette\ServerKit\ServerKitServiceProvider($this->app))->register();
+        (new ServerKitServiceProvider($this->app))->register();
 
         $this->assertNotEmpty(config('server-kit.check_lists.laravel'));
         $this->assertSame(['add' => []], config('server-kit.checks'));
@@ -103,8 +106,8 @@ class ConfigMergeTest extends TestCase
         $config['standards']['composer'] = false;
         $config['restore_test_days'] = 0;
         $config['servers'] = ['web' => ['host' => '203.0.113.9', 'user' => 'admin', 'type' => 'laravel-caddy', 'url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git']];
-        $server = (new \PaulBonnette\ServerKit\Servers\ServerRepository($config))->find('web');
-        $names = array_map(fn ($c) => $c->name(), $this->app->make(\PaulBonnette\ServerKit\Health\HealthRunner::class)->checksFor($server));
+        $server = (new ServerRepository($config))->find('web');
+        $names = array_map(fn ($c) => $c->name(), $this->app->make(HealthRunner::class)->checksFor($server));
         $this->assertSame([], array_diff(['fail2ban', 'auto-updates', 'access', 'scheduler', 'composer', 'http', 'certificate', 'restore-test', 'dns', 'sitemap-job', 'sitemap'], $names));
     }
 

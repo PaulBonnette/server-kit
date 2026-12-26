@@ -16,11 +16,20 @@ use Throwable;
  */
 class BasicAuthCheck extends Check
 {
-    public function name(): string { return 'basic-auth'; }
+    public function name(): string
+    {
+        return 'basic-auth';
+    }
 
-    public function category(): string { return 'laravel'; }
+    public function category(): string
+    {
+        return 'laravel';
+    }
 
-    public function group(): string { return 'website'; }
+    public function group(): string
+    {
+        return 'website';
+    }
 
     public function applies(Server $server): bool
     {

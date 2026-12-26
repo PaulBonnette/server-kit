@@ -4,11 +4,14 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use InvalidArgumentException;
 use PaulBonnette\ServerKit\Deploy\PythonDeploy;
+use PaulBonnette\ServerKit\Health\Checks\EnvValues;
 use PaulBonnette\ServerKit\Health\Checks\PythonUnits;
 use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Tests\TestCase;
 
 class PythonDeployTest extends TestCase
@@ -105,11 +108,11 @@ class PythonDeployTest extends TestCase
     public function test_setup_makes_the_project_folder(): void
     {
         $server = $this->server(['type' => 'pi-python', 'repo' => 'git@github.com:you/pi-sensor.git']);
-        $setup = \PaulBonnette\ServerKit\Setup\Provision::python($server);
+        $setup = Provision::python($server);
 
         $this->assertStringContainsString("d='/srv/apps/pi-sensor'", $setup);
         $this->assertStringContainsString('mkdir -p "$d"', $setup);
-        $this->assertStringContainsString('app folder /srv/apps/pi-sensor', implode("\n", \PaulBonnette\ServerKit\Setup\Provision::summary($server)));
+        $this->assertStringContainsString('app folder /srv/apps/pi-sensor', implode("\n", Provision::summary($server)));
         $this->bashOk($setup);
     }
 
@@ -172,7 +175,7 @@ class PythonDeployTest extends TestCase
         $units = PythonDeploy::units($this->project());
         $this->assertStringContainsString('"$d"/systemd/*.service', $units);
         $this->assertStringContainsString('s|^User=.*|User=$u|', $units);
-        $this->assertStringContainsString("s|\$w|\$d|g", $units);
+        $this->assertStringContainsString('s|$w|$d|g', $units);
         $this->assertStringContainsString('/etc/server-kit/units/web', $units);
         $this->assertStringContainsString('systemctl daemon-reload', $units);
         $this->assertStringContainsString('enable --now', $units, 'timers are switched on');
@@ -283,7 +286,7 @@ class PythonDeployTest extends TestCase
         }
     }
 
-    private function units(string $output, array $config = []): \PaulBonnette\ServerKit\Health\Result
+    private function units(string $output, array $config = []): Result
     {
         return (new PythonUnits)->evaluate($this->project([], $config), new Output($output));
     }
@@ -320,7 +323,7 @@ class PythonDeployTest extends TestCase
 
     public function test_values_blank_on_the_server_but_set_here(): void
     {
-        $check = new \PaulBonnette\ServerKit\Health\Checks\EnvValues;
+        $check = new EnvValues;
         $dir = sys_get_temp_dir().'/sk-envvalues-'.getmypid();
         @mkdir($dir);
         file_put_contents("{$dir}/.env", "SITE_URL=https://example.com\nTOKEN=secret123\nWEBHOOK=\nSERVER_KIT_1_PATH=/x\n");

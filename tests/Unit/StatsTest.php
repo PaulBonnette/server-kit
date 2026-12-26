@@ -2,9 +2,11 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use PaulBonnette\ServerKit\Health\Probes;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Stats\Trend;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
 class StatsTest extends TestCase
@@ -40,7 +42,7 @@ class StatsTest extends TestCase
 
     public function test_the_daily_script_writes_finished_days_without_addresses(): void
     {
-        if ((new \Symfony\Component\Process\ExecutableFinder)->find('python3') === null) {
+        if ((new ExecutableFinder)->find('python3') === null) {
             $this->markTestSkipped('no python3');
         }
         $dir = sys_get_temp_dir().'/server-kit-stats-'.getmypid();
@@ -65,7 +67,7 @@ class StatsTest extends TestCase
 
         $script = "{$dir}/daily-stats.py";   // next to its attack list, as setup puts them
         copy(dirname(__DIR__, 2).'/resources/daily-stats.py', $script);
-        file_put_contents("{$dir}/probes.json", \PaulBonnette\ServerKit\Health\Probes::json());
+        file_put_contents("{$dir}/probes.json", Probes::json());
         $run = new Process(['python3', $script, "{$dir}/access.log", "{$dir}/out/stats.jsonl"]);
         $run->mustRun();
         $summary = (string) file_get_contents("{$dir}/out/stats.jsonl");

@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use PaulBonnette\ServerKit\Console\ProbesCommand;
@@ -80,7 +81,7 @@ class ProbesTest extends TestCase
         $this->assertSame(Status::Fail, $result->status);
         $this->assertSame('/old-post (on /)', $result->message);
 
-        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::swap(new Factory);
         Http::fake(['https://example.com/' => Http::response('<a href="/new-post">New</a>'), '*' => Http::response('', 404)]);
         $result = (new Checks\BrokenLinks)->evaluate($this->site(), $out);
         $this->assertSame(Status::Ok, $result->status, 'no page links there: nothing to fix');
@@ -106,13 +107,13 @@ class ProbesTest extends TestCase
         $this->assertStringContainsString('attackers got an answer from', $result->message);
         $this->assertEqualsCanonicalizing(['/%2eenv', '/.git/logs/HEAD'], $result->details);
 
-        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::swap(new Factory);
         Http::fake(['*' => Http::response('', 404)]);
         $result = (new Checks\AttackServed)->evaluate($this->site(), $out);
         $this->assertSame(Status::Warn, $result->status, 'gone now, but it may have been copied');
         $this->assertStringContainsString('change them', $result->hint);
 
-        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::swap(new Factory);
         Http::fake(['*' => Http::response('<html>Page not found</html>')]);
         $this->assertSame(Status::Ok, (new Checks\AttackServed)->evaluate($this->site(), $out)->status, 'a site that answers 200 for everything leaked nothing');
     }

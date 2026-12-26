@@ -9,9 +9,15 @@ use PaulBonnette\ServerKit\Servers\Server;
 
 class QueueWorkers extends Check
 {
-    public function name(): string { return 'queue'; }
+    public function name(): string
+    {
+        return 'queue';
+    }
 
-    public function category(): string { return 'laravel'; }
+    public function category(): string
+    {
+        return 'laravel';
+    }
 
     public function applies(Server $server): bool
     {

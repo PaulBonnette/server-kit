@@ -2,8 +2,15 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Http;
+use PaulBonnette\ServerKit\Console\SelftestCommand;
+use PaulBonnette\ServerKit\Console\StatsCommand;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Setup\Access;
 use PaulBonnette\ServerKit\Ssh\Ssh;
+use PaulBonnette\ServerKit\Ssh\SshError;
 use PaulBonnette\ServerKit\Tests\TestCase;
 
 class CommandsTest extends TestCase
@@ -120,7 +127,7 @@ class CommandsTest extends TestCase
         $this->assertSame(['web', 'pi', 'gone'], array_map(fn ($l) => strtok($l, ' '), $lines), 'in the order they are configured');
         // The open ports column depends on the machine running the test ('firewall off' on a CI runner).
         // The selftest reads this same line.
-        $this->assertMatchesRegularExpression(\PaulBonnette\ServerKit\Console\SelftestCommand::listLine('web', 'localhost'), $output);
+        $this->assertMatchesRegularExpression(SelftestCommand::listLine('web', 'localhost'), $output);
         $this->assertMatchesRegularExpression('/^web\s+no domain\s+deploy@localhost\s+web\s+(\S.*?\s+)?\d+ +\d+ +\d+$/u', $lines[0]);
         $this->assertStringContainsString("✗ can't connect", $lines[2]);
         $this->assertStringContainsString('composer server health --server=', $output, 'says how to see the details');
@@ -152,7 +159,7 @@ class CommandsTest extends TestCase
         }
         $this->artisan('server:audit', ['servers' => ['web'], '--list' => true])
             ->expectsOutputToContain('audit is now: composer server health --security');
-        $this->assertTrue($this->app->make(\Illuminate\Contracts\Console\Kernel::class)->all()['server:audit']->isHidden());
+        $this->assertTrue($this->app->make(Kernel::class)->all()['server:audit']->isHidden());
     }
 
     public function test_run_by_tag(): void
@@ -213,25 +220,25 @@ class CommandsTest extends TestCase
 
     public function test_ssh_failures_are_explained(): void
     {
-        $server = new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', 'root');
+        $server = new Server('web', '203.0.113.9', 'root');
         $changed = "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nHost key verification failed.\n";
 
-        $this->assertSame("the server's SSH host key changed! If you rebuilt it on purpose: composer server edit web --forget-key", \PaulBonnette\ServerKit\Ssh\SshError::explain($server, $changed));
-        $this->assertStringContainsString("root doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server setup --server=web", \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "root@203.0.113.9: Permission denied (publickey).\n"));
+        $this->assertSame("the server's SSH host key changed! If you rebuilt it on purpose: composer server edit web --forget-key", SshError::explain($server, $changed));
+        $this->assertStringContainsString("root doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server setup --server=web", SshError::explain($server, "root@203.0.113.9: Permission denied (publickey).\n"));
         $this->assertSame("can't connect: ssh: connect to host 203.0.113.9 port 22: Connection timed out. Locked out? README.md#if-you-are-locked-out",
-            \PaulBonnette\ServerKit\Ssh\SshError::explain($server, "Warning: Permanently added 'x' (ED25519) to the list of known hosts.\nssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
+            SshError::explain($server, "Warning: Permanently added 'x' (ED25519) to the list of known hosts.\nssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
 
         // SSH only from SERVER_KIT_SSH_FROM: a timeout shows your local and public addresses, a reminder you may have moved.
-        \Illuminate\Support\Facades\Http::fake(['api.ipify.org' => \Illuminate\Support\Facades\Http::response("192.0.2.77\n")]);
-        $locked = new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', 'admin', config: ['firewall' => ['sources' => ['admin' => ['198.51.100.25']]]]);
+        Http::fake(['api.ipify.org' => Http::response("192.0.2.77\n")]);
+        $locked = new Server('web', '203.0.113.9', 'admin', config: ['firewall' => ['sources' => ['admin' => ['198.51.100.25']]]]);
         $this->assertMatchesRegularExpression("/^can't connect: ssh: connect to host 203\\.0\\.113\\.9 port 22: Connection timed out \\(you're at (\\S+ local, )?192\\.0\\.2\\.77 public\\)\\. Locked out\\? README\\.md#if-you-are-locked-out$/",
-            \PaulBonnette\ServerKit\Ssh\SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
-        $this->assertSame("you're at 192.168.1.20 local, 192.0.2.77 public", \PaulBonnette\ServerKit\Ssh\SshError::whereYouAre('192.168.1.20', '192.0.2.77'));
-        $this->assertSame("you're at 192.168.1.20 local", \PaulBonnette\ServerKit\Ssh\SshError::whereYouAre('192.168.1.20', null));
-        $this->assertNull(\PaulBonnette\ServerKit\Ssh\SshError::whereYouAre(null, null));
-        $this->assertStringNotContainsString("you're at", \PaulBonnette\ServerKit\Ssh\SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection refused\n"));
-        $open = new \PaulBonnette\ServerKit\Servers\Server('web', '203.0.113.9', 'admin', config: ['firewall' => ['ssh_from_anywhere' => true, 'sources' => ['admin' => ['198.51.100.25']]]]);
-        $this->assertStringNotContainsString("you're at", \PaulBonnette\ServerKit\Ssh\SshError::explain($open, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
+            SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
+        $this->assertSame("you're at 192.168.1.20 local, 192.0.2.77 public", SshError::whereYouAre('192.168.1.20', '192.0.2.77'));
+        $this->assertSame("you're at 192.168.1.20 local", SshError::whereYouAre('192.168.1.20', null));
+        $this->assertNull(SshError::whereYouAre(null, null));
+        $this->assertStringNotContainsString("you're at", SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection refused\n"));
+        $open = new Server('web', '203.0.113.9', 'admin', config: ['firewall' => ['ssh_from_anywhere' => true, 'sources' => ['admin' => ['198.51.100.25']]]]);
+        $this->assertStringNotContainsString("you're at", SshError::explain($open, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
     }
 
     public function test_the_only_server_is_used_without_naming_it(): void
@@ -281,11 +288,11 @@ class CommandsTest extends TestCase
 
     public function test_refused_key_helpers(): void
     {
-        $this->assertSame(['publickey', 'password'], \PaulBonnette\ServerKit\Setup\Access::methodsLeft("pi@h: Permission denied (publickey,password).\n"));
-        $this->assertSame([], \PaulBonnette\ServerKit\Setup\Access::methodsLeft("ssh: connect to host h port 22: Connection refused\n"));
-        $this->assertTrue(\PaulBonnette\ServerKit\Setup\Access::onWsl('Linux version 6.18.58.1-microsoft-standard-WSL2'));
-        $this->assertFalse(\PaulBonnette\ServerKit\Setup\Access::onWsl('Linux version 6.8.0-generic (buildd@ubuntu)'));
-        $this->assertNull(\PaulBonnette\ServerKit\Setup\Access::defaultPublicKeyFile('/tmp/no-such-key'));
+        $this->assertSame(['publickey', 'password'], Access::methodsLeft("pi@h: Permission denied (publickey,password).\n"));
+        $this->assertSame([], Access::methodsLeft("ssh: connect to host h port 22: Connection refused\n"));
+        $this->assertTrue(Access::onWsl('Linux version 6.18.58.1-microsoft-standard-WSL2'));
+        $this->assertFalse(Access::onWsl('Linux version 6.8.0-generic (buildd@ubuntu)'));
+        $this->assertNull(Access::defaultPublicKeyFile('/tmp/no-such-key'));
     }
 
     public function test_check_and_tag_options_take_comma_lists(): void
@@ -318,25 +325,25 @@ class CommandsTest extends TestCase
 
     public function test_stats_reads_the_log_and_its_rolled_copies_with_addresses_anonymized(): void
     {
-        $live = \PaulBonnette\ServerKit\Console\StatsCommand::report(null, false);
+        $live = StatsCommand::report(null, false);
         $this->assertStringContainsString("sudo -n sh -c 'zcat -f /var/log/caddy/access.log*' | goaccess -", $live);
         $this->assertStringContainsString('--anonymize-ip', $live);
         $this->assertStringContainsString('"remote_ip":"%h"', $live, 'Caddy 2.6 writes remote_ip, not client_ip');
         $this->assertStringNotContainsString('--keep-last', $live);
 
-        $html = \PaulBonnette\ServerKit\Console\StatsCommand::report(7, true);
+        $html = StatsCommand::report(7, true);
         $this->assertStringContainsString('--keep-last=7', $html);
         $this->assertStringContainsString('-o "$out"', $html);
         $this->assertStringContainsString('rm -f "$out"', $html, 'no report is left on the server');
 
-        $probe = \PaulBonnette\ServerKit\Console\StatsCommand::probe();
+        $probe = StatsCommand::probe();
         $this->assertStringContainsString('echo "log=yes"', $probe);
         $this->assertStringContainsString('command -v goaccess', $probe);
     }
 
     public function test_an_address_nothing_answers_at_says_how_to_change_it(): void
     {
-        $said = \PaulBonnette\ServerKit\Ssh\SshError::explain($this->server(), 'ssh: connect to host 192.0.2.1 port 22: No route to host');
+        $said = SshError::explain($this->server(), 'ssh: connect to host 192.0.2.1 port 22: No route to host');
 
         $this->assertStringContainsString('composer server edit ', $said);
         $this->assertStringContainsString('--host=NEW-ADDRESS', $said);

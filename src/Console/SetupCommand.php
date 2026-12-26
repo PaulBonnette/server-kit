@@ -8,7 +8,6 @@ use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
 use PaulBonnette\ServerKit\Firewall\UfwStatus;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\Status;
-use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
@@ -19,6 +18,7 @@ use PaulBonnette\ServerKit\Setup\Reach;
 use PaulBonnette\ServerKit\Setup\Software;
 use PaulBonnette\ServerKit\Setup\SupportedOs;
 use PaulBonnette\ServerKit\Setup\UserSetup;
+use PaulBonnette\ServerKit\Setup\Vault;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Process\Process;
 
@@ -39,13 +39,12 @@ use Symfony\Component\Process\Process;
 class SetupCommand extends Command
 {
     use AsksReach;
-    use PicksFromLists;
-
-    use InItsProject;
     use AsksSource;
     use FirstServer;
-    use NtfyTopic;
+    use InItsProject;
     use InstallsKey;
+    use NtfyTopic;
+    use PicksFromLists;
     use RemoteSteps;
     use ShowsExcuses;
     use Targets;
@@ -140,7 +139,7 @@ class SetupCommand extends Command
         $piLogin = UserSetup::isPi((string) ($info['model'] ?? '')) && ! in_array($info['user'] ?? '', ['root', $name], true);
 
         // A new Pi finishes its first-boot setup on its first login: ask before anything depends on it.
-        if ($piLogin && ! $this->ask_("Raspberry Pi: have you logged in on the Pi itself once, via keyboard and screen (to ensure installation is complete)?", true)) {
+        if ($piLogin && ! $this->ask_('Raspberry Pi: have you logged in on the Pi itself once, via keyboard and screen (to ensure installation is complete)?', true)) {
             $this->line("Do that, then run: composer server setup --server={$server->name}");
 
             return self::FAILURE;
@@ -315,7 +314,7 @@ class SetupCommand extends Command
             if ($app) {
                 $role = match ($server->app) {
                     'laravel' => Provision::laravel($server, $switch),
-                    'vault' => \PaulBonnette\ServerKit\Setup\Vault::install($server),
+                    'vault' => Vault::install($server),
                     default => Provision::python($server),
                 };
                 if ($this->remote($master, $server, $role, timeout: 1800) === null) {
@@ -701,6 +700,6 @@ class SetupCommand extends Command
         $this->components->task(".env: {$server->name} logs in as root", fn () => true);
         self::loadServersFrom($content, (string) $server->setting('home', ''));
 
-        return (new \PaulBonnette\ServerKit\Servers\ServerRepository((array) config('server-kit')))->find($server->name);
+        return (new ServerRepository((array) config('server-kit')))->find($server->name);
     }
 }

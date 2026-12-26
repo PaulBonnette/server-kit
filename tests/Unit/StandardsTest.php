@@ -2,12 +2,15 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Dotenv\Dotenv;
 use Illuminate\Support\Facades\Artisan;
 use PaulBonnette\ServerKit\Console\CheckCommand;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\PreDeployChecks;
 use PaulBonnette\ServerKit\Deploy\PrePushHook;
 use PaulBonnette\ServerKit\Deploy\Standards;
+use PaulBonnette\ServerKit\Health\Checks\PushHook;
+use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
@@ -101,10 +104,10 @@ class StandardsTest extends TestCase
         $dir = $this->repository();
         $this->assertSame(0, (new Process(['git', 'remote', 'add', 'origin', 'git@github.com:you/ops.git'], $dir))->run());
         config(['server-kit.project' => $dir]);
-        $check = new \PaulBonnette\ServerKit\Health\Checks\PushHook;
+        $check = new PushHook;
         $this->assertFalse($check->applies($this->server()), 'server-kit is not installed there: a hook could not run');
         mkdir("{$dir}/vendor/paulbonnette/server-kit", 0755, true);
-        $applies = fn (array $entry) => (new \PaulBonnette\ServerKit\Health\Checks\PushHook)->applies($this->server($entry));
+        $applies = fn (array $entry) => (new PushHook)->applies($this->server($entry));
 
         $this->assertTrue($applies([]));
         $this->assertTrue($applies(['source' => 'https://github.com/you/ops']));
@@ -136,7 +139,7 @@ class StandardsTest extends TestCase
         chmod($ssh, 0755);
         $this->app->bind(Ssh::class, fn () => new Ssh([], $ssh));
         $this->app->useEnvironmentPath($dir);
-        config(['server-kit.servers' => \PaulBonnette\ServerKit\Servers\ServerList::fromEnv(\Dotenv\Dotenv::parse(file_get_contents("{$dir}/.env")))]);
+        config(['server-kit.servers' => ServerList::fromEnv(Dotenv::parse(file_get_contents("{$dir}/.env")))]);
 
         Artisan::call('server:setup', ['--server' => 'web', '--yes' => true, '--no-interaction' => true]);
         $printed = Artisan::output();

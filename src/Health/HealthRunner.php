@@ -119,7 +119,7 @@ final class HealthRunner
      * Run a server's local checks in a child process; its results come back in a temp file.
      *
      * @param  list<Check>  $checks
-     * @return array{0: ?int, 1: ?string}  pid and file, or nulls when forking failed
+     * @return array{0: ?int, 1: ?string} pid and file, or nulls when forking failed
      */
     private function fork(Server $server, array $checks): array
     {
@@ -184,7 +184,7 @@ final class HealthRunner
      * Every check has a name of its own (lowercase letters, digits, dashes): --check and excuses go by it, and of two
      * with one name only one result would be seen. Those that break this don't run, and health fails until it is put right.
      *
-     * @return array{0: list<Check>, 1: list<string>, 2: list<string>}  the good ones; what is wrong; the wrong classes
+     * @return array{0: list<Check>, 1: list<string>, 2: list<string>} the good ones; what is wrong; the wrong classes
      */
     private function named(Server $server): array
     {

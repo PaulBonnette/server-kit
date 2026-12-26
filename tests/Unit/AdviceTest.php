@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Illuminate\Contracts\Console\Kernel;
 use PaulBonnette\ServerKit\Health\Checks;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Tests\TestCase;
@@ -25,7 +26,7 @@ class AdviceTest extends TestCase
     /** `fix` is gone, and advice only names commands there are. */
     public function test_every_command_named_in_the_code_and_docs_exists(): void
     {
-        $known = array_map(fn ($name) => substr($name, 7), array_filter(array_keys($this->app->make(\Illuminate\Contracts\Console\Kernel::class)->all()), fn ($name) => str_starts_with($name, 'server:')));
+        $known = array_map(fn ($name) => substr($name, 7), array_filter(array_keys($this->app->make(Kernel::class)->all()), fn ($name) => str_starts_with($name, 'server:')));
         $root = dirname(__DIR__, 2);
         $files = [new \SplFileInfo("{$root}/README.md"), new \SplFileInfo("{$root}/docs/REFERENCE.md"),
             ...iterator_to_array(new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator("{$root}/src", \FilesystemIterator::SKIP_DOTS)), false)];

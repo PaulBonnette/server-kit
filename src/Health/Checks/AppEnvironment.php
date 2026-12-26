@@ -20,9 +20,15 @@ class AppEnvironment extends Check
     /** Read and shown (not secret). */
     private const KEYS = ['APP_ENV', 'APP_DEBUG', 'APP_URL', 'SESSION_SECURE_COOKIE', 'DEBUGBAR_ENABLED', 'DB_CONNECTION'];
 
-    public function name(): string { return 'app-env'; }
+    public function name(): string
+    {
+        return 'app-env';
+    }
 
-    public function category(): string { return 'laravel'; }
+    public function category(): string
+    {
+        return 'laravel';
+    }
 
     public function applies(Server $server): bool
     {
@@ -95,7 +101,7 @@ class AppEnvironment extends Check
         }
         if (isset($p['KEY_LENGTH']) && (int) $p['KEY_LENGTH'] < 32) {
             $problems[] = Result::fail('APP_KEY is missing or too short: sessions and encrypted data are not safe')
-                ->withHint("composer server run --server={$server->name} -- 'cd {$server->path} && sudo -u ".self::owner($server)." php artisan key:generate --force && sudo -u ".self::owner($server)." php artisan config:cache'  (makes a new key: everyone is logged out, and data encrypted with the old one can't be read)");
+                ->withHint("composer server run --server={$server->name} -- 'cd {$server->path} && sudo -u ".self::owner($server).' php artisan key:generate --force && sudo -u '.self::owner($server)." php artisan config:cache'  (makes a new key: everyone is logged out, and data encrypted with the old one can't be read)");
         }
 
         // The site's address: links, redirects and cookies use it.

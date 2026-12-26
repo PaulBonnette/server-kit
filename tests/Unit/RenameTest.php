@@ -2,9 +2,14 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Dotenv\Dotenv;
+use PaulBonnette\ServerKit\Deploy\DeployScripts;
+use PaulBonnette\ServerKit\Servers\ServerList;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Rename;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 
 /** server:rename: the script run for real against a pretend /etc, and the command around it. */
@@ -135,7 +140,7 @@ class RenameTest extends TestCase
     {
         file_put_contents("{$this->dir}/app/.env", "SERVER_KIT_1_ALIAS={$alias}\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=admin\nSERVER_KIT_1_SOURCE=git@github.com:you/shop.git\n");
         $this->app->useEnvironmentPath("{$this->dir}/app");
-        config(['server-kit.servers' => \PaulBonnette\ServerKit\Servers\ServerList::fromEnv(\Dotenv\Dotenv::parse((string) file_get_contents("{$this->dir}/app/.env")))]);
+        config(['server-kit.servers' => ServerList::fromEnv(Dotenv::parse((string) file_get_contents("{$this->dir}/app/.env")))]);
         file_put_contents("{$this->dir}/ssh", "#!/bin/sh\ncat >/dev/null\n".($works ? 'echo database=shopdb; echo renamed=yes' : 'echo "error=no. The name was put back"; exit 1')."\n");
         chmod("{$this->dir}/ssh", 0755);
         $this->app->bind(Ssh::class, fn () => new Ssh([], "{$this->dir}/ssh"));
@@ -229,11 +234,11 @@ class RenameTest extends TestCase
     }
 
     /** The whole command, its scripts run for real, on the .env the first deploy wrote; then the next deploy, under the new name. */
-    #[\PHPUnit\Framework\Attributes\DataProvider('databases')]
+    #[DataProvider('databases')]
     public function test_with_every_database_the_app_keeps_its_own(string $connection, string $shown): void
     {
         $this->env();
-        $server = $this->app->make(\PaulBonnette\ServerKit\Servers\ServerRepository::class)->find('website');
+        $server = $this->app->make(ServerRepository::class)->find('website');
         $app = "{$this->dir}/www";
         mkdir($app);
         file_put_contents("{$app}/.env.example", "DB_CONNECTION={$connection}\n# DB_HOST=127.0.0.1\n# DB_DATABASE=laravel\n# DB_USERNAME=root\n# DB_PASSWORD=\n");
@@ -245,7 +250,7 @@ class RenameTest extends TestCase
             chmod("{$this->dir}/bin/{$program}", 0755);
         }
         $deployEnv = function (string $name) use ($app): string {
-            $script = \PaulBonnette\ServerKit\Deploy\DeployScripts::env($app, 'www-data', ['APP_ENV' => 'production'], database: $name, username: "{$name}_user");
+            $script = DeployScripts::env($app, 'www-data', ['APP_ENV' => 'production'], database: $name, username: "{$name}_user");
             $p = new Process(['bash', '-c', str_replace('sudo -n "$@"', '"$@"', $script)], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
             $p->mustRun();
 

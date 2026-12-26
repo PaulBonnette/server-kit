@@ -9,9 +9,15 @@ use PaulBonnette\ServerKit\Servers\Server;
 
 class RebootRequired extends Check
 {
-    public function name(): string { return 'reboot'; }
+    public function name(): string
+    {
+        return 'reboot';
+    }
 
-    public function category(): string { return 'patches'; }
+    public function category(): string
+    {
+        return 'patches';
+    }
 
     public function advice(Server $server): ?string
     {

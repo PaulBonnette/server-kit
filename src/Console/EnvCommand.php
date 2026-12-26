@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Console;
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\PythonDeploy;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
@@ -98,19 +99,19 @@ class EnvCommand extends Command
     }
 
     /** The command that opens .env in the editor ($EDITOR, else nano) as the app user, in the app folder. */
-    public static function editCommand(\PaulBonnette\ServerKit\Servers\Server $server): string
+    public static function editCommand(Server $server): string
     {
         return 'cd '.escapeshellarg((string) $server->path).'; [ -d current ] && cd current; exec sudo -n -u '
             .escapeshellarg(self::user($server)).' "${EDITOR:-nano}" .env';
     }
 
     /** Who the .env belongs to: the app user, or on a Python server the project's user. */
-    private static function user(\PaulBonnette\ServerKit\Servers\Server $server): string
+    private static function user(Server $server): string
     {
         return $server->app === 'python' ? PythonDeploy::user($server) : Provision::appUser($server);
     }
 
-    private function checksum(Ssh $ssh, \PaulBonnette\ServerKit\Servers\Server $server): ?string
+    private function checksum(Ssh $ssh, Server $server): ?string
     {
         $out = $this->remote($ssh, $server, DeployScripts::envChecksum((string) $server->path), quiet: true);
 

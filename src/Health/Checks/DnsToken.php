@@ -15,9 +15,15 @@ use PaulBonnette\ServerKit\Setup\Provision;
  */
 class DnsToken extends Check
 {
-    public function name(): string { return 'dns-token'; }
+    public function name(): string
+    {
+        return 'dns-token';
+    }
 
-    public function category(): string { return 'web'; }
+    public function category(): string
+    {
+        return 'web';
+    }
 
     public function applies(Server $server): bool
     {

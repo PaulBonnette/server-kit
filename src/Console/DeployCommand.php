@@ -3,9 +3,12 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Deploy\AssetBuild;
+use PaulBonnette\ServerKit\Deploy\CheckTimings;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\FinalChecks;
+use PaulBonnette\ServerKit\Deploy\GitIgnore;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
 use PaulBonnette\ServerKit\Deploy\PreDeployChecks;
 use PaulBonnette\ServerKit\Deploy\PrePushHook;
@@ -15,12 +18,17 @@ use PaulBonnette\ServerKit\Deploy\Source;
 use PaulBonnette\ServerKit\Deploy\Standards;
 use PaulBonnette\ServerKit\Deploy\Upload;
 use PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
+use PaulBonnette\ServerKit\Project;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\BasicAuth;
 use PaulBonnette\ServerKit\Setup\Database;
 use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Setup\Reach;
 use PaulBonnette\ServerKit\Ssh\Ssh;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 /**
@@ -36,14 +44,14 @@ use Symfony\Component\Process\Process;
  */
 class DeployCommand extends Command
 {
-    use InItsProject;
-    use AsksSource;
     use AsksReach;
+    use AsksSource;
     use CommitsChanges;
-    use PicksFromLists;
-    use ReportsChecks;
     use FirstServer;
+    use InItsProject;
+    use PicksFromLists;
     use RemoteSteps;
+    use ReportsChecks;
     use Targets;
 
     protected $signature = 'server:deploy
@@ -77,7 +85,7 @@ class DeployCommand extends Command
             return $code;
         }
 
-        \PaulBonnette\ServerKit\Project::use($server);
+        Project::use($server);
 
         // 1. What the server needs to know, asked once and kept in .env.
         $server = $this->askOnce($server);
@@ -325,12 +333,12 @@ class DeployCommand extends Command
         }
         try {
             $made = self::pairs((string) $this->remote($ssh, $server, SitemapCommand::firstScript($server), timeout: 900))['made'] ?? null;
-        } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
+        } catch (ProcessTimedOutException) {
             $made = 'it took over 15 minutes';
         }
         config([SitemapCommand::MADE => $made === 'yes']);
         if ($made !== null && $made !== 'yes') {
-            $this->line('  <fg=yellow>!</> The sitemap could not be made: '.\Symfony\Component\Console\Formatter\OutputFormatter::escape($made));
+            $this->line('  <fg=yellow>!</> The sitemap could not be made: '.OutputFormatter::escape($made));
             $this->line("    <fg=yellow>→</> Then: composer server sitemap {$server->name}  <fg=gray>(makes it; the site itself is fine)</>");
         }
     }
@@ -352,9 +360,9 @@ class DeployCommand extends Command
         $assets = $server->setting('app.assets');
         $standards = Standards::from(fn (string $key, mixed $default) => $server->setting($key, $default));
         // Where a missing package or phpstan.neon can be added: the code's folder on this computer, if any.
-        $home = $folder ?? ($external ? null : \PaulBonnette\ServerKit\Project::path());
+        $home = $folder ?? ($external ? null : Project::path());
         if (! $external && $folder === null && $standards->any()) {
-            $this->offerHook(\PaulBonnette\ServerKit\Project::path());
+            $this->offerHook(Project::path());
         }
 
         if ($this->pushedWithoutTests) {
@@ -363,8 +371,8 @@ class DeployCommand extends Command
         $this->newLine();
         $this->line('<options=bold>▸ Checking it here first</> ('.($folder !== null ? 'a copy of the folder' : 'a clean checkout of '.substr((string) $commit, 0, 7)).')');
         $level = $this->testing ?? 2;
-        $project = \PaulBonnette\ServerKit\Project::path();
-        $timings = new \PaulBonnette\ServerKit\Deploy\CheckTimings();
+        $project = Project::path();
+        $timings = new CheckTimings;
         if ($level === 0) {
             $this->line('  <fg=yellow>!</> Testing skipped: nothing was checked.');
 
@@ -423,7 +431,7 @@ class DeployCommand extends Command
     /** .env and its copies must never get into git: add what .gitignore lacks, before anything is committed. */
     private function ignoreEnvCopies(Server $server): void
     {
-        $added = \PaulBonnette\ServerKit\Deploy\GitIgnore::of($server)?->add();
+        $added = GitIgnore::of($server)?->add();
         if ($added !== null && $added !== []) {
             $this->line('  <fg=yellow>!</> .gitignore let copies of .env, with its secrets, into git: added '.implode(', ', $added).'. Commit it.');
         }
@@ -458,11 +466,11 @@ class DeployCommand extends Command
             return true;   // switched off
         }
         if ($external) {
-            $this->line("  <fg=green>✓</> <fg=gray>no front-end build: the source is another repository than this project (build it there, or use a folder source)</>");
+            $this->line('  <fg=green>✓</> <fg=gray>no front-end build: the source is another repository than this project (build it there, or use a folder source)</>');
 
             return true;
         }
-        $project = $folder ?? \PaulBonnette\ServerKit\Project::path();
+        $project = $folder ?? Project::path();
         if (($why = AssetBuild::nothingToBuild($project)) !== null) {
             $this->line("  <fg=green>✓</> <fg=gray>no front-end build: {$why}</>");
 
@@ -530,7 +538,9 @@ class DeployCommand extends Command
     {
         $bad = 0;
         foreach ($results as [$level, $text, $fix]) {
-            $this->line('  '.match ($level) {'ok' => '<fg=green>✓</>', 'warn' => '<fg=yellow>!</>', default => '<fg=red>✗</>'}." {$text}");
+            $this->line('  '.match ($level) {
+                'ok' => '<fg=green>✓</>', 'warn' => '<fg=yellow>!</>', default => '<fg=red>✗</>'
+            }." {$text}");
             if ($fix !== '') {
                 $this->line("    {$fix}");
             }
@@ -553,7 +563,7 @@ class DeployCommand extends Command
         }
         if ($siteOk && ($port = FinalChecks::forwarderPort($server)) !== null) {
             try {
-                $response = \Illuminate\Support\Facades\Http::timeout(10)->withoutRedirecting()->get("http://{$host}:{$port}/");
+                $response = Http::timeout(10)->withoutRedirecting()->get("http://{$host}:{$port}/");
                 $results[] = FinalChecks::forwarderResult($server, $port, $response->status(), (string) $response->header('Location'));
             } catch (\Throwable) {
                 $results[] = FinalChecks::forwarderResult($server, $port, null, '');
@@ -579,7 +589,7 @@ class DeployCommand extends Command
         $again = 0;
         while (true) {
             try {
-                $response = \PaulBonnette\ServerKit\Setup\BasicAuth::apply(\Illuminate\Support\Facades\Http::timeout(15), $server)->withoutRedirecting()->get($server->url);
+                $response = BasicAuth::apply(Http::timeout(15), $server)->withoutRedirecting()->get($server->url);
                 $code = $response->status();
                 // PHP-FPM and Caddy were just reloaded: give them a moment before calling it a failure.
                 if (SiteCheck::worthAnotherTry($code) && $again < 5) {
@@ -615,11 +625,11 @@ class DeployCommand extends Command
             $log = $this->remote($ssh, $server, SiteCheck::caddyLog($host), quiet: true);
             $lines = array_map(fn (string $l) => substr($l, 6), preg_grep('/^caddy=/', preg_split('/\R/', (string) $log)));
             [$state, $why] = SiteCheck::certificate($lines);
-            if ($state === 'failed' || $waited >= (\PaulBonnette\ServerKit\Setup\Provision::dnsChallenge($server) !== null ? 180 : 60)) {
+            if ($state === 'failed' || $waited >= (Provision::dnsChallenge($server) !== null ? 180 : 60)) {
                 $this->line("  <fg=red>✗</> <options=bold>{$server->url}</> doesn't work: {$what}.");
                 $this->line('    '.($state === 'failed' ? $why : 'Caddy is still getting it: look again in a few minutes with composer server info'));
                 if (Provision::dnsChallenge($server) === null && $this->reachWarning === null) {
-                    foreach (\PaulBonnette\ServerKit\Setup\Reach::behindFirewallHint($server->name) as $hint) {
+                    foreach (Reach::behindFirewallHint($server->name) as $hint) {
                         $this->line('    '.$hint);
                     }
                 }
@@ -762,7 +772,7 @@ class DeployCommand extends Command
 
         $subject = '';
         if (! $external) {
-            $log = new Process(['git', 'log', '-1', '--format=%s', $commit], \PaulBonnette\ServerKit\Project::path());
+            $log = new Process(['git', 'log', '-1', '--format=%s', $commit], Project::path());
             $log->run();
             $subject = mb_strimwidth(trim($log->getOutput()), 0, 60, '…');
         }
@@ -771,13 +781,13 @@ class DeployCommand extends Command
         $this->line("<options=bold>▸ Deploying {$repo->host}/{$repo->path} to {$server->name}</>".($server->path !== null ? " ({$server->path})" : '').':');
         $this->line("  <fg=green>✓</> branch {$server->branch} as it is there: ".substr($commit, 0, 7).($subject !== '' ? " {$subject}" : ''));
         $this->line($external
-            ? "  <fg=green>✓</> <fg=gray>The repository is SERVER_KIT_n_SOURCE; the server clones it from there, not from this computer.</>"
+            ? '  <fg=green>✓</> <fg=gray>The repository is SERVER_KIT_n_SOURCE; the server clones it from there, not from this computer.</>'
             : "  <fg=green>✓</> <fg=gray>The repository is this project's git remote 'origin'; the server clones it from there, not from this computer.</>");
     }
 
     private function repository(): ?GitRemote
     {
-        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], \PaulBonnette\ServerKit\Project::path());   // as written, not rewritten by insteadOf
+        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], Project::path());   // as written, not rewritten by insteadOf
         $git->run();
         $repo = $git->isSuccessful() ? GitRemote::parse($git->getOutput()) : null;
 
@@ -795,7 +805,7 @@ class DeployCommand extends Command
      */
     private function branchMenu(Server $server): ?Server
     {
-        $base = \PaulBonnette\ServerKit\Project::path();
+        $base = Project::path();
         $git = new Process(['git', 'branch', '--show-current'], $base);
         $git->run();
         $current = trim($git->getOutput());
@@ -840,7 +850,7 @@ class DeployCommand extends Command
      */
     private function branchOnOrigin(Server $server): ?string
     {
-        $base = \PaulBonnette\ServerKit\Project::path();
+        $base = Project::path();
         $git = new Process(['git', 'branch', '--show-current'], $base);
         $git->run();
         $current = trim($git->getOutput());
@@ -894,14 +904,14 @@ class DeployCommand extends Command
         if ($this->option('yes') || ! $this->input->isInteractive()) {
             return;
         }
-        $timings = new \PaulBonnette\ServerKit\Deploy\CheckTimings();
-        $project = \PaulBonnette\ServerKit\Project::path();
+        $timings = new CheckTimings;
+        $project = Project::path();
         // From the time of each step the last runs took (PHPStan, Pint, the tests); nothing shown for a step never timed.
-        $steps = [1 => [\PaulBonnette\ServerKit\Deploy\Standards::PINT, \PaulBonnette\ServerKit\Deploy\Standards::PHPSTAN], 2 => ['php artisan test']];
+        $steps = [1 => [Standards::PINT, Standards::PHPSTAN], 2 => ['php artisan test']];
         $time = function (int $level) use ($timings, $project, $steps): string {
             $known = array_filter(array_map(fn (string $c) => $timings->estimate($project, $c), array_merge(...array_slice($steps, 0, $level))), fn ($t) => $t !== null);
 
-            return $known === [] ? '' : ' ('.\PaulBonnette\ServerKit\Deploy\CheckTimings::short((int) array_sum($known)).')';
+            return $known === [] ? '' : ' ('.CheckTimings::short((int) array_sum($known)).')';
         };
         $choice = $this->pick('Testing', [
             'skip' => 'Skip',
@@ -918,7 +928,7 @@ class DeployCommand extends Command
      */
     private function deployMenu(string $commit, Server $server): ?string
     {
-        $base = \PaulBonnette\ServerKit\Project::path();
+        $base = Project::path();
         $count = fn (int $n, string $what) => $n === 1 ? "1 {$what}" : "{$n} {$what}s";
         $measure = function () use ($base, &$commit): array {
             $ahead = new Process(['git', 'rev-list', '--count', 'HEAD', '--not', $commit], $base);
@@ -965,6 +975,7 @@ class DeployCommand extends Command
 
                 continue;
             }
+
             return $commit;
         }
     }
@@ -1091,7 +1102,7 @@ class DeployCommand extends Command
     /** Is the git source this project's own remote 'origin' (written out in .env)? Then it deploys like the default. */
     private function isThisProject(Source $source): bool
     {
-        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], \PaulBonnette\ServerKit\Project::path());
+        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], Project::path());
         $git->run();
         $origin = $git->isSuccessful() ? GitRemote::parse($git->getOutput()) : null;
 
@@ -1101,7 +1112,7 @@ class DeployCommand extends Command
     /** The source folder, when it is there and rsync is here; otherwise say what to do (null). */
     private function sourceFolder(Source $source): ?string
     {
-        $folder = $source->folder(\PaulBonnette\ServerKit\Project::path());
+        $folder = $source->folder(Project::path());
         if ($folder === null || ! is_dir($folder)) {
             $this->components->error("The source folder {$source->value} isn't there ({$folder}). Fix SERVER_KIT_n_SOURCE in .env, or use a git address.");
 
@@ -1202,7 +1213,7 @@ class DeployCommand extends Command
             $code = null;
             $start = microtime(true);
             try {
-                $code = \Illuminate\Support\Facades\Http::timeout(10)->withoutRedirecting()->get($page)->status();
+                $code = Http::timeout(10)->withoutRedirecting()->get($page)->status();
             } catch (\Throwable) {
             }
             $problems += $this->finalResults([FinalChecks::pageResult($server, $page, $code, (int) round((microtime(true) - $start) * 1000))]);

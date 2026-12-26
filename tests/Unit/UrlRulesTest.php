@@ -3,6 +3,8 @@
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use InvalidArgumentException;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -10,7 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 /** What SERVER_KIT_n_URL means. https:// and :443 are implied; http:// is plain; two ports are "unencrypted forwards to encrypted". */
 class UrlRulesTest extends TestCase
 {
-    private function site(string $url): \PaulBonnette\ServerKit\Servers\Server
+    private function site(string $url): Server
     {
         return $this->server(['url' => $url, 'source' => 'git@github.com:you/shop.git']);
     }
@@ -103,7 +105,7 @@ class UrlRulesTest extends TestCase
     {
         config(['server-kit.servers' => ['x' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => $url, 'source' => 'git@github.com:you/shop.git']]]);
         try {
-            (new \PaulBonnette\ServerKit\Servers\ServerRepository((array) config('server-kit')))->find('x');
+            (new ServerRepository((array) config('server-kit')))->find('x');
             $this->fail("{$url} was accepted");
         } catch (InvalidArgumentException $e) {
             $this->assertStringContainsString("Server 'x'", $e->getMessage());

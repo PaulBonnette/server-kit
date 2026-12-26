@@ -16,9 +16,15 @@ use PaulBonnette\ServerKit\Setup\LoginAlerts as Alerts;
  */
 class LoginAlerts extends Check
 {
-    public function name(): string { return 'login-alerts'; }
+    public function name(): string
+    {
+        return 'login-alerts';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
     public function applies(Server $server): bool
     {

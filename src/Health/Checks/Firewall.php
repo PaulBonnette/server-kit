@@ -15,9 +15,15 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class Firewall extends Check
 {
-    public function name(): string { return 'firewall'; }
+    public function name(): string
+    {
+        return 'firewall';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
     public function advice(Server $server): ?string
     {

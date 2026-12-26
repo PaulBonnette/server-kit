@@ -14,11 +14,20 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class UnattendedUpgrades extends Check
 {
-    public function name(): string { return 'auto-updates'; }
+    public function name(): string
+    {
+        return 'auto-updates';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
-    public function group(): string { return 'updates'; }
+    public function group(): string
+    {
+        return 'updates';
+    }
 
     public function advice(Server $server): ?string
     {

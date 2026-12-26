@@ -7,6 +7,7 @@ use PaulBonnette\ServerKit\Links\Allowed;
 use PaulBonnette\ServerKit\Links\Crawler;
 use PaulBonnette\ServerKit\Links\Report;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\BasicAuth;
 
 /**
  * Every link on each site, followed from this computer the way a visitor would:
@@ -68,7 +69,7 @@ class LinksCommand extends Command
             if (! $this->option('json')) {
                 $this->line("<fg=gray>Following every link on {$url} ({$name})…</>");
             }
-            $reports[$name] = (new Crawler($url, (bool) $this->option('external'), max(1, (int) $this->option('max')), auth: \PaulBonnette\ServerKit\Setup\BasicAuth::credentials($server)))->crawl();
+            $reports[$name] = (new Crawler($url, (bool) $this->option('external'), max(1, (int) $this->option('max')), auth: BasicAuth::credentials($server)))->crawl();
             $reports[$name]->allow(fn (string $path) => Allowed::has($server, $path));
         }
 

@@ -9,8 +9,11 @@ use PaulBonnette\ServerKit\Health\Checks\Services;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Dns;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Tests\TestCase;
+use Symfony\Component\Process\Process;
 
 class ProvisionTest extends TestCase
 {
@@ -208,7 +211,7 @@ class ProvisionTest extends TestCase
     {
         $server = $this->server(['path' => '/var/www/app']);
         $fix = Provision::storagePermissions($server);
-        $this->assertStringContainsString('find storage \\( ! -user www-data -o ! -group www-data \\) -print -exec chown -h www-data:www-data', $fix, "Blade touch()es compiled views: only the owner may");
+        $this->assertStringContainsString('find storage \\( ! -user www-data -o ! -group www-data \\) -print -exec chown -h www-data:www-data', $fix, 'Blade touch()es compiled views: only the owner may');
         $this->assertStringContainsString('-exec chown -h "$a":www-data', $fix, 'bootstrap/cache is the app user\'s');
         $this->assertStringContainsString("a='deploy'", $fix);
         $this->assertStringContainsString('-type d ! -perm 2770 -print -exec chmod 2770', $fix);
@@ -276,7 +279,7 @@ class ProvisionTest extends TestCase
         $this->assertSame('queue:work --queue=emails', Provision::queueCommand($this->server(config: ['app.queue_command' => 'queue:work --queue=emails', 'app.queues' => 'high'])), 'the command names its own');
         $this->assertSame('horizon', Provision::queueCommand($this->server(config: ['app.queue_command' => 'horizon', 'app.queues' => 'high'])), 'Horizon has its own queue config');
         $this->assertStringContainsString('exec php artisan horizon"', Provision::laravel($this->server(['path' => '/var/www/app'], ['app.queue_workers' => 1, 'app.queue_command' => 'horizon'])));
-        $this->assertStringContainsString('error=queue workers need', Provision::laravel($this->server(['path' => "/var/www/my app"], ['app.queue_workers' => 1])));
+        $this->assertStringContainsString('error=queue workers need', Provision::laravel($this->server(['path' => '/var/www/my app'], ['app.queue_workers' => 1])));
         $this->expectException(\InvalidArgumentException::class);
         Provision::queueCommand($this->server(config: ['app.queue_command' => 'queue:work; rm -rf /']));
     }
@@ -408,7 +411,7 @@ class ProvisionTest extends TestCase
     {
         $site = $this->server(['path' => '/var/www/app', 'url' => 'https://example.com'], ['standards.php.extensions' => ['curl', 'intl', 'ctype']]);
         $this->assertSame([
-            "Caddy serving https://example.com once its DNS points here (and www.example.com too, if it does): certificate over port 443, renews itself",
+            'Caddy serving https://example.com once its DNS points here (and www.example.com too, if it does): certificate over port 443, renews itself',
             'PHP-FPM with curl, intl, sqlite3, its workers sized from the server\'s RAM',
             'Composer',
             'app user deploy: runs the app, no sudo (taken away if it has any)',
@@ -427,7 +430,7 @@ class ProvisionTest extends TestCase
         $this->assertStringStartsWith("Caddy, serving nothing until there's a domain", Provision::summary($this->server())[0]);
         $this->assertSame(
             ['python3 with venv and pip, git',
-             'app folder /home/pi/app, owned by the user web (runs the project: no password, no sudo)', ...Provision::piSummary($this->server(['type' => 'pi-python']))],
+                'app folder /home/pi/app, owned by the user web (runs the project: no password, no sudo)', ...Provision::piSummary($this->server(['type' => 'pi-python']))],
             Provision::summary($this->server(['type' => 'pi-python', 'path' => '/home/pi/app'])),
         );
 
@@ -473,7 +476,7 @@ class ProvisionTest extends TestCase
         $this->assertSame('box-1', Provision::hostnameFor($this->server(config: ['hostname' => 'Box-1'])));
         $this->assertNull(Provision::hostnameFor($this->server(config: ['hostname' => false])));
         $this->assertNull(Provision::hostnameFor($this->server(config: ['hostname' => 'not_valid'])));
-        $this->assertNull(Provision::hostnameFor($this->server(['host' => 'garden-pi.local', 'user' => 'deploy',])), '.local names come from the hostname');
+        $this->assertNull(Provision::hostnameFor($this->server(['host' => 'garden-pi.local', 'user' => 'deploy'])), '.local names come from the hostname');
 
         $script = Provision::hostname($this->server());
         $this->assertStringContainsString("want='web'", $script);
@@ -487,10 +490,10 @@ class ProvisionTest extends TestCase
         @mkdir($dir);
         file_put_contents("{$dir}/hosts", "127.0.0.1 localhost\n127.0.1.1 ubuntu-s-1vcpu-512mb-10gb-nyc1 ubuntu-s-1vcpu-512mb-10gb-nyc1\n::1 ip6-localhost\n");
         $edit = preg_replace('/^if \[ "\$old".*/ms', '', substr($script, strpos($script, "want='web'")));
-        $p = new \Symfony\Component\Process\Process(['bash', '-c', 'asroot() { "$@"; }; '.str_replace('/etc/hosts', "{$dir}/hosts", $edit)]);
+        $p = new Process(['bash', '-c', 'asroot() { "$@"; }; '.str_replace('/etc/hosts', "{$dir}/hosts", $edit)]);
         $p->run();
         $this->assertSame("127.0.0.1 localhost\n127.0.1.1 web\n::1 ip6-localhost\n", file_get_contents("{$dir}/hosts"), $p->getErrorOutput());
-        (new \Symfony\Component\Process\Process(['rm', '-rf', $dir]))->run();
+        (new Process(['rm', '-rf', $dir]))->run();
     }
 
     public function test_port_80_is_closed_unless_the_url_says_it_forwards(): void
@@ -511,13 +514,13 @@ class ProvisionTest extends TestCase
             'shop' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => 'example.com:80,443', 'source' => '~/shop'],
             'old' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => 'http://example.com:80', 'source' => '~/old'],
         ];
-        $all = (new \PaulBonnette\ServerKit\Servers\ServerRepository($config))->all();
+        $all = (new ServerRepository($config))->all();
 
         $this->assertFalse($all['shop']->setting('app.http_redirect'));
     }
 
     /** Provision::caddy() with DNS answering from $resolve. */
-    private function caddy(\PaulBonnette\ServerKit\Servers\Server $server, callable $resolve): string
+    private function caddy(Server $server, callable $resolve): string
     {
         Dns::$resolver = $resolve;
 

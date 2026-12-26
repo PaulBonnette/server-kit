@@ -2,7 +2,6 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
-use PaulBonnette\ServerKit\Console\EditCommand;
 use PaulBonnette\ServerKit\Deploy\FinalChecks;
 use PaulBonnette\ServerKit\Deploy\ManualCertificate;
 use PaulBonnette\ServerKit\Servers\Dns;

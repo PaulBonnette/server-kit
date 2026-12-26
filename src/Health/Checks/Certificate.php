@@ -10,11 +10,20 @@ use PaulBonnette\ServerKit\Servers\Server;
 /** Local check: the TLS certificate on SERVER_KIT_n_URL is valid for long enough. */
 class Certificate extends Check
 {
-    public function name(): string { return 'certificate'; }
+    public function name(): string
+    {
+        return 'certificate';
+    }
 
-    public function category(): string { return 'laravel'; }
+    public function category(): string
+    {
+        return 'laravel';
+    }
 
-    public function group(): string { return 'website'; }
+    public function group(): string
+    {
+        return 'website';
+    }
 
     public function applies(Server $server): bool
     {

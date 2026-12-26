@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Health\Checks\Deployed;
 use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Tests\TestCase;
@@ -84,7 +85,7 @@ class DeployedTest extends TestCase
         parent::tearDown();
     }
 
-    private function check(string $commit, string $remote = 'git@github.com-shop:acme/shop.git'): \PaulBonnette\ServerKit\Health\Result
+    private function check(string $commit, string $remote = 'git@github.com-shop:acme/shop.git'): Result
     {
         return (new Deployed)->evaluate(new Server('web', '203.0.113.9', path: '/var/www/shop'), new Output("commit={$commit}\nremote={$remote}"));
     }

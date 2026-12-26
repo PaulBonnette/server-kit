@@ -4,11 +4,13 @@ namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Backups;
-use PaulBonnette\ServerKit\Offsite;
 use PaulBonnette\ServerKit\Deploy\PreDeployChecks;
+use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Offsite;
 use PaulBonnette\ServerKit\Project;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\ServerEnv;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
@@ -235,7 +237,7 @@ class BackupsCommand extends Command
 
                 return self::FAILURE;
             }
-            $pairs = (new \PaulBonnette\ServerKit\Health\Output($out))->pairs();
+            $pairs = (new Output($out))->pairs();
             $answers['key'] = $pairs['key'];
             $answers['fingerprint'] = $pairs['fingerprint'];
             $this->newLine();
@@ -251,7 +253,7 @@ class BackupsCommand extends Command
         }
 
         $env = Offsite::env($kind, $answers);
-        if ($this->remote($ssh, $server, \PaulBonnette\ServerKit\Setup\ServerEnv::set($server, $env)) === null) {
+        if ($this->remote($ssh, $server, ServerEnv::set($server, $env)) === null) {
             return self::FAILURE;
         }
         $this->line('  <fg=green>✓</> the login is in the server\'s .env, not in your project');
@@ -265,7 +267,7 @@ class BackupsCommand extends Command
         }
         $check = $ssh->script($server, Offsite::listCommand($server), 120);
         $check->run();
-        $found = json_decode((new \PaulBonnette\ServerKit\Health\Output($check->getOutput()))->pairs()['offsite'] ?? '', true);
+        $found = json_decode((new Output($check->getOutput()))->pairs()['offsite'] ?? '', true);
         if (! is_array($found) || isset($found['error']) || ($found['files'] ?? []) === []) {
             $this->components->error("The copy didn't arrive: ".($found['error'] ?? trim($check->getOutput()) ?: 'nothing is there').". Fix what it says (a wrong address, key or password), then: composer server backups --offsite --server={$server->name}");
 
@@ -309,7 +311,7 @@ class BackupsCommand extends Command
         $changes = array_filter([
             $needs[0] ?? null,
             $patchedFilesystems !== $filesystems ? 'config/filesystems.php: the disks backup-sftp and backup-s3 (they read BACKUP_* from .env)' : null,
-            $publish ? "config/backup.php: published from the package, with the offsite disk in its destination" : ($patchedBackup !== $backup ? 'config/backup.php: the offsite disk in its destination' : null),
+            $publish ? 'config/backup.php: published from the package, with the offsite disk in its destination' : ($patchedBackup !== $backup ? 'config/backup.php: the offsite disk in its destination' : null),
             is_file("{$folder}/.env.example") && ! str_contains((string) file_get_contents("{$folder}/.env.example"), 'BACKUP_OFFSITE') ? '.env.example: the BACKUP_* names' : null,
         ]);
         if ($changes === []) {
@@ -375,7 +377,7 @@ class BackupsCommand extends Command
 
         $process = $ssh->script($server, Offsite::restoreTest($server), 600);
         $process->run();
-        $pairs = (new \PaulBonnette\ServerKit\Health\Output($process->getOutput()))->pairs();
+        $pairs = (new Output($process->getOutput()))->pairs();
         $detail = $pairs['detail'] ?? (trim($process->getErrorOutput()) ?: 'no answer from the server');
         if (($pairs['result'] ?? '') !== 'ok') {
             $this->components->error("The restore failed: {$detail}\n  An unrestorable backup is no backup: put that right first. Make a fresh one: composer server backups --server={$server->name}");
@@ -395,7 +397,7 @@ class BackupsCommand extends Command
     {
         $process = $ssh->script($server, Offsite::listCommand($server), 120);
         $process->run();
-        $found = json_decode((new \PaulBonnette\ServerKit\Health\Output($process->getOutput()))->pairs()['offsite'] ?? '', true);
+        $found = json_decode((new Output($process->getOutput()))->pairs()['offsite'] ?? '', true);
 
         return is_array($found) && ($found['disks'] ?? []) !== [];
     }

@@ -2,8 +2,6 @@
 
 namespace PaulBonnette\ServerKit;
 
-use Illuminate\Support\Arr;
-
 /**
  * A project's config/server-kit.php holds only what it changes. It is laid
  * over the package defaults: keyed arrays merge key by key, while lists

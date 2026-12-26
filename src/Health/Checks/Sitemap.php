@@ -8,6 +8,7 @@ use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Links\SitemapSetup;
 use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Setup\BasicAuth;
 use Throwable;
 
 /**
@@ -21,9 +22,15 @@ use Throwable;
  */
 class Sitemap extends Check
 {
-    public function name(): string { return 'sitemap'; }
+    public function name(): string
+    {
+        return 'sitemap';
+    }
 
-    public function category(): string { return 'web'; }
+    public function category(): string
+    {
+        return 'web';
+    }
 
     public function applies(Server $server): bool
     {
@@ -32,7 +39,7 @@ class Sitemap extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Check that the site answers, and that public/ has a sitemap.xml and a robots.txt that names it";
+        return 'Check that the site answers, and that public/ has a sitemap.xml and a robots.txt that names it';
     }
 
     public function command(Server $server): ?string
@@ -46,10 +53,10 @@ class Sitemap extends Check
             return Result::skip('no domain set');
         }
         try {
-            $robots = \PaulBonnette\ServerKit\Setup\BasicAuth::apply(Http::timeout(8), $server)->get($server->url.'/robots.txt');
+            $robots = BasicAuth::apply(Http::timeout(8), $server)->get($server->url.'/robots.txt');
             $text = $robots->successful() ? $robots->body() : null;
             $named = $text !== null && preg_match('/^\s*Sitemap:\s*(\S+)/mi', $text, $m) ? $m[1] : null;
-            $sitemap = \PaulBonnette\ServerKit\Setup\BasicAuth::apply(Http::timeout(15), $server)->get($named ?? $server->url.'/sitemap.xml');
+            $sitemap = BasicAuth::apply(Http::timeout(15), $server)->get($named ?? $server->url.'/sitemap.xml');
         } catch (Throwable $e) {
             return Result::warn("{$server->url} did not answer: ".strtok($e->getMessage(), "\n"));
         }

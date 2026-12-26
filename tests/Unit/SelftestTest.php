@@ -2,11 +2,19 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Dotenv\Dotenv;
+use Illuminate\Console\OutputStyle;
+use Illuminate\Support\Facades\Artisan;
+use PaulBonnette\ServerKit\Console\EnvFile;
 use PaulBonnette\ServerKit\Console\SelftestCommand;
 use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Process\Process;
 
 /**
  * The selftest changes a server for good, so what it refuses matters most:
@@ -20,10 +28,10 @@ class SelftestTest extends TestCase
     protected function defineEnvironment($app): void
     {
         $app['config']->set('server-kit.servers', [
-            'production' => ['host' => '203.0.113.1', 'user' => 'deploy',],
+            'production' => ['host' => '203.0.113.1', 'user' => 'deploy'],
             'web' => ['host' => '203.0.113.2', 'user' => 'deploy', 'tags' => 'web,production'],
             'used' => ['host' => 'localhost', 'user' => 'deploy', 'path' => sys_get_temp_dir()],
-            'locked' => ['host' => 'unreachable.invalid', 'user' => 'deploy',],
+            'locked' => ['host' => 'unreachable.invalid', 'user' => 'deploy'],
             'new' => ['host' => '203.0.113.3', 'user' => 'deploy', 'path' => '/var/www/app'],
             'pi' => ['host' => '203.0.113.4', 'user' => 'deploy', 'type' => 'pi-python'],
         ]);
@@ -73,7 +81,7 @@ class SelftestTest extends TestCase
     }
 
     /** A local git repository standing in for the test app, and DNS that says the domain points at the server. */
-    private function testApp(): string
+    private function makeTestApp(): string
     {
         $repo = sys_get_temp_dir().'/server-kit-fake-testapp-'.getmypid();
         if (! is_dir("{$repo}/.git")) {
@@ -94,7 +102,7 @@ class SelftestTest extends TestCase
     public function test_a_new_server_still_needs_its_name_typed(): void
     {
         $this->newServerSsh();
-        $app = $this->testApp();
+        $app = $this->makeTestApp();
 
         $this->artisan('server:selftest', ['server-name' => 'new', '--app' => $app])
             ->expectsOutputToContain('new is brand-new')
@@ -114,7 +122,7 @@ class SelftestTest extends TestCase
     public function test_the_domain_must_point_at_the_server_before_anything_changes(): void
     {
         $this->newServerSsh();
-        $this->testApp();
+        $this->makeTestApp();
 
         $this->artisan('server:selftest', ['server-name' => 'new', '--domain' => 'elsewhere.example.com'])
             ->expectsOutputToContain('elsewhere.example.com points to 198.51.100.7, not new (203.0.113.3)')
@@ -129,7 +137,7 @@ class SelftestTest extends TestCase
     public function test_a_test_app_it_cant_get_stops_it(): void
     {
         $this->newServerSsh();
-        $this->testApp();
+        $this->makeTestApp();
 
         $this->artisan('server:selftest', ['server-name' => 'new', '--domain' => 'test.example.com', '--app' => '/nonexistent/repo'])
             ->expectsOutputToContain("Couldn't get the test app from /nonexistent/repo")
@@ -142,14 +150,14 @@ class SelftestTest extends TestCase
         $this->app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], '/bin/false'));
         $dir = sys_get_temp_dir().'/sk-selftest-env-'.bin2hex(random_bytes(4));
         mkdir($dir);
-        $env = SelftestCommand::testEnv($this->server(['host' => '203.0.113.3', 'user' => 'deploy',]), [], 'test.example.com', SelftestCommand::TEST_APP);
+        $env = SelftestCommand::testEnv($this->server(['host' => '203.0.113.3', 'user' => 'deploy']), [], 'test.example.com', SelftestCommand::TEST_APP);
         file_put_contents("{$dir}/.env", $env);
         $this->app->useEnvironmentPath($dir);
-        config(['server-kit.servers' => \PaulBonnette\ServerKit\Servers\ServerList::fromEnv(\Dotenv\Dotenv::parse($env))]);
+        config(['server-kit.servers' => ServerList::fromEnv(Dotenv::parse($env))]);
 
         // Without a terminal nothing is asked: a missing setting stops it.
-        \Illuminate\Support\Facades\Artisan::call('server:setup', ['server-name' => 'web', '--yes' => true, '--no-interaction' => true]);
-        $printed = \Illuminate\Support\Facades\Artisan::output();
+        Artisan::call('server:setup', ['server-name' => 'web', '--yes' => true, '--no-interaction' => true]);
+        $printed = Artisan::output();
 
         $this->assertStringNotContainsString('has no source', $printed);
     }
@@ -194,7 +202,7 @@ class SelftestTest extends TestCase
     {
         $this->app->useEnvironmentPath('/tmp/selftest-here');
 
-        $this->assertSame('/tmp/selftest-here/.env', \PaulBonnette\ServerKit\Console\EnvFile::path($this->app));
+        $this->assertSame('/tmp/selftest-here/.env', EnvFile::path($this->app));
     }
 
     public function test_a_passed_selftest_gives_your_known_hosts_the_new_key(): void
@@ -204,9 +212,9 @@ class SelftestTest extends TestCase
         file_put_contents("{$dir}/mine", "203.0.113.3 ssh-ed25519 OLDKEY\n203.0.113.99 ssh-ed25519 OTHER\n");
         file_put_contents("{$dir}/known_hosts", "203.0.113.3 ssh-ed25519 NEWKEY\n");
 
-        $command = $this->app->make(\PaulBonnette\ServerKit\Console\SelftestCommand::class);
+        $command = $this->app->make(SelftestCommand::class);
         $command->setLaravel($this->app);
-        $command->setOutput(new \Illuminate\Console\OutputStyle(new \Symfony\Component\Console\Input\ArrayInput([]), new \Symfony\Component\Console\Output\BufferedOutput));
+        $command->setOutput(new OutputStyle(new ArrayInput([]), new BufferedOutput));
         foreach (['dir' => $dir, 'alias' => 'new', 'host' => '203.0.113.3', 'knownHosts' => "{$dir}/mine"] as $property => $value) {
             (new \ReflectionProperty($command, $property))->setValue($command, $value);
         }
@@ -216,12 +224,12 @@ class SelftestTest extends TestCase
         $this->assertStringNotContainsString('OLDKEY', $mine);
         $this->assertStringContainsString('203.0.113.3 ssh-ed25519 NEWKEY', $mine);
         $this->assertStringContainsString('OTHER', $mine, 'other servers stay');
-        (new \Symfony\Component\Process\Process(['rm', '-rf', $dir]))->run();
+        (new Process(['rm', '-rf', $dir]))->run();
     }
 
     public function test_resume_only_after_a_selftest_stopped_there(): void
     {
-        (new \Symfony\Component\Process\Process(['rm', '-rf', sys_get_temp_dir().'/server-kit-selftest-'.substr(sha1('203.0.113.3'), 0, 10)]))->run();
+        (new Process(['rm', '-rf', sys_get_temp_dir().'/server-kit-selftest-'.substr(sha1('203.0.113.3'), 0, 10)]))->run();
 
         $this->artisan('server:selftest', ['server-name' => 'new', '--resume' => true])
             ->expectsOutputToContain('Nothing to resume')

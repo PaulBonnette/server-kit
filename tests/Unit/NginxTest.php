@@ -2,16 +2,18 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use PaulBonnette\ServerKit\Health\Checks\Caddy;
 use PaulBonnette\ServerKit\Health\Checks\Nginx;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
 class NginxTest extends TestCase
 {
-    private function nginxServer(array $entry = []): \PaulBonnette\ServerKit\Servers\Server
+    private function nginxServer(array $entry = []): Server
     {
         return $this->server($entry + ['type' => 'laravel-nginx', 'url' => 'shop.example.com', 'source' => 'git@github.com:you/shop.git', 'dns' => 'cloudflare', 'dns_token' => str_repeat('a', 40)]);
     }
@@ -141,7 +143,7 @@ class NginxTest extends TestCase
     public function test_a_caddy_server_reports_nginx_running_beside_it(): void
     {
         $server = $this->server(['url' => 'shop.example.com']);
-        $result = (new \PaulBonnette\ServerKit\Health\Checks\Caddy)->evaluate($server, new Output("state=active\nrestart=on-failure\nother=active\nnow=".time()));
+        $result = (new Caddy)->evaluate($server, new Output("state=active\nrestart=on-failure\nother=active\nnow=".time()));
         $this->assertSame(Status::Fail, $result->status);
         $this->assertStringContainsString('nginx is running too', $result->message);
     }

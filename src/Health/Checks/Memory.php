@@ -9,9 +9,15 @@ use PaulBonnette\ServerKit\Servers\Server;
 
 class Memory extends Check
 {
-    public function name(): string { return 'memory'; }
+    public function name(): string
+    {
+        return 'memory';
+    }
 
-    public function category(): string { return 'system'; }
+    public function category(): string
+    {
+        return 'system';
+    }
 
     public function advice(Server $server): ?string
     {

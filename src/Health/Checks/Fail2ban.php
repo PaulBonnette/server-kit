@@ -14,9 +14,15 @@ use PaulBonnette\ServerKit\Setup\LoginAlerts;
  */
 class Fail2ban extends Check
 {
-    public function name(): string { return 'fail2ban'; }
+    public function name(): string
+    {
+        return 'fail2ban';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
     public function advice(Server $server): ?string
     {

@@ -17,9 +17,15 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class PythonUnits extends Check
 {
-    public function name(): string { return 'units'; }
+    public function name(): string
+    {
+        return 'units';
+    }
 
-    public function category(): string { return 'python'; }
+    public function category(): string
+    {
+        return 'python';
+    }
 
     public function applies(Server $server): bool
     {

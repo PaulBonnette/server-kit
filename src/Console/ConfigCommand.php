@@ -88,7 +88,9 @@ class ConfigCommand extends Command
         }
         $this->line('config/server-kit.php changes:');
         foreach ($lines as $line) {
-            $color = match ($line[0]) { '+' => 'green', '~' => 'yellow', default => 'gray' };
+            $color = match ($line[0]) {
+                '+' => 'green', '~' => 'yellow', default => 'gray'
+            };
             $this->line("  <fg={$color}>{$line}</>");
         }
 

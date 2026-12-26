@@ -16,9 +16,15 @@ use PaulBonnette\ServerKit\Setup\Provision;
  */
 class Preflight extends Check
 {
-    public function name(): string { return 'preflight'; }
+    public function name(): string
+    {
+        return 'preflight';
+    }
 
-    public function category(): string { return 'laravel'; }
+    public function category(): string
+    {
+        return 'laravel';
+    }
 
     public function applies(Server $server): bool
     {

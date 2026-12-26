@@ -6,8 +6,8 @@ use InvalidArgumentException;
 use PaulBonnette\ServerKit\Health\Checks\AptPackages;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Status;
-use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Setup\Software;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
@@ -109,12 +109,12 @@ class AptInstallTest extends TestCase
     {
         $pi = $this->server(['type' => 'pi-python', 'software' => 'ffmpeg,rclone']);
         $this->assertSame(['ffmpeg', 'rclone'], $pi->setting('software_use'));
-        $script = \PaulBonnette\ServerKit\Setup\Software::install($pi);
+        $script = Software::install($pi);
         $this->assertStringContainsString('# --- ffmpeg', $script);
         $this->assertStringContainsString('error=rclone is built for amd64 only, and this server is $arch', $script);
         $p = new Process(['bash', '-n'], input: $script);
         $p->run();
         $this->assertSame(0, $p->getExitCode(), $p->getErrorOutput());
-        $this->assertNull(\PaulBonnette\ServerKit\Setup\Software::problem($pi));
+        $this->assertNull(Software::problem($pi));
     }
 }

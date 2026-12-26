@@ -2,10 +2,14 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Dotenv\Dotenv;
 use Illuminate\Contracts\Console\Kernel;
 use PaulBonnette\ServerKit\Console\SetupCommand;
+use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Servers\Dns;
+use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
@@ -14,7 +18,7 @@ class ReachProbe extends SetupCommand
 {
     protected $signature = 'server:reachprobe {--server=} {--yes}';
 
-    public function handle(ServerRepository $servers, \PaulBonnette\ServerKit\Ssh\Ssh $ssh, \PaulBonnette\ServerKit\Health\HealthRunner $runner): int
+    public function handle(ServerRepository $servers, Ssh $ssh, HealthRunner $runner): int
     {
         $server = $this->askReach($servers->find('shop'));
         $this->line($server === null ? 'stopped' : 'dns='.(string) $server->setting('app.dns', 'unset'));
@@ -34,7 +38,7 @@ class ReachQuestionTest extends TestCase
         mkdir($this->dir);
         file_put_contents("{$this->dir}/.env", "SERVER_KIT_1_ALIAS=shop\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=10.1.2.5\nSERVER_KIT_1_USER=admin\nSERVER_KIT_1_URL=shop.example.com\nSERVER_KIT_1_SOURCE=git@github.com:you/shop.git\n");
         $this->app->useEnvironmentPath($this->dir);
-        config(['server-kit.servers' => \PaulBonnette\ServerKit\Servers\ServerList::fromEnv(\Dotenv\Dotenv::parse((string) file_get_contents("{$this->dir}/.env")))]);
+        config(['server-kit.servers' => ServerList::fromEnv(Dotenv::parse((string) file_get_contents("{$this->dir}/.env")))]);
         $this->app->make(Kernel::class)->registerCommand(new ReachProbe);
     }
 

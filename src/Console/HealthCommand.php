@@ -3,8 +3,8 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
-use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\ConfigFile;
+use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\HintLine;
 use PaulBonnette\ServerKit\Health\ServerReport;

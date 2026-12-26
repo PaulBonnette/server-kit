@@ -32,7 +32,7 @@ class HooksCommand extends Command
         if ($action === 'remove') {
             $hook->remove()
                 ? $this->components->info('Removed: git push no longer checks first. deploy still does.')
-                : $this->components->warn("There is no server-kit hook here to remove. A hook of your own is yours to edit.");
+                : $this->components->warn('There is no server-kit hook here to remove. A hook of your own is yours to edit.');
 
             return self::SUCCESS;
         }

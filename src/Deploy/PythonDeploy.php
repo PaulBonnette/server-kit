@@ -181,7 +181,7 @@ final class PythonDeploy
         %RESTART%
         UNIT;
         $service = str_replace(['%TYPE%', '%RESTART%'], $oneshot
-            ? ['oneshot', "TimeoutStartSec=".max(60, $every * 60)]
+            ? ['oneshot', 'TimeoutStartSec='.max(60, $every * 60)]
             : ['simple', "Restart=always\nRestartSec=5"], $service);
         if (! $oneshot) {
             $service .= "\n\n[Install]\nWantedBy=multi-user.target";

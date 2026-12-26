@@ -4,7 +4,9 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Health\Checks\Preflight;
 use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
@@ -27,13 +29,13 @@ class PreflightTest extends TestCase
         parent::tearDown();
     }
 
-    protected function server(array $entry = [], array $config = []): \PaulBonnette\ServerKit\Servers\Server
+    protected function server(array $entry = [], array $config = []): Server
     {
         return parent::server($entry + ['path' => $this->dir], $config + ['app.preflight_migrations' => false]);
     }
 
     /** Runs the check's real shell command on this computer against the temporary app folder, and evaluates it. */
-    private function run_(string $env, ?string $example = null, array $entry = [], array $config = []): \PaulBonnette\ServerKit\Health\Result
+    private function run_(string $env, ?string $example = null, array $entry = [], array $config = []): Result
     {
         file_put_contents($this->dir.'/.env', $env);
         if ($example !== null) {

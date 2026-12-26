@@ -5,6 +5,8 @@ namespace PaulBonnette\ServerKit\Setup;
 use InvalidArgumentException;
 use PaulBonnette\ServerKit\Backups;
 use PaulBonnette\ServerKit\Deploy\PythonDeploy;
+use PaulBonnette\ServerKit\Health\Checks\Services;
+use PaulBonnette\ServerKit\Health\Probes;
 use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
 
@@ -412,7 +414,7 @@ final class Provision
     public static function summary(Server $server): array
     {
         // standards.services that setup doesn't install: health checks them, you install them.
-        $own = array_diff(\PaulBonnette\ServerKit\Health\Checks\Services::units($server), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd', ...array_keys(Database::SERVICES)]);
+        $own = array_diff(Services::units($server), ['caddy', 'nginx', 'php*-fpm', 'cron', 'ssh', 'sshd', ...array_keys(Database::SERVICES)]);
         $yours = $own !== [] ? 'not installed by setup, only checked by health: '.implode(', ', $own) : null;
 
         if ($server->app === 'vault') {
@@ -431,7 +433,7 @@ final class Provision
         $web = match (self::webServer($server)) {
             'caddy' => $host !== '' && $server->path !== null
                 ? 'Caddy serving '.self::siteUrl($server).' once its DNS points here'.(self::alias($host) !== null && self::sitePort($server) === 443 && ! self::isPlain($server) ? ' (and '.self::alias($host).' too, if it does)' : '')
-                    .(self::isPlain($server) ? ': plain http, no certificate' : (self::dnsChallenge($server) !== null ? ": certificate through ".self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS, renews itself" : ': certificate over port 443, renews itself').($server->setting('app.http_redirect', false) ? '; port '.(int) $server->setting('app.redirect_port', 80).' only redirects to https' : ''))
+                    .(self::isPlain($server) ? ': plain http, no certificate' : (self::dnsChallenge($server) !== null ? ': certificate through '.self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS, renews itself" : ': certificate over port 443, renews itself').($server->setting('app.http_redirect', false) ? '; port '.(int) $server->setting('app.redirect_port', 80).' only redirects to https' : ''))
                 : "Caddy, serving nothing until there's a domain (SERVER_KIT_n_URL) and app folder",
             'nginx' => $host !== '' && $server->path !== null
                 ? 'nginx serving '.self::siteUrl($server).', HTTPS only (port 443): certificate through '.(self::dnsChallenge($server) !== null ? self::DNS_PROVIDERS[self::dnsChallenge($server)]['name']."'s DNS" : 'a DNS provider (set SERVER_KIT_n_DNS)').', renewed by certbot'
@@ -643,7 +645,7 @@ final class Provision
             return self::PRELUDE."echo 'error=the domain or app folder has characters nginx config can'\\''t take: use letters, digits, dots, dashes (and / in the folder)'; exit 1\n";
         }
         if ($challenge === null) {
-            return self::PRELUDE."echo ".escapeshellarg("error={$server->name} is an nginx server, and nginx gets certificates only through a DNS provider: composer server edit {$server->name} --dns=cloudflare --dns-token=THE_TOKEN")."; exit 1\n";
+            return self::PRELUDE.'echo '.escapeshellarg("error={$server->name} is an nginx server, and nginx gets certificates only through a DNS provider: composer server edit {$server->name} --dns=cloudflare --dns-token=THE_TOKEN")."; exit 1\n";
         }
 
         $provider = self::DNS_PROVIDERS[$challenge];
@@ -687,8 +689,8 @@ final class Provision
         }
         $serverNames = implode(' ', $names);
         $redirect = '';
-        $authMap = \PaulBonnette\ServerKit\Setup\BasicAuth::nginxMap($server);
-        $authLines = \PaulBonnette\ServerKit\Setup\BasicAuth::nginxLines($server);
+        $authMap = BasicAuth::nginxMap($server);
+        $authLines = BasicAuth::nginxLines($server);
         $site = <<<NGINX
         # Written by server-kit for {$server->name} (setup and deploy): changes here are replaced.
         {$authMap}server {
@@ -747,8 +749,8 @@ final class Provision
         }
         $siteFile = escapeshellarg($site);
         $appPath = escapeshellarg($path);
-        $htpasswd = escapeshellarg(\PaulBonnette\ServerKit\Setup\BasicAuth::htpasswd($server));
-        $htpasswdContent = \PaulBonnette\ServerKit\Setup\BasicAuth::htpasswdContent($server);
+        $htpasswd = escapeshellarg(BasicAuth::htpasswd($server));
+        $htpasswdContent = BasicAuth::htpasswdContent($server);
         // The password file: only the hash is on the server. Readable by nginx's workers (www-data), not by everyone.
         $pwQuoted = escapeshellarg((string) $htpasswdContent);
         $htpasswdStep = $htpasswdContent === null ? '' : <<<SH
@@ -899,7 +901,7 @@ final class Provision
         $scheme = $plain ? 'http://' : '';
         $portPart = ($plain ? $port === 80 : $port === 443) ? '' : $address;
         $manual = ! $plain && (string) $server->setting('app.dns', '') === 'manual' && $host !== '';
-        $tlsDirective = $manual ? "tls ".self::MANUAL_CERTS."/{$host}.crt ".self::MANUAL_CERTS."/{$host}.key" : 'import '.($challenge !== null ? "tls-{$challenge}" : 'tls-443');
+        $tlsDirective = $manual ? 'tls '.self::MANUAL_CERTS."/{$host}.crt ".self::MANUAL_CERTS."/{$host}.key" : 'import '.($challenge !== null ? "tls-{$challenge}" : 'tls-443');
         $tlsLine = $plain ? '' : "\n\t{$tlsDirective}";
         // Only for a site on the default port: http://domain then has one obvious place to go.
         $redirect = ! $plain && $server->setting('app.http_redirect', false);
@@ -912,7 +914,7 @@ final class Provision
         $csp = "\n\theader ?Content-Security-Policy \"frame-ancestors 'self'; base-uri 'self'; object-src 'none'\"";
         // Files are what their type says (no guessing a script out of an upload); X-Frame-Options is frame-ancestors for older browsers.
         $sniff = "\n\theader ?X-Content-Type-Options \"nosniff\"\n\theader ?X-Frame-Options \"SAMEORIGIN\"";
-        $auth = \PaulBonnette\ServerKit\Setup\BasicAuth::caddy($server);
+        $auth = BasicAuth::caddy($server);
         if ($host !== '' && $path !== '') {
             $site = <<<CADDY
 
@@ -1136,7 +1138,7 @@ final class Provision
     public static function stats(?Server $server = null): string
     {
         $script = escapeshellarg(rtrim((string) file_get_contents(dirname(__DIR__, 2).'/resources/daily-stats.py')));   // rtrim: $(cat) drops the last newline
-        $probes = escapeshellarg(\PaulBonnette\ServerKit\Health\Probes::json($server));   // the attack list the script counts
+        $probes = escapeshellarg(Probes::json($server));   // the attack list the script counts
         $summary = self::STATS_SUMMARY;
         $unit = escapeshellarg(<<<UNIT
         # Written by server-kit (setup): changes here are replaced.
@@ -1263,7 +1265,7 @@ final class Provision
         $wanted = array_map('strtolower', array_map('strval', (array) $server->setting('pi.interfaces', [])));
         $unknown = array_diff($wanted, array_keys(self::PI_INTERFACES));
         if ($unknown !== []) {
-            throw new \InvalidArgumentException('SERVER_KIT_n_INTERFACES: '.implode(', ', $unknown).' is not one of '.implode(', ', array_keys(self::PI_INTERFACES)).'.');
+            throw new InvalidArgumentException('SERVER_KIT_n_INTERFACES: '.implode(', ', $unknown).' is not one of '.implode(', ', array_keys(self::PI_INTERFACES)).'.');
         }
 
         return array_values(array_unique($wanted));
@@ -1287,7 +1289,7 @@ final class Provision
         }
         foreach ($packages as $package) {
             if (! preg_match('/^[a-z0-9][a-z0-9+.-]*$/', $package)) {
-                throw new \InvalidArgumentException("'{$package}' in SERVER_KIT_n_APT_INSTALL is not an apt package name.");
+                throw new InvalidArgumentException("'{$package}' in SERVER_KIT_n_APT_INSTALL is not an apt package name.");
             }
         }
         $list = implode(' ', array_map('escapeshellarg', $packages));
@@ -1301,7 +1303,7 @@ final class Provision
         $packages = array_map('strval', [...(array) $server->setting('pi.packages', []), ...(array) $server->setting('python.apt_install', []), ...(array) $server->setting('apt_install', [])]);   // pi.packages: every Pi of the project; APT_INSTALL: this server's
         foreach ($packages as $package) {
             if (! preg_match('/^[a-z0-9][a-z0-9+.-]*$/', $package)) {
-                throw new \InvalidArgumentException("pi.packages: '{$package}' is not an apt package name.");
+                throw new InvalidArgumentException("pi.packages: '{$package}' is not an apt package name.");
             }
         }
 
@@ -1364,9 +1366,9 @@ final class Provision
         echo "step=hardware packages installed ({$packageList})"
         SH;
 
-        return "\n".<<<SH
+        return "\n".<<<'SH'
         if grep -qs 'Raspberry Pi' /proc/device-tree/model; then
-          echo "step=Raspberry Pi: \$(tr -d '\\0' </proc/device-tree/model), \$(dpkg --print-architecture)"
+          echo "step=Raspberry Pi: $(tr -d '\0' </proc/device-tree/model), $(dpkg --print-architecture)"
         SH."\n".<<<SH
           asroot install -d -m 755 /etc/systemd/journald.conf.d /var/log/journal
           printf '%s' {$journal} | asroot tee /etc/systemd/journald.conf.d/server-kit.conf >/dev/null
@@ -1401,7 +1403,7 @@ final class Provision
     {
         $command = trim((string) $server->setting('app.queue_command', 'queue:work --sleep=3 --tries=3 --max-time=3600'));
         if (! preg_match('~^[A-Za-z0-9:=,._ -]+$~', $command)) {
-            throw new \InvalidArgumentException("app.queue_command '{$command}' can only be an artisan command with options (letters, digits, : = , . _ -).");
+            throw new InvalidArgumentException("app.queue_command '{$command}' can only be an artisan command with options (letters, digits, : = , . _ -).");
         }
         $queues = self::queueNames($server->setting('app.queues'));
         if ($queues !== [] && str_starts_with($command, 'queue:work') && ! str_contains($command, '--queue')) {
@@ -1421,7 +1423,7 @@ final class Provision
         $names = array_values(array_unique(array_filter(array_map('trim', is_array($queues) ? $queues : explode(',', (string) $queues)), fn ($q) => $q !== '')));
         foreach ($names as $name) {
             if (! preg_match('~^[A-Za-z0-9_.-]+$~', (string) $name)) {
-                throw new \InvalidArgumentException("queue name '{$name}' can only have letters, digits and . _ -");
+                throw new InvalidArgumentException("queue name '{$name}' can only have letters, digits and . _ -");
             }
         }
 
@@ -1456,7 +1458,7 @@ final class Provision
             'Group=www-data',
             '# Files it writes (logs, caches) stay writable for PHP-FPM.',
             'UMask=0007',
-            "ExecStart=/bin/sh -c \"cd {$path}/current 2>/dev/null || cd {$path}; [ -f artisan ] || { sleep 60; exit 1; }; exec php artisan ".($count > 0 ? self::queueCommand($server) : 'queue:work')."\"",
+            "ExecStart=/bin/sh -c \"cd {$path}/current 2>/dev/null || cd {$path}; [ -f artisan ] || { sleep 60; exit 1; }; exec php artisan ".($count > 0 ? self::queueCommand($server) : 'queue:work').'"',
             'Restart=always',
             'RestartSec=5',
             '',
@@ -1787,7 +1789,7 @@ final class Provision
                 return "{$server->name} is an nginx server, and nginx gets certificates only through a DNS provider (so that no port but 443 is open). Run: composer server edit {$server->name} --dns=cloudflare --dns-token=THE_TOKEN";
             }
         }
-        if (($problem = \PaulBonnette\ServerKit\Setup\BasicAuth::problem($server)) !== null) {
+        if (($problem = BasicAuth::problem($server)) !== null) {
             return $problem;
         }
         if (self::webServer($server) === 'caddy' && in_array('nginx-mainline', (array) $server->setting('software_use', []), true)) {

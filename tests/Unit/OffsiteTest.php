@@ -5,9 +5,11 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 use PaulBonnette\ServerKit\Health\Checks\OffsiteAge;
 use PaulBonnette\ServerKit\Health\Checks\RestoreTest;
 use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Offsite;
 use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Setup\ServerEnv;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
 use ZipArchive;
@@ -39,7 +41,7 @@ class OffsiteTest extends TestCase
         return parent::server($entry + ['path' => '/var/www/site'], $config);
     }
 
-    private function offsite(array $answer, array $config = []): \PaulBonnette\ServerKit\Health\Result
+    private function offsite(array $answer, array $config = []): Result
     {
         return (new OffsiteAge)->evaluate($this->server(config: $config), new Output('now='.self::NOW."\noffsite=".json_encode($answer)));
     }
@@ -157,7 +159,7 @@ class OffsiteTest extends TestCase
         $this->assertSame('my-backups', $spaces['BACKUP_S3_BUCKET']);
 
         // A secret goes to the server's .env as it is: quoting is the .env writer's job.
-        $script = \PaulBonnette\ServerKit\Setup\ServerEnv::set($this->server(), $spaces);
+        $script = ServerEnv::set($this->server(), $spaces);
         $this->assertStringContainsString('BACKUP_S3_SECRET', $script);
         $this->assertNotNull(Offsite::valueProblem("a\nb"));
         $this->assertNull(Offsite::valueProblem('pa$s w0rd/+="\''));

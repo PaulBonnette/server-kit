@@ -33,9 +33,15 @@ class Storage extends Check
     public const DISK_HINT = "Laravel's disks save with their own modes: in config/filesystems.php give the local and public disks\n"
         ."  'permissions' => ['file' => ['public' => 0660, 'private' => 0660], 'dir' => ['public' => 0770, 'private' => 0770]],";
 
-    public function name(): string { return 'storage'; }
+    public function name(): string
+    {
+        return 'storage';
+    }
 
-    public function category(): string { return 'laravel'; }
+    public function category(): string
+    {
+        return 'laravel';
+    }
 
     public function applies(Server $server): bool
     {

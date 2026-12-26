@@ -16,9 +16,15 @@ use PaulBonnette\ServerKit\Setup\Software as Recipes;
  */
 class Software extends Check
 {
-    public function name(): string { return 'software'; }
+    public function name(): string
+    {
+        return 'software';
+    }
 
-    public function category(): string { return 'software'; }
+    public function category(): string
+    {
+        return 'software';
+    }
 
     public function applies(Server $server): bool
     {
@@ -51,16 +57,16 @@ class Software extends Check
             }
             foreach (array_keys((array) ($recipe['checks']['run'] ?? [])) as $j => $command) {
                 $text = $recipe['checks']['run'][$command];
-                $lines[] = "out=\$(timeout 20 sh -c ".$q($command)." 2>&1 | head -c 4000 || true); if printf '%s' \"\$out\" | grep -qF -- ".$q($text)."; then echo \"{$r}.run{$j}=yes\"; else echo \"{$r}.run{$j}=no\"; fi";
+                $lines[] = 'out=$(timeout 20 sh -c '.$q($command)." 2>&1 | head -c 4000 || true); if printf '%s' \"\$out\" | grep -qF -- ".$q($text)."; then echo \"{$r}.run{$j}=yes\"; else echo \"{$r}.run{$j}=no\"; fi";
             }
             foreach (array_values((array) ($recipe['checks']['tcp'] ?? [])) as $j => $port) {
                 $host = $this->tcpHost($server, array_keys((array) $recipe['checks']['tcp'])[$j]);
                 if ($host !== null) {
-                    $lines[] = "if timeout 5 bash -c ".$q("</dev/tcp/{$host}/{$port}")." 2>/dev/null; then echo \"{$r}.tcp{$j}=yes\"; else echo \"{$r}.tcp{$j}=no\"; fi";
+                    $lines[] = 'if timeout 5 bash -c '.$q("</dev/tcp/{$host}/{$port}")." 2>/dev/null; then echo \"{$r}.tcp{$j}=yes\"; else echo \"{$r}.tcp{$j}=no\"; fi";
                 }
             }
             foreach (array_values((array) ($recipe['services'] ?? [])) as $j => $service) {
-                $lines[] = "echo \"{$r}.svc{$j}=\$(systemctl is-active ".$q($service)." 2>/dev/null)\"";
+                $lines[] = "echo \"{$r}.svc{$j}=\$(systemctl is-active ".$q($service).' 2>/dev/null)"';
             }
         }
 
@@ -118,7 +124,7 @@ class Software extends Check
                 $host = $this->tcpHost($server, $field);
                 if ($host !== null && ($p["{$r}.tcp{$j}"] ?? 'no') !== 'yes') {
                     $mine[] = Result::fail("{$name}: the server can't reach {$host}:{$recipe['checks']['tcp'][$field]}")
-                        ->withHint("From the server, nothing answers on that address and port: check the address in .env, and any firewall between them.");
+                        ->withHint('From the server, nothing answers on that address and port: check the address in .env, and any firewall between them.');
                 }
             }
             foreach (array_values((array) ($recipe['services'] ?? [])) as $j => $service) {

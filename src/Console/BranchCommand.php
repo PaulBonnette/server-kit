@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Project;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use Symfony\Component\Process\Process;
 
@@ -36,8 +37,8 @@ class BranchCommand extends Command
             return self::SUCCESS;
         }
 
-        \PaulBonnette\ServerKit\Project::use($server);
-        $valid = new Process(['git', 'check-ref-format', '--branch', $branch], \PaulBonnette\ServerKit\Project::path());
+        Project::use($server);
+        $valid = new Process(['git', 'check-ref-format', '--branch', $branch], Project::path());
         $valid->run();
         if (! $valid->isSuccessful() || str_starts_with($branch, '-')) {
             $this->components->error("{$branch} isn't a valid branch name.");
@@ -55,7 +56,7 @@ class BranchCommand extends Command
         $n = EnvFile::serverIndex($content, $server->name);
         $this->components->task(".env: {$server->name} deploys {$branch} (SERVER_KIT_{$n}_BRANCH)", fn () => true);
 
-        $remote = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$branch}"], \PaulBonnette\ServerKit\Project::path());
+        $remote = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$branch}"], Project::path());
         $remote->setTimeout(30);
         $remote->run();
         if ($remote->isSuccessful() && trim($remote->getOutput()) === '') {

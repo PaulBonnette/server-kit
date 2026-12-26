@@ -11,13 +11,19 @@ use PaulBonnette\ServerKit\Setup\UserSetup;
 
 class OperatingSystem extends Check
 {
-    public function name(): string { return 'os'; }
+    public function name(): string
+    {
+        return 'os';
+    }
 
-    public function category(): string { return 'system'; }
+    public function category(): string
+    {
+        return 'system';
+    }
 
     public function advice(Server $server): ?string
     {
-        return "Move to a supported system: make a new server with Ubuntu 26.04 or Debian 13, then run setup and deploy on it";
+        return 'Move to a supported system: make a new server with Ubuntu 26.04 or Debian 13, then run setup and deploy on it';
     }
 
     public function command(Server $server): ?string

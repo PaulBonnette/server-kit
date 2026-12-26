@@ -209,7 +209,7 @@ class GitSecretsTest extends TestCase
         $result = $run();
         $this->assertSame(Status::Fail, $result->status);
         $this->assertEqualsCanonicalizing(['.env.swo', '#.env#', '.env.bak'], $result->details);
-        foreach (["-- sudo rm -f ", "{$this->dir}/.env.swo", "{$this->dir}/#.env#", "-- sudo chmod o= {$this->dir}/.env.bak"] as $part) {
+        foreach (['-- sudo rm -f ', "{$this->dir}/.env.swo", "{$this->dir}/#.env#", "-- sudo chmod o= {$this->dir}/.env.bak"] as $part) {
             $this->assertStringContainsString($part, (string) $result->hint);
         }
 

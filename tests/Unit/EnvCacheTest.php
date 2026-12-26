@@ -4,6 +4,9 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Console\EnvCommand;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
+use PaulBonnette\ServerKit\Deploy\PythonDeploy;
+use PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
+use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
@@ -88,7 +91,7 @@ class EnvCacheTest extends TestCase
         $pi = $this->app->make(ServerRepository::class)->find('pi');
         $this->assertStringContainsString("sudo -n -u 'pi' ", EnvCommand::editCommand($pi), "the project's user");
 
-        $script = \PaulBonnette\ServerKit\Deploy\PythonDeploy::restart($pi);
+        $script = PythonDeploy::restart($pi);
         $this->assertStringContainsString('systemctl try-restart', $script);
         $file = tempnam(sys_get_temp_dir(), 'sk');
         file_put_contents($file, $script);
@@ -106,10 +109,10 @@ class EnvCacheTest extends TestCase
 
     public function test_the_health_hints_point_at_the_new_commands(): void
     {
-        $check = new \PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
+        $check = new AppEnvironment;
         $server = $this->app->make(ServerRepository::class)->find('ok');
         $good = "APP_ENV=production\nAPP_DEBUG=false\nSTALE_CACHE=yes\n";
-        $result = $check->evaluate($server, new \PaulBonnette\ServerKit\Health\Output($good));
+        $result = $check->evaluate($server, new Output($good));
 
         $this->assertStringContainsString('composer server cache --server=ok', (string) $result->hint);
     }

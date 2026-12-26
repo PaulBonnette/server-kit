@@ -3,6 +3,14 @@
 namespace PaulBonnette\ServerKit\Servers;
 
 use InvalidArgumentException;
+use PaulBonnette\ServerKit\ConfigFile;
+use PaulBonnette\ServerKit\ConfigMerge;
+use PaulBonnette\ServerKit\Deploy\Source;
+use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
+use PaulBonnette\ServerKit\Project;
+use PaulBonnette\ServerKit\Setup\Database;
+use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Setup\Software;
 
 /**
  * Builds Server objects from the server-kit config and picks servers by name or tag.
@@ -127,7 +135,7 @@ final class ServerRepository
             }
             $addresses = [];
             foreach ($sources[$name] ?? [] as $host) {
-                $addresses = [...$addresses, ...(\PaulBonnette\ServerKit\Firewall\FirewallPolicy::validAddress($host) ? [$host] : (\PaulBonnette\ServerKit\Servers\Dns::resolve($host) ?? []))];
+                $addresses = [...$addresses, ...(FirewallPolicy::validAddress($host) ? [$host] : (Dns::resolve($host) ?? []))];
             }
             $config = $server->config;
             $config['firewall']['sources']['backup-sources'] = array_values(array_unique($addresses));
@@ -151,18 +159,18 @@ final class ServerRepository
         $ports = [];
         foreach ($servers as $server) {
             if ($server->app === 'laravel' && in_array('caddy', (array) $server->setting('standards.services', []), true)) {
-                $ports[$server->host][\PaulBonnette\ServerKit\Setup\Provision::sitePort($server)] = true;
+                $ports[$server->host][Provision::sitePort($server)] = true;
             }
         }
         // A domain that serves plain http on a port from one app can't also forward that port from another.
         $plain = [];
         foreach ($servers as $server) {
-            if ($server->app === 'laravel' && \PaulBonnette\ServerKit\Setup\Provision::isPlain($server)) {
-                $plain[$server->host][\PaulBonnette\ServerKit\Setup\Provision::siteHost($server)][\PaulBonnette\ServerKit\Setup\Provision::sitePort($server)] = true;
+            if ($server->app === 'laravel' && Provision::isPlain($server)) {
+                $plain[$server->host][Provision::siteHost($server)][Provision::sitePort($server)] = true;
             }
         }
         foreach ($servers as $name => $server) {
-            if ($server->app === 'laravel' && isset($plain[$server->host][\PaulBonnette\ServerKit\Setup\Provision::siteHost($server)][(int) $server->setting('app.redirect_port', 80)])) {
+            if ($server->app === 'laravel' && isset($plain[$server->host][Provision::siteHost($server)][(int) $server->setting('app.redirect_port', 80)])) {
                 $config = $server->config;
                 $config['app']['http_redirect'] = false;
                 $servers[$name] = $server = $server->withConfig($config);
@@ -271,7 +279,7 @@ final class ServerRepository
         $type = strtolower(trim((string) ($entry['type'] ?? ''))) ?: self::DEFAULT_TYPE;
         $types = (array) ($this->config['types'] ?? []);
         if (! isset($types[$type]) || ! is_array($types[$type])) {
-            $renamed = \PaulBonnette\ServerKit\ConfigFile::RENAMED_TYPES[$type] ?? null;
+            $renamed = ConfigFile::RENAMED_TYPES[$type] ?? null;
             throw new InvalidArgumentException("Server '{$name}' has type '{$type}'"
                 .($renamed !== null ? ", which is now called '{$renamed}': change it in .env." : ", which isn't a type (".implode(', ', array_keys($types)).').'));
         }
@@ -305,14 +313,14 @@ final class ServerRepository
         if ($interfaces !== []) {
             $config['pi']['interfaces'] = array_values(array_unique([...(array) ($config['pi']['interfaces'] ?? []), ...$interfaces]));
         }
-        if (($software = \PaulBonnette\ServerKit\Setup\Software::names($entry['software'] ?? null)) !== []) {
+        if (($software = Software::names($entry['software'] ?? null)) !== []) {
             // SERVER_KIT_n_SOFTWARE: recipes under 'software' in the config. Their PHP extensions (php-odbc...) join the app's.
             $config['software_use'] = $software;
             if ($app === 'laravel') {
                 $recipes = array_filter(array_map(fn ($n) => $config['software'][$n] ?? null, $software), 'is_array');
                 $config['standards']['php']['extensions'] = array_values(array_unique([
                     ...(array) ($config['standards']['php']['extensions'] ?? []),
-                    ...\PaulBonnette\ServerKit\Setup\Software::phpExtensions($recipes),
+                    ...Software::phpExtensions($recipes),
                 ]));
             }
         }
@@ -338,7 +346,7 @@ final class ServerRepository
             $config['source'] = $source;
         }
         // A project's page on a port of its own (SERVER_KIT_n_URL=pi.local:8080): the firewall opens it instead of the type's 80.
-        if ($app === 'python' && ($pagePort = \PaulBonnette\ServerKit\Setup\Provision::urlPort($entry['url'] ?? null)) !== null) {
+        if ($app === 'python' && ($pagePort = Provision::urlPort($entry['url'] ?? null)) !== null) {
             $config['python']['port'] = $pagePort;
             foreach ((array) ($config['firewall']['rules'] ?? []) as $i => $rule) {
                 if (($rule['comment'] ?? '') === 'http') {
@@ -382,7 +390,7 @@ final class ServerRepository
             throw new InvalidArgumentException("Server '{$name}' has SERVER_KIT_n_APT_INSTALL in .env, but setup installs no extra packages on this type of server. Remove it: composer server edit {$name} --apt-install=-");
         }
         $packages = array_values(array_filter(array_map('trim', preg_split('/[\s,]+/', $value) ?: [])));
-        $bundles = \PaulBonnette\ServerKit\Setup\Provision::APT_BUNDLES;
+        $bundles = Provision::APT_BUNDLES;
         foreach ($packages as $package) {
             if ($app !== 'python' && isset($bundles[strtoupper($package)])) {
                 throw new InvalidArgumentException("Server '{$name}' has '{$package}' in SERVER_KIT_n_APT_INSTALL (.env): that group of packages is for a Raspberry Pi Python project. On this server list the packages by name, like ffmpeg or imagemagick.");
@@ -425,7 +433,7 @@ final class ServerRepository
         }
         if (isset($entry['apt_install'])) {
             $packages = array_values(array_filter(array_map('trim', preg_split('/[\s,]+/', (string) $entry['apt_install']) ?: [])));
-            $packages = array_merge(...array_map(fn ($p) => \PaulBonnette\ServerKit\Setup\Provision::APT_BUNDLES[strtoupper($p)] ?? [$p], $packages));   // GPIO = its packages
+            $packages = array_merge(...array_map(fn ($p) => Provision::APT_BUNDLES[strtoupper($p)] ?? [$p], $packages));   // GPIO = its packages
             foreach ($packages as $package) {
                 if (! preg_match('/^[a-z0-9][a-z0-9+.-]*$/', $package)) {
                     throw new InvalidArgumentException("Server '{$name}' has '{$package}' in SERVER_KIT_n_APT_INSTALL (.env): that isn't an apt package name. Use names like python3-smbus, separated by commas.");
@@ -455,13 +463,13 @@ final class ServerRepository
         if (! in_array($app, ['laravel', 'python'], true)) {
             return null;
         }
-        $project = $source !== null ? \PaulBonnette\ServerKit\Deploy\Source::parse($source)->project(\PaulBonnette\ServerKit\Project::path()) : null;
+        $project = $source !== null ? Source::parse($source)->project(Project::path()) : null;
 
         if ($app === 'python') {
             return '/srv/apps/'.($project !== null && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $project) ? $project : $alias);
         }
 
-        return '/var/www/'.(trim((string) preg_replace('/[^a-z0-9.-]+/', '-', strtolower($project ?? basename(\PaulBonnette\ServerKit\Project::path()))), '-') ?: 'app');
+        return '/var/www/'.(trim((string) preg_replace('/[^a-z0-9.-]+/', '-', strtolower($project ?? basename(Project::path()))), '-') ?: 'app');
     }
 
     /**
@@ -477,7 +485,7 @@ final class ServerRepository
             return null;
         }
         try {
-            $parsed = \PaulBonnette\ServerKit\Deploy\Source::parse($value);
+            $parsed = Source::parse($value);
         } catch (InvalidArgumentException $e) {
             throw new InvalidArgumentException("Server '{$name}': {$e->getMessage()} (SERVER_KIT_n_SOURCE in .env)");
         }
@@ -500,7 +508,7 @@ final class ServerRepository
         }
         try {
             if ($app === 'python') {
-                $port = \PaulBonnette\ServerKit\Setup\Provision::urlPort($url);
+                $port = Provision::urlPort($url);
                 if ($port !== null && ($port < 1 || $port > 65535)) {
                     throw new InvalidArgumentException("port {$port} in '{$url}': a port is 1 to 65535.");
                 }
@@ -510,7 +518,7 @@ final class ServerRepository
 
                 return [str_contains($url, '://') ? $url : 'http://'.$url, null];
             }
-            $parsed = \PaulBonnette\ServerKit\Setup\Provision::parseUrl($url);
+            $parsed = Provision::parseUrl($url);
             if (! $web && preg_match('#:\d+(,\d+)?$#', $url)) {
                 throw new InvalidArgumentException("a :PORT at the end of SERVER_KIT_n_URL is for apps with a web page, and a {$type} server opens no port but SSH. Remove the port, or use the pi-python-http type");
             }
@@ -539,7 +547,7 @@ final class ServerRepository
             return null;
         }
         try {
-            return implode(',', \PaulBonnette\ServerKit\Setup\Provision::queueNames((string) $value));
+            return implode(',', Provision::queueNames((string) $value));
         } catch (InvalidArgumentException $e) {
             throw new InvalidArgumentException("Server '{$name}': {$e->getMessage()} (SERVER_KIT_n_QUEUES in .env)");
         }
@@ -563,7 +571,7 @@ final class ServerRepository
                 .(isset($this->config['types'][$like]) ? 'goes round in a circle.' : "isn't a type."));
         }
 
-        return \PaulBonnette\ServerKit\ConfigMerge::merge($this->type($like, [...$seen, $type]), $def);
+        return ConfigMerge::merge($this->type($like, [...$seen, $type]), $def);
     }
 
     /**
@@ -588,14 +596,14 @@ final class ServerRepository
         // SERVER_KIT_n_DATABASE: this server's database instead of its type's (sqlite: none).
         $database = strtolower(trim((string) $database));
         if ($database !== '') {
-            $known = [...array_keys(\PaulBonnette\ServerKit\Setup\Database::SERVICES), 'sqlite'];
+            $known = [...array_keys(Database::SERVICES), 'sqlite'];
             if (! in_array($database, $known, true)) {
                 throw new InvalidArgumentException("Server '{$server}' has database '{$database}' (SERVER_KIT_n_DATABASE in .env): use ".implode(', ', $known).'.');
             }
-            $services = array_values(array_diff((array) ($config['standards']['services'] ?? []), array_keys(\PaulBonnette\ServerKit\Setup\Database::SERVICES)));
+            $services = array_values(array_diff((array) ($config['standards']['services'] ?? []), array_keys(Database::SERVICES)));
             $config['standards']['services'] = $database === 'sqlite' ? $services : [...$services, $database];
         }
-        if (($problem = \PaulBonnette\ServerKit\Setup\Database::problem((array) ($config['standards']['services'] ?? []))) !== null) {
+        if (($problem = Database::problem((array) ($config['standards']['services'] ?? []))) !== null) {
             throw new InvalidArgumentException("Type '{$type}' {$problem}");
         }
         if (isset($def['user'])) {
@@ -609,7 +617,6 @@ final class ServerRepository
             ...(is_array($list) ? $list : (array) ($this->config['check_lists'][$list] ?? [])),
             ...(array) ($this->config['checks']['add'] ?? []),
         ]));
-
 
         if ($sshFrom !== null && ServerList::addresses($sshFrom) !== []) {
             $config['firewall']['sources']['admin'] = ServerList::addresses($sshFrom);

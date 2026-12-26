@@ -18,9 +18,15 @@ use PaulBonnette\ServerKit\Setup\Provision;
  */
 class Dns extends Check
 {
-    public function name(): string { return 'dns'; }
+    public function name(): string
+    {
+        return 'dns';
+    }
 
-    public function category(): string { return 'web'; }
+    public function category(): string
+    {
+        return 'web';
+    }
 
     public function applies(Server $server): bool
     {

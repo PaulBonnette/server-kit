@@ -17,9 +17,15 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class AdminUser extends Check
 {
-    public function name(): string { return 'admin'; }
+    public function name(): string
+    {
+        return 'admin';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
     public function advice(Server $server): ?string
     {

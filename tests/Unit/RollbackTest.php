@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\History;
+use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
@@ -137,7 +138,7 @@ class RollbackTest extends TestCase
         $this->commit('first');
         $p = $this->sh(DeployScripts::rollback($this->dir, 'main', str_repeat('a', 40)));
         $this->assertSame(1, $p->getExitCode());
-        $this->assertStringContainsString("is no longer on this server or in origin", $p->getOutput());
+        $this->assertStringContainsString('is no longer on this server or in origin', $p->getOutput());
     }
 
     public function test_a_folder_that_is_not_a_clone_or_has_a_symlink_is_recognised(): void
@@ -184,7 +185,7 @@ class RollbackTest extends TestCase
             'server-kit.app.user' => trim((string) shell_exec('id -un')),
             'server-kit.servers' => ['web' => ['host' => 'localhost', 'user' => 'deploy', 'path' => $this->dir]],
         ]);
-        $this->app->bind(\PaulBonnette\ServerKit\Ssh\Ssh::class, fn () => new \PaulBonnette\ServerKit\Ssh\Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
+        $this->app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
 
         $this->artisan('server:rollback', ['--server' => 'web', '--list' => true])
             ->expectsOutputToContain(substr($b, 0, 7).' ← now')
@@ -220,7 +221,7 @@ class RollbackTest extends TestCase
             'server-kit.app.user' => trim((string) shell_exec('id -un')),
             'server-kit.servers' => ['web' => ['host' => 'localhost', 'user' => 'deploy', 'path' => $this->dir]],
         ]);
-        $this->app->bind(\PaulBonnette\ServerKit\Ssh\Ssh::class, fn () => new \PaulBonnette\ServerKit\Ssh\Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
+        $this->app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
 
         $this->artisan('server:rollback', ['--server' => 'web', '--yes' => true])
             ->expectsOutputToContain('Rolled web back to '.substr($a, 0, 7))

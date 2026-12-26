@@ -16,11 +16,20 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class EnvCopies extends Check
 {
-    public function name(): string { return 'env-copies'; }
+    public function name(): string
+    {
+        return 'env-copies';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
-    public function group(): string { return 'app'; }
+    public function group(): string
+    {
+        return 'app';
+    }
 
     public function applies(Server $server): bool
     {

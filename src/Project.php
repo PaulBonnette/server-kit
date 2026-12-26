@@ -2,6 +2,8 @@
 
 namespace PaulBonnette\ServerKit;
 
+use PaulBonnette\ServerKit\Servers\Server;
+
 /**
  * The project server-kit deploys and compares servers with: its git repository,
  * front end and app folder name. Normally the Laravel project it runs in; the
@@ -13,7 +15,7 @@ final class Project
      * Work on $server: a server listed from a sibling Laravel project (SERVER_KIT_PROJECTS) has its code
      * there, every other one here.
      */
-    public static function use(\PaulBonnette\ServerKit\Servers\Server $server): void
+    public static function use(Server $server): void
     {
         if (config('server-kit.project_here') === null) {
             config(['server-kit.project_here' => self::path()]);

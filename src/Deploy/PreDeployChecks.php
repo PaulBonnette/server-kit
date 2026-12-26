@@ -20,7 +20,7 @@ final class PreDeployChecks
 
     private function timings(): CheckTimings
     {
-        return $this->timings ?? new CheckTimings();
+        return $this->timings ?? new CheckTimings;
     }
 
     /** @var (callable(string, string, int, string, ?int): void)|null event ('start', 'tick', 'done' or 'failed'), the command, seconds so far, the last line it printed, how long it usually takes */

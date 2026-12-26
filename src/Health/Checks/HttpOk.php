@@ -7,16 +7,26 @@ use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Setup\BasicAuth;
 use Throwable;
 
 /** Local check: the site answers 200 on SERVER_KIT_n_URL + app.http_path. */
 class HttpOk extends Check
 {
-    public function name(): string { return 'http'; }
+    public function name(): string
+    {
+        return 'http';
+    }
 
-    public function category(): string { return 'laravel'; }
+    public function category(): string
+    {
+        return 'laravel';
+    }
 
-    public function group(): string { return 'website'; }
+    public function group(): string
+    {
+        return 'website';
+    }
 
     public function advice(Server $server): ?string
     {
@@ -38,7 +48,7 @@ class HttpOk extends Check
 
         try {
             $start = microtime(true);
-            $response = \PaulBonnette\ServerKit\Setup\BasicAuth::apply(Http::timeout(10), $server)->withoutRedirecting()->get($url);
+            $response = BasicAuth::apply(Http::timeout(10), $server)->withoutRedirecting()->get($url);
             $ms = (int) round((microtime(true) - $start) * 1000);
         } catch (Throwable $e) {
             return Result::fail("{$url} did not answer: ".strtok($e->getMessage(), "\n"));

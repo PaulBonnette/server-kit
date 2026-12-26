@@ -16,11 +16,20 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class GitSecrets extends Check
 {
-    public function name(): string { return 'git-secrets'; }
+    public function name(): string
+    {
+        return 'git-secrets';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
-    public function group(): string { return 'app'; }
+    public function group(): string
+    {
+        return 'app';
+    }
 
     public function applies(Server $server): bool
     {
@@ -29,7 +38,7 @@ class GitSecrets extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Remove it from git, and change every password and key in it";
+        return 'Remove it from git, and change every password and key in it';
     }
 
     public function command(Server $server): ?string

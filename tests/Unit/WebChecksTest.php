@@ -2,9 +2,13 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Health\Checks;
 use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Probes;
+use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
@@ -57,7 +61,7 @@ class WebChecksTest extends TestCase
 
     public function test_exposed_warns_when_the_site_does_not_answer(): void
     {
-        Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException('cURL error 7: Failed to connect'));
+        Http::fake(fn () => throw new ConnectionException('cURL error 7: Failed to connect'));
 
         $result = (new Checks\Exposed)->evaluate($this->site(), null);
 
@@ -176,7 +180,7 @@ class WebChecksTest extends TestCase
         $this->assertStringContainsString('Run: composer server sitemap web  (adds spatie/laravel-sitemap', (string) $result->hint);
 
         // One that breaks isn't missing: no package needed.
-        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::swap(new Factory);
         Http::fake(['example.com/robots.txt' => Http::response("User-agent: *\nDisallow:\n"), 'example.com/sitemap.xml' => Http::response('', 500)]);
         $broken = (new Checks\Sitemap)->evaluate($this->site(), null);
         $this->assertStringContainsString('answered 500', $broken->message);
@@ -229,7 +233,7 @@ class WebChecksTest extends TestCase
         // The addresses, public/, the app's folder; there is no access log here (a part that stops early stops only itself).
         $result = $run();
         $this->assertSame(Status::Ok, $result->status, $result->message);
-        $this->assertSame('none ('.(count(\PaulBonnette\ServerKit\Health\Probes::STANDARD) + 2).' checks)', $result->message);
+        $this->assertSame('none ('.(count(Probes::STANDARD) + 2).' checks)', $result->message);
 
         touch("{$dir}/.env.swp");
         touch("{$dir}/public/dump.sql");
@@ -255,7 +259,7 @@ class WebChecksTest extends TestCase
         ]]));
         $server = $this->server(['url' => 'https://example.com', 'path' => $dir], ['app.web_server' => 'nginx']);
         $check = new Checks\BrokenLinks;
-        $run = function () use ($check, $server): \PaulBonnette\ServerKit\Health\Result {
+        $run = function () use ($check, $server): Result {
             $script = new Process(['bash', '-c', "asroot() { \"\$@\"; }\n".str_replace(escapeshellarg('/var/log/caddy/access.log'), '/nowhere', (string) $check->command($server))]);
             $script->run();
 
@@ -277,7 +281,7 @@ class WebChecksTest extends TestCase
         $this->assertSame($result->message, $run()->message, 'the same answer every time');
 
         // Repaired: it shows at once, without waiting for the next night.
-        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::swap(new Factory);
         Http::fake(['*' => Http::response('', 200)]);
         $result = $run();
         $this->assertSame([Status::Ok, 'none (103 pages visited 5h ago)'], [$result->status, $result->message]);
@@ -289,8 +293,8 @@ class WebChecksTest extends TestCase
 
     public function test_the_addresses_in_the_sitemap_are_checked_without_opening_them(): void
     {
-        $says = function (array $urls, string $robots = "User-agent: *\nDisallow:\n"): \PaulBonnette\ServerKit\Health\Result {
-            Http::swap(new \Illuminate\Http\Client\Factory);
+        $says = function (array $urls, string $robots = "User-agent: *\nDisallow:\n"): Result {
+            Http::swap(new Factory);
             Http::fake([
                 'example.com/robots.txt' => Http::response($robots."Sitemap: https://example.com/sitemap.xml\n"),
                 'example.com/sitemap.xml' => Http::response('<urlset>'.implode('', array_map(fn ($u) => "<url><loc>{$u}</loc></url>", $urls)).'</urlset>'),

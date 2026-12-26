@@ -2,6 +2,8 @@
 
 namespace PaulBonnette\ServerKit\Console;
 
+use PaulBonnette\ServerKit\Deploy\CheckTimings;
+use PaulBonnette\ServerKit\Deploy\PreDeployChecks;
 use PaulBonnette\ServerKit\Deploy\Standards;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
@@ -54,7 +56,7 @@ trait ReportsChecks
     {
         $live = ! $this->output->isVerbose();
         $inPlace = $this->checkInPlace();
-        $say = fn (?int $s) => $s === null ? '' : \PaulBonnette\ServerKit\Deploy\CheckTimings::say($s);
+        $say = fn (?int $s) => $s === null ? '' : CheckTimings::say($s);
 
         return function (string $event, string $command, int $seconds, string $last, ?int $usually = null) use ($live, $inPlace, $say): void {
             $time = $seconds >= 60 ? intdiv($seconds, 60).'m '.str_pad((string) ($seconds % 60), 2, '0', STR_PAD_LEFT).'s' : "{$seconds}s";
@@ -144,7 +146,7 @@ trait ReportsChecks
             || ! $this->confirm('Format it now? This changes files in your project on this computer', false)) {
             return;
         }
-        $pint = new Process(['vendor/bin/pint'], $home, \PaulBonnette\ServerKit\Deploy\PreDeployChecks::cleanEnvironment(), null, 600);
+        $pint = new Process(['vendor/bin/pint'], $home, PreDeployChecks::cleanEnvironment(), null, 600);
         $pint->run();
         $this->output->writeln(trim($pint->getOutput().$pint->getErrorOutput()), OutputInterface::OUTPUT_RAW);
         $this->line($pint->isSuccessful()

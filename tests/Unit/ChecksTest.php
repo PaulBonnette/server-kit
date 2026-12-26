@@ -3,9 +3,15 @@
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Health\Checks;
+use PaulBonnette\ServerKit\Health\Checks\HttpOk;
+use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\Health\UnattendedLog;
+use PaulBonnette\ServerKit\Servers\Dns;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Setup\SupportedOs;
 use PaulBonnette\ServerKit\Tests\TestCase;
 
 class ChecksTest extends TestCase
@@ -25,19 +31,19 @@ class ChecksTest extends TestCase
 
     public function test_supported_systems(): void
     {
-        $this->assertNull(\PaulBonnette\ServerKit\Setup\SupportedOs::problem('ubuntu', '26.04'));
-        $this->assertNull(\PaulBonnette\ServerKit\Setup\SupportedOs::problem('ubuntu', '28.04'));
-        $this->assertNull(\PaulBonnette\ServerKit\Setup\SupportedOs::problem('debian', '14'));
-        $this->assertStringContainsString("isn't supported", (string) \PaulBonnette\ServerKit\Setup\SupportedOs::problem('raspbian', '13'));
-        $pi = fn (string $id, string $version, string $arch) => \PaulBonnette\ServerKit\Setup\SupportedOs::problem($id, $version, '', true, $arch);
+        $this->assertNull(SupportedOs::problem('ubuntu', '26.04'));
+        $this->assertNull(SupportedOs::problem('ubuntu', '28.04'));
+        $this->assertNull(SupportedOs::problem('debian', '14'));
+        $this->assertStringContainsString("isn't supported", (string) SupportedOs::problem('raspbian', '13'));
+        $pi = fn (string $id, string $version, string $arch) => SupportedOs::problem($id, $version, '', true, $arch);
         $this->assertNull($pi('debian', '13', 'arm64'));
         $this->assertNull($pi('debian', '13', 'aarch64'));
         foreach ([['debian', '13', 'armhf'], ['debian', '12', 'arm64'], ['debian', '14', 'arm64'], ['ubuntu', '26.04', 'arm64'], ['raspbian', '13', 'armhf']] as [$id, $version, $arch]) {
             $this->assertStringContainsString('a Pi needs Debian GNU/Linux 13 (trixie), 64-bit (aarch64)', (string) $pi($id, $version, $arch), "{$id} {$version} {$arch}");
         }
-        $this->assertSame('Ubuntu 25.10 is too old: server-kit needs Ubuntu 26.04 or later, or Debian 13 or later.', \PaulBonnette\ServerKit\Setup\SupportedOs::problem('ubuntu', '25.10', 'Ubuntu 25.10'));
-        $this->assertStringContainsString("isn't supported", (string) \PaulBonnette\ServerKit\Setup\SupportedOs::problem('centos', '9'));
-        $this->assertStringContainsString('too old', (string) \PaulBonnette\ServerKit\Setup\SupportedOs::problem('debian', ''));
+        $this->assertSame('Ubuntu 25.10 is too old: server-kit needs Ubuntu 26.04 or later, or Debian 13 or later.', SupportedOs::problem('ubuntu', '25.10', 'Ubuntu 25.10'));
+        $this->assertStringContainsString("isn't supported", (string) SupportedOs::problem('centos', '9'));
+        $this->assertStringContainsString('too old', (string) SupportedOs::problem('debian', ''));
     }
 
     public function test_pending_updates(): void
@@ -71,15 +77,15 @@ class ChecksTest extends TestCase
 
     public function test_unattended_log_runs(): void
     {
-        $log = \PaulBonnette\ServerKit\Health\UnattendedLog::fromOutput(new Output(self::UU_LOG));
+        $log = UnattendedLog::fromOutput(new Output(self::UU_LOG));
         $this->assertCount(4, $log->runs);
         $this->assertSame([null, null], [$log->runs[1]['result'], $log->runs[3]['result']], 'cut short, and still running');
         $this->assertSame(strtotime('2026-12-08 06:15:41 UTC'), $log->lastFinished()['start']);
-        $this->assertSame('nothing to install', \PaulBonnette\ServerKit\Health\UnattendedLog::describe($log->lastFinished()));
+        $this->assertSame('nothing to install', UnattendedLog::describe($log->lastFinished()));
 
-        $later = \PaulBonnette\ServerKit\Health\UnattendedLog::fromOutput(new Output("uutz=-0500\nuu|2026-12-08 06:00:00,1 INFO Starting unattended upgrades script\nuu|2026-12-08 06:00:09,1 INFO Packages that will be upgraded: libzstd1 zstd\nuu|2026-12-08 06:01:00,1 INFO All upgrades installed"));
+        $later = UnattendedLog::fromOutput(new Output("uutz=-0500\nuu|2026-12-08 06:00:00,1 INFO Starting unattended upgrades script\nuu|2026-12-08 06:00:09,1 INFO Packages that will be upgraded: libzstd1 zstd\nuu|2026-12-08 06:01:00,1 INFO All upgrades installed"));
         $this->assertSame(strtotime('2026-12-08 11:00:00 UTC'), $later->runs[0]['start'], 'the log is in the server\'s time zone');
-        $this->assertSame('installed 2 updates', \PaulBonnette\ServerKit\Health\UnattendedLog::describe($later->runs[0]));
+        $this->assertSame('installed 2 updates', UnattendedLog::describe($later->runs[0]));
     }
 
     public function test_pending_security_updates_are_judged_by_the_automatic_runs(): void
@@ -368,10 +374,10 @@ class ChecksTest extends TestCase
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output("APP_ENV=local\nAPP_DEBUG=false"))->status);
         $this->assertSame(Status::Fail, $check->evaluate($server, new Output('NO-ENV=/var/www/app/.env'))->status);
         // No app folder: said, not skipped.
-        $none = new \PaulBonnette\ServerKit\Servers\Server('none', '203.0.113.9', 'root');
+        $none = new Server('none', '203.0.113.9', 'root');
         $this->assertNull($check->command($none));
         $this->assertSame(Status::Warn, $check->evaluate($none, null)->status);
-        $this->assertSame(Status::Warn, (new \PaulBonnette\ServerKit\Health\Checks\HttpOk)->evaluate($none, null)->status);
+        $this->assertSame(Status::Warn, (new HttpOk)->evaluate($none, null)->status);
     }
 
     public function test_jobs(): void
@@ -412,7 +418,7 @@ class ChecksTest extends TestCase
         $this->assertSame(['flask 3.1.0 has requirement werkzeug>=3.1, but you have werkzeug 2.0.0.'], $broken->details);
 
         // Without a path there is no venv to look at: only the system python is checked.
-        $this->assertStringNotContainsString('.venv', $check->command(new \PaulBonnette\ServerKit\Servers\Server('x', '203.0.113.9', 'root', app: 'python', type: 'pi-python')));
+        $this->assertStringNotContainsString('.venv', $check->command(new Server('x', '203.0.113.9', 'root', app: 'python', type: 'pi-python')));
     }
 
     public function test_backup_age(): void
@@ -461,7 +467,7 @@ class ChecksTest extends TestCase
         $this->assertTrue($check->applies($site));
         $this->assertFalse($check->applies($this->server(['type' => 'pi-python'])));
         $this->assertStringContainsString("'www.example.com'", $check->command($site));
-        $this->assertStringContainsString("/certificate obtained successfully/ { buf = \"\"; next }", $check->command($site), 'only failures after the last success count');
+        $this->assertStringContainsString('/certificate obtained successfully/ { buf = ""; next }', $check->command($site), 'only failures after the last success count');
 
         $this->assertSame(Status::Fail, $check->evaluate($site, new Output('installed=no'))->status);
         $this->assertSame(Status::Fail, $check->evaluate($site, new Output("state=failed\nrestart=on-failure"))->status);
@@ -504,20 +510,20 @@ class ChecksTest extends TestCase
         $this->assertTrue($check->applies($site));
         $this->assertFalse($check->applies($this->server()));
 
-        \PaulBonnette\ServerKit\Servers\Dns::$resolver = fn () => ['203.0.113.9'];
+        Dns::$resolver = fn () => ['203.0.113.9'];
         $ok = $check->evaluate($site, null);
         $this->assertSame(Status::Ok, $ok->status);
         $this->assertSame('example.com → 203.0.113.9, www.example.com → 203.0.113.9', $ok->message);
 
-        \PaulBonnette\ServerKit\Servers\Dns::$resolver = fn (string $name) => $name === 'example.com' ? ['198.51.100.4'] : [];
+        Dns::$resolver = fn (string $name) => $name === 'example.com' ? ['198.51.100.4'] : [];
         $moved = $check->evaluate($site, null);
         $this->assertSame(Status::Fail, $moved->status, 'a rebuilt server at a new address, A record not updated');
         $this->assertStringContainsString('composer server deploy --server=web', (string) $moved->hint);
 
-        \PaulBonnette\ServerKit\Servers\Dns::$resolver = fn (string $name) => $name === 'example.com' ? ['203.0.113.9'] : ['198.51.100.4'];
+        Dns::$resolver = fn (string $name) => $name === 'example.com' ? ['203.0.113.9'] : ['198.51.100.4'];
         $this->assertSame(Status::Fail, $check->evaluate($site, null)->status, 'www. points elsewhere');
 
-        \PaulBonnette\ServerKit\Servers\Dns::$resolver = fn () => null;
+        Dns::$resolver = fn () => null;
         $this->assertSame(Status::Skip, $check->evaluate($site, null)->status, "couldn't look it up");
     }
 
@@ -562,7 +568,7 @@ class ChecksTest extends TestCase
     public function test_a_check_server_kit_no_longer_has_warns_instead_of_stopping_health(): void
     {
         $server = $this->server([], ['check_lists.laravel' => [Checks\Fail2ban::class, 'PaulBonnette\\ServerKit\\Health\\Checks\\Coturn']]);
-        $checks = $this->app->make(\PaulBonnette\ServerKit\Health\HealthRunner::class)->checksFor($server);
+        $checks = $this->app->make(HealthRunner::class)->checksFor($server);
 
         $this->assertSame(['fail2ban', 'coturn'], array_map(fn ($c) => $c->name(), $checks));
         $result = $checks[1]->evaluate($server, null);

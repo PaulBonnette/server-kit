@@ -2,7 +2,9 @@
 
 namespace PaulBonnette\ServerKit\Console;
 
+use Illuminate\Contracts\Container\Container;
 use PaulBonnette\ServerKit\Health\Excuse;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 
@@ -28,7 +30,7 @@ final class EnvFile
      * The project's .env file: Laravel's environment file (base path unless
      * changed; selftest points it at its own).
      */
-    public static function path(\Illuminate\Contracts\Container\Container $app): string
+    public static function path(Container $app): string
     {
         return method_exists($app, 'environmentFilePath') ? $app->environmentFilePath() : $app->basePath('.env');
     }
@@ -138,7 +140,7 @@ final class EnvFile
     }
 
     /** The .env a server's lines are in: its own folder's when SERVER_KIT_PROJECTS listed it, else this one's. */
-    public static function pathFor(\Illuminate\Contracts\Container\Container $app, \PaulBonnette\ServerKit\Servers\Server $server): string
+    public static function pathFor(Container $app, Server $server): string
     {
         $home = (string) $server->setting('home', '');
 

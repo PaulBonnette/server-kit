@@ -11,6 +11,7 @@ use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
@@ -110,7 +111,7 @@ class SitemapCommand extends Command
         }
         if (self::hasRoute()) {
             $this->newLine();
-            $this->line("  <fg=yellow>!</> This project makes /sitemap.xml itself, with a route. The new file is served instead of it, and lists only");
+            $this->line('  <fg=yellow>!</> This project makes /sitemap.xml itself, with a route. The new file is served instead of it, and lists only');
             $this->line('    pages that something links to. Take the route out, or keep yours, leave this and say so:');
             $this->line("    composer server excuse --server={$server->name} --check=sitemap-job --until=never --reason=\"the site makes its own sitemap\"");
         }
@@ -208,7 +209,7 @@ class SitemapCommand extends Command
     {
         $composer = getenv('COMPOSER_BINARY') ?: (new ExecutableFinder)->find('composer', 'composer');
         $process = new Process([$composer, 'require', SitemapSetup::PACKAGE.':'.SitemapSetup::VERSION, '--no-interaction'], Project::path(), timeout: 600);
-        $process->run(fn (string $type, string $text) => $this->output->write($text, false, \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW));
+        $process->run(fn (string $type, string $text) => $this->output->write($text, false, OutputInterface::OUTPUT_RAW));
 
         return $process->isSuccessful();
     }

@@ -5,6 +5,10 @@ namespace PaulBonnette\ServerKit\Console;
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Access;
+use PaulBonnette\ServerKit\Setup\Database;
+use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Setup\Software;
 use Symfony\Component\Process\Process;
 
 /**
@@ -244,7 +248,7 @@ class EditCommand extends Command
 
         return match ($field) {
             'alias', 'type', 'host', 'database', 'dns' => strtolower($value),
-            'software' => implode(',', \PaulBonnette\ServerKit\Setup\Software::names($value)),
+            'software' => implode(',', Software::names($value)),
             'apt-install' => implode(',', array_filter(preg_split('/[\s,]+/', strtolower($value)) ?: [])),
             'url' => $value === '' ? '' : strtolower((string) preg_replace('#^https?://#i', '', rtrim($value, '/'))),
             'tags' => implode(',', array_filter(array_map('trim', explode(',', strtolower($value))))),
@@ -267,13 +271,13 @@ class EditCommand extends Command
             'tags' => preg_match('/^([a-z0-9-]+(,[a-z0-9-]+)*)?$/', $value) ? null : 'Tags: letters, digits and -, separated by commas.',
             'branch' => preg_match('#^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+(?<![./])$#', $value) ? null : "{$value} isn't a valid branch name.",
             'db-password' => $value === '' ? null : self::passwordProblem($value),
-            'database' => $value === '' || in_array($value, [...array_keys(\PaulBonnette\ServerKit\Setup\Database::SERVICES), 'sqlite'], true)
+            'database' => $value === '' || in_array($value, [...array_keys(Database::SERVICES), 'sqlite'], true)
                 ? null : "{$value} isn't a database: postgresql, mysql, mariadb or sqlite.",
-            'software' => ($unknown = array_diff(\PaulBonnette\ServerKit\Setup\Software::names($value), array_keys((array) config('server-kit.software', [])))) === []
-                ? null : "No software recipe called ".implode(', ', $unknown).". The recipes are: ".implode(', ', array_keys((array) config('server-kit.software', []))).'.',
+            'software' => ($unknown = array_diff(Software::names($value), array_keys((array) config('server-kit.software', [])))) === []
+                ? null : 'No software recipe called '.implode(', ', $unknown).'. The recipes are: '.implode(', ', array_keys((array) config('server-kit.software', []))).'.',
             'apt-install' => array_reduce(array_filter(preg_split('/[\s,]+/', $value) ?: []), fn ($found, $p) => $found ?? (preg_match('/^[A-Za-z0-9][A-Za-z0-9+.-]*$/', $p) ? null : "{$p} isn't an apt package name (like ffmpeg or python3-smbus)."), null),
             'basic-auth' => $value === '' || (str_contains($value, ':') && preg_match('/^[A-Za-z0-9._-]{1,32}$/', explode(':', $value, 2)[0]) && strlen(explode(':', $value, 2)[1]) >= 8) ? null : 'Use user:password, with a user name of letters, digits, dots and dashes, and a password of at least 8 characters.',
-            'dns' => $value === '' || in_array($value, ['manual', 'none'], true) || isset(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS[$value]) ? null : "{$value} isn't a DNS provider server-kit can use: ".implode(', ', array_keys(\PaulBonnette\ServerKit\Setup\Provision::DNS_PROVIDERS)).'.',
+            'dns' => $value === '' || in_array($value, ['manual', 'none'], true) || isset(Provision::DNS_PROVIDERS[$value]) ? null : "{$value} isn't a DNS provider server-kit can use: ".implode(', ', array_keys(Provision::DNS_PROVIDERS)).'.',
             'dns-token' => $value === '' || preg_match('/^[A-Za-z0-9_-]{20,100}$/', $value) ? null : "That doesn't look like an API token (letters, digits, - and _ only, no spaces or quotes). Copy it again from the DNS provider.",
             'identity' => $value === '' || ! preg_match('/[\x00-\x1f]/', $value) ? null : 'That isn\'t a file path.',
             default => null,
@@ -311,7 +315,7 @@ class EditCommand extends Command
     {
         $entry = $port === 22 ? $host : "[{$host}]:{$port}";
         // Under WSL, Windows' own ssh keeps a second list, which setup can use to add your key.
-        if (\PaulBonnette\ServerKit\Setup\Access::onWsl()) {
+        if (Access::onWsl()) {
             $windows = new Process(['sh', '-c', 'command -v ssh-keygen.exe >/dev/null && ssh-keygen.exe -R "$1"', 'sh', $entry]);
             $windows->run();
             if (str_contains($windows->getOutput(), 'updated')) {

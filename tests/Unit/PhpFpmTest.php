@@ -4,13 +4,14 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Health\Checks\PhpFpm;
 use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
 class PhpFpmTest extends TestCase
 {
-    private function read(string $lines): \PaulBonnette\ServerKit\Health\Result
+    private function read(string $lines): Result
     {
         return (new PhpFpm)->evaluate($this->server(), new Output($lines));
     }
@@ -41,7 +42,7 @@ class PhpFpmTest extends TestCase
         $this->assertStringContainsString('ran out of workers 3 times in the last 24h (pm.max_children is 5)', $few->message);
         $this->assertStringContainsString('about 35 workers of ~40 MB fit', (string) $few->hint);
         $this->assertStringContainsString('composer server setup web', (string) $few->hint);
-        $this->assertStringContainsString("standards.php.fpm.max_children", (string) $few->hint);
+        $this->assertStringContainsString('standards.php.fpm.max_children', (string) $few->hint);
 
         $many = $this->read($base."reached_8_3=200\n");
         $this->assertSame(Status::Fail, $many->status);

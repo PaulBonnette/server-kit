@@ -13,9 +13,15 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class Services extends Check
 {
-    public function name(): string { return 'services'; }
+    public function name(): string
+    {
+        return 'services';
+    }
 
-    public function category(): string { return 'software'; }
+    public function category(): string
+    {
+        return 'software';
+    }
 
     /** Names in a type's services that only open a port and have no systemd unit of their own. */
     public const PORT_ONLY = ['http', 'vault'];

@@ -5,10 +5,14 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 use InvalidArgumentException;
 use PaulBonnette\ServerKit\Health\Checks\VaultClients;
 use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Platform;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Setup\Vault;
+use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
 use ZipArchive;
@@ -249,7 +253,7 @@ class VaultTest extends TestCase
         sleep(1);
         $this->vault(['ingest']);
         [, $out] = $this->vault(['restore', 'website']);
-        $this->assertStringContainsString("not .env", $out);
+        $this->assertStringContainsString('not .env', $out);
 
         $this->zip(['a.txt' => 'a', 'var/.env' => 'x'], 'App/4.zip');
         sleep(1);
@@ -281,7 +285,7 @@ class VaultTest extends TestCase
         $this->assertSame('', trim($again));
     }
 
-    private function vaultServer(array $config = []): \PaulBonnette\ServerKit\Servers\Server
+    private function vaultServer(array $config = []): Server
     {
         return parent::server(['type' => 'sftp-backup'], $config);
     }
@@ -315,7 +319,7 @@ class VaultTest extends TestCase
         $base['servers'] = ['web' => ['host' => '203.0.113.9', 'user' => 'deploy', 'backup_to' => 'vualt']];
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage("BACKUP_TO=vualt");
+        $this->expectExceptionMessage('BACKUP_TO=vualt');
         (new ServerRepository($base))->all();
     }
 
@@ -366,7 +370,7 @@ class VaultTest extends TestCase
         $this->assertSame(26, $conf['max_age_hours']);
     }
 
-    private function check(array $sources, array $extra = [], array $timers = []): \PaulBonnette\ServerKit\Health\Result
+    private function check(array $sources, array $extra = [], array $timers = []): Result
     {
         $now = 1_800_000_000;
         $text = "now={$now}\n";
@@ -461,7 +465,7 @@ class VaultTest extends TestCase
 
     public function test_the_platform_is_told_from_the_servers_firmware(): void
     {
-        $detect = fn (string $vendor, string $product = '', string $tag = '', string $model = '') => \PaulBonnette\ServerKit\Setup\Platform::detect(compact('vendor', 'product', 'tag', 'model'));
+        $detect = fn (string $vendor, string $product = '', string $tag = '', string $model = '') => Platform::detect(compact('vendor', 'product', 'tag', 'model'));
 
         $this->assertSame('digitalocean', $detect('DigitalOcean', 'Droplet'));
         $this->assertSame('hetzner', $detect('Hetzner', 'vServer'));
@@ -485,7 +489,7 @@ class VaultTest extends TestCase
         return new ServerRepository($base);
     }
 
-    private function platform(\PaulBonnette\ServerKit\Servers\Server $server, string $vendor = 'DigitalOcean', string $product = 'Droplet'): \PaulBonnette\ServerKit\Health\Result
+    private function platform(Server $server, string $vendor = 'DigitalOcean', string $product = 'Droplet'): Result
     {
         return (new \PaulBonnette\ServerKit\Health\Checks\Platform)->evaluate($server, new Output("vendor={$vendor}\nproduct={$product}\ntag=\nmodel="));
     }
@@ -565,7 +569,7 @@ class VaultTest extends TestCase
         // In place of ssh: a script that keeps what the server would have been sent.
         file_put_contents("{$key}.ssh", "#!/bin/sh\necho \"$*\" > {$key}.sent\ncat >> {$key}.sent\n");
         chmod("{$key}.ssh", 0700);
-        $this->app->instance(\PaulBonnette\ServerKit\Ssh\Ssh::class, new \PaulBonnette\ServerKit\Ssh\Ssh([], "{$key}.ssh"));
+        $this->app->instance(Ssh::class, new Ssh([], "{$key}.ssh"));
         $this->artisan('server:vault', $add + ['--from' => '203.0.113.50'])->assertSuccessful();
         $sent = (string) file_get_contents("{$key}.sent");
         $this->assertStringContainsString("add-client 'elsewhere'", $sent);

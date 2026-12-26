@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Health\Checks\PublicFiles;
 use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Tests\TestCase;
@@ -33,7 +34,7 @@ class PublicFilesTest extends TestCase
         parent::tearDown();
     }
 
-    private function run_(): \PaulBonnette\ServerKit\Health\Result
+    private function run_(): Result
     {
         $server = new Server('web', '203.0.113.9', path: $this->folder);
         $check = new PublicFiles;

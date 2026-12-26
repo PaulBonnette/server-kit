@@ -776,7 +776,7 @@ class SelftestCommand extends Command
             $this->line('  <fg=gray>– skipped: no SERVER_KIT_NTFY_TOPIC in your .env</>');
         } else {
             $alerts = $this->command('server:alerts', ['servers' => [$name], '--test' => true]);
-            $this->expect(str_contains($alerts, "test message sent"), 'alerts --test should send a test message');
+            $this->expect(str_contains($alerts, 'test message sent'), 'alerts --test should send a test message');
             $this->pass('sent: look for it on your phone');
         }
 

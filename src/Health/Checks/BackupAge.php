@@ -11,9 +11,15 @@ use PaulBonnette\ServerKit\Servers\Server;
 /** The newest backup (spatie/laravel-backup's zip) is under 26 hours old; a server without backups fails. */
 class BackupAge extends Check
 {
-    public function name(): string { return 'backups'; }
+    public function name(): string
+    {
+        return 'backups';
+    }
 
-    public function category(): string { return 'backup'; }
+    public function category(): string
+    {
+        return 'backup';
+    }
 
     public function applies(Server $server): bool
     {

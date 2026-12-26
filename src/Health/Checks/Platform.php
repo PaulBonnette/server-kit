@@ -15,9 +15,15 @@ use PaulBonnette\ServerKit\Setup\Platform as Where;
  */
 class Platform extends Check
 {
-    public function name(): string { return 'platform'; }
+    public function name(): string
+    {
+        return 'platform';
+    }
 
-    public function category(): string { return 'backup'; }
+    public function category(): string
+    {
+        return 'backup';
+    }
 
     public function applies(Server $server): bool
     {
@@ -47,6 +53,7 @@ class Platform extends Check
         }
         if ($own === null) {
             $what = trim(($found['vendor'] ?? '').' '.($found['product'] ?? '')) ?: 'nothing it names';
+
             return Result::warn("can't tell which hosting platform this is (the server says: {$what})")
                 ->withHint('Add: SERVER_KIT_n_PROVIDER=NAME to the lines of '.$server->name.' in .env (digitalocean, hetzner, aws... whatever you call it), so that backups can be kept on another one.');
         }
@@ -67,6 +74,7 @@ class Platform extends Check
 
         if ($same !== []) {
             $who = $server->app === 'vault' ? implode(', ', $same).' push here' : "its vault {$same[0]}";
+
             return Result::fail("on {$own}, the same platform as {$who}: one outage or one lost account takes the backups with the servers")
                 ->withHint('Check: move the vault to another hosting platform (another provider, not only another account) and set it up there. If the PROVIDER line in .env is wrong, correct it.');
         }

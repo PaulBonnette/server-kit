@@ -11,7 +11,7 @@ final class PushGuard
     /**
      * @param  string|null  $remote  the remote's name; null or an address: any remote
      * @param  bool  $gitignore  also look at the commit's .gitignore
-     * @return array{0: string, 1: string}|null  what is wrong, and the command that fixes it with its comment
+     * @return array{0: string, 1: string}|null what is wrong, and the command that fixes it with its comment
      */
     public static function problem(string $project, string $commit, ?string $remote = null, bool $gitignore = true): ?array
     {

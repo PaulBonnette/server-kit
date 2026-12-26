@@ -133,14 +133,14 @@ class UserSetupTest extends TestCase
 
     public function test_bootstrap_sudo_names_a_file_that_retire_removes_and_refuses_root(): void
     {
-        $script = \PaulBonnette\ServerKit\Setup\UserSetup::bootstrapSudo('pi');
+        $script = UserSetup::bootstrapSudo('pi');
 
-        $this->assertStringContainsString("pi ALL=(ALL) NOPASSWD:ALL", $script);
+        $this->assertStringContainsString('pi ALL=(ALL) NOPASSWD:ALL', $script);
         $this->assertStringContainsString('/etc/sudoers.d/010_server-kit-bootstrap-pi', $script);
         $this->assertStringNotContainsString('90-server-kit-', $script);   // retire() keeps those
         $this->assertStringContainsString('visudo -cf', $script);
 
-        $this->expectException(\InvalidArgumentException::class);
-        \PaulBonnette\ServerKit\Setup\UserSetup::bootstrapSudo('root');
+        $this->expectException(InvalidArgumentException::class);
+        UserSetup::bootstrapSudo('root');
     }
 }

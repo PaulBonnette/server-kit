@@ -13,9 +13,15 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class Access extends Check
 {
-    public function name(): string { return 'access'; }
+    public function name(): string
+    {
+        return 'access';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
     public function advice(Server $server): ?string
     {

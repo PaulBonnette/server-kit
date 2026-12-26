@@ -142,7 +142,7 @@ final class Software
                 return "its repository line isn't 'deb [options] https://host/path suite component': {$line}";
             }
             if (isset($repo['fingerprint']) && ! preg_match('/^[0-9A-Fa-f]{40}$/', (string) $repo['fingerprint'])) {
-                return "the key fingerprint must be 40 hex digits (no spaces)";
+                return 'the key fingerprint must be 40 hex digits (no spaces)';
             }
         }
 
@@ -195,7 +195,7 @@ final class Software
         }
         foreach ((array) ($recipe['checks']['tcp'] ?? []) as $field => $port) {
             if (! preg_match('/^[a-z][a-z0-9_]*$/', (string) $field) || ! is_int($port) || $port < 1 || $port > 65535) {
-                return "checks.tcp takes setting_name => port";
+                return 'checks.tcp takes setting_name => port';
             }
         }
         foreach ((array) ($recipe['checks']['run'] ?? []) as $command => $text) {
@@ -245,7 +245,7 @@ final class Software
     private static function recipeScript(string $name, array $recipe): string
     {
         $q = 'escapeshellarg';
-        $lines = ["", "# --- {$name}"];
+        $lines = ['', "# --- {$name}"];
         $changed = false;
 
         if (($arch = (array) ($recipe['arch'] ?? [])) !== []) {

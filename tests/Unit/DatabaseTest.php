@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\Console\DeployCommand;
 use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Database;
 use PaulBonnette\ServerKit\Setup\Provision;
@@ -79,7 +80,7 @@ class DatabaseTest extends TestCase
     {
         $config = ConfigFile::standard();
         $config['types']['laravel-caddy']['services'][] = 'mysql';
-        $config['servers'] = \PaulBonnette\ServerKit\Servers\ServerList::fromEnv([
+        $config['servers'] = ServerList::fromEnv([
             'SERVER_KIT_1_ALIAS' => 'test', 'SERVER_KIT_1_HOST' => '203.0.113.9', 'SERVER_KIT_1_USER' => 'deploy', 'SERVER_KIT_1_DATABASE' => 'PostgreSQL',
             'SERVER_KIT_2_ALIAS' => 'lite', 'SERVER_KIT_2_HOST' => '203.0.113.8', 'SERVER_KIT_2_USER' => 'deploy', 'SERVER_KIT_2_DATABASE' => 'sqlite',
             'SERVER_KIT_3_ALIAS' => 'web', 'SERVER_KIT_3_HOST' => '203.0.113.7', 'SERVER_KIT_3_USER' => 'deploy',

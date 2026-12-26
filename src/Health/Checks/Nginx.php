@@ -5,7 +5,6 @@ namespace PaulBonnette\ServerKit\Health\Checks;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
-use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\Provision;
 
@@ -19,9 +18,15 @@ class Nginx extends Check
 {
     private const LIVE = '/etc/letsencrypt/live';
 
-    public function name(): string { return 'nginx'; }
+    public function name(): string
+    {
+        return 'nginx';
+    }
 
-    public function category(): string { return 'web'; }
+    public function category(): string
+    {
+        return 'web';
+    }
 
     public function applies(Server $server): bool
     {

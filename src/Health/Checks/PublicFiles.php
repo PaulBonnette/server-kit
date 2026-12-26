@@ -29,11 +29,20 @@ class PublicFiles extends Check
         '*.log', 'composer.lock', 'phpinfo*.php', 'info.php',
     ];
 
-    public function name(): string { return 'public-files'; }
+    public function name(): string
+    {
+        return 'public-files';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
-    public function group(): string { return 'website'; }
+    public function group(): string
+    {
+        return 'website';
+    }
 
     public function applies(Server $server): bool
     {
@@ -42,7 +51,7 @@ class PublicFiles extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Move those files out of public/ (or delete them), and change any password they held";
+        return 'Move those files out of public/ (or delete them), and change any password they held';
     }
 
     public function command(Server $server): ?string

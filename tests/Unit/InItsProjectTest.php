@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use Illuminate\Console\OutputStyle;
+use Illuminate\Console\View\Components\Factory;
 use PaulBonnette\ServerKit\Console\DeployCommand;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Tests\TestCase;
@@ -37,7 +38,7 @@ class InItsProjectTest extends TestCase
         $style = new OutputStyle($arguments, $output);
         (new \ReflectionProperty($command, 'input'))->setValue($command, $arguments);
         $command->setOutput($style);
-        (new \ReflectionProperty($command, 'components'))->setValue($command, new \Illuminate\Console\View\Components\Factory($style));
+        (new \ReflectionProperty($command, 'components'))->setValue($command, new Factory($style));
 
         return [(new \ReflectionMethod($command, 'inItsProject'))->invoke($command, $server), $output->fetch()];
     }

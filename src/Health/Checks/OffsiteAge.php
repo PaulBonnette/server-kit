@@ -16,9 +16,15 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class OffsiteAge extends Check
 {
-    public function name(): string { return 'offsite'; }
+    public function name(): string
+    {
+        return 'offsite';
+    }
 
-    public function category(): string { return 'backup'; }
+    public function category(): string
+    {
+        return 'backup';
+    }
 
     public function applies(Server $server): bool
     {

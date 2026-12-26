@@ -16,9 +16,15 @@ use Symfony\Component\Process\Process;
 /** Looks at this computer, not the server: does git push in the app's project check the code first? */
 class PushHook extends Check
 {
-    public function name(): string { return 'push-hook'; }
+    public function name(): string
+    {
+        return 'push-hook';
+    }
 
-    public function category(): string { return 'laravel'; }
+    public function category(): string
+    {
+        return 'laravel';
+    }
 
     public function applies(Server $server): bool
     {
@@ -43,7 +49,7 @@ class PushHook extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Run: composer server hooks install";
+        return 'Run: composer server hooks install';
     }
 
     public function command(Server $server): ?string

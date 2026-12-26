@@ -15,9 +15,15 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class AppUser extends Check
 {
-    public function name(): string { return 'app-user'; }
+    public function name(): string
+    {
+        return 'app-user';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
     public function applies(Server $server): bool
     {

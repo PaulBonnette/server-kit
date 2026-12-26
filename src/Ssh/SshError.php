@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Ssh;
 
 use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Setup\Access;
 
 /** What an SSH failure means, in one line, with what to do when there's something to do. */
 final class SshError
@@ -16,7 +17,7 @@ final class SshError
         if (preg_match('/Permission denied \(([^)]*)\)/', $stderr, $m)) {
             return ($server->user ?? 'the login user')." doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server setup --server={$server->name}"
                 .($server->user === 'root' || $server->user === null ? '' : " (a new cloud server logs in as root: composer server edit {$server->name} --user=root)")
-                .'. Locked out? '.\PaulBonnette\ServerKit\Setup\Access::LOCKED_OUT;
+                .'. Locked out? '.Access::LOCKED_OUT;
         }
 
         $why = "can't connect: ".(self::firstLine($stderr) ?: 'ssh failed');
@@ -26,7 +27,7 @@ final class SshError
         $gone = preg_match('/No route to host|Could not resolve|Name or service not known|Host is down/i', $stderr) === 1
             ? ". Is it switched on and on the network? If its address changed: composer server edit {$server->name} --host=NEW-ADDRESS" : '';
 
-        return ($where ? "{$why} ({$where})" : $why).$gone.'. Locked out? '.\PaulBonnette\ServerKit\Setup\Access::LOCKED_OUT;
+        return ($where ? "{$why} ({$where})" : $why).$gone.'. Locked out? '.Access::LOCKED_OUT;
     }
 
     /**

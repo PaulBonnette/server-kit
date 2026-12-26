@@ -21,11 +21,20 @@ use PaulBonnette\ServerKit\Setup\Provision;
  */
 class Exposed extends Check
 {
-    public function name(): string { return 'exposed'; }
+    public function name(): string
+    {
+        return 'exposed';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
-    public function group(): string { return 'website'; }
+    public function group(): string
+    {
+        return 'website';
+    }
 
     public function applies(Server $server): bool
     {

@@ -3,11 +3,14 @@
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use Illuminate\Console\OutputStyle;
+use PaulBonnette\ServerKit\Console\AuditCommand;
 use PaulBonnette\ServerKit\Console\HealthCommand;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Input\InputDefinition;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\BufferedOutput;
 
 class HealthSummaryTest extends TestCase
@@ -15,7 +18,7 @@ class HealthSummaryTest extends TestCase
     private function said(array $reports, array $options = []): string
     {
         $command = new HealthCommand;
-        $command->setInput(new ArrayInput($options, new \Symfony\Component\Console\Input\InputDefinition([new \Symfony\Component\Console\Input\InputOption('warn')])));
+        $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('warn')])));
 
         return strip_tags((string) (new \ReflectionMethod($command, 'lastLine'))->invoke($command, $reports));
     }
@@ -65,7 +68,7 @@ class HealthSummaryTest extends TestCase
         $this->assertSame('Server with warnings', $verdict($this->report(['a' => Result::warn('x')])));
         $this->assertSame('Unhealthy Server', $verdict($this->report(['a' => Result::warn('x'), 'b' => Result::fail('x')])));
         $this->assertSame('Unreachable Server', $verdict($this->report([], reachable: false)));
-        $this->assertSame('Security of Server', $verdict($this->report(['a' => Result::ok('x')]), new \PaulBonnette\ServerKit\Console\AuditCommand));
+        $this->assertSame('Security of Server', $verdict($this->report(['a' => Result::ok('x')]), new AuditCommand));
     }
 
     private function subject(array $entry): string
@@ -85,8 +88,8 @@ class HealthSummaryTest extends TestCase
         $command = new HealthCommand;
         $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
         $command->setLaravel($this->app);
-        $command->setInput(new ArrayInput([], new \Symfony\Component\Console\Input\InputDefinition([
-            new \Symfony\Component\Console\Input\InputOption('warn'), new \Symfony\Component\Console\Input\InputOption('details'), new \Symfony\Component\Console\Input\InputOption('list'),
+        $command->setInput(new ArrayInput([], new InputDefinition([
+            new InputOption('warn'), new InputOption('details'), new InputOption('list'),
         ])));
         $report = new ServerReport(
             $this->server(['url' => 'shop.example.com', 'source' => 'git@github.com:you/shop.git']), true, null,

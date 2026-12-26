@@ -12,9 +12,15 @@ use PaulBonnette\ServerKit\Setup\Provision;
 /** Part of leaked-secrets: addresses on the attack list (Probes) that someone got a 200 from in the last 24 hours. */
 class AttackServed extends Check
 {
-    public function name(): string { return 'attack-served'; }
+    public function name(): string
+    {
+        return 'attack-served';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
     public function applies(Server $server): bool
     {
@@ -23,7 +29,7 @@ class AttackServed extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Take it off the site, and change any password or key in it";
+        return 'Take it off the site, and change any password or key in it';
     }
 
     public function command(Server $server): ?string
@@ -62,7 +68,7 @@ class AttackServed extends Check
     public function evaluate(Server $server, ?Output $output): Result
     {
         if ($output === null || $output->needsSudo() || ($output->pairs()['log'] ?? '') !== 'read' || $server->url === null) {
-            return Result::skip("no access log to read");
+            return Result::skip('no access log to read');
         }
         $paths = [];
         foreach ($output->lines() as $line) {

@@ -7,7 +7,9 @@ use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\History;
 use PaulBonnette\ServerKit\Deploy\SiteCheck;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\BasicAuth;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 
@@ -161,13 +163,13 @@ class RollbackCommand extends Command
     }
 
     /** What a visitor gets now. */
-    private function site(\PaulBonnette\ServerKit\Servers\Server $server): bool
+    private function site(Server $server): bool
     {
         if ($server->url === null) {
             return true;
         }
         try {
-            $code = \PaulBonnette\ServerKit\Setup\BasicAuth::apply(Http::timeout(15), $server)->withoutRedirecting()->get($server->url)->status();
+            $code = BasicAuth::apply(Http::timeout(15), $server)->withoutRedirecting()->get($server->url)->status();
             $ok = $code >= 200 && $code < 400;
             $this->line(($ok ? '<fg=green>✓</>' : '<fg=red>✗</>')." <options=bold>{$server->url}</> ".SiteCheck::status($code));
 

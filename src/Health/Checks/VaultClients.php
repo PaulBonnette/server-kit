@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Health\Checks;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\Vault;
 
@@ -14,9 +15,15 @@ use PaulBonnette\ServerKit\Setup\Vault;
  */
 class VaultClients extends Check
 {
-    public function name(): string { return 'vault'; }
+    public function name(): string
+    {
+        return 'vault';
+    }
 
-    public function category(): string { return 'backup'; }
+    public function category(): string
+    {
+        return 'backup';
+    }
 
     public function applies(Server $server): bool
     {
@@ -131,7 +138,7 @@ class VaultClients extends Check
         }
 
         // All fine: say how each source is, not only that it is.
-        $good = array_map(fn (Result $r) => $r->message, array_filter($results, fn (Result $r) => $r->status === \PaulBonnette\ServerKit\Health\Status::Ok));
+        $good = array_map(fn (Result $r) => $r->message, array_filter($results, fn (Result $r) => $r->status === Status::Ok));
 
         return Result::worst($results, implode('; ', $good) ?: count($sources).' sources backed up');
     }

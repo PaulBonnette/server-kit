@@ -20,9 +20,15 @@ use PaulBonnette\ServerKit\Setup\Provision;
  */
 class BrokenLinks extends Check
 {
-    public function name(): string { return 'broken-links'; }
+    public function name(): string
+    {
+        return 'broken-links';
+    }
 
-    public function category(): string { return 'web'; }
+    public function category(): string
+    {
+        return 'web';
+    }
 
     public function applies(Server $server): bool
     {
@@ -154,7 +160,7 @@ class BrokenLinks extends Check
     /**
      * The nightly list, or nothing when there is none or it is too old to go by (sitemap says so then).
      *
-     * @return array{0: list<array{0: string, 1: string, 2: bool}>, 1: string}  the links, and "103 pages visited 5h ago"
+     * @return array{0: list<array{0: string, 1: string, 2: bool}>, 1: string} the links, and "103 pages visited 5h ago"
      */
     private static function found(Server $server, ?string $json): array
     {

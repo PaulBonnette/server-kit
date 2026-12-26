@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use PaulBonnette\ServerKit\Deploy\CheckTimings;
 use PaulBonnette\ServerKit\Deploy\CiStatus;
 use PaulBonnette\ServerKit\Deploy\PreDeployChecks;
 use PaulBonnette\ServerKit\Tests\TestCase;
@@ -50,7 +51,9 @@ class PreDeployChecksTest extends TestCase
 
         $dir = $this->folder(['composer.json' => '{"extra":{"server-kit":{"before_deploy":["echo mine; exit 3"]}}}']);
         $steps = [];
-        $failure = (new PreDeployChecks($dir))->run(['folder' => $dir], ['echo from config'], null, function (string $s) use (&$steps) { $steps[] = $s; });
+        $failure = (new PreDeployChecks($dir))->run(['folder' => $dir], ['echo from config'], null, function (string $s) use (&$steps) {
+            $steps[] = $s;
+        });
         $this->assertSame('echo mine; exit 3', $failure['command']);
         $this->assertSame('mine', $failure['output']);
         $this->assertNotContains('composer install --no-interaction --prefer-dist --no-progress', $steps);
@@ -119,16 +122,16 @@ class PreDeployChecksTest extends TestCase
     public function test_the_middle_of_the_last_five_runs_is_what_to_expect(): void
     {
         $file = sys_get_temp_dir().'/sk-times-'.bin2hex(random_bytes(3)).'.json';
-        $t = new \PaulBonnette\ServerKit\Deploy\CheckTimings($file);
+        $t = new CheckTimings($file);
         $this->assertNull($t->estimate('/p', 'php artisan test'));
         foreach ([60, 62, 300, 61, 59, 63] as $seconds) {
             $t->record('/p', 'php artisan test', $seconds);   // the 60 drops out; one odd run does not move the middle
         }
         $this->assertSame(62, $t->estimate('/p', 'php artisan test'));
         $this->assertNull($t->estimate('/other', 'php artisan test'), 'each project has its own times');
-        $this->assertSame('a few seconds', \PaulBonnette\ServerKit\Deploy\CheckTimings::say(4));
-        $this->assertSame('45 seconds', \PaulBonnette\ServerKit\Deploy\CheckTimings::say(44));
-        $this->assertSame('about 3 minutes', \PaulBonnette\ServerKit\Deploy\CheckTimings::say(170));
+        $this->assertSame('a few seconds', CheckTimings::say(4));
+        $this->assertSame('45 seconds', CheckTimings::say(44));
+        $this->assertSame('about 3 minutes', CheckTimings::say(170));
         @unlink($file);
     }
 
@@ -136,7 +139,7 @@ class PreDeployChecksTest extends TestCase
     {
         $file = sys_get_temp_dir().'/sk-times-'.bin2hex(random_bytes(3)).'.json';
         $dir = $this->folder(['composer.json' => json_encode(['extra' => ['server-kit' => ['before_deploy' => ['sleep 2']]]])]);
-        $times = new \PaulBonnette\ServerKit\Deploy\CheckTimings($file);
+        $times = new CheckTimings($file);
         $run = function () use ($dir, $times) {
             $steps = [];
             (new PreDeployChecks($dir, $times))->run(['folder' => $dir], 'auto', null, function (string $s) use (&$steps) {
@@ -160,7 +163,7 @@ class PreDeployChecksTest extends TestCase
     {
         $dir = $this->folder(['composer.json' => json_encode(['extra' => ['server-kit' => ['before_deploy' => 'ci']]])]);
         $steps = [];
-        $failure = (new PreDeployChecks($dir, new \PaulBonnette\ServerKit\Deploy\CheckTimings(sys_get_temp_dir().'/sk-t-'.bin2hex(random_bytes(3)))))
+        $failure = (new PreDeployChecks($dir, new CheckTimings(sys_get_temp_dir().'/sk-t-'.bin2hex(random_bytes(3)))))
             ->skipCi()
             ->run(['folder' => $dir], 'auto', null, function (string $s) use (&$steps) {
                 $steps[] = $s;
@@ -177,7 +180,7 @@ class PreDeployChecksTest extends TestCase
     public function test_skip_tests_leaves_out_the_tests_and_says_so_while_a_failing_one_still_stops_a_normal_deploy(): void
     {
         $dir = $this->folder(['composer.json' => json_encode(['extra' => ['server-kit' => ['before_deploy' => ['echo the-slow-tests; exit 1']]]])]);
-        $times = new \PaulBonnette\ServerKit\Deploy\CheckTimings(sys_get_temp_dir().'/sk-t-'.bin2hex(random_bytes(3)));
+        $times = new CheckTimings(sys_get_temp_dir().'/sk-t-'.bin2hex(random_bytes(3)));
 
         $normal = (new PreDeployChecks($dir, $times))->run(['folder' => $dir], 'auto', null, fn () => null);
         $this->assertNotNull($normal, 'without the flag the failing tests stop the deploy');

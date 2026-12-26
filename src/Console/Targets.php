@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Console;
 
+use Illuminate\Console\Command;
 use InvalidArgumentException;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
@@ -110,7 +111,7 @@ trait Targets
     }
 
     /** The one server there is (no --server needed while there's only one): used without saying so. */
-    protected static function onlyServer(\Illuminate\Console\Command $command, array $all): string
+    protected static function onlyServer(Command $command, array $all): string
     {
         return (string) array_key_first($all);
     }

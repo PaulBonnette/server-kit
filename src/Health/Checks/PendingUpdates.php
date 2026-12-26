@@ -22,9 +22,15 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class PendingUpdates extends Check
 {
-    public function name(): string { return 'updates'; }
+    public function name(): string
+    {
+        return 'updates';
+    }
 
-    public function category(): string { return 'patches'; }
+    public function category(): string
+    {
+        return 'patches';
+    }
 
     public function advice(Server $server): ?string
     {

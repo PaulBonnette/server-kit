@@ -9,9 +9,15 @@ use PaulBonnette\ServerKit\Servers\Server;
 
 class Composer extends Check
 {
-    public function name(): string { return 'composer'; }
+    public function name(): string
+    {
+        return 'composer';
+    }
 
-    public function category(): string { return 'software'; }
+    public function category(): string
+    {
+        return 'software';
+    }
 
     public function advice(Server $server): ?string
     {

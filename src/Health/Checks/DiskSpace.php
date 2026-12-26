@@ -9,9 +9,15 @@ use PaulBonnette\ServerKit\Servers\Server;
 
 class DiskSpace extends Check
 {
-    public function name(): string { return 'disk'; }
+    public function name(): string
+    {
+        return 'disk';
+    }
 
-    public function category(): string { return 'system'; }
+    public function category(): string
+    {
+        return 'system';
+    }
 
     public function advice(Server $server): ?string
     {

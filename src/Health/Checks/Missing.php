@@ -21,14 +21,20 @@ class Missing extends Check
         return strtolower((string) preg_replace('/(?<!^)[A-Z]/', '-$0', class_basename($this->class)));
     }
 
-    public function category(): string { return 'system'; }
+    public function category(): string
+    {
+        return 'system';
+    }
 
     /** Last, under its own heading: a check this server-kit doesn't have. */
-    public function group(): string { return 'other'; }
+    public function group(): string
+    {
+        return 'other';
+    }
 
     public function advice(Server $server): ?string
     {
-        return "See which checks this server-kit has: composer server config --compare";
+        return 'See which checks this server-kit has: composer server config --compare';
     }
 
     public function command(Server $server): ?string

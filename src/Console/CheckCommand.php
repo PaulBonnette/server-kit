@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Deploy\CheckTimings;
 use PaulBonnette\ServerKit\Deploy\PreDeployChecks;
 use PaulBonnette\ServerKit\Deploy\PushGuard;
 use PaulBonnette\ServerKit\Deploy\Standards;
@@ -63,7 +64,7 @@ class CheckCommand extends Command
 
             return self::SUCCESS;
         }
-        $timings = new \PaulBonnette\ServerKit\Deploy\CheckTimings();
+        $timings = new CheckTimings;
         $deployed = self::deployedBranches($servers);
         foreach ($pushed as $commit => $branches) {
             $commit = (string) $commit;

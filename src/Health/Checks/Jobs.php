@@ -14,9 +14,15 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class Jobs extends Check
 {
-    public function name(): string { return 'jobs'; }
+    public function name(): string
+    {
+        return 'jobs';
+    }
 
-    public function category(): string { return 'jobs'; }
+    public function category(): string
+    {
+        return 'jobs';
+    }
 
     public function applies(Server $server): bool
     {

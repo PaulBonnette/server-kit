@@ -6,6 +6,7 @@ use PaulBonnette\ServerKit\Backups;
 use PaulBonnette\ServerKit\Console\BackupsCommand;
 use PaulBonnette\ServerKit\Health\Checks\BackupAge;
 use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Tests\TestCase;
 
@@ -47,7 +48,7 @@ class BackupsTest extends TestCase
 
         $result = (new BackupAge)->evaluate($server, new Output('now='.time()."\ncount=0"));
         $this->assertStringContainsString('composer server backups --server=web', (new BackupAge)->advice($server));
-        $this->assertContains($result->status, [\PaulBonnette\ServerKit\Health\Status::Warn, \PaulBonnette\ServerKit\Health\Status::Fail]);
+        $this->assertContains($result->status, [Status::Warn, Status::Fail]);
     }
 
     public function test_no_backups_offers_the_setup(): void

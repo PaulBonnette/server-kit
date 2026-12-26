@@ -9,9 +9,15 @@ use PaulBonnette\ServerKit\Servers\Server;
 
 class Node extends Check
 {
-    public function name(): string { return 'node'; }
+    public function name(): string
+    {
+        return 'node';
+    }
 
-    public function category(): string { return 'software'; }
+    public function category(): string
+    {
+        return 'software';
+    }
 
     public function applies(Server $server): bool
     {

@@ -2,14 +2,18 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use PaulBonnette\ServerKit\Console\InfoCommand;
+use PaulBonnette\ServerKit\Health\Checks\Python;
 use PaulBonnette\ServerKit\Health\Checks\RaspberryPi;
 use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Tests\TestCase;
+use Symfony\Component\Process\Process;
 
 class RaspberryPiTest extends TestCase
 {
-    private function run_(string $output, array $config = []): \PaulBonnette\ServerKit\Health\Result
+    private function run_(string $output, array $config = []): Result
     {
         return (new RaspberryPi)->evaluate($this->server(['type' => 'pi-python'], $config), new Output($output));
     }
@@ -54,21 +58,21 @@ class RaspberryPiTest extends TestCase
     public function test_temperature(): void
     {
         $base = "model=Raspberry Pi 4 Model B\narch=arm64\nthrottled=0x0\nsderrors=0\n";
-        $this->assertSame(Status::Warn, $this->run_($base."temp=72000")->status);
-        $this->assertSame(Status::Fail, $this->run_($base."temp=81000")->status);
-        $this->assertSame(Status::Ok, $this->run_($base."temp=72000", ['pi.max_temp' => 75])->status, 'pi.max_temp moves the warning');
+        $this->assertSame(Status::Warn, $this->run_($base.'temp=72000')->status);
+        $this->assertSame(Status::Fail, $this->run_($base.'temp=81000')->status);
+        $this->assertSame(Status::Ok, $this->run_($base.'temp=72000', ['pi.max_temp' => 75])->status, 'pi.max_temp moves the warning');
     }
 
     public function test_under_voltage_now_fails_and_since_boot_warns(): void
     {
         $base = "model=Raspberry Pi 3 Model B\narch=arm64\ntemp=50000\nsderrors=0\n";
 
-        $now = $this->run_($base."throttled=0x50005");
+        $now = $this->run_($base.'throttled=0x50005');
         $this->assertSame(Status::Fail, $now->status);
         $this->assertStringContainsString('under-voltage', $now->message);
         $this->assertStringContainsString('power supply', $now->message);
 
-        $before = $this->run_($base."throttled=0x50000");
+        $before = $this->run_($base.'throttled=0x50000');
         $this->assertSame(Status::Warn, $before->status);
         $this->assertStringContainsString('since boot: under-voltage, throttled', $before->message);
     }
@@ -89,7 +93,7 @@ class RaspberryPiTest extends TestCase
 
     public function test_info_shows_the_model_and_architecture(): void
     {
-        $script = \PaulBonnette\ServerKit\Console\InfoCommand::script($this->server(['type' => 'pi-python']));
+        $script = InfoCommand::script($this->server(['type' => 'pi-python']));
         $this->assertStringContainsString('/proc/device-tree/model', $script);
         $this->assertStringContainsString('dpkg --print-architecture', $script);
     }
@@ -113,7 +117,7 @@ class RaspberryPiTest extends TestCase
         PY;
         $file = tempnam(sys_get_temp_dir(), 'sk');
         file_put_contents($file, $harness);
-        $process = new \Symfony\Component\Process\Process(['python3', '-I', $file], null, null, \PaulBonnette\ServerKit\Health\Checks\Python::OWN_PACKAGES);
+        $process = new Process(['python3', '-I', $file], null, null, Python::OWN_PACKAGES);
         $process->run();
         unlink($file);
 
@@ -122,7 +126,7 @@ class RaspberryPiTest extends TestCase
         $this->assertStringContainsString('types-flask-migrate 4.0 requires flask-sqlalchemy', $process->getOutput(), 'names compare the way pip does: - and _ are the same');
         $this->assertStringNotContainsString('apt-listchanges', $process->getOutput());
 
-        $command = (new \PaulBonnette\ServerKit\Health\Checks\Python)->command($this->server(['type' => 'pi-python', 'path' => '/srv/apps/sensors']));
+        $command = (new Python)->command($this->server(['type' => 'pi-python', 'path' => '/srv/apps/sensors']));
         $this->assertStringContainsString('include-system-site-packages', $command);
         $file = tempnam(sys_get_temp_dir(), 'sk');
         file_put_contents($file, $command);

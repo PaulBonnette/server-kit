@@ -9,9 +9,15 @@ use PaulBonnette\ServerKit\Servers\Server;
 
 class TimeSync extends Check
 {
-    public function name(): string { return 'time'; }
+    public function name(): string
+    {
+        return 'time';
+    }
 
-    public function category(): string { return 'system'; }
+    public function category(): string
+    {
+        return 'system';
+    }
 
     public function advice(Server $server): ?string
     {

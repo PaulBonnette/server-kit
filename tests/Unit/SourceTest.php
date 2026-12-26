@@ -3,12 +3,20 @@
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use InvalidArgumentException;
+use PaulBonnette\ServerKit\Console\EnvFile;
+use PaulBonnette\ServerKit\Console\MergeProjects;
+use PaulBonnette\ServerKit\Deploy\PythonDeploy;
 use PaulBonnette\ServerKit\Deploy\Source;
 use PaulBonnette\ServerKit\Deploy\Upload;
-use PaulBonnette\ServerKit\Deploy\PythonDeploy;
+use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
+use PaulBonnette\ServerKit\Project;
+use PaulBonnette\ServerKit\Servers\Dns;
+use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
+use Symfony\Component\Process\Process;
 
 class SourceTest extends TestCase
 {
@@ -96,12 +104,12 @@ class SourceTest extends TestCase
         $this->assertSame('/srv/apps/pi-sensor', $this->folder(['type' => 'pi-python', 'source' => '~/pi-sensor']));
         $this->assertSame('/srv/apps/sensors', $this->folder(['type' => 'pi-python'], 'sensors'));
         $this->assertSame('/var/www/my-site', $this->folder(['type' => 'laravel-caddy', 'source' => 'git@github.com:you/My_Site.git']));
-        $this->assertSame('/var/www/'.basename(\PaulBonnette\ServerKit\Project::path()), $this->folder(['type' => 'laravel-caddy']) ?? '', 'no source: this project');
+        $this->assertSame('/var/www/'.basename(Project::path()), $this->folder(['type' => 'laravel-caddy']) ?? '', 'no source: this project');
     }
 
     public function test_server_kit_n_path_in_env_is_refused_and_says_what_to_do(): void
     {
-        $servers = \PaulBonnette\ServerKit\Servers\ServerList::fromEnv([
+        $servers = ServerList::fromEnv([
             'SERVER_KIT_1_ALIAS' => 'pi', 'SERVER_KIT_1_HOST' => '192.0.2.1', 'SERVER_KIT_1_USER' => 'deploy', 'SERVER_KIT_1_TYPE' => 'pi-python', 'SERVER_KIT_1_PATH' => '/home/x/app',
         ]);
         $this->assertSame('/home/x/app', $servers['pi']['env_path']);
@@ -115,7 +123,7 @@ class SourceTest extends TestCase
     /** @param  array<string, mixed>  $entry */
     private function folder(array $entry, string $name = 'x'): ?string
     {
-        config(['server-kit.servers' => [$name => ['host' => '192.0.2.1', 'user' => 'deploy',] + $entry]]);
+        config(['server-kit.servers' => [$name => ['host' => '192.0.2.1', 'user' => 'deploy'] + $entry]]);
 
         return (new ServerRepository((array) config('server-kit')))->find($name)->path;
     }
@@ -149,7 +157,7 @@ class SourceTest extends TestCase
 
     public function test_the_port_is_read_from_the_end_of_the_url(): void
     {
-        $port = [\PaulBonnette\ServerKit\Setup\Provision::class, 'urlPort'];
+        $port = [Provision::class, 'urlPort'];
         $this->assertSame(4430, $port('shop.example.com:4430'));
         $this->assertSame(4430, $port('https://shop.example.com:4430/'));
         $this->assertSame(80, $port('http://shop.example.com:80'));
@@ -159,7 +167,7 @@ class SourceTest extends TestCase
         $this->assertNull($port('https://shop.example.com/a:4430'), 'only after the host');
         $this->assertNull($port(null));
 
-        $site = fn (string $url) => \PaulBonnette\ServerKit\Setup\Provision::sitePort($this->server(['url' => $url, 'source' => 'git@github.com:you/shop.git']));
+        $site = fn (string $url) => Provision::sitePort($this->server(['url' => $url, 'source' => 'git@github.com:you/shop.git']));
         $this->assertSame(443, $site('shop.example.com'));
         $this->assertSame(4430, $site('shop.example.com:4430'));
         $this->assertSame(80, $site('http://shop.example.com:80'));
@@ -173,7 +181,7 @@ class SourceTest extends TestCase
             [['url' => 'example.com:70000'], 'a port is 1 to 65535'],
             [['url' => 'http://example.com:443'], 'port 443 is for https'],
         ] as [$entry, $message]) {
-            config(['server-kit.servers' => ['x' => ['host' => '192.0.2.1', 'user' => 'deploy',] + $entry]]);
+            config(['server-kit.servers' => ['x' => ['host' => '192.0.2.1', 'user' => 'deploy'] + $entry]]);
             try {
                 (new ServerRepository((array) config('server-kit')))->find('x');
                 $this->fail('refused');
@@ -196,22 +204,22 @@ class SourceTest extends TestCase
             $ports = array_map(fn ($r) => (string) $r['port'], $server->setting('firewall.rules'));
             sort($ports);
             $this->assertSame(['22', '80', '443', '4430'], $ports, $server->name);
-            $this->assertNull(\PaulBonnette\ServerKit\Setup\Provision::hostProblem($server, $all));
+            $this->assertNull(Provision::hostProblem($server, $all));
         }
-        $this->assertSame('https://example.com', \PaulBonnette\ServerKit\Setup\Provision::siteUrl($all['shop']));
-        $this->assertSame('https://example.com:4430', \PaulBonnette\ServerKit\Setup\Provision::siteUrl($all['blog']));
-        $this->assertSame('http://example.com', \PaulBonnette\ServerKit\Setup\Provision::siteUrl($all['docs']));
+        $this->assertSame('https://example.com', Provision::siteUrl($all['shop']));
+        $this->assertSame('https://example.com:4430', Provision::siteUrl($all['blog']));
+        $this->assertSame('http://example.com', Provision::siteUrl($all['docs']));
 
-        \PaulBonnette\ServerKit\Servers\Dns::$resolver = fn () => ['192.0.2.1'];   // the domain points here
-        $shop = \PaulBonnette\ServerKit\Setup\Provision::caddy($all['shop']);
+        Dns::$resolver = fn () => ['192.0.2.1'];   // the domain points here
+        $shop = Provision::caddy($all['shop']);
         $this->assertStringContainsString('/etc/caddy/sites/shop.caddy', $shop);
         $this->assertStringContainsString("example.com {\n\troot", $shop);
-        $this->assertStringContainsString("example.com:4430 {\n\troot", \PaulBonnette\ServerKit\Setup\Provision::caddy($all['blog']));
-        $docs = \PaulBonnette\ServerKit\Setup\Provision::caddy($all['docs']);
+        $this->assertStringContainsString("example.com:4430 {\n\troot", Provision::caddy($all['blog']));
+        $docs = Provision::caddy($all['docs']);
         $this->assertStringContainsString("http://example.com {\n\troot", $docs);
         $this->assertStringNotContainsString('import tls-443'."\n}", $docs);
         $this->assertStringContainsString('import /etc/caddy/sites/*.caddy', $shop);
-        $this->assertStringContainsString('server-kit-queue-shop@', \PaulBonnette\ServerKit\Setup\Provision::laravel($all['shop']));
+        $this->assertStringContainsString('server-kit-queue-shop@', Provision::laravel($all['shop']));
     }
 
     public function test_apps_on_one_host_that_would_clash_are_refused_with_what_to_change(): void
@@ -220,7 +228,7 @@ class SourceTest extends TestCase
             config(['server-kit.servers' => array_map(fn ($e) => $e + ['host' => '192.0.2.1', 'user' => 'deploy'], $servers)]);
             $all = (new ServerRepository((array) config('server-kit')))->all();
 
-            return \PaulBonnette\ServerKit\Setup\Provision::hostProblem($all[$name], $all);
+            return Provision::hostProblem($all[$name], $all);
         };
 
         $this->assertStringContainsString('both example.com on port 443', (string) $problem([
@@ -231,7 +239,7 @@ class SourceTest extends TestCase
             'a' => ['url' => 'a.example.com', 'source' => 'git@github.com:you/shop.git'],
             'b' => ['url' => 'b.example.com', 'source' => '~/shop'],
         ], 'a'));
-        $this->assertStringContainsString("No app on 192.0.2.1 uses port 443", (string) $problem([
+        $this->assertStringContainsString('No app on 192.0.2.1 uses port 443', (string) $problem([
             'a' => ['url' => 'example.com:4430', 'source' => 'git@github.com:you/a.git'],
         ], 'a'));
     }
@@ -250,16 +258,16 @@ class SourceTest extends TestCase
 
         // Without a folder of its own the second copy would land in the first one's.
         $all = $load($entries);
-        $this->assertStringContainsString('SERVER_KIT_n_PATH=/var/www/NAME', (string) \PaulBonnette\ServerKit\Setup\Provision::hostProblem($all['feature'], $all));
+        $this->assertStringContainsString('SERVER_KIT_n_PATH=/var/www/NAME', (string) Provision::hostProblem($all['feature'], $all));
 
         $all = $load(['feature' => $entries['feature'] + ['path' => '/var/www/shop-feature']] + $entries);
         foreach ($all as $server) {
-            $this->assertNull(\PaulBonnette\ServerKit\Setup\Provision::hostProblem($server, $all), $server->name);
+            $this->assertNull(Provision::hostProblem($server, $all), $server->name);
         }
         $this->assertSame('invoice-pdf', $all['feature']->branch);
         $this->assertSame('main', $all['shop']->branch);
         $this->assertSame('/var/www/shop-feature', $all['feature']->path);
-        $this->assertSame('https://example.com:4431', \PaulBonnette\ServerKit\Setup\Provision::siteUrl($all['feature']));
+        $this->assertSame('https://example.com:4431', Provision::siteUrl($all['feature']));
         $this->assertSame(['22', '443', '4431'], collect($all['shop']->setting('firewall.rules'))->pluck('port')->map(fn ($p) => (string) $p)->unique()->sort()->values()->all(), 'the firewall opens both ports');
     }
 
@@ -272,8 +280,8 @@ class SourceTest extends TestCase
         ]]);
         $all = (new ServerRepository((array) config('server-kit')))->all();
 
-        $this->assertStringContainsString('a Pi runs one Python project', (string) \PaulBonnette\ServerKit\Setup\Provision::hostProblem($all['a'], $all));
-        $this->assertNull(\PaulBonnette\ServerKit\Setup\Provision::hostProblem($all['c'], $all));
+        $this->assertStringContainsString('a Pi runs one Python project', (string) Provision::hostProblem($all['a'], $all));
+        $this->assertNull(Provision::hostProblem($all['c'], $all));
     }
 
     /** The script that reads the server's Caddy and nginx files, run for real against a pretend /etc. */
@@ -281,7 +289,7 @@ class SourceTest extends TestCase
     {
         config(['server-kit.servers' => ['blog' => ['host' => '192.0.2.1', 'user' => 'deploy', 'url' => 'https://example.com:4430', 'source' => 'git@github.com:you/blog.git']]]);
         $server = (new ServerRepository((array) config('server-kit')))->find('blog');
-        $script = \PaulBonnette\ServerKit\Setup\Provision::siteCheck($server);
+        $script = Provision::siteCheck($server);
 
         $etc = sys_get_temp_dir().'/server-kit-etc-'.getmypid();
         @mkdir("{$etc}/caddy/sites", 0777, true);
@@ -293,7 +301,7 @@ class SourceTest extends TestCase
             chmod("{$etc}/bin/{$web}", 0755);
         }
         $run = function () use ($script, $etc): array {
-            $p = new \Symfony\Component\Process\Process(['bash', '-c', str_replace(['/etc/', 'sudo -n '], ["{$etc}/", ''], $script)], null, ['PATH' => "{$etc}/bin:".getenv('PATH')]);
+            $p = new Process(['bash', '-c', str_replace(['/etc/', 'sudo -n '], ["{$etc}/", ''], $script)], null, ['PATH' => "{$etc}/bin:".getenv('PATH')]);
             $p->run();
 
             return [$p->getExitCode(), $p->getOutput()];
@@ -327,7 +335,7 @@ class SourceTest extends TestCase
             $this->assertSame(1, $code);
             $this->assertStringContainsString("legacy, which server-kit didn't write", $out);
         } finally {
-            (new \Symfony\Component\Process\Process(['rm', '-rf', $etc]))->run();
+            (new Process(['rm', '-rf', $etc]))->run();
         }
     }
 
@@ -382,7 +390,7 @@ class SourceTest extends TestCase
 
         $this->assertSame(['python3-smbus', 'python3-rpi.gpio', 'i2c-tools'], $pi->setting('python.apt_install'));
         $this->assertTrue($pi->setting('python.system_site_packages'));
-        $this->assertSame(['python3-smbus', 'python3-rpi.gpio', 'i2c-tools'], \PaulBonnette\ServerKit\Setup\Provision::piPackages($pi));
+        $this->assertSame(['python3-smbus', 'python3-rpi.gpio', 'i2c-tools'], Provision::piPackages($pi));
         $this->assertStringContainsString('--system-site-packages', PythonDeploy::install($pi));
 
         config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python', 'apt_install' => 'python3-smbus; rm -rf /']]]);
@@ -398,7 +406,7 @@ class SourceTest extends TestCase
 
         $this->assertSame(['python3-smbus', 'python3-serial', 'python3-rpi.gpio', 'python3-spidev', 'python3-picamera2'], $pi->setting('python.apt_install'));
         $this->assertTrue($pi->setting('python.system_site_packages'));
-        $this->assertSame(['i2c', 'spi'], \PaulBonnette\ServerKit\Setup\Provision::piInterfaces($pi), 'GPIO switches its buses on');
+        $this->assertSame(['i2c', 'spi'], Provision::piInterfaces($pi), 'GPIO switches its buses on');
     }
 
     public function test_interfaces_in_env_switch_the_buses_on(): void
@@ -406,7 +414,7 @@ class SourceTest extends TestCase
         config(['server-kit.servers' => ['pi' => ['host' => '192.0.2.5', 'user' => 'deploy', 'type' => 'pi-python', 'interfaces' => 'i2c, SPI']]]);
         $pi = (new ServerRepository((array) config('server-kit')))->find('pi');
 
-        $this->assertSame(['i2c', 'spi'], \PaulBonnette\ServerKit\Setup\Provision::piInterfaces($pi));
+        $this->assertSame(['i2c', 'spi'], Provision::piInterfaces($pi));
     }
 
     public function test_a_bare_domain_in_url_is_a_whole_address(): void
@@ -422,7 +430,7 @@ class SourceTest extends TestCase
     public function test_a_pis_web_page_is_open_to_exactly_its_ssh_from_addresses(): void
     {
         $pi = $this->server(['type' => 'pi-python-http', 'ssh_from' => 'lan=192.168.1.0/24']);
-        $rules = array_map(fn ($r) => $r->port.' '.$r->source, \PaulBonnette\ServerKit\Firewall\FirewallPolicy::fromConfig($pi->setting('firewall'))->rules);
+        $rules = array_map(fn ($r) => $r->port.' '.$r->source, FirewallPolicy::fromConfig($pi->setting('firewall'))->rules);
 
         $this->assertSame(['22 192.168.1.0/24', '80 192.168.1.0/24'], $rules);
     }
@@ -438,21 +446,21 @@ class SourceTest extends TestCase
         file_put_contents("{$root}/shop/.env", "SERVER_KIT_SSH_FROM=office=198.51.100.9\nSERVER_KIT_1_ALIAS=website\nSERVER_KIT_1_HOST=203.0.113.7\nSERVER_KIT_1_USER=deploy\n");
         file_put_contents("{$root}/sensor/.env", "SERVER_KIT_1_ALIAS=pi\nSERVER_KIT_1_TYPE=pi-python\nSERVER_KIT_1_HOST=192.168.1.20   # at home\nSERVER_KIT_1_USER=deploy\n");
 
-        config(['server-kit.servers' => \PaulBonnette\ServerKit\Console\MergeProjects::into([], "{$root}/ops")]);
+        config(['server-kit.servers' => MergeProjects::into([], "{$root}/ops")]);
         $all = (new ServerRepository((array) config('server-kit')))->all();
 
         $this->assertSame(['website', 'pi'], array_keys($all));
         $this->assertSame(['198.51.100.9'], $all['website']->setting('firewall.sources.admin'), 'its own file\'s list');
         $this->assertSame('192.168.1.20', $all['pi']->host);
-        $this->assertSame("{$root}/shop/.env", \PaulBonnette\ServerKit\Console\EnvFile::pathFor($this->app, $all['website']), 'changes are written there');
-        \PaulBonnette\ServerKit\Project::use($all['website']);
-        $this->assertSame("{$root}/shop", \PaulBonnette\ServerKit\Project::path(), 'its code is there');
-        \PaulBonnette\ServerKit\Project::use($all['pi']);
-        $this->assertNotSame("{$root}/sensor", \PaulBonnette\ServerKit\Project::path(), 'not a Laravel project');
+        $this->assertSame("{$root}/shop/.env", EnvFile::pathFor($this->app, $all['website']), 'changes are written there');
+        Project::use($all['website']);
+        $this->assertSame("{$root}/shop", Project::path(), 'its code is there');
+        Project::use($all['pi']);
+        $this->assertNotSame("{$root}/sensor", Project::path(), 'not a Laravel project');
 
         file_put_contents("{$root}/sensor/.env", "SERVER_KIT_1_ALIAS=website\nSERVER_KIT_1_HOST=192.0.2.9\nSERVER_KIT_1_USER=deploy\n");
         try {
-            \PaulBonnette\ServerKit\Console\MergeProjects::into([], "{$root}/ops");
+            MergeProjects::into([], "{$root}/ops");
             $this->fail('two files with one alias');
         } catch (InvalidArgumentException $e) {
             $this->assertStringContainsString('both have a server called website', $e->getMessage());
@@ -460,7 +468,7 @@ class SourceTest extends TestCase
         file_put_contents("{$root}/ops/.env", "SERVER_KIT_PROJECTS=shoop\n");
         $this->expectExceptionMessage('lists shoop, and there is no such folder');
         try {
-            \PaulBonnette\ServerKit\Console\MergeProjects::into([], "{$root}/ops");
+            MergeProjects::into([], "{$root}/ops");
         } finally {
             exec('rm -rf '.escapeshellarg($root));
         }

@@ -2,6 +2,8 @@
 
 namespace PaulBonnette\ServerKit;
 
+use Illuminate\Support\Arr;
+
 /**
  * The project's config/server-kit.php holds only what the project changes; the
  * standard (every setting) stays in the package's config/server-kit.php. So
@@ -91,7 +93,7 @@ final class ConfigFile
             }
         }
         foreach (self::NEEDS_VALUE as $path => [$check, $standard]) {
-            $value = \Illuminate\Support\Arr::get($project, $path, $standard);
+            $value = Arr::get($project, $path, $standard);
             if ($value === null || $value === '' || (is_numeric($value) && $value < 1)) {
                 $found[] = "{$path}: can't switch the check off any more, so {$standard} is used: when it may fail on a server, say why with composer server excuse --check={$check}";
             }

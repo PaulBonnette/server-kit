@@ -15,11 +15,20 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class LeakedSecrets extends Check
 {
-    public function name(): string { return 'leaked-secrets'; }
+    public function name(): string
+    {
+        return 'leaked-secrets';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
-    public function group(): string { return 'website'; }
+    public function group(): string
+    {
+        return 'website';
+    }
 
     public function applies(Server $server): bool
     {
@@ -28,7 +37,7 @@ class LeakedSecrets extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Delete the file where it is named, and change every password and key in it";
+        return 'Delete the file where it is named, and change every password and key in it';
     }
 
     /** @return array<string, Check> */

@@ -4,6 +4,8 @@ namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
+use PaulBonnette\ServerKit\Health\Checks\Services;
+use PaulBonnette\ServerKit\Project;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Ssh\Ssh;
@@ -39,7 +41,7 @@ class InfoCommand extends Command
 
         $ok = true;
         foreach ($servers as $server) {
-            \PaulBonnette\ServerKit\Project::use($server);
+            Project::use($server);
             $ok = $this->show($server, $ssh, $this->repository()) && $ok;
         }
 
@@ -142,7 +144,7 @@ class InfoCommand extends Command
 
     private function repository(): ?GitRemote
     {
-        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], \PaulBonnette\ServerKit\Project::path());
+        $git = new Process(['git', 'config', '--get', 'remote.origin.url'], Project::path());
         $git->run();
 
         return $git->isSuccessful() ? GitRemote::parse($git->getOutput()) : null;
@@ -150,7 +152,7 @@ class InfoCommand extends Command
 
     private function originCommit(string $branch): ?string
     {
-        $git = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$branch}"], \PaulBonnette\ServerKit\Project::path(), ['GIT_TERMINAL_PROMPT' => '0'], null, 30);
+        $git = new Process(['git', 'ls-remote', '--heads', 'origin', "refs/heads/{$branch}"], Project::path(), ['GIT_TERMINAL_PROMPT' => '0'], null, 30);
         $git->run();
 
         return preg_match('/^([0-9a-f]{40})\s/', $git->getOutput(), $m) ? $m[1] : null;
@@ -159,7 +161,7 @@ class InfoCommand extends Command
     /** "3 commits behind", or just "differs" when this computer doesn't have both commits. */
     private function behind(string $here, string $origin): string
     {
-        $git = new Process(['git', 'rev-list', '--count', "{$here}..{$origin}"], \PaulBonnette\ServerKit\Project::path());
+        $git = new Process(['git', 'rev-list', '--count', "{$here}..{$origin}"], Project::path());
         $git->run();
         $count = trim($git->getOutput());
 
@@ -205,7 +207,7 @@ class InfoCommand extends Command
     {
         $path = escapeshellarg((string) $server->path);
         $folder = escapeshellarg(trim((string) ($server->setting('app.assets.folder') ?? 'public/build'), '/'));
-        $services = implode(' ', array_map('escapeshellarg', \PaulBonnette\ServerKit\Health\Checks\Services::units($server)));
+        $services = implode(' ', array_map('escapeshellarg', Services::units($server)));
 
         return <<<SH
         asroot() { if [ "\$(id -u)" = 0 ]; then "\$@"; else sudo -n "\$@" 2>/dev/null; fi; }

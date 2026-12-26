@@ -8,6 +8,8 @@ use PaulBonnette\ServerKit\Health\Checks;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Setup\LoginAlerts;
+use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
@@ -67,7 +69,7 @@ class LoginAlertsTest extends TestCase
         $install = LoginAlerts::install($server, 'topic');
         $this->assertStringContainsString('session optional pam_exec.so quiet', $install);
         $this->assertStringContainsString("ALWAYS='\\''root admin'\\''", $install);
-        $this->assertStringContainsString("QUIET=600", $install);
+        $this->assertStringContainsString('QUIET=600', $install);
         $this->assertStringContainsString("first='  '", $install);
         $this->assertStringContainsString("first=' admin '", LoginAlerts::install($this->server([], ['security.login_alerts' => ['admin' => 'first-time']]), 'topic'));
     }
@@ -156,7 +158,7 @@ class LoginAlertsTest extends TestCase
         $this->assertSame('root logs in, admin logs in, an SSH login fails', LoginAlerts::describe($this->server()));
 
         $jail = LoginAlerts::jail();
-        foreach (["[server-kit-failed-login]\n", "filter = sshd\n", "maxretry = 1\n", "bantime = 1h\n", "action = server-kit-ntfy", '_COMM=sshd-session'] as $line) {
+        foreach (["[server-kit-failed-login]\n", "filter = sshd\n", "maxretry = 1\n", "bantime = 1h\n", 'action = server-kit-ntfy', '_COMM=sshd-session'] as $line) {
             $this->assertStringContainsString($line, $jail);
         }
         $action = LoginAlerts::action();
@@ -178,7 +180,7 @@ class LoginAlertsTest extends TestCase
         $this->assertStringContainsString('if [ $changed = no ] && [ yes = no ]; then', LoginAlerts::install($this->server(), 'topic'), 'composer server alerts always tests');
 
         foreach ([$quiet, LoginAlerts::install($this->server(), 'topic')] as $script) {
-            $check = new \Symfony\Component\Process\Process(['bash', '-n']);
+            $check = new Process(['bash', '-n']);
             $check->setInput($script);
             $check->run();
             $this->assertTrue($check->isSuccessful(), $check->getErrorOutput());
@@ -292,11 +294,11 @@ class LoginAlertsTest extends TestCase
 
     public function test_your_own_addresses_are_never_banned(): void
     {
-        $base = \PaulBonnette\ServerKit\Setup\Provision::base(false, ['198.51.100.7', '203.0.113.0/24', '2001:db8::/32', "x'; rm -rf /"]);
+        $base = Provision::base(false, ['198.51.100.7', '203.0.113.0/24', '2001:db8::/32', "x'; rm -rf /"]);
         $this->assertStringContainsString("[sshd]\nenabled = true\nbackend = systemd\n", $base);
         $this->assertStringContainsString("ignoreip = 127.0.0.1/8 ::1 198.51.100.7 203.0.113.0/24 2001:db8::/32\n", $base);
         $this->assertStringNotContainsString('rm -rf', $base);
-        $this->assertStringContainsString("ignoreip = 127.0.0.1/8 ::1\n", \PaulBonnette\ServerKit\Setup\Provision::base());
+        $this->assertStringContainsString("ignoreip = 127.0.0.1/8 ::1\n", Provision::base());
         $this->assertStringNotContainsString('ignoreip', LoginAlerts::jail(), 'failed-login alerts still fire for your addresses');
     }
 
@@ -359,7 +361,7 @@ class LoginAlertsTest extends TestCase
     public function test_alerts_test_needs_no_terminal_and_says_when_nothing_is_installed(): void
     {
         $this->app['config']->set('server-kit.servers', ['web' => ['host' => 'localhost', 'user' => 'admin']]);
-        $this->app->bind(\PaulBonnette\ServerKit\Ssh\Ssh::class, fn () => new \PaulBonnette\ServerKit\Ssh\Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
+        $this->app->bind(Ssh::class, fn () => new Ssh(['BatchMode' => 'yes'], __DIR__.'/../Fixtures/fake-ssh'));
 
         // This computer has no alerts installed: the test says so (sudo may refuse first).
         $this->artisan('server:alerts', ['--test' => true, '--no-interaction' => true])

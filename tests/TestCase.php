@@ -3,10 +3,10 @@
 namespace PaulBonnette\ServerKit\Tests;
 
 use Orchestra\Testbench\TestCase as Orchestra;
+use PaulBonnette\ServerKit\ServerKitServiceProvider;
 use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
-use PaulBonnette\ServerKit\ServerKitServiceProvider;
 
 abstract class TestCase extends Orchestra
 {

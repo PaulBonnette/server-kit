@@ -10,9 +10,15 @@ use PaulBonnette\ServerKit\Servers\Server;
 /** The packages SERVER_KIT_n_APT_INSTALL names are installed (a Laravel server or a Python one). */
 class AptPackages extends Check
 {
-    public function name(): string { return 'apt-packages'; }
+    public function name(): string
+    {
+        return 'apt-packages';
+    }
 
-    public function category(): string { return 'software'; }
+    public function category(): string
+    {
+        return 'software';
+    }
 
     /** @return list<string> */
     public static function wanted(Server $server): array

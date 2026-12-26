@@ -25,9 +25,15 @@ class Python extends Check
     sys.exit(1 if bad else 0)
     PY;
 
-    public function name(): string { return 'python'; }
+    public function name(): string
+    {
+        return 'python';
+    }
 
-    public function category(): string { return 'software'; }
+    public function category(): string
+    {
+        return 'software';
+    }
 
     public function advice(Server $server): ?string
     {

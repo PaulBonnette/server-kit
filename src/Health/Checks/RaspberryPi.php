@@ -18,13 +18,19 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class RaspberryPi extends Check
 {
-    public function name(): string { return 'pi'; }
+    public function name(): string
+    {
+        return 'pi';
+    }
 
-    public function category(): string { return 'system'; }
+    public function category(): string
+    {
+        return 'system';
+    }
 
     public function advice(Server $server): ?string
     {
-        return "Check the power supply, cable, cooling and SD card: the message above says which";
+        return 'Check the power supply, cable, cooling and SD card: the message above says which';
     }
 
     public function command(Server $server): ?string

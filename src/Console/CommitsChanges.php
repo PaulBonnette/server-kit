@@ -2,9 +2,12 @@
 
 namespace PaulBonnette\ServerKit\Console;
 
+use PaulBonnette\ServerKit\Deploy\CheckTimings;
+use PaulBonnette\ServerKit\Deploy\PrePushHook;
 use PaulBonnette\ServerKit\Deploy\PushGuard;
 use PaulBonnette\ServerKit\Project;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 /**
@@ -123,14 +126,14 @@ trait CommitsChanges
         // The push runs the pre-push check first (PHPStan, Pint, the tests): that can take minutes, so say so, show its
         // output as it comes (on a terminal it is the same live line the check shows, with the time so far), and
         // remember how long the push took for next time.
-        $timings = new \PaulBonnette\ServerKit\Deploy\CheckTimings();
+        $timings = new CheckTimings;
         $project = Project::path();
-        $hookOn = (new \PaulBonnette\ServerKit\Deploy\PrePushHook($project))->state() === \PaulBonnette\ServerKit\Deploy\PrePushHook::INSTALLED;
+        $hookOn = (new PrePushHook($project))->state() === PrePushHook::INSTALLED;
         $usually = $timings->estimate($project, 'git push');
         $this->newLine();
         $this->line("<options=bold>▸ Pushing to origin/{$branch}</>");
         $this->line('  <fg=gray>…</> '.($hookOn ? 'the pre-push check runs first (PHPStan, Pint, the tests), its output follows' : 'sending your commits')
-            .($usually !== null ? '. This usually takes '.\PaulBonnette\ServerKit\Deploy\CheckTimings::say($usually) : ''));
+            .($usually !== null ? '. This usually takes '.CheckTimings::say($usually) : ''));
         $tty = Process::isTtySupported() && $this->output->isDecorated() && function_exists('stream_isatty') && @stream_isatty(STDOUT);
         $before = $git(['rev-parse', '--short', "origin/{$branch}"]);
         $range = $before->isSuccessful() ? trim($before->getOutput()) : '';
@@ -141,8 +144,8 @@ trait CommitsChanges
         $began = microtime(true);
         try {
             $push->run($tty ? null : fn ($type, $data) => $this->output->write($data, false, OutputInterface::OUTPUT_RAW));
-        } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
-            $this->components->error("The push took longer than 30 minutes and was stopped; your commit is kept on this computer. Run the checks on their own to see which is slow: composer server check");
+        } catch (ProcessTimedOutException) {
+            $this->components->error('The push took longer than 30 minutes and was stopped; your commit is kept on this computer. Run the checks on their own to see which is slow: composer server check');
 
             return false;
         }

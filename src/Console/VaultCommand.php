@@ -3,9 +3,12 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
-use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
+use PaulBonnette\ServerKit\Servers\Dns;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Access;
+use PaulBonnette\ServerKit\Setup\Platform;
 use PaulBonnette\ServerKit\Setup\Vault;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 
@@ -66,7 +69,7 @@ class VaultCommand extends Command
         return $this->show($ssh, $server);
     }
 
-    private function show(Ssh $ssh, \PaulBonnette\ServerKit\Servers\Server $server): int
+    private function show(Ssh $ssh, Server $server): int
     {
         $out = $this->remote($ssh, $server, Vault::status(), quiet: true);
         $status = $out === null ? null : json_decode(trim($out), true);
@@ -96,10 +99,10 @@ class VaultCommand extends Command
         return self::SUCCESS;
     }
 
-    private function add(ServerRepository $servers, Ssh $ssh, \PaulBonnette\ServerKit\Servers\Server $vault, string $source): int
+    private function add(ServerRepository $servers, Ssh $ssh, Server $vault, string $source): int
     {
         $pushing = $servers->all()[$source] ?? null;   // null: a source that isn't in this .env
-        if ($pushing !== null && ($platform = \PaulBonnette\ServerKit\Setup\Platform::declared($vault)) !== null && $platform === \PaulBonnette\ServerKit\Setup\Platform::declared($pushing)) {
+        if ($pushing !== null && ($platform = Platform::declared($vault)) !== null && $platform === Platform::declared($pushing)) {
             $this->components->error("{$source} and the vault {$vault->name} are both on {$platform}: one outage or one lost account would take the backups with the server. Put the vault on another hosting platform, then try again. (If a PROVIDER line in .env is wrong, correct it.)");
 
             return self::FAILURE;
@@ -123,7 +126,7 @@ class VaultCommand extends Command
 
                 return self::FAILURE;
             }
-            $found = \PaulBonnette\ServerKit\Firewall\FirewallPolicy::validAddress($pushing->host) ? [$pushing->host] : (\PaulBonnette\ServerKit\Servers\Dns::resolve($pushing->host) ?? []);
+            $found = FirewallPolicy::validAddress($pushing->host) ? [$pushing->host] : (Dns::resolve($pushing->host) ?? []);
             $address = $found[0] ?? '';
         }
         $out = $this->remote($ssh, $vault, Vault::addClient($source, $key, $address !== '' ? $address : null));

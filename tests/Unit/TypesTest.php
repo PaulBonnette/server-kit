@@ -5,7 +5,11 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 use Illuminate\Support\Facades\Artisan;
 use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\Health\Check;
+use PaulBonnette\ServerKit\Health\Checks\Services;
 use PaulBonnette\ServerKit\Health\HealthRunner;
+use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
@@ -185,15 +189,24 @@ class TypesTest extends TestCase
 /** A project's own check, for 'checks' => ['add' => [...]]. */
 final class ProjectCheck extends Check
 {
-    public function name(): string { return 'project-check'; }
-
-    public function category(): string { return 'app'; }
-
-    public function command(\PaulBonnette\ServerKit\Servers\Server $server): ?string { return null; }
-
-    public function evaluate(\PaulBonnette\ServerKit\Servers\Server $server, ?\PaulBonnette\ServerKit\Health\Output $output): \PaulBonnette\ServerKit\Health\Result
+    public function name(): string
     {
-        return \PaulBonnette\ServerKit\Health\Result::ok('fine');
+        return 'project-check';
+    }
+
+    public function category(): string
+    {
+        return 'app';
+    }
+
+    public function command(Server $server): ?string
+    {
+        return null;
+    }
+
+    public function evaluate(Server $server, ?Output $output): Result
+    {
+        return Result::ok('fine');
     }
 
     public function test_pi_python_opens_nothing_but_ssh_and_pi_python_http_adds_port_80_for_the_local_network(): void
@@ -211,7 +224,7 @@ final class ProjectCheck extends Check
         $this->assertContains('192.168.0.0/16', (array) $rule['from']);
 
         // "http" opens a port: it is no systemd unit, so health doesn't look for one
-        $this->assertSame(['ssh', 'cron'], \PaulBonnette\ServerKit\Health\Checks\Services::units($http));
+        $this->assertSame(['ssh', 'cron'], Services::units($http));
         $this->assertSame('http', $http->setting('standards.services')[1]);
     }
 }

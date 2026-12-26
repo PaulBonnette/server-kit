@@ -2,12 +2,15 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Health\Checks\Caddy;
 use PaulBonnette\ServerKit\Health\Checks\DnsToken;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Dns;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Process\Process;
@@ -23,7 +26,7 @@ class DnsChallengeTest extends TestCase
         parent::tearDown();
     }
 
-    private function cloudflare(array $entry = []): \PaulBonnette\ServerKit\Servers\Server
+    private function cloudflare(array $entry = []): Server
     {
         return $this->server($entry + ['url' => 'https://app.example.com', 'source' => 'git@github.com:you/app.git', 'dns' => 'cloudflare', 'dns_token' => self::TOKEN]);
     }
@@ -62,7 +65,7 @@ class DnsChallengeTest extends TestCase
             'blog' => ['host' => '203.0.113.9', 'user' => 'deploy', 'url' => 'https://b.example.org', 'source' => 'git@github.com:you/b.git', 'dns' => 'cloudflare', 'dns_token' => strrev(self::TOKEN)]];
         $base = require __DIR__.'/../../config/server-kit.php';
         $base['servers'] = $other;
-        $all = (new \PaulBonnette\ServerKit\Servers\ServerRepository($base))->all();
+        $all = (new ServerRepository($base))->all();
         $this->assertStringContainsString('different DNS tokens', Provision::hostProblem($all['web'], $all));
     }
 
@@ -166,11 +169,11 @@ class DnsChallengeTest extends TestCase
     {
         $line = fn (string $error) => json_encode(['msg' => 'could not get certificate', 'error' => $error, 'ts' => 1000]);
 
-        [$state, $why] = \PaulBonnette\ServerKit\Deploy\SiteCheck::certificate([$line('adding DNS record: Authentication error (10000)')]);
+        [$state, $why] = SiteCheck::certificate([$line('adding DNS record: Authentication error (10000)')]);
         $this->assertSame('failed', $state);
         $this->assertStringContainsString('refused the token', $why);
 
-        [, $why] = \PaulBonnette\ServerKit\Deploy\SiteCheck::certificate([$line('DNS problem: NXDOMAIN looking up TXT for _acme-challenge.app.example.com')]);
+        [, $why] = SiteCheck::certificate([$line('DNS problem: NXDOMAIN looking up TXT for _acme-challenge.app.example.com')]);
         $this->assertStringContainsString('challenge record', $why);
     }
 }

@@ -15,9 +15,15 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class RestoreTest extends Check
 {
-    public function name(): string { return 'restore-test'; }
+    public function name(): string
+    {
+        return 'restore-test';
+    }
 
-    public function category(): string { return 'backup'; }
+    public function category(): string
+    {
+        return 'backup';
+    }
 
     public function applies(Server $server): bool
     {

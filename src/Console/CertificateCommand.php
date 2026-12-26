@@ -22,7 +22,7 @@ class CertificateCommand extends Command
         {server-name? : Shortcut for --server}
         {--server= : Server name}';
 
-    protected $description = "Get or renew the https certificate of a server that uses manual DNS (you add one TXT record)";
+    protected $description = 'Get or renew the https certificate of a server that uses manual DNS (you add one TXT record)';
 
     /** @var (callable(string): ?list<string>)|null  replaces the TXT lookup (tests) */
     public static $txt = null;
@@ -51,7 +51,7 @@ class CertificateCommand extends Command
         $pairs = self::pairs($out);
         if (! isset($pairs['record'])) {
             $log = array_map(fn ($l) => substr($l, 4), preg_grep('/^log=/', preg_split('/\R/', $out) ?: []) ?: []);
-            $this->line("  <fg=yellow>!</> No TXT record was needed: ".(implode(' | ', $log) ?: 'Let\'s Encrypt had nothing to ask.'));
+            $this->line('  <fg=yellow>!</> No TXT record was needed: '.(implode(' | ', $log) ?: 'Let\'s Encrypt had nothing to ask.'));
             $this->line("  If the certificate is still valid that is fine. To check: composer server health {$server->name}");
 
             return self::SUCCESS;

@@ -10,9 +10,15 @@ use PaulBonnette\ServerKit\Servers\Server;
 /** Something runs `artisan schedule:run` (cron or systemd) or `schedule:work` is running. */
 class Scheduler extends Check
 {
-    public function name(): string { return 'scheduler'; }
+    public function name(): string
+    {
+        return 'scheduler';
+    }
 
-    public function category(): string { return 'laravel'; }
+    public function category(): string
+    {
+        return 'laravel';
+    }
 
     public function advice(Server $server): ?string
     {

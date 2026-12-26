@@ -104,11 +104,11 @@ class UserCommand extends Command
         $this->line("Logged in as <options=bold>{$user}</>. This will:");
         $this->line("  1. create user <options=bold>{$name}</> (no password, key login only), or fix it if it exists");
         $this->line("  2. give {$name} passwordless sudo (/etc/sudoers.d/90-server-kit-{$name}, checked with visudo)");
-        $this->line("  3. install the SSH key(s) you log in with now".($key ? ' plus '.$this->option('key') : '')." for {$name}");
+        $this->line('  3. install the SSH key(s) you log in with now'.($key ? ' plus '.$this->option('key') : '')." for {$name}");
         $this->line("  4. test a brand-new login as {$name}, including sudo");
         if (! $this->option('no-lockdown')) {
             $this->line('  5. only if that works: SSH becomes key-only and root can no longer log in');
-            $this->line('     ('.UserSetup::SSHD_FILE.", checked with sshd -t; undone automatically if the next login fails)");
+            $this->line('     ('.UserSetup::SSHD_FILE.', checked with sshd -t; undone automatically if the next login fails)');
             if ($retire) {
                 $this->line("  6. {$user} is the Raspberry Pi's first login: its password is locked, its sudo is taken away and SSH refuses it");
                 $this->line("     (the account stays, so a program can still run as {$user})");
@@ -144,7 +144,7 @@ class UserCommand extends Command
         }
         if (($pairs['sudo'] ?? '') === 'none') {
             $this->components->error("{$pairs['user']} is not root and can't use sudo without a password, so it can't set anything up.");
-            $this->line("  Connect as a user that can (e.g. set SERVER_KIT_n_USER=root for this run), or add a sudoers rule by hand.");
+            $this->line('  Connect as a user that can (e.g. set SERVER_KIT_n_USER=root for this run), or add a sudoers rule by hand.');
 
             return self::FAILURE;
         }
@@ -283,14 +283,14 @@ class UserCommand extends Command
         if ($this->option('yes') || $this->confirm("Update .env so {$server->name} connects as {$name} from now on?", true)) {
             // Every entry for this machine, so they keep agreeing (setup refuses entries that disagree about who logs in).
             $names = [$server->name];
-            foreach (app(\PaulBonnette\ServerKit\Servers\ServerRepository::class)->all() as $other) {
+            foreach (app(ServerRepository::class)->all() as $other) {
                 if ($other->name !== $server->name && $other->host === $server->host && $other->port === $server->port && $other->user === $server->user) {
                     $names[] = $other->name;
                 }
             }
             // Each entry is in its own folder's .env (SERVER_KIT_PROJECTS), or here.
             $files = [$env => $updated];
-            foreach (app(\PaulBonnette\ServerKit\Servers\ServerRepository::class)->all() as $other) {
+            foreach (app(ServerRepository::class)->all() as $other) {
                 if (in_array($other->name, $names, true)) {
                     $file = EnvFile::pathFor($this->laravel, $other);
                     $text = $files[$file] ?? (is_readable($file) ? (string) file_get_contents($file) : '');

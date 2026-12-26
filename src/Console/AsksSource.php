@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Console;
 
 use PaulBonnette\ServerKit\Deploy\GitRemote;
 use PaulBonnette\ServerKit\Deploy\Source;
+use PaulBonnette\ServerKit\Project;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use Symfony\Component\Process\Process;
@@ -52,8 +53,8 @@ trait AsksSource
      */
     protected function askSource(Server $server): ?string
     {
-        \PaulBonnette\ServerKit\Project::use($server);
-        $origin = new Process(['git', 'config', '--get', 'remote.origin.url'], \PaulBonnette\ServerKit\Project::path());
+        Project::use($server);
+        $origin = new Process(['git', 'config', '--get', 'remote.origin.url'], Project::path());
         $origin->run();
         $default = $server->app === 'laravel' && $origin->isSuccessful() && GitRemote::parse($origin->getOutput()) !== null ? trim($origin->getOutput()) : null;
 

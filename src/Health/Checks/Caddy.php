@@ -22,9 +22,15 @@ class Caddy extends Check
     /** Caddy's home: certificates are under it, wherever XDG_DATA_HOME puts them. */
     private const HOME = '/var/lib/caddy';
 
-    public function name(): string { return 'caddy'; }
+    public function name(): string
+    {
+        return 'caddy';
+    }
 
-    public function category(): string { return 'web'; }
+    public function category(): string
+    {
+        return 'web';
+    }
 
     public function applies(Server $server): bool
     {
@@ -164,7 +170,7 @@ class Caddy extends Check
             ? " {$errors} failed attempt".($errors === 1 ? '' : 's').' to get or renew it in the last 24h'.($lastError !== '' ? ": {$lastError}" : '')
             : '';
         $why = $provider !== null
-            ? "The certificate is made through ".Provision::DNS_PROVIDERS[$provider]['name']."'s DNS: its token must be valid and allowed to edit {$name}'s zone (see the dns-token check)\nWhy: composer server run -- sudo journalctl -u caddy -n 30"
+            ? 'The certificate is made through '.Provision::DNS_PROVIDERS[$provider]['name']."'s DNS: its token must be valid and allowed to edit {$name}'s zone (see the dns-token check)\nWhy: composer server run -- sudo journalctl -u caddy -n 30"
             : "Let's Encrypt must reach this server on port 443 directly, and {$name} must point here.";
 
         if ($expires === 0) {

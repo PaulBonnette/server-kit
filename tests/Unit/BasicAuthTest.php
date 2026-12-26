@@ -4,7 +4,10 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Health\Checks\BasicAuthCheck;
+use PaulBonnette\ServerKit\Health\Checks\HttpOk;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\Links\Crawler;
+use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\BasicAuth;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Tests\TestCase;
@@ -12,12 +15,12 @@ use Symfony\Component\Process\Process;
 
 class BasicAuthTest extends TestCase
 {
-    private function site(array $entry = [], array $config = []): \PaulBonnette\ServerKit\Servers\Server
+    private function site(array $entry = [], array $config = []): Server
     {
         return $this->server($entry + ['url' => 'staging.example.com', 'source' => 'git@github.com:you/shop.git', 'basic_auth' => 'friend:correct-horse-battery'], $config);
     }
 
-    private function nginx(array $entry = [], array $config = []): \PaulBonnette\ServerKit\Servers\Server
+    private function nginx(array $entry = [], array $config = []): Server
     {
         return $this->site($entry + ['type' => 'laravel-nginx', 'dns' => 'cloudflare', 'dns_token' => str_repeat('a', 40)], $config);
     }
@@ -121,8 +124,12 @@ class BasicAuthTest extends TestCase
         $this->assertFalse($check->applies($this->site(['basic_auth' => null])));
 
         $codes = [0, 0];
-        Http::fake(['*' => function ($r) use (&$codes) { return Http::response('', $r->hasHeader('Authorization') ? $codes[1] : $codes[0]); }]);
-        $answer = function (int $without, int $with) use (&$codes) { $codes = [$without, $with]; };
+        Http::fake(['*' => function ($r) use (&$codes) {
+            return Http::response('', $r->hasHeader('Authorization') ? $codes[1] : $codes[0]);
+        }]);
+        $answer = function (int $without, int $with) use (&$codes) {
+            $codes = [$without, $with];
+        };
 
         $answer(401, 200);
         $this->assertSame(Status::Ok, $check->evaluate($server, null)->status);
@@ -143,13 +150,13 @@ class BasicAuthTest extends TestCase
     {
         Http::fake(['*' => fn ($r) => Http::response('', $r->hasHeader('Authorization') ? 200 : 401)]);
         $server = $this->site([], ['app.http_path' => '/up']);
-        $this->assertSame(Status::Ok, (new \PaulBonnette\ServerKit\Health\Checks\HttpOk)->evaluate($server, null)->status);
+        $this->assertSame(Status::Ok, (new HttpOk)->evaluate($server, null)->status);
     }
 
     public function test_links_sends_the_password_to_the_site_and_nowhere_else(): void
     {
         Http::fake(['*' => Http::response('<a href="https://other.example.org/x">x</a>', 200, ['Content-Type' => 'text/html'])]);
-        (new \PaulBonnette\ServerKit\Links\Crawler('https://staging.example.com', true, 3, auth: ['friend', 'correct-horse-battery']))->crawl();
+        (new Crawler('https://staging.example.com', true, 3, auth: ['friend', 'correct-horse-battery']))->crawl();
         Http::assertSent(fn ($r) => str_contains($r->url(), 'staging.example.com') && $r->hasHeader('Authorization'));
         Http::assertSent(fn ($r) => str_contains($r->url(), 'other.example.org') && ! $r->hasHeader('Authorization'));
     }

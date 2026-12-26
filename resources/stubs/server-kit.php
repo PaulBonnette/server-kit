@@ -84,7 +84,6 @@ return [
     // PHP on the server: the minimum version, and extra packages (database drivers).
     // 'standards' => ['php' => ['version' => '8.4'], 'php_packages' => ['php-sqlite3']],
 
-
     // Offsite copies of the backups (composer server backups sets them up): true = required,
     // 'host' = your host's own backups are the copy. A restore must be tested every
     // SERVER_KIT_RESTORE_TEST_DAYS days (.env; default 30).

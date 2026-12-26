@@ -47,7 +47,7 @@ final class HintLine
             $command = trim($p[1]);
             $comment = $p[2];
         }
-        $before = rtrim((string) preg_replace("~(^|(?<=[.;])\s+)run$~i", "", $before), ". ");   // "Run:" says nothing the arrow doesn't
+        $before = rtrim((string) preg_replace("~(^|(?<=[.;])\s+)run$~i", '', $before), '. ');   // "Run:" says nothing the arrow doesn't
         // Lower case, but not for a name: PHP-FPM.
         $before = preg_match('/^\p{Lu}\p{Ll}/u', $before) === 1 ? mb_strtolower(mb_substr($before, 0, 1)).mb_substr($before, 1) : $before;
         $label = preg_match('/^(why|see)\b/i', $before) === 1 || str_contains($command, ' run ') && preg_match('/\b(journalctl|tail|cat|ls|grep)\b/', $command) === 1 ? 'Why' : 'Fix';

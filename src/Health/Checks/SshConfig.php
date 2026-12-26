@@ -18,9 +18,15 @@ class SshConfig extends Check
         'permitrootlogin', 'pubkeyauthentication',
     ];
 
-    public function name(): string { return 'ssh'; }
+    public function name(): string
+    {
+        return 'ssh';
+    }
 
-    public function category(): string { return 'security'; }
+    public function category(): string
+    {
+        return 'security';
+    }
 
     public function advice(Server $server): ?string
     {

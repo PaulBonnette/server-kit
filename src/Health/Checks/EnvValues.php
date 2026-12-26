@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Health\Checks;
 
 use Dotenv\Dotenv;
+use Dotenv\Exception\InvalidFileException;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
@@ -17,9 +18,15 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 class EnvValues extends Check
 {
-    public function name(): string { return 'env'; }
+    public function name(): string
+    {
+        return 'env';
+    }
 
-    public function category(): string { return 'python'; }
+    public function category(): string
+    {
+        return 'python';
+    }
 
     public function applies(Server $server): bool
     {
@@ -55,7 +62,7 @@ class EnvValues extends Check
         }
         try {
             $here = Dotenv::parse((string) file_get_contents($file));
-        } catch (\Dotenv\Exception\InvalidFileException $e) {
+        } catch (InvalidFileException $e) {
             return Result::warn("can't read {$file}: {$e->getMessage()}")->withHint("Fix that line in {$file}");
         }
 

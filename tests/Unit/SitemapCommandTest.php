@@ -2,12 +2,16 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Illuminate\Console\Command;
+use Illuminate\Console\OutputStyle;
 use Illuminate\Contracts\Console\Kernel;
 use PaulBonnette\ServerKit\Console\DeployCommand;
 use PaulBonnette\ServerKit\Console\SitemapCommand;
 use PaulBonnette\ServerKit\Links\SitemapSetup;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Process\Process;
 
 /** server:sitemap: what it adds to a project, and how it makes the sitemap on the server. */
@@ -64,7 +68,7 @@ class SitemapCommandTest extends TestCase
         $this->artisan('server:sitemap', ['server-name' => 'web', '--yes' => true])
             ->expectsOutputToContain('composer server deploy web --commit-and-push')->assertSuccessful();
         $this->assertSame("require spatie/laravel-sitemap:^8.0 --no-interaction\n", $this->text('composer.log'));
-        $this->assertStringContainsString("sitemap:generate", $this->text(SitemapSetup::COMMAND));
+        $this->assertStringContainsString('sitemap:generate', $this->text(SitemapSetup::COMMAND));
         $console = $this->text('routes/console.php');
         $this->assertStringContainsString("use Illuminate\\Support\\Facades\\Artisan;\nuse Illuminate\\Support\\Facades\\Schedule;\n\nArtisan::command('inspire'", $console);
         $this->assertStringEndsWith("Schedule::command('sitemap:generate')->dailyAt('03:00');\n", $console);
@@ -178,10 +182,10 @@ class SitemapCommandTest extends TestCase
     public function test_deploy_only_warns_when_the_sitemap_cannot_be_made(): void
     {
         $server = $this->server(['url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git']);
-        $out = new \Symfony\Component\Console\Output\BufferedOutput;
+        $out = new BufferedOutput;
         $deploy = $this->app->make(DeployCommand::class);
         $deploy->setLaravel($this->app);
-        $deploy->setOutput(new \Illuminate\Console\OutputStyle(new \Symfony\Component\Console\Input\ArrayInput([]), $out));
+        $deploy->setOutput(new OutputStyle(new ArrayInput([]), $out));
         $first = new \ReflectionMethod(DeployCommand::class, 'firstSitemap');
         $this->ssh('echo "made=No pages found"');
         $first->invoke($deploy, $this->app->make(Ssh::class), $server);
@@ -217,7 +221,7 @@ class SitemapCommandTest extends TestCase
 }
 
 /** Stands in for a deploy: what it was asked, and what it answers [exit code, whether it made the sitemap]. */
-class SitemapDeploy extends \Illuminate\Console\Command
+class SitemapDeploy extends Command
 {
     public static array $calls = [];
 

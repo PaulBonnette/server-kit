@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Dotenv\Dotenv;
 use PaulBonnette\ServerKit\Console\EnvFile;
 use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Setup\Reach;
@@ -48,7 +49,7 @@ class ReachTest extends TestCase
         $env = EnvFile::setServerValue($env, 'other', 'DNS', 'cloudflare');
         $env = EnvFile::setServerValue((string) $env, 'other', 'DNS_TOKEN', str_repeat('a', 40));
 
-        $values = \Dotenv\Dotenv::parse((string) $env);
+        $values = Dotenv::parse((string) $env);
         $this->assertSame('cloudflare', $values['SERVER_KIT_2_DNS']);
         $this->assertSame(str_repeat('a', 40), $values['SERVER_KIT_2_DNS_TOKEN']);
         $this->assertArrayNotHasKey('SERVER_KIT_1_DNS', $values, 'only the server asked about');

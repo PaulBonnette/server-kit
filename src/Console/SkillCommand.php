@@ -21,8 +21,8 @@ class SkillCommand extends Command
     /** Commands each level may run (everything below it, too). */
     private const OBSERVER = [
         'list' => 'the servers this project knows (add --ping to see which answer)',
-        'info NAME' => "what a server is: site, code and commit, services, firewall",
-        'health [NAME…] [--warn] [--list] [--security] [--details] [--json]' => "every check on a server, in groups from the machine up to the website",
+        'info NAME' => 'what a server is: site, code and commit, services, firewall',
+        'health [NAME…] [--warn] [--list] [--security] [--details] [--json]' => 'every check on a server, in groups from the machine up to the website',
         'audit [NAME…]' => 'only the security checks',
         'access' => 'tests a fresh login to each server (changes nothing)',
         'links NAME' => 'visits the site and reports broken links',
@@ -34,7 +34,7 @@ class SkillCommand extends Command
 
     private const DEBUGGER = [
         'run NAME -- COMMAND' => 'one shell command on a server: ONLY read-only ones (see the rules below)',
-        'check' => "PHPStan, Pint and the tests of this project, on this computer",
+        'check' => 'PHPStan, Pint and the tests of this project, on this computer',
         'branch' => 'which branch deploy puts on each server (with no argument it only shows it)',
     ];
 
@@ -43,7 +43,7 @@ class SkillCommand extends Command
         'rollback NAME [--list] [--to=COMMIT]' => 'puts the code back at an earlier deploy; migrations are not undone',
         'setup NAME' => 'sets up or re-checks the server itself: packages, users, firewall, web server (asks first)',
         'edit NAME --option=value' => "changes a server's settings in .env (address, domain, type, software, DNS…)",
-        'excuse --server=NAME|all --check=CHECK --reason="…" [--as=warning] [--until=DATE]' => "excuses a check that may fail on a server, for a month unless --until says otherwise, in .env (the user must give the reason: never make one up; --as=normal ends it)",
+        'excuse --server=NAME|all --check=CHECK --reason="…" [--as=warning] [--until=DATE]' => 'excuses a check that may fail on a server, for a month unless --until says otherwise, in .env (the user must give the reason: never make one up; --as=normal ends it)',
         'sitemap NAME' => 'adds spatie/laravel-sitemap and its nightly job to the project (asks first), or makes the sitemap on the server now',
         'rename --old=NAME --new=NAME' => 'gives a server another name, on the server and in .env (asks first; the database and files stay)',
         'add' => 'adds a server to .env (asks for its address and type; ask the user for those)',

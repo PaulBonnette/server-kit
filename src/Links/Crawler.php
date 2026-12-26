@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Links;
 
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -47,7 +48,7 @@ final class Crawler
     }
 
     /** The password goes only to the site's own host. */
-    private function signed(\Illuminate\Http\Client\PendingRequest $request, string $url): \Illuminate\Http\Client\PendingRequest
+    private function signed(PendingRequest $request, string $url): PendingRequest
     {
         if ($this->auth === null || strtolower((string) parse_url($url, PHP_URL_HOST)) !== $this->host) {
             return $request;

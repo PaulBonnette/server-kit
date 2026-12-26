@@ -4,13 +4,15 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use Dotenv\Dotenv;
 use Illuminate\Support\Facades\Artisan;
+use PaulBonnette\ServerKit\Console\EnvFile;
 use PaulBonnette\ServerKit\Health\Check;
+use PaulBonnette\ServerKit\Health\Checks\Missing;
 use PaulBonnette\ServerKit\Health\Excuse;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
-use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Tests\TestCase;
 
 /** An admin may lower a check's failure, but only with a reason, and health keeps showing it. */
@@ -23,7 +25,7 @@ class ExcuseTest extends TestCase
         parent::setUp();
         $this->dir = sys_get_temp_dir().'/sk-excuse-'.bin2hex(random_bytes(4));
         mkdir($this->dir);
-        file_put_contents("{$this->dir}/.env", "APP_NAME=x\n".\PaulBonnette\ServerKit\Console\EnvFile::NOTICE."\nSERVER_KIT_SSH_FROM=203.0.113.7\nSERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=admin\nSERVER_KIT_1_SOURCE=git@github.com:you/shop.git\n\nOTHER=1\n");
+        file_put_contents("{$this->dir}/.env", "APP_NAME=x\n".EnvFile::NOTICE."\nSERVER_KIT_SSH_FROM=203.0.113.7\nSERVER_KIT_1_ALIAS=web\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=admin\nSERVER_KIT_1_SOURCE=git@github.com:you/shop.git\n\nOTHER=1\n");
         $this->app->useEnvironmentPath($this->dir);
         config(['server-kit.check_lists.laravel' => [ExcuseFails::class, ExcuseWarns::class, ExcusePasses::class, ExcuseLeaks::class], 'server-kit.checks.add' => []]);
         $this->load();
@@ -44,7 +46,7 @@ class ExcuseTest extends TestCase
     /** @return array{0: int, 1: string} */
     private function run_(string $command, array $options = []): array
     {
-        $this->app->forgetInstance(\PaulBonnette\ServerKit\Servers\ServerRepository::class);
+        $this->app->forgetInstance(ServerRepository::class);
         $code = Artisan::call($command, $options + ['--no-interaction' => true]);
 
         return [$code, Artisan::output()];
@@ -125,7 +127,7 @@ class ExcuseTest extends TestCase
         // More than one server: which.
         file_put_contents("{$this->dir}/.env", "SERVER_KIT_2_ALIAS=shop\nSERVER_KIT_2_TYPE=laravel-caddy\nSERVER_KIT_2_HOST=203.0.113.10\nSERVER_KIT_2_USER=admin\nSERVER_KIT_2_SOURCE=git@github.com:you/shop.git\n", FILE_APPEND);
         $this->load();
-        $this->app->forgetInstance(\PaulBonnette\ServerKit\Servers\ServerRepository::class);
+        $this->app->forgetInstance(ServerRepository::class);
         $this->artisan('server:excuse', ['--check' => 'warns', '--reason' => 'why not'])
             ->expectsQuestion('Which server (web, shop, or all)', 'shop')->assertSuccessful();
         $this->assertStringContainsString('SERVER_KIT_2_EXCUSE_WARNS="why not"', (string) file_get_contents("{$this->dir}/.env"));
@@ -277,7 +279,7 @@ class ExcuseTest extends TestCase
     {
         foreach (glob(dirname(__DIR__, 2).'/src/Health/Checks/*.php') as $file) {
             $class = 'PaulBonnette\\ServerKit\\Health\\Checks\\'.basename($file, '.php');
-            if ($class !== \PaulBonnette\ServerKit\Health\Checks\Missing::class) {
+            if ($class !== Missing::class) {
                 $names[] = $this->app->make($class)->name();
             }
         }
@@ -300,57 +302,102 @@ class ExcuseTest extends TestCase
 
 abstract class ExcuseCheck extends Check
 {
-    public function category(): string { return 'web'; }
+    public function category(): string
+    {
+        return 'web';
+    }
 
-    public function command(Server $server): ?string { return null; }
+    public function command(Server $server): ?string
+    {
+        return null;
+    }
 }
 
 class ExcuseFails extends ExcuseCheck
 {
-    public function name(): string { return 'fails'; }
+    public function name(): string
+    {
+        return 'fails';
+    }
 
-    public function evaluate(Server $server, ?Output $output): Result { return Result::fail('it broke')->withHint('Run: composer server mend'); }
+    public function evaluate(Server $server, ?Output $output): Result
+    {
+        return Result::fail('it broke')->withHint('Run: composer server mend');
+    }
 }
 
 class ExcuseWarns extends ExcuseCheck
 {
-    public function name(): string { return 'warns'; }
+    public function name(): string
+    {
+        return 'warns';
+    }
 
-    public function evaluate(Server $server, ?Output $output): Result { return Result::warn('it creaks')->withHint('Oil it.'); }
+    public function evaluate(Server $server, ?Output $output): Result
+    {
+        return Result::warn('it creaks')->withHint('Oil it.');
+    }
 }
 
 class ExcusePasses extends ExcuseCheck
 {
-    public function name(): string { return 'passes-now2'; }
+    public function name(): string
+    {
+        return 'passes-now2';
+    }
 
-    public function evaluate(Server $server, ?Output $output): Result { return Result::ok('fine'); }
+    public function evaluate(Server $server, ?Output $output): Result
+    {
+        return Result::ok('fine');
+    }
 }
 
 class ExcuseLeaks extends ExcuseCheck
 {
-    public function name(): string { return 'leaked-secrets'; }
+    public function name(): string
+    {
+        return 'leaked-secrets';
+    }
 
-    public function evaluate(Server $server, ?Output $output): Result { return Result::fail('a leak'); }
+    public function evaluate(Server $server, ?Output $output): Result
+    {
+        return Result::fail('a leak');
+    }
 }
 
 class ExcuseTwin extends ExcusePasses
 {
-    public function name(): string { return 'fails'; }
+    public function name(): string
+    {
+        return 'fails';
+    }
 }
 
 class ExcuseNameless extends ExcusePasses
 {
-    public function name(): string { return ''; }
+    public function name(): string
+    {
+        return '';
+    }
 }
 
 class ExcuseUntil extends ExcusePasses
 {
-    public function name(): string { return 'open-until'; }
+    public function name(): string
+    {
+        return 'open-until';
+    }
 }
 
 class ExcuseAway extends ExcusePasses
 {
-    public function name(): string { return 'away'; }
+    public function name(): string
+    {
+        return 'away';
+    }
 
-    public function applies(Server $server): bool { return false; }
+    public function applies(Server $server): bool
+    {
+        return false;
+    }
 }

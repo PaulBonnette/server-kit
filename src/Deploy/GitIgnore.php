@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Health\Checks\PushHook;
 use PaulBonnette\ServerKit\Project;
 use PaulBonnette\ServerKit\Servers\Server;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 /**
@@ -272,7 +273,7 @@ final class GitIgnore
         $process = new Process(['git', ...$args], $this->dir, null, $input, 30);
         try {
             $process->run();
-        } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
+        } catch (ProcessTimedOutException) {
             // a huge history: what was read so far counts
         }
 
