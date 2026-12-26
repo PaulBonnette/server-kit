@@ -44,6 +44,7 @@ class SkillCommand extends Command
         'rollback NAME [--list] [--to=COMMIT]' => 'puts the code back at an earlier deploy; migrations are not undone',
         'setup NAME' => 'sets up or re-checks the server itself: packages, users, firewall, web server (asks first)',
         'edit NAME --option=value' => "changes a server's settings in .env (address, domain, type, software, DNS…)",
+        'rename OLD NEW' => 'gives a server another name, on the server and in .env (asks first; the database and files stay)',
         'add' => 'adds a server to .env (asks for its address and type; ask the user for those)',
         'env NAME' => "the app's .env on the server (opens an editor: ask the user to do this one)",
         'certificate NAME' => 'gets or renews the certificate of a manual-DNS server: shows the TXT record the user must add (ask the user to do this one)',
@@ -170,7 +171,7 @@ class SkillCommand extends Command
     /** Every server-kit command, by its short name. */
     private static function commandNames(): array
     {
-        return ['list', 'info', 'health', 'audit', 'access', 'links', 'probes', 'stats', 'config', 'run', 'check', 'branch', 'fix', 'deploy', 'rollback', 'setup', 'edit', 'add', 'env', 'cache', 'certificate', 'workers', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh'];
+        return ['list', 'info', 'health', 'audit', 'access', 'links', 'probes', 'stats', 'config', 'run', 'check', 'branch', 'fix', 'deploy', 'rollback', 'setup', 'edit', 'rename', 'add', 'env', 'cache', 'certificate', 'workers', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh'];
     }
 
     public static function text(string $tier): string

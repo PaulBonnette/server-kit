@@ -21,7 +21,7 @@ class EditCommand extends Command
     protected $signature = 'server:edit
         {server-name? : Shortcut for --server}
         {--server= : Server name}
-        {--alias= : New alias (lowercase letters and digits; also the database name)}
+        {--alias= : New alias (lowercase letters and digits), as composer server rename does}
         {--host= : IP address or domain}
         {--user= : Log in as}
         {--port= : SSH port}
@@ -129,13 +129,23 @@ class EditCommand extends Command
             return self::SUCCESS;
         }
 
+        // A name is also on the server: rename does both, and leaves .env alone when the server says no.
+        if (isset($new['alias'])) {
+            if ($this->call('server:rename', array_filter(['old' => $server->name, 'new' => $new['alias'], '--yes' => ! $this->input->isInteractive()])) !== self::SUCCESS) {
+                return self::FAILURE;
+            }
+            $server = $this->laravel->make(ServerRepository::class)->withoutUserCheck()->find($new['alias']);   // as .env has it now
+            $content = (string) file_get_contents($env);
+            unset($new['alias']);
+            if ($new === [] && ! $forget) {
+                return self::SUCCESS;
+            }
+        }
+
         $name = $server->name;
         foreach ($new as $field => $value) {
             $saved = $field === 'url' && $value !== '' ? "https://{$value}" : $value;   // as deploy saves it
             $content = EnvFile::setServerValue($content, $name, self::FIELDS[$field][0], $saved) ?? $content;
-            if ($field === 'alias') {
-                $name = $value;
-            }
         }
         if ($new !== [] && @file_put_contents($env, $content) === false) {
             $this->components->error("Couldn't write .env. Check it is writable: ls -l .env");
@@ -168,7 +178,7 @@ class EditCommand extends Command
         if (isset($new['dns']) || isset($new['dns-token'])) {
             $this->line("  Deploy to put it on the server: composer server deploy {$name}");
         }
-        if (isset($new['alias']) || isset($new['db-password'])) {
+        if (isset($new['db-password'])) {
             $this->line("<fg=yellow>!</> The database name ({$name}), user ({$name}_user) and password are used only when deploy makes the app's .env. If {$name} already has one, it keeps the old ones.");
         }
 
@@ -177,23 +187,11 @@ class EditCommand extends Command
             $this->forgetHostKey($server->host, $server->port);
         }
 
-        if (isset($new['alias'])) {
-            $this->renamed($server->name, $name);
-        }
         if ($mayNeedRoot) {
             $this->line("  Still logging in as {$server->user}. If the rebuilt server has only root: composer server edit {$name} --user=root");
         }
 
         return self::SUCCESS;
-    }
-
-    /** What else uses the old alias: scripts, and the server's hostname. */
-    private function renamed(string $old, string $new): void
-    {
-        $this->line("  Use --server={$new} from now on (scripts and notes that say --server={$old} need it too).");
-        if (config('server-kit.hostname', true) === true) {
-            $this->line("  The next setup renames the server's hostname to {$new} (the prompt shows it), unless it's reached by a .local name.");
-        }
     }
 
     /** @return array<string, string> the server's settings as they appear in .env ('' = none) */

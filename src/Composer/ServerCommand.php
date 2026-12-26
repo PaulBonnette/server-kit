@@ -15,7 +15,7 @@ class ServerCommand extends BaseCommand
     protected function configure(): void
     {
         $this->setName('server')
-            ->setDescription('server-kit: list, add, edit, config, ssh, env, cache, run, health, fix, backups, vault, links, probes, info, stats, user, setup, deploy, check, hooks, branch, path, key, access, alerts, selftest (forwards to php artisan server:*)')
+            ->setDescription('server-kit: list, add, edit, rename, config, ssh, env, cache, run, health, fix, backups, vault, links, probes, info, stats, user, setup, deploy, check, hooks, branch, path, key, access, alerts, selftest (forwards to php artisan server:*)')
             ->addArgument('args', InputArgument::IS_ARRAY | InputArgument::OPTIONAL, 'Sub-command and its arguments')
             ->ignoreValidationErrors();
     }

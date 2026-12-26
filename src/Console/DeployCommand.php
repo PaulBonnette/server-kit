@@ -92,7 +92,7 @@ class DeployCommand extends Command
         $this->reachWarning = Provision::reachProblem($server);   // again: the domain may have been given just now
         if ($server->app === 'laravel' && ($problem = Server::aliasProblem($server->name)) !== null) {
             // The alias names the app's database and its user.
-            $this->components->error("{$problem} Rename the server first: composer server edit {$server->name} --alias=NEW");
+            $this->components->error("{$problem} Rename the server first: composer server rename {$server->name} NEW");
 
             return self::FAILURE;
         }
@@ -177,7 +177,7 @@ class DeployCommand extends Command
         }
 
         // Is another site already serving this domain and port (an alias changed in .env leaves the old one)?
-        if ($server->app === 'laravel' && $this->remote($ssh, $server, Provision::siteCheck($server)) === null) {
+        if ($server->app === 'laravel' && ! $this->siteIsFree($ssh, $server)) {
             return self::FAILURE;
         }
 
@@ -381,6 +381,23 @@ class DeployCommand extends Command
         $this->reportFailure($failure, "nothing was deployed: {$server->name} is as it was", 'deploy', $home);
 
         return false;
+    }
+
+    /** False when another site has this domain. This app's own site under an old alias can be renamed right here. */
+    private function siteIsFree(Ssh $ssh, Server $server): bool
+    {
+        $check = $ssh->script($server, Provision::siteCheck($server), 120);
+        $check->run();
+        $old = preg_match('/^oldname=([a-z0-9]+)$/m', $check->getOutput(), $m) === 1 ? $m[1] : null;
+        $listed = (array) config('server-kit.servers', []);
+        if ($old !== null && ! isset($listed[$old]) && $this->input->isInteractive() && ! $this->option('yes')) {
+            $this->newLine();
+            $this->line("<fg=yellow>!</> This site is called <options=bold>{$old}</> on the server and {$server->name} in .env.");
+
+            return $this->call('server:rename', ['old' => $old, 'new' => $server->name]) === self::SUCCESS;
+        }
+
+        return $this->remote($ssh, $server, Provision::siteCheck($server)) !== null;
     }
 
     /** .env and its copies must never get into git: add what .gitignore lacks, before anything is committed. */

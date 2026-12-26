@@ -313,6 +313,13 @@ class SourceTest extends TestCase
             $this->assertStringContainsString("error=example.com:4430 is already served by 'old'", $out);
             $this->assertStringContainsString('change it back to old', $out);
             $this->assertStringContainsString('composer server run --server=blog -- sudo rm', $out);
+            // The same app, under another name: a rename, not another site.
+            file_put_contents("{$etc}/caddy/sites/old.caddy", "example.com:4430 {\n\troot * {$server->path}/public\n}\n");
+            [$code, $out] = $run();
+            $this->assertSame(1, $code);
+            $this->assertStringContainsString("oldname=old\n", $out);
+            $this->assertStringContainsString('composer server rename old blog', $out);
+            $this->assertStringNotContainsString('sudo rm', $out);
             unlink("{$etc}/caddy/sites/old.caddy");
 
             file_put_contents("{$etc}/nginx/sites-enabled/legacy", "server {\n  listen 4430 ssl;\n  server_name example.com;\n}\n");

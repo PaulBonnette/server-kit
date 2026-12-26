@@ -1586,7 +1586,7 @@ final class Provision
             return '';
         }
         $script = <<<'SH'
-        host=__HOST__; port=__PORT__; own=__OWN__; nginxown=__NGINXOWN__; me=__ME__
+        host=__HOST__; port=__PORT__; own=__OWN__; nginxown=__NGINXOWN__; me=__ME__; mine=__APP__
         other=
         covers() {
           awk -v host="$host" -v port="$port" '
@@ -1618,15 +1618,24 @@ final class Provision
             if printf '%s\n' "$conf" | grep -qE "server_name[^;]*[[:space:]]$host[[:space:];]" && printf '%s\n' "$conf" | grep -qE "listen[^;]*\b$port\b"; then other="$f"; break; fi
           done
         fi
+        # Another server-kit site ($name): this very app under an old alias, or really another one?
+        taken() {
+          if grep -qF -e "root * $mine/public" -e "root * $mine/current/public" -e "root $mine/public;" -e "root $mine/current/public;" "$other"; then
+            echo "oldname=$name"
+            echo "error=$shown is this same app, called '$name' on the server and '$me' in .env. Give it the new name there too: composer server rename $name $me  (the database and files stay; or change SERVER_KIT_n_ALIAS in .env back to $name)"
+          else
+            echo "error=$shown is already served by '$name' on this server ($other). If you changed SERVER_KIT_n_ALIAS in .env, change it back to $name. To drop the old site instead: composer server run --server=$me -- sudo rm $other  (removes only its web server settings, not its files or database; then run this again)"
+          fi
+        }
         if [ -n "$other" ]; then
           shown="$host"; [ "$port" = 443 ] || shown="$host:$port"
           case "$other" in
             /etc/nginx/conf.d/server-kit-*.conf)
               name=$(basename "$other" .conf); name=${name#server-kit-}
-              echo "error=$shown is already served by '$name' on this server ($other). If you changed SERVER_KIT_n_ALIAS in .env, change it back to $name. To drop the old site instead: composer server run --server=$me -- sudo rm $other   then run this again" ;;
+              taken ;;
             /etc/caddy/sites/*)
               name=$(basename "$other" .caddy)
-              echo "error=$shown is already served by '$name' on this server ($other). If you changed SERVER_KIT_n_ALIAS in .env, change it back to $name. To drop the old site instead: composer server run --server=$me -- sudo rm $other   then run this again" ;;
+              taken ;;
             *) echo "error=$shown is already served by $other, which server-kit didn't write. Remove it from there, or give this app another domain or :PORT" ;;
           esac
           exit 1
@@ -1639,6 +1648,7 @@ final class Provision
             '__OWN__' => escapeshellarg("/etc/caddy/sites/{$server->name}.caddy"),
             '__NGINXOWN__' => escapeshellarg("/etc/nginx/conf.d/server-kit-{$server->name}.conf"),
             '__ME__' => escapeshellarg($server->name),
+            '__APP__' => escapeshellarg((string) $server->path),
         ])."\n";
     }
 

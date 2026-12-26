@@ -76,6 +76,7 @@ class ServerKitServiceProvider extends ServiceProvider
             Console\DeployCommand::class,
             Console\BranchCommand::class,
             Console\EditCommand::class,
+            Console\RenameCommand::class,
             Console\ConfigCommand::class,
             Console\InfoCommand::class,
             Console\StatsCommand::class,

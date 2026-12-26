@@ -1,0 +1,119 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Console;
+
+use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Rename;
+use PaulBonnette\ServerKit\Ssh\Ssh;
+
+/**
+ * Give a server another alias, on the server first and then in .env, so both always agree. Also finishes a rename
+ * that was only made in .env by hand: the old name isn't there any more, and the new one is.
+ */
+class RenameCommand extends Command
+{
+    use FirstServer;
+    use RemoteSteps;
+
+    protected $signature = 'server:rename
+        {old : The name it has}
+        {new : The name it gets (lowercase letters and digits)}
+        {--env-only : Change only .env: for a server that isn\'t set up yet, or is gone}
+        {--yes : Don\'t ask}';
+
+    protected $description = 'Give a server another name, on the server and in .env';
+
+    public function handle(ServerRepository $servers, Ssh $ssh): int
+    {
+        Warning::show($this);
+        $old = strtolower(trim((string) $this->argument('old')));
+        $new = strtolower(trim((string) $this->argument('new')));
+        foreach ([$old, $new] as $name) {
+            if (($problem = Server::aliasProblem($name)) !== null) {
+                return $this->stop($problem);
+            }
+        }
+        if ($old === $new) {
+            return $this->stop("It is already called {$new}.");
+        }
+        $all = $servers->all();
+        $finish = ! isset($all[$old]) && isset($all[$new]);   // .env has the new name already
+        if (! $finish && isset($all[$new])) {
+            return $this->stop("{$new} is taken: another server in .env has that name.");
+        }
+        $server = $all[$finish ? $new : $old] ?? null;
+        if ($server === null) {
+            return $this->stop("No server is called {$old}. Yours: ".(implode(', ', array_keys($all)) ?: 'none yet').'.');
+        }
+        $envOnly = (bool) $this->option('env-only');
+        if (! $envOnly && ($problem = Rename::problem($server)) !== null) {
+            return $this->stop("{$problem} Not set up yet? Then only .env has the name: composer server rename {$old} {$new} --env-only");
+        }
+        $senders = array_keys(array_filter($all, fn (Server $s) => $s->setting('backup_to') === $old));
+        if ($senders !== []) {
+            return $this->stop(implode(', ', $senders)." sends its backups to {$old} (SERVER_KIT_n_BACKUP_TO in .env), so {$old} has to keep its name.");
+        }
+
+        $env = EnvFile::pathFor($this->laravel, $server);
+        $content = is_readable($env) ? (string) file_get_contents($env) : '';
+        $changed = $finish ? $content : EnvFile::setServerValue($content, $old, 'ALIAS', $new);
+        if ($changed === null) {
+            return $this->stop("{$old} isn't in .env (no SERVER_KIT_n_ALIAS={$old} line): rename it where it's defined, e.g. config/server-kit.php, then run this again.");
+        }
+        if (! $finish && ! is_writable($env)) {
+            return $this->stop("Can't write {$env}, so nothing was changed. See who owns it: ls -l {$env}");
+        }
+
+        $this->newLine();
+        $this->line("<options=bold>Rename {$old} to {$new}</>".($finish ? ' (.env has the new name already, so only the server is left)' : ''));
+        $this->line('  Changes:      '.($envOnly ? '.env on this computer only' : Rename::CHANGES));
+        $this->line('  Not touched:  '.Rename::UNTOUCHED);
+        $this->newLine();
+        if (! $this->option('yes') && ! $this->confirm('Rename it now?', true)) {
+            $this->line('  Nothing was changed.');
+
+            return self::FAILURE;
+        }
+
+        // The server first: when that fails, it puts itself back and .env still has the name that is right.
+        if (! $envOnly && ! $this->onServer($ssh, $server, $old, $new)) {
+            $this->line($finish ? "  .env still says {$new}." : "  .env wasn't changed: it is still called {$old}.");
+            $this->line("  <fg=cyan>→ Fix</>  composer server rename {$old} {$new} --env-only  (only if the server isn't set up yet, or is gone)");
+
+            return self::FAILURE;
+        }
+        if (! $finish && @file_put_contents($env, $changed) === false) {
+            $back = $envOnly || $this->onServer($ssh, $server, $new, $old);
+
+            return $this->stop("Couldn't write {$env}. ".($back ? "Everything is as it was: still called {$old}." : "The server is called {$new} now: put SERVER_KIT_n_ALIAS={$new} in .env yourself."));
+        }
+        if (! $finish) {
+            $this->line("  <fg=green>✓</> .env: {$old} is {$new}");
+            config(['server-kit.servers' => array_diff_key((array) config('server-kit.servers', []), [$old => true])]);
+            self::loadServersFrom($changed, (string) $server->setting('home', ''));
+        }
+        $this->newLine();
+        $this->line("<fg=green>✓</> <options=bold>{$old} is now called {$new}</>. Use the new name from now on, also in scripts.");
+        if (! $envOnly) {
+            $this->line("  Check it: composer server health {$new}");
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function onServer(Ssh $ssh, Server $server, string $old, string $new): bool
+    {
+        $out = $this->remote($ssh, $server, Rename::script($server, $old, $new), timeout: 300);
+
+        return $out !== null && str_contains($out, 'renamed=yes');
+    }
+
+    private function stop(string $why): int
+    {
+        $this->components->error($why);
+
+        return self::FAILURE;
+    }
+}

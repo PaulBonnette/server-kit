@@ -555,9 +555,12 @@ class DeployTest extends TestCase
             $this->assertStringContainsString("SERVER_KIT_3_URL=\n", $env);
             $this->assertStringContainsString("SERVER_KIT_3_TAGS=web,prod\n", $env);
 
+            file_put_contents("{$this->dir}/rename-ssh", "#!/bin/sh\ncat >/dev/null\necho renamed=yes\n");
+            chmod("{$this->dir}/rename-ssh", 0755);
+            $this->app->bind(\PaulBonnette\ServerKit\Ssh\Ssh::class, fn () => new \PaulBonnette\ServerKit\Ssh\Ssh([], "{$this->dir}/rename-ssh"));
             $this->artisan('server:edit', ['--server' => 'test', '--alias' => 'staging'])
-                ->expectsOutputToContain('--server=staging from now on')
-                ->expectsOutputToContain('user (staging_user)')
+                ->expectsConfirmation('Rename it now?', 'yes')
+                ->expectsOutputToContain('test is now called staging')
                 ->assertSuccessful();
             $env = file_get_contents("{$this->dir}/.env");
             $this->assertStringContainsString("SERVER_KIT_3_ALIAS=staging\n", $env);

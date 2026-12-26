@@ -374,7 +374,7 @@ composer server health --list
 | `probes` | attack attempts; judge new addresses |
 | `backups` | set up nightly backups, keep a copy offsite, test a restore |
 | `vault` | what a backup vault holds; let a source in or lock it out; restore-check it |
-| `add`, `edit`, `user`, `setup` | add or change a server and prepare it |
+| `add`, `edit`, `rename`, `user`, `setup` | add, change or rename a server and prepare it |
 | `key`, `access`, `alerts` | backup keys; test that you can log in; phone alerts |
 | `config`, `selftest` | change a standard; test server-kit on a brand-new server |
 
