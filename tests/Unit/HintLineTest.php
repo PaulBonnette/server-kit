@@ -26,7 +26,6 @@ class HintLineTest extends TestCase
             HintLine::parse('Reboot (the site is down for a minute or two): composer server run web -- sudo reboot'));
         $this->assertSame('shows why; changes nothing', HintLine::parse('Why: composer server run web -- sudo journalctl -u caddy -n 30')[2]);
         $this->assertSame(['Fix', 'cd /x && composer server hooks install', 'checks the code before every git push on this computer'], HintLine::parse('Run: cd /x && composer server hooks install'));
-        $this->assertSame(['Fix', 'composer require a/b', 'in the project'], HintLine::parse('Run: composer require a/b  (in the project)'));
         $this->assertSame(['Fix', "cd /x && git rm --cached '.env.swp'", 'remove it from git'], HintLine::parse("Remove it from git: cd /x && git rm --cached '.env.swp'"));
         $this->assertSame(['Fix', 'composer server setup web', 'PHP-FPM ran out of workers; sizes them'], HintLine::parse('PHP-FPM ran out of workers. Run: composer server setup web  (sizes them)'));
     }

@@ -180,7 +180,7 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 | Software | a recipe's package is missing, its pinned file changed, its commands or files don't work, its service is down, or the vendor has a newer version |
 | Domain and certificate | the domain points elsewhere, or the certificate is running out |
 | Website | it doesn't answer |
-| Sitemap and links | no sitemap, `/up` listed in it, search engines shut out, or broken links on your own pages |
+| Sitemap and links | no sitemap, one that is over a week old or lists `/up`, search engines shut out, or broken links on your own pages |
 | Laravel settings | debugging on, no app key, insecure session cookies, `.env` readable by all |
 | PHP workers | PHP ran out of workers so visitors waited, more workers than the RAM holds, requests cut off for taking too long, crashed workers |
 | Preflight | keys defined twice in `.env`, placeholder or guessable passwords, mail going to the log, test-mode payment keys on a live site, migrations not run, queue workers on old code, no `public/storage` link |
@@ -290,6 +290,7 @@ The numbers come from your site's own log on your server. Nothing is added to yo
 |---|---|---|
 | Set up | `setup` | turns a new server or Pi into a locked-down one that's ready for your project |
 | Deploy | `deploy`, `branch` | puts your project on a server from git or a folder; builds the front end on your computer |
+| Sitemap | `sitemap` | adds a sitemap for search engines that is made every night, and makes it now |
 | Link checker | `links` | visits every page of your site and reports what's broken |
 | Attack attempts | `probes`, `stats --trend` | who tries `/.env`, `/.git` and the like on your site, and new addresses for you to judge; `health` fails if one is ever served |
 | What's on it | `list`, `info` | your servers, and each one's site, code version, services and firewall |
@@ -372,7 +373,7 @@ composer server health --list
 | `deploy`, `branch` | put the project on a server; choose its branch |
 | `env`, `cache` | edit a server's `.env` (Laravel or Python); rebuild Laravel's config cache |
 | `ssh`, `run` | a shell on a server; one command on several at once |
-| `stats`, `links` | visitors; does every link work |
+| `stats`, `links`, `sitemap` | visitors; does every link work; a sitemap that stays up to date |
 | `probes` | attack attempts; judge new addresses |
 | `backups` | set up nightly backups, keep a copy offsite, test a restore |
 | `vault` | what a backup vault holds; let a source in or lock it out; restore-check it |

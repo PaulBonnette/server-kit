@@ -10,7 +10,7 @@ final class Fixes
 {
     /** The commands fix runs, in the order they should run: the login first, then the server, then the app. */
     public const ORDER = [
-        'user', 'backup-key', 'app-keys', 'setup:base', 'setup:app', 'setup:firewall', 'setup', 'deploy', 'backups', 'restore-test', 'env-set', 'env', 'cache',
+        'user', 'backup-key', 'app-keys', 'setup:base', 'setup:app', 'setup:firewall', 'setup', 'deploy', 'backups', 'restore-test', 'env-set', 'env', 'cache', 'sitemap',
         'env-copies', 'env-mode', 'app-key', 'restart', 'alerts', 'hooks', 'updates', 'reboot',   // updates and reboot last
     ];
 

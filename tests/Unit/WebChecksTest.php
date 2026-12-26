@@ -98,6 +98,65 @@ class WebChecksTest extends TestCase
         }
     }
 
+    public function test_the_sitemap_is_made_by_the_package_and_is_under_a_week_old(): void
+    {
+        Http::fake([
+            'example.com/robots.txt' => Http::response("User-agent: *\nDisallow:\nSitemap: https://example.com/sitemap.xml\n"),
+            'example.com/sitemap.xml' => Http::response('<urlset><url><loc>https://example.com/</loc></url></urlset>'),
+        ]);
+        $now = 1_800_000_000;
+        $says = function (string $package, ?int $age, array $config = []) use ($now): array {
+            $server = $this->server(['url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git'], $config);
+            $result = (new Checks\Sitemap)->evaluate($server, new Output("sitemap_package={$package}\nsitemap_made=".($age === null ? '' : $now - $age)."\nsitemap_now={$now}"));
+
+            return [$result->status, $result->message, (string) $result->hint];
+        };
+        $day = 86400;
+        $this->assertSame([Status::Ok, 'sitemap lists 1 page, made 5h ago, robots.txt points to it'], array_slice($says('yes', 5 * 3600), 0, 2));
+        $this->assertSame([Status::Ok, 'sitemap lists 1 page, made 6 days ago, robots.txt points to it'], array_slice($says('yes', 7 * $day - 1), 0, 2));
+
+        [$status, $message, $hint] = $says('yes', 9 * $day);
+        $this->assertSame([Status::Warn, "the sitemap is 9 days old: its nightly job doesn't run, or fails"], [$status, $message]);
+        $this->assertStringContainsString('composer server sitemap web', $hint);
+        $this->assertStringContainsString('schedule:list', $hint);
+        $this->assertSame(Status::Ok, $says('yes', 9 * $day, ['app.sitemap_days' => 30])[0]);
+
+        $this->assertStringContainsString('no sitemap made yet', $says('yes', null)[1]);
+        [$status, $message, $hint] = $says('no', null);
+        $this->assertSame([Status::Warn, "spatie/laravel-sitemap isn't installed, so nothing keeps the sitemap up to date"], [$status, $message]);
+        $this->assertStringContainsString("'sitemap_package' => false", $hint, 'the way out');
+
+        // A site that makes its own, or that nobody can see without a password: not asked for.
+        $this->assertSame(Status::Ok, $says('no', null, ['app.sitemap_package' => false])[0]);
+        $own = $this->server(['url' => 'https://example.com'], ['app.sitemap_package' => false]);
+        $this->assertNull((new Checks\Sitemap)->command($own));
+        $this->assertNull((new Checks\Sitemap)->command($this->server(['url' => 'https://example.com', 'basic_auth' => 'me:long-password'])));
+    }
+
+    /** What it asks the server, run for real against a pretend app. */
+    public function test_the_sitemap_check_reads_the_package_and_the_age_on_the_server(): void
+    {
+        $server = $this->server(['url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git']);
+        $dir = sys_get_temp_dir().'/sk-sitemap-'.bin2hex(random_bytes(4));
+        $ask = function () use ($server, $dir): array {
+            $p = new Process(['bash', '-c', 'asroot() { "$@"; }; '.str_replace((string) $server->path, $dir, (string) (new Checks\Sitemap)->command($server))]);
+            $p->run();
+
+            return (new Output($p->getOutput()))->pairs();
+        };
+        try {
+            $this->assertSame([], $ask(), 'nothing deployed');
+            mkdir("{$dir}/current/public", 0755, true);
+            touch("{$dir}/current/artisan");
+            $this->assertSame(['no', ''], [$ask()['sitemap_package'], $ask()['sitemap_made']]);
+            mkdir("{$dir}/current/vendor/spatie/laravel-sitemap", 0755, true);
+            touch("{$dir}/current/public/sitemap.xml", 1_700_000_000);
+            $this->assertSame(['yes', '1700000000'], [$ask()['sitemap_package'], $ask()['sitemap_made']]);
+        } finally {
+            exec('rm -rf '.escapeshellarg($dir));
+        }
+    }
+
     public function test_a_missing_sitemap_and_a_closed_robots_txt_warn(): void
     {
         Http::fake([
@@ -108,15 +167,14 @@ class WebChecksTest extends TestCase
         $this->assertSame(Status::Warn, $result->status);
         $this->assertStringContainsString('no sitemap: /sitemap.xml answered 404', $result->message);
         $this->assertStringContainsString('shuts every search engine out', $result->message);
-        $this->assertStringContainsString("Run: composer require spatie/laravel-sitemap  (", (string) $result->hint);
-        $this->assertStringContainsString('Sitemap: https://example.com/sitemap.xml', (string) $result->hint);
+        $this->assertStringContainsString('Run: composer server sitemap web  (adds spatie/laravel-sitemap', (string) $result->hint);
 
         // One that breaks isn't missing: no package needed.
         Http::swap(new \Illuminate\Http\Client\Factory);
         Http::fake(['example.com/robots.txt' => Http::response("User-agent: *\nDisallow:\n"), 'example.com/sitemap.xml' => Http::response('', 500)]);
         $broken = (new Checks\Sitemap)->evaluate($this->site(), null);
         $this->assertStringContainsString('answered 500', $broken->message);
-        $this->assertStringNotContainsString('composer require', (string) $broken->hint);
+        $this->assertStringNotContainsString('composer server sitemap', (string) $broken->hint);
 
         $this->assertFalse(Checks\Sitemap::blocksEveryone("User-agent: BadBot\nDisallow: /\n\nUser-agent: *\nDisallow:\n"));
     }

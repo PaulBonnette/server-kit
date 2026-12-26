@@ -316,6 +316,11 @@ return [
         // Per server: SERVER_KIT_n_QUEUE_WORKERS=2 and SERVER_KIT_n_QUEUES=high,default in .env.
         'queues' => null,
         'http_path' => '/up',           // must answer 200 (null = skip)
+        // The site makes its sitemap every night with spatie/laravel-sitemap: 'composer server sitemap NAME' adds the package
+        // and its nightly job, and health warns without it or when the sitemap is older than 'sitemap_days' (the job doesn't
+        // run). false = this site makes its own: health only checks that it is there and in order.
+        'sitemap_package' => true,
+        'sitemap_days' => 7,
         // Port 80 is closed unless the URL says so: SERVER_KIT_n_URL=example.com:80,443 serves the site on 443 and
         // opens port 80 only to send visitors who type the domain to https (nothing is served there), and tells
         // browsers to use https from then on (HSTS, one year). The URL sets this; after changing it: setup, then deploy.

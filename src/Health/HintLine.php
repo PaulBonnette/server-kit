@@ -27,6 +27,7 @@ final class HintLine
         'key' => 'adds an SSH key to the server',
         'vault' => 'sets up the backup server',
         'health' => 'checks again',
+        'sitemap' => 'adds a sitemap made every night, or makes it now',
         'links' => 'follows every link on the site',
         'probes' => 'shows attack attempts, for you to review',
         'run' => 'runs it on the server',
@@ -36,7 +37,7 @@ final class HintLine
     public static function parse(string $line): array
     {
         $line = trim($line);
-        if (preg_match('/^(.*?)((?:cd \S+ && )?(?:\bcomposer (?:server|require)\b|(?<=&& )git ).*)$/u', $line, $m) !== 1) {
+        if (preg_match('/^(.*?)((?:cd \S+ && )?(?:\bcomposer server\b|(?<=&& )git ).*)$/u', $line, $m) !== 1) {
             return [preg_match('/^(why|see)\b/i', $line) === 1 ? 'Why' : 'Fix', $line, ''];
         }
         $before = trim(rtrim(trim($m[1]), ':'));

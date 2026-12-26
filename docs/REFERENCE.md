@@ -539,25 +539,27 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 
 ## A sitemap for search engines
 
-server-kit checks the sitemap of a site; the site makes it. The `sitemap` check warns when there is none, when `robots.txt` doesn't name it or shuts every search engine out, and when it lists `/up` (Laravel's health page).
-
-No sitemap yet? The package [spatie/laravel-sitemap](https://github.com/spatie/laravel-sitemap) makes one by visiting the site and following its links. In the project:
-
 ```bash
-composer require spatie/laravel-sitemap
+composer server sitemap website
 ```
 
-Then, in `routes/console.php`, make it every night (setup already runs Laravel's scheduler):
+Gives a Laravel site a sitemap that stays up to date, with [spatie/laravel-sitemap](https://github.com/spatie/laravel-sitemap) (PHP 8.4 and up). The first time it changes the project on this computer, after showing what and asking: the package, a command (`app/Console/Commands/GenerateSitemap.php`), its schedule (every night at 03:00, in `routes/console.php`), and a line in `.gitignore` and `public/robots.txt`. Deploy that, and run it again to make the first sitemap right away.
+
+The command visits the site at `APP_URL` and lists the pages it finds links to. Redirects, downloads, broken pages and pages with `noindex` are left out. If the site doesn't answer, the old sitemap stays. The command is the project's own: change `belongs()` to leave out more.
+
+The `sitemap` health check warns when:
+
+- the package isn't installed, or no sitemap was made yet
+- the sitemap is over a week old, so the nightly job doesn't run (`'sitemap_days'`)
+- `/sitemap.xml` doesn't answer, `robots.txt` doesn't name it or shuts every search engine out, or it lists `/up` (Laravel's health page)
+
+**A site that makes its own sitemap** turns the first two off in `config/server-kit.php`:
 
 ```php
-use Illuminate\Support\Facades\Schedule;
-use Spatie\Sitemap\SitemapGenerator;
-
-Schedule::call(fn () => SitemapGenerator::create(config('app.url'))->writeToFile(public_path('sitemap.xml')))
-    ->name('sitemap')->dailyAt('03:00');
+'app' => ['sitemap_package' => false],
 ```
 
-Add `/public/sitemap.xml` to `.gitignore`, name it in `public/robots.txt` (`Sitemap: https://example.com/sitemap.xml`), and deploy. The first one is there after the next night. It has only the pages that something links to.
+A site behind a password (`BASIC_AUTH`) isn't asked for the package: search engines can't see it.
 
 ## Safety
 

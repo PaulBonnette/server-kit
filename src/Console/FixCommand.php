@@ -148,6 +148,7 @@ class FixCommand extends Command
             'env' => $artisan('server:env', ['--server' => $name], "composer server env --server={$name}", 'Opens the server\'s .env in an editor: change the value named above.'),
             'backups' => $artisan('server:backups', ['--server' => $name], "composer server backups --server={$name}", 'Nightly database backups; it asks before changing your project.'),
             'restore-test' => $artisan('server:backups', ['--server' => $name, '--test-restore' => true], "composer server backups --server={$name} --test-restore", 'Restores your newest backup into a throwaway place on the server; nothing of yours is changed.'),
+            'sitemap' => $artisan('server:sitemap', ['--server' => $name], "composer server sitemap --server={$name}", 'Adds the package and its nightly job to your project, asking first; once that is deployed, makes the sitemap on the server.'),
             'cache' => $artisan('server:cache', ['--server' => $name], "composer server cache --server={$name}"),
             'alerts' => $artisan('server:alerts', ['--server' => $name], "composer server alerts --server={$name}"),
             'hooks' => $artisan('server:hooks', ['action' => 'install'], 'composer server hooks install', 'Changes this computer, not the server.'),
