@@ -45,6 +45,10 @@ class HealthCommand extends Command
         if (! $this->option('json') && ($notice = ConfigFile::notice(is_file($path) ? (array) require $path : null)) !== null) {
             $this->line("<fg=yellow>{$notice}</>");
         }
+        $days = env('SERVER_KIT_RESTORE_TEST_DAYS');
+        if (! $this->option('json') && $days !== null && (int) $days < 1) {
+            $this->line("<fg=yellow>SERVER_KIT_RESTORE_TEST_DAYS in .env must be 1 or more, so 30 is used. When a server's backups need no restore test, say why: composer server excuse --check=restore-test</>");
+        }
 
         $servers = $repository->select($this->targets('servers'), $this->listOption('tag'));
         if ($servers === []) {

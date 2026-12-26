@@ -18,11 +18,6 @@ class HttpOk extends Check
 
     public function group(): string { return 'website'; }
 
-    public function applies(Server $server): bool
-    {
-        return $server->setting('app.http_path') !== null;
-    }
-
     public function advice(Server $server): ?string
     {
         return "Why: composer server run --server={$server->name} -- sudo journalctl -n 50  (the app's own log is in storage/logs)";
@@ -39,7 +34,7 @@ class HttpOk extends Check
             return Result::warn("no domain set, so the site isn't checked")
                 ->withHint("composer server edit {$server->name} --url=example.com");
         }
-        $url = $server->url.'/'.ltrim((string) $server->setting('app.http_path'), '/');
+        $url = $server->url.'/'.ltrim((string) ($server->setting('app.http_path') ?? '/up'), '/');
 
         try {
             $start = microtime(true);

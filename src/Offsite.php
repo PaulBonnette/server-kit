@@ -27,10 +27,12 @@ final class Offsite
         return $server->setting('offsite', true) === 'host' ? 'host' : 'required';
     }
 
-    /** How often a restore must have been tested; 0 = never asked (SERVER_KIT_RESTORE_TEST_DAYS in .env). */
+    /** How often a restore must have been tested; 1 day at least, else the standard (SERVER_KIT_RESTORE_TEST_DAYS in .env). */
     public static function restoreDays(Server $server): int
     {
-        return max(0, (int) $server->setting('restore_test_days', self::DEFAULT_RESTORE_DAYS));
+        $days = (int) $server->setting('restore_test_days', self::DEFAULT_RESTORE_DAYS);
+
+        return $days < 1 ? self::DEFAULT_RESTORE_DAYS : $days;
     }
 
     /** Where the last restore test wrote down how it went. */

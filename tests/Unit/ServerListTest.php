@@ -293,6 +293,63 @@ class ServerListTest extends TestCase
         (new \PaulBonnette\ServerKit\Servers\ServerRepository(['env_problem' => $message]))->all();
     }
 
+    public function test_a_name_server_kit_does_not_have_is_told_before_anything_runs(): void
+    {
+        $checks = fn () => ['sitemap', 'login-alerts', 'leaks'];
+        $said = fn (string $env) => (string) \PaulBonnette\ServerKit\Console\EnvFile::keyProblems($env, $checks);
+        foreach ([
+            'SERVER_KIT_1_EXCUSED_SITEMAP' => ' (line 1) is not a server-kit name. Did you mean SERVER_KIT_1_EXCUSE_SITEMAP?',
+            'SERVER_KIT_1_EXCUSED_SITEMAP_UNTIL' => ' (line 1) is not a server-kit name. Did you mean SERVER_KIT_1_EXCUSE_SITEMAP_UNTIL?',
+            'SERVER_KIT_ALL_EXCUSED_SITEMAP_AS' => ' (line 1) is not a server-kit name. Did you mean SERVER_KIT_ALL_EXCUSE_SITEMAP_AS?',
+            'SERVER_KIT_2_EXCUSE_SITEMPA' => ' (line 1): there is no check called sitempa. Did you mean SERVER_KIT_2_EXCUSE_SITEMAP?',
+            'SERVER_KIT_2_EXCUSE_NOTHING_SINCE' => ' (line 1): there is no check called nothing. The checks: leaks, login-alerts, sitemap.',
+            'SERVER_KIT_1_HOTS' => ' (line 1) is not a server-kit name. Did you mean SERVER_KIT_1_HOST?',
+            'SERVER_KIT_12_BRANHC' => ' Did you mean SERVER_KIT_12_BRANCH?',
+            'SERVER_KIT_HOST' => ' Did you mean SERVER_KIT_1_HOST?',
+            'SERVER_KIT_NTFY_TOPICS' => ' Did you mean SERVER_KIT_NTFY_TOPIC?',
+            'SERVER_KIT_1_PASSWORD' => ' After SERVER_KIT_1_ comes one of: ALIAS, HOST,',
+            'SERVER_KIT_WHATEVER' => ' It is one of: SERVER_KIT_SSH_FROM,',
+            'SERVER_KIT_ALL_BRANCHES' => ' SERVER_KIT_ALL_ is only for excuses',
+            'SERVER_KIT_1_EXCUSE' => ' is not a server-kit name.',
+            'SERVER_KIT_1_EXCUSE_LOGIN-ALERTS' => ' Did you mean SERVER_KIT_1_EXCUSE_LOGIN_ALERTS?',
+        ] as $name => $message) {
+            $this->assertStringContainsString($name.(str_starts_with($message, ' (') ? $message : ''), $said("{$name}=hunter2\n"));
+            $this->assertStringContainsString($message, $said("{$name}=hunter2\n"));
+            $this->assertStringNotContainsString('hunter2', $said("{$name}=hunter2\n"));
+        }
+
+        $right = "SERVER_KIT_OTHER_APP_IS_A_COMMENT\n# SERVER_KIT_1_HOTS=x\nMY_SERVER_KIT_THING=1\n";
+        foreach (ServerList::KEYS as $key) {
+            $right .= "SERVER_KIT_3_{$key}=x\n";
+        }
+        foreach (ServerList::SHARED as $key) {
+            $right .= "SERVER_KIT_{$key}=x\n";
+        }
+        foreach (['', '_AS', '_SINCE', '_UNTIL'] as $part) {
+            $right .= "SERVER_KIT_3_EXCUSE_LOGIN_ALERTS{$part}=x\nSERVER_KIT_ALL_EXCUSE_SITEMAP{$part}=x\n";
+        }
+        $this->assertSame('', $said($right));
+
+        // The names of the checks are only asked for when there is an excuse.
+        $this->assertNull(\PaulBonnette\ServerKit\Console\EnvFile::keyProblems("SERVER_KIT_1_HOST=x\n", fn () => $this->fail('asked')));
+    }
+
+    public function test_every_name_the_docs_show_is_one(): void
+    {
+        $names = \PaulBonnette\ServerKit\Console\EnvFile::checkNames();
+        $this->assertContains('sitemap', $names);
+        $wrong = [];
+        foreach (['README.md', 'docs/REFERENCE.md', 'TESTING.md', 'config/server-kit.php', 'resources/stubs/server-kit.php', 'src/Console/SkillCommand.php'] as $file) {
+            preg_match_all('/SERVER_KIT_(?:n|\d+|ALL|[A-Z])[A-Z0-9_]*[A-Z0-9](?![A-Za-z_*{])/', (string) file_get_contents(dirname(__DIR__, 2)."/{$file}"), $m);
+            // Two typing errors shown as such, and what a project's own test commands are given.
+            foreach (array_diff(array_unique($m[0]), ['SERVER_KIT_1_BRANHC', 'SERVER_KIT_1_EXCUSE_SITEMPA', 'SERVER_KIT_COMMIT']) as $name) {
+                $problem = \PaulBonnette\ServerKit\Console\EnvFile::keyProblems(str_replace('_KIT_n_', '_KIT_1_', $name).'=x', fn () => $names);
+                $wrong = [...$wrong, ...($problem === null ? [] : ["{$file}: {$problem}"])];
+            }
+        }
+        $this->assertSame([], $wrong);
+    }
+
     /** A Laravel app's own .env is read by Laravel itself. */
     public function test_laravel_reads_commented_values_right(): void
     {

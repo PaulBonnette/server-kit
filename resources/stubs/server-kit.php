@@ -87,7 +87,7 @@ return [
 
     // Offsite copies of the backups (composer server backups sets them up): true = required,
     // 'host' = your host's own backups are the copy. A restore must be tested every
-    // SERVER_KIT_RESTORE_TEST_DAYS days (.env; default 30; 0 = never ask).
+    // SERVER_KIT_RESTORE_TEST_DAYS days (.env; default 30).
     // 'offsite' => 'host',
 
     // Scheduled jobs (systemd timers): the last run succeeded within this age.

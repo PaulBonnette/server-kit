@@ -13,11 +13,6 @@ class Composer extends Check
 
     public function category(): string { return 'software'; }
 
-    public function applies(Server $server): bool
-    {
-        return (bool) $server->setting('standards.composer', true);
-    }
-
     public function advice(Server $server): ?string
     {
         return "Run: composer server setup --server={$server->name}";

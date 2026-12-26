@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Console;
 
+use PaulBonnette\ServerKit\Health\Excuse;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 
@@ -33,20 +34,32 @@ final class EnvFile
     }
 
     /**
-     * What is wrong with the names in a .env, or null: a name used twice (whatever its case) or not written in
-     * capitals. Only names and line numbers are told, never a value (a line may hold a password).
+     * What is wrong with the names in a .env, or null: a name used twice (whatever its case), not written in
+     * capitals, or a SERVER_KIT_ name that server-kit doesn't have (it would do nothing, and nobody would know).
+     * Only names and line numbers are told, never a value (a line may hold a password).
+     *
+     * @param  (callable(): list<string>)|null  $checks  the names of the health checks, asked only when there is an excuse;
+     *                                                   null: not known, so an excuse for any is fine
      */
-    public static function keyProblems(string $content): ?string
+    public static function keyProblems(string $content, ?callable $checks = null, string $file = '.env'): ?string
     {
         $lines = [];
         $problems = [];
+        $known = null;
         foreach (preg_split('/\R/', $content) ?: [] as $i => $line) {
-            if (! preg_match('/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=/', $line, $m)) {
+            if (! preg_match('/^\s*(?:export\s+)?(SERVER_KIT_[A-Za-z0-9_.-]*|[A-Za-z_][A-Za-z0-9_.]*)\s*=/i', $line, $m)) {
                 continue;
             }
-            $lines[strtoupper($m[1])][] = $i + 1;
-            if ($m[1] !== strtoupper($m[1])) {
-                $problems[] = "{$m[1]} (line ".($i + 1).') is not in capitals: write it as '.strtoupper($m[1]).'.';
+            $key = strtoupper($m[1]);
+            $lines[$key][] = $i + 1;
+            if ($m[1] !== $key) {
+                $problems[] = "{$m[1]} (line ".($i + 1).") is not in capitals: write it as {$key}.";
+            }
+            if (str_starts_with($key, 'SERVER_KIT_')) {
+                $known ??= $checks !== null && preg_match('/SERVER_KIT_\w*_?EX/i', $content) ? $checks() : [];
+                if (($problem = self::nameProblem($key, $known, $checks !== null)) !== null) {
+                    $problems[] = "{$key} (line ".($i + 1)."){$problem}";
+                }
             }
         }
         foreach ($lines as $key => $at) {
@@ -56,7 +69,72 @@ final class EnvFile
             }
         }
 
-        return $problems === [] ? null : ".env has names that need fixing (edit the file, then run this again):\n  ".implode("\n  ", $problems);
+        return $problems === [] ? null : "{$file} has names that need fixing (edit the file, then run this again):\n  ".implode("\n  ", $problems);
+    }
+
+    /**
+     * Why a SERVER_KIT_ name is none of server-kit's, or null.
+     *
+     * @param  list<string>  $checks
+     */
+    private static function nameProblem(string $key, array $checks, bool $checksKnown): ?string
+    {
+        $rest = substr($key, strlen('SERVER_KIT_'));
+        [$n, $name] = preg_match('/^(\d+|ALL)_(.*)$/', $rest, $m) ? [$m[1], $m[2]] : ['', $rest];
+        $excuses = [];
+        foreach ($checks as $check) {
+            foreach (['', ...array_map(fn ($part) => "_{$part}", Excuse::PARTS)] as $part) {
+                $excuses[] = Excuse::key($check).$part;
+            }
+        }
+        $isExcuse = $n !== '' && str_starts_with($name, 'EXCUSE_') && strlen($name) > strlen('EXCUSE_');
+        $right = match (true) {
+            $isExcuse => ! $checksKnown || in_array($name, $excuses, true),
+            $n === '' => in_array($name, ServerList::SHARED, true),
+            default => $n !== 'ALL' && in_array($name, ServerList::KEYS, true),
+        };
+        if ($right) {
+            return null;
+        }
+
+        $server = array_values(array_diff(ServerList::KEYS, ServerList::OLD));
+        $names = array_map(fn ($k) => "SERVER_KIT_{$k}", ServerList::SHARED);
+        $one = $n === '' || $n === 'ALL' ? '1' : $n;
+        array_push($names, ...array_map(fn ($k) => "SERVER_KIT_{$one}_{$k}", $server));
+        array_push($names, ...array_map(fn ($k) => 'SERVER_KIT_'.($n === '' ? '1' : $n)."_{$k}", $excuses));
+        $best = null;
+        $distance = strlen($name) > 12 ? 4 : 3;   // one or two letters off (three in a long name)
+        foreach ($names as $candidate) {
+            if (($d = levenshtein($key, $candidate)) < $distance) {
+                [$best, $distance] = [$candidate, $d];
+            }
+        }
+        $wrong = $isExcuse
+            ? ': there is no check called '.strtolower(str_replace('_', '-', (string) preg_replace('/_('.implode('|', Excuse::PARTS).')$/', '', substr($name, 7)))).'.'
+            : ' is not a server-kit name.';
+        sort($checks);
+
+        return $wrong.($best !== null ? " Did you mean {$best}?" : match (true) {
+            $isExcuse => ' The checks: '.implode(', ', $checks).'.',
+            $n === 'ALL' => ' SERVER_KIT_ALL_ is only for excuses: SERVER_KIT_ALL_EXCUSE_ and a check.',
+            $n !== '' => " After SERVER_KIT_{$n}_ comes one of: ".implode(', ', $server).', or EXCUSE_ and a check.',
+            default => ' It is one of: '.implode(', ', array_map(fn ($k) => "SERVER_KIT_{$k}", ServerList::SHARED)).', or a server\'s, with its number: SERVER_KIT_1_HOST.',
+        });
+    }
+
+    /** The names of every health check, server-kit's and those config/server-kit.php adds. @return list<string> */
+    public static function checkNames(): array
+    {
+        $names = [];
+        foreach (array_unique(array_merge(...array_values((array) config('server-kit.check_lists', [])), ...[(array) config('server-kit.checks.add', [])])) as $class) {
+            try {
+                $names[] = class_exists((string) $class) ? app($class)->name() : '';
+            } catch (\Throwable) {
+                // health tells what is wrong with it
+            }
+        }
+
+        return array_values(array_unique(array_filter($names)));
     }
 
     /** The .env a server's lines are in: its own folder's when SERVER_KIT_PROJECTS listed it, else this one's. */
@@ -154,7 +232,7 @@ final class EnvFile
      */
     public static function setServerValue(string $content, string $server, string $key, string $value): ?string
     {
-        $n = self::serverIndex($content, $server);
+        $n = self::index($content, $server);
 
         return $n === null ? null : self::tidy(self::set($content, $n, $key, $value));
     }
@@ -162,7 +240,7 @@ final class EnvFile
     /** Take the server's SERVER_KIT_n_{KEY} line out. Null if no ALIAS line names that server. */
     public static function removeServerValue(string $content, string $server, string $key): ?string
     {
-        $n = self::serverIndex($content, $server);
+        $n = self::index($content, $server);
 
         return $n === null ? null : (string) preg_replace("/^SERVER_KIT_{$n}_{$key}=.*(?:\R|\z)/m", '', $content);
     }
@@ -170,7 +248,7 @@ final class EnvFile
     /** Whether the server's SERVER_KIT_n_{KEY} line exists, even with an empty value. */
     public static function hasServerValue(string $content, string $server, string $key): bool
     {
-        $n = self::serverIndex($content, $server);
+        $n = self::index($content, $server);
 
         return $n !== null && preg_match("/^SERVER_KIT_{$n}_{$key}=/m", $content) === 1;
     }
@@ -261,7 +339,13 @@ final class EnvFile
             || preg_match('/^SERVER_KIT_(\d+)_NAME=["\']?'.$name.'["\']?\s*(?:#.*)?$/m', $content, $m) ? (int) $m[1] : null;
     }
 
-    private static function set(string $content, int $n, string $key, string $value): string
+    /** serverIndex, or ALL for every server (no server can be called all). */
+    private static function index(string $content, string $server): int|string|null
+    {
+        return $server === 'all' ? 'ALL' : self::serverIndex($content, $server);
+    }
+
+    private static function set(string $content, int|string $n, string $key, string $value): string
     {
         $full = "SERVER_KIT_{$n}_{$key}";
         if (preg_match("/^{$full}=/m", $content)) {
@@ -274,6 +358,10 @@ final class EnvFile
 
         // Add it after the server's last line.
         preg_match_all("/^SERVER_KIT_{$n}_[A-Z0-9_]+=.*$/m", $content, $m, PREG_OFFSET_CAPTURE);
+        if ($m[0] === []) {   // the first SERVER_KIT_ALL_ line: after the settings for all servers, which tidy puts there
+            $content = self::tidy($content);
+            preg_match_all('/^SERVER_KIT_[A-Z][A-Z0-9_]*=.*$/m', $content, $m, PREG_OFFSET_CAPTURE);
+        }
         [$last, $offset] = end($m[0]);
         $at = $offset + strlen($last);
 

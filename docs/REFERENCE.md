@@ -73,6 +73,16 @@ SERVER_KIT_1_QUEUES=high,default,emails   # optional: every worker serves these,
 
 `.env` also gets `SERVER_KIT_NTFY_TOPIC` for login alerts. Keep both out of git.
 
+**A name server-kit doesn't have is refused.** Every command that uses servers first checks each `SERVER_KIT_` name in `.env`, before it connects to one, and stops when one is misspelled, there twice or not in capitals:
+
+```
+✗ .env has names that need fixing (edit the file, then run this again):
+  SERVER_KIT_1_BRANHC (line 14) is not a server-kit name. Did you mean SERVER_KIT_1_BRANCH?
+  SERVER_KIT_1_EXCUSE_SITEMPA (line 15): there is no check called sitempa. Did you mean SERVER_KIT_1_EXCUSE_SITEMAP?
+```
+
+It tells names and line numbers, never values. With `SERVER_KIT_PROJECTS` each listed project's `.env` is checked too.
+
 ### One folder that sees every project
 
 Each setting is written in one place. A project keeps its servers in its own `.env`, and a folder beside them reads those files as if their lines were its own:
@@ -545,12 +555,13 @@ Sometimes a failure is all right on one server. Say why, and it no longer counts
 composer server excuse                                            # asks which check, and why
 composer server excuse --check=sitemap --reason="done elsewhere"   # excused for a month
 composer server excuse --server=website --check=sitemap --reason="new site in March" --as=warning --until=2027-03-01
+composer server excuse --server=all --check=sitemap --reason="new sites in March"   # on every server
 composer server excuse --check=sitemap --as=normal                 # ends it: the check counts again
 ```
 
 | Option | | Left out |
 |---|---|---|
-| `--server` | which server | your only one, or it asks |
+| `--server` | which server, or `all` | your only one, or it asks |
 | `--check` | the check's name in `health` | it asks, and lists the checks that don't pass now |
 | `--reason` | why it is all right | it asks; without one nothing changes |
 | `--as` | `excused`: no problem, `health` doesn't exit 1 for it. `warning`: a failure becomes a warning. `normal`: ends the excuse | `excused` |
@@ -568,7 +579,8 @@ Without a terminal nothing is asked: a missing check or reason is refused, with 
 - **After its last day** the failure is back, with your old reason and the command to renew it, so you decide again.
 - When the check passes, `health` says the excuse isn't needed.
 - `leaks` can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed.
-- There is no setting that skips checks: `'checks' => ['skip' => ...]` is gone from `config/server-kit.php`.
+- **For all servers:** `--server=all` covers every server in that `.env`, also those you add later. A server's own excuse comes first. It ends for all of them at once (`--server=all --as=normal`).
+- **No setting hides a check.** `checks.skip`, `security.fail2ban`, `security.unattended_upgrades`, `security.min_keys`, `app.scheduler` and `standards.composer` are gone from `config/server-kit.php`, and `null` or `0` no longer switches off `app.http_path`, `app.certificate_min_days` or `SERVER_KIT_RESTORE_TEST_DAYS`. `app.dns_check` is for setup and deploy only: `false` serves a domain that points at a load balancer, and `health` still checks it.
 
 It is kept in the project's `.env` on this computer, by the check's name with `_` for `-`. Nothing goes on the server or into git, so a teammate or CI still sees the failure:
 
@@ -577,6 +589,7 @@ SERVER_KIT_1_EXCUSE_LOGIN_ALERTS="no phone until March"
 SERVER_KIT_1_EXCUSE_LOGIN_ALERTS_AS=warning             # only for a warning; left out: excused
 SERVER_KIT_1_EXCUSE_LOGIN_ALERTS_SINCE=2026-12-26       # only information
 SERVER_KIT_1_EXCUSE_LOGIN_ALERTS_UNTIL=2027-03-01       # left out: no end
+SERVER_KIT_ALL_EXCUSE_SITEMAP="new sites in March"      # ALL: every server in this .env
 ```
 
 **Every check has a name of its own**, in lowercase letters, digits and dashes, not ending in `-as`, `-since` or `-until`. `health` fails (`names`) when a check your project adds has none, or one that is taken, and doesn't run it until that is put right.

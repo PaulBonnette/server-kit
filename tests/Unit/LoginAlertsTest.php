@@ -153,7 +153,6 @@ class LoginAlertsTest extends TestCase
     {
         $this->assertTrue(LoginAlerts::failedLogins($this->server()));
         $this->assertFalse(LoginAlerts::failedLogins($this->server([], ['security.failed_login_alerts' => false])));
-        $this->assertFalse(LoginAlerts::failedLogins($this->server([], ['security.fail2ban' => false])), 'needs fail2ban');
         $this->assertSame('root logs in, admin logs in, an SSH login fails', LoginAlerts::describe($this->server()));
 
         $jail = LoginAlerts::jail();

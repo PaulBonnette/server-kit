@@ -11,7 +11,7 @@ use PaulBonnette\ServerKit\Servers\Server;
 
 /**
  * A backup was restored (`composer server backups --test-restore`) within the last 30 days
- * (SERVER_KIT_RESTORE_TEST_DAYS in .env; 0 turns this off), and that restore worked.
+ * (SERVER_KIT_RESTORE_TEST_DAYS in .env), and that restore worked.
  */
 class RestoreTest extends Check
 {
@@ -21,7 +21,7 @@ class RestoreTest extends Check
 
     public function applies(Server $server): bool
     {
-        return $server->app === 'laravel' && Offsite::restoreDays($server) > 0;
+        return $server->app === 'laravel';
     }
 
     public function advice(Server $server): ?string

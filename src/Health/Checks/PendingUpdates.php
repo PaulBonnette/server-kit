@@ -87,7 +87,7 @@ class PendingUpdates extends Check
     private function security(Server $server, Output $output, string $pending, array $details): Result
     {
         $install = self::install($server);
-        if (! $server->setting('security.unattended_upgrades', true) || $output->needsSudo()) {
+        if ($output->needsSudo()) {
             return Result::fail($pending, $details)->withHint($install);
         }
 

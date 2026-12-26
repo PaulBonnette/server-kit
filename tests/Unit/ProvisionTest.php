@@ -418,7 +418,7 @@ class ProvisionTest extends TestCase
         $this->assertNotContains('access log for composer server stats (GoAccess), kept 14 days, and daily visitor numbers kept for trends (no addresses)',
             Provision::summary($this->server(['path' => '/var/www/app'], ['app.access_log' => null])), 'no log: no GoAccess');
 
-        $nginx = Provision::summary($this->server(config: ['standards.services' => ['nginx'], 'standards.node' => '24', 'app.scheduler' => false]));
+        $nginx = Provision::summary($this->server(config: ['standards.services' => ['nginx'], 'standards.node' => '24', 'selftest' => true]));
         $this->assertStringStartsWith('nginx, serving nothing until', $nginx[0]);
         $this->assertSame('Composer, Node and npm', $nginx[2]);
         $this->assertStringStartsWith('app folder /var/www/', $nginx[4]);

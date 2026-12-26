@@ -82,6 +82,32 @@ class ConfigMergeTest extends TestCase
         ], $lines);
     }
 
+    public function test_no_setting_hides_a_check(): void
+    {
+        $said = ConfigFile::leftovers([
+            'security' => ['fail2ban' => false, 'unattended_upgrades' => true, 'min_keys' => 0],
+            'app' => ['scheduler' => false, 'http_path' => null, 'certificate_min_days' => null, 'dns_check' => false],
+            'standards' => ['composer' => false],
+            'restore_test_days' => 0,
+        ]);
+        foreach (['fail2ban', 'auto-updates', 'access', 'scheduler', 'composer', 'http', 'certificate', 'restore-test'] as $i => $check) {
+            $this->assertStringEndsWith("composer server excuse --check={$check}", $said[$i]);
+        }
+        $this->assertCount(8, $said, 'dns_check stays, for deploy');
+        $this->assertSame([], ConfigFile::leftovers(['app' => ['http_path' => '/health', 'certificate_min_days' => 7], 'restore_test_days' => 90]));
+
+        // Whatever a project's file says, each of them runs.
+        $config = ConfigFile::standard();
+        $config['security'] = ['fail2ban' => false, 'unattended_upgrades' => false, 'min_keys' => 0] + $config['security'];
+        $config['app'] = ['scheduler' => false, 'http_path' => null, 'certificate_min_days' => null, 'dns_check' => false] + $config['app'];
+        $config['standards']['composer'] = false;
+        $config['restore_test_days'] = 0;
+        $config['servers'] = ['web' => ['host' => '203.0.113.9', 'user' => 'admin', 'type' => 'laravel-caddy', 'url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git']];
+        $server = (new \PaulBonnette\ServerKit\Servers\ServerRepository($config))->find('web');
+        $names = array_map(fn ($c) => $c->name(), $this->app->make(\PaulBonnette\ServerKit\Health\HealthRunner::class)->checksFor($server));
+        $this->assertSame([], array_diff(['fail2ban', 'auto-updates', 'access', 'scheduler', 'composer', 'http', 'certificate', 'restore-test', 'dns'], $names));
+    }
+
     public function test_renamed_and_removed_settings_are_pointed_out(): void
     {
         $this->assertSame([], ConfigFile::leftovers(ConfigFile::standard()));

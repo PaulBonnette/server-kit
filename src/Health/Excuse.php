@@ -8,6 +8,7 @@ namespace PaulBonnette\ServerKit\Health;
  *   SERVER_KIT_1_EXCUSE_SITEMAP_AS=warning               only to make a failure a warning; left out: excused, no problem
  *   SERVER_KIT_1_EXCUSE_SITEMAP_SINCE=2026-12-26         only information
  *   SERVER_KIT_1_EXCUSE_SITEMAP_UNTIL=2027-01-26         the last day it counts; left out: no end
+ * SERVER_KIT_ALL_EXCUSE_SITEMAP is for every server in that .env; a server's own comes first.
  * The check still runs, and health always shows what it found and the reason: a reason can stop being true.
  */
 final class Excuse
@@ -27,12 +28,13 @@ final class Excuse
         public readonly ?string $problem,
         public readonly ?string $key,       // the .env line the problem is in
         public readonly bool $ended,        // it did count, until its last day
+        public readonly bool $all,          // for every server
     ) {}
 
     /**
      * From what .env says; $today is a date (2026-12-26).
      *
-     * @param  array{reason?: string, as?: string, since?: string, until?: string, key?: string}  $env
+     * @param  array{reason?: string, as?: string, since?: string, until?: string, key?: string, all?: string}  $env
      */
     public static function from(array $env, string $check = '', ?string $today = null): self
     {
@@ -56,6 +58,7 @@ final class Excuse
             $ended ? "it ended on {$said['until']}" : $problem,
             $problem === null ? null : $said['key'].$line,
             $ended,
+            isset($env['all']),
         );
     }
 
@@ -88,9 +91,9 @@ final class Excuse
         return $this->problem === null && in_array($status, [Status::Fail, Status::Warn], true) ? $this->as : $status;
     }
 
-    /** @return array{as: string, reason: string, since: ?string, until: ?string, ignored: ?string} */
+    /** @return array{all: bool, as: string, reason: string, since: ?string, until: ?string, ignored: ?string} */
     public function toArray(): array
     {
-        return ['as' => $this->as === Status::Warn ? 'warning' : 'excused', 'reason' => $this->reason, 'since' => $this->since, 'until' => $this->until, 'ignored' => $this->problem];
+        return ['all' => $this->all, 'as' => $this->as === Status::Warn ? 'warning' : 'excused', 'reason' => $this->reason, 'since' => $this->since, 'until' => $this->until, 'ignored' => $this->problem];
     }
 }

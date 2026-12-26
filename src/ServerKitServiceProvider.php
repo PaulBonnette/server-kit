@@ -45,9 +45,9 @@ class ServerKitServiceProvider extends ServiceProvider
         if (! $this->app->runningInConsole()) {
             return;
         }
-        // A name twice, or in lower case, in this project's .env: told when servers are read, before any server is touched.
+        // A name twice, in lower case or that server-kit doesn't have, in this project's .env: told when servers are read, before any server is touched.
         $env = Console\EnvFile::path($this->app);
-        if (is_readable($env) && ($problem = Console\EnvFile::keyProblems((string) file_get_contents($env))) !== null) {
+        if (is_readable($env) && ($problem = Console\EnvFile::keyProblems((string) file_get_contents($env), Console\EnvFile::checkNames(...))) !== null) {
             config(['server-kit.env_problem' => $problem]);
         }
 

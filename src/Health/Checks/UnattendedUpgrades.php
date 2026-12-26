@@ -20,11 +20,6 @@ class UnattendedUpgrades extends Check
 
     public function group(): string { return 'updates'; }
 
-    public function applies(Server $server): bool
-    {
-        return (bool) $server->setting('security.unattended_upgrades', true);
-    }
-
     public function advice(Server $server): ?string
     {
         return "Run: composer server setup --server={$server->name}";

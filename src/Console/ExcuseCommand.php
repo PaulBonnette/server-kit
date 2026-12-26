@@ -19,7 +19,7 @@ class ExcuseCommand extends Command
 
     protected $signature = 'server:excuse
         {words?* : (not used: every value has its own option)}
-        {--server= : Server name (left out: your only one, or it asks)}
+        {--server= : Server name, or all (left out: your only one, or it asks)}
         {--check= : The check, by its name in health, e.g. sitemap}
         {--reason= : Why that is all right. Always needed, and always shown by health}
         {--as=excused : excused (no problem), warning (a failure becomes a warning) or normal (ends the excuse)}
@@ -48,49 +48,57 @@ class ExcuseCommand extends Command
         if ($name === '') {
             $name = count($all) === 1 || ! $this->input->isInteractive()
                 ? (count($all) === 1 ? (string) array_key_first($all) : '')
-                : strtolower(trim((string) $this->ask('Which server ('.implode(', ', array_keys($all)).')')));
+                : strtolower(trim((string) $this->ask('Which server ('.implode(', ', array_keys($all)).', or all)')));
         }
-        $server = $all[$name] ?? null;
-        if ($server === null) {
-            return $this->stop(($name === '' ? 'Say which server with --server.' : "No server is called {$name}.").' Yours: '.(implode(', ', array_keys($all)) ?: 'none yet').'.', array_key_first($all));
+        // all: every server in this project's .env (a listed folder's servers are in its own).
+        $forAll = $name === 'all';
+        $servers = $forAll
+            ? array_filter($all, fn (Server $s) => (string) $s->setting('home', '') === '')
+            : array_filter([$name => $all[$name] ?? null]);
+        if ($servers === []) {
+            return $this->stop(($name === '' ? 'Say which server with --server.' : ($forAll ? 'There is no server in this .env.' : "No server is called {$name}.")).' Yours: '.($all === [] ? 'none yet' : implode(', ', array_keys($all)).', or all').'.', array_key_first($all));
         }
+        $where = $forAll ? 'all servers' : $name;
 
-        $env = EnvFile::pathFor($this->laravel, $server);
+        $env = $forAll ? EnvFile::path($this->laravel) : EnvFile::pathFor($this->laravel, $servers[$name]);
         $content = is_readable($env) ? (string) file_get_contents($env) : '';
-        if (EnvFile::serverIndex($content, $server->name) === null) {
-            return $this->stop("{$server->name} isn't in .env (no SERVER_KIT_n_ALIAS={$server->name} line), and that is where excuses are kept.", $server->name);
+        if (! $forAll && EnvFile::serverIndex($content, $name) === null) {
+            return $this->stop("{$name} isn't in .env (no SERVER_KIT_n_ALIAS={$name} line), and that is where excuses are kept.", $name);
         }
 
         $check = strtolower(trim((string) $this->option('check')));
         if ($check === '' && $this->input->isInteractive()) {
-            $check = $this->askCheck($server, $runner);
+            $check = $this->askCheck($servers, $runner);
         }
         $lines = array_map(fn (string $part) => Excuse::key($check).$part, ['', ...array_map(fn ($part) => "_{$part}", Excuse::PARTS)]);
         $has = $check !== '' && preg_match('/^[a-z0-9-]+$/D', $check) === 1
-            && array_filter($lines, fn (string $line) => EnvFile::hasServerValue($content, $server->name, $line)) !== [];
-        $checks = array_map(fn ($c) => $c->name(), $runner->checksFor($server));
+            && array_filter($lines, fn (string $line) => EnvFile::hasServerValue($content, $name, $line)) !== [];
+        $checks = array_values(array_unique(array_merge(...array_values(array_map(fn (Server $s) => array_map(fn ($c) => $c->name(), $runner->checksFor($s)), $servers)))));
         sort($checks);
-        // An excuse for what is no check (any more) can still be taken out.
+        // An excuse for a check this server doesn't run (any more) can still be taken out.
         if (! in_array($check, $checks, true) && ! ($as === 'normal' && $has)) {
-            return $this->stop(($check === '' ? 'Say which check with --check.' : "{$server->name} has no check called {$check}.").' Its checks: '.implode(', ', $checks).'.', $server->name);
+            return $this->stop(($check === '' ? 'Say which check with --check.' : ($forAll ? 'No server has a check' : "{$name} has no check")." called {$check}.").' '.($forAll ? 'The' : 'Its').' checks: '.implode(', ', $checks).'.', $name);
         }
         if ($as === 'normal' && ! $has) {
-            $this->line("  {$check} has no excuse on {$server->name}: nothing changed.");
+            if (! $forAll && isset($servers[$name]->setting('excuses', [])[$check])) {
+                return $this->stop("{$check} is excused for all servers, not for {$name} alone, so nothing was changed. End it for all of them, then excuse the others by name.", 'all', $check, '--as=normal');
+            }
+            $this->line("  {$check} has no excuse on {$where}: nothing changed.");
 
             return self::SUCCESS;
         }
         // Always from scratch, so nothing of an older excuse stays behind.
         $new = $content;
         foreach ($lines as $line) {
-            $new = (string) EnvFile::removeServerValue($new, $server->name, $line);
+            $new = (string) EnvFile::removeServerValue($new, $name, $line);
         }
 
         if ($as === 'normal') {
-            $said = "{$check} on {$server->name} counts again: its excuse is gone from .env";
+            $said = "{$check} on {$where} counts again: its excuse is gone from .env";
         } else {
             $onlyWarning = in_array($check, Excuse::ONLY_WARNING, true);
             if ($onlyWarning && $as === 'excused' && $this->input->hasParameterOption('--as')) {
-                return $this->stop("{$check} can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed. Leave --as out, or use --as=warning.", $server->name, $check);
+                return $this->stop("{$check} can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed. Leave --as out, or use --as=warning.", $name, $check);
             }
             $warning = $onlyWarning || $as === 'warning';
             $reason = (string) $this->option('reason');
@@ -99,7 +107,7 @@ class ExcuseCommand extends Command
             }
             $reason = Excuse::clean($reason);
             if (! Excuse::isReason($reason)) {
-                return $this->stop('No reason, no excuse: nothing was changed. Say why it is all right, so you can judge later whether that is still true.', $server->name, $check);
+                return $this->stop('No reason, no excuse: nothing was changed. Say why it is all right, so you can judge later whether that is still true.', $name, $check);
             }
             $values = array_filter([
                 // In double quotes, as Laravel reads .env: a \, " or $ in the reason stays what it is.
@@ -109,29 +117,38 @@ class ExcuseCommand extends Command
                 "{$lines[0]}_UNTIL" => $until === 'never' ? null : $until,
             ], fn ($value) => $value !== null);
             foreach ($values as $line => $value) {
-                $new = (string) EnvFile::setServerValue($new, $server->name, $line, $value);
+                $new = (string) EnvFile::setServerValue($new, $name, $line, $value);
             }
-            $said = "{$check} on {$server->name} ".($warning ? 'is only a warning' : 'is excused').($until === 'never' ? ', with no end date' : " until {$until}").'. Health shows your reason every time';
+            $said = "{$check} on {$where} ".($warning ? 'is only a warning' : 'is excused').($until === 'never' ? ', with no end date' : " until {$until}").'. Health shows your reason every time';
         }
 
         if (@file_put_contents($env, $new) === false) {
-            return $this->stop("Couldn't write {$env}, so nothing was changed. See who owns it: ls -l {$env}", $server->name, $check);
+            return $this->stop("Couldn't write {$env}, so nothing was changed. See who owns it: ls -l {$env}", $name, $check);
         }
-        self::loadServersFrom($new, (string) $server->setting('home', ''));
+        self::loadServersFrom($new, $forAll ? '' : (string) $servers[$name]->setting('home', ''));
         $this->line("  <fg=green>✓</> {$said}");
-        $this->line("  See it: composer server health --server={$server->name} --check={$check}");
+        $this->line('  See it: composer server health '.($forAll ? '' : "--server={$name} ")."--check={$check}");
 
         return self::SUCCESS;
     }
 
-    /** Which one: those that don't pass now are most likely meant. */
-    private function askCheck(Server $server, HealthRunner $runner): string
+    /**
+     * Which one: those that don't pass now are most likely meant.
+     *
+     * @param  array<string, Server>  $servers
+     */
+    private function askCheck(array $servers, HealthRunner $runner): string
     {
-        $this->line("  Looking at which checks of {$server->name} don't pass now …");
-        $report = $runner->run([$server->name => $server])[$server->name];
-        $names = array_values(array_diff(array_keys($report->problems()), HealthRunner::OWN_ROWS));
-        if (! $report->reachable) {
-            $this->line('  <fg=yellow>!</> '.strtok((string) $report->error, "\n"));
+        $this->line('  Looking at which checks of '.implode(', ', array_keys($servers))." don't pass now …");
+        $names = [];
+        $away = null;
+        foreach ($runner->run($servers) as $report) {
+            $away ??= $report->reachable ? null : (string) $report->error;
+            $names = [...$names, ...array_diff(array_keys($report->problems()), HealthRunner::OWN_ROWS)];
+        }
+        $names = array_values(array_unique($names));
+        if ($away !== null) {
+            $this->line('  <fg=yellow>!</> '.strtok($away, "\n"));
         } elseif ($names === []) {
             $this->line('  <fg=green>✓</> They all pass: there is nothing to excuse now.');
         }
@@ -140,9 +157,9 @@ class ExcuseCommand extends Command
     }
 
     /** What is wrong, and a whole command that works. */
-    private function stop(string $message, int|string|null $server, string $check = 'backups'): int
+    private function stop(string $message, int|string|null $server, string $check = 'backups', string $how = '--reason="the host makes backups"'): int
     {
-        $this->components->error("{$message}\nExample: composer server excuse --server=".($server ?? 'NAME')." --check={$check} --reason=\"the host makes backups\"");
+        $this->components->error("{$message}\nExample: composer server excuse --server=".($server ?? 'NAME')." --check={$check} {$how}");
 
         return self::FAILURE;
     }

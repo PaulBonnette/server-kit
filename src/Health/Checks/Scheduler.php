@@ -14,11 +14,6 @@ class Scheduler extends Check
 
     public function category(): string { return 'laravel'; }
 
-    public function applies(Server $server): bool
-    {
-        return (bool) $server->setting('app.scheduler', true);
-    }
-
     public function advice(Server $server): ?string
     {
         return "Run: composer server setup --server={$server->name}";

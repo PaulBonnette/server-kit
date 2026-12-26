@@ -163,7 +163,6 @@ return [
         // Extra apt packages for Laravel servers (database drivers etc.), e.g. 'php-mysql', 'php-pgsql'.
         'php_packages' => ['php-sqlite3'],
 
-        'composer' => true,
         'node' => null,                 // e.g. '24' (minimum major); null = don't check
 
         'resources' => [
@@ -198,12 +197,7 @@ return [
         'user' => 'admin',
         'ssh_password_login' => false,  // false = any password login fails (keys only)
         'ssh_root_login' => false,      // false = root must not log in (a key-only root login is a warning)
-        'fail2ban' => true,
-        'unattended_upgrades' => true,
 
-        // Never lose your way in. The 'access' check warns when the login user
-        // has fewer keys than this (one lost laptop = no SSH); 0 = don't check.
-        'min_keys' => 2,
         // Private key files on this computer that `composer server access` tests,
         // besides your usual login, e.g. ['~/.ssh/backup_ed25519'].
         'backup_keys' => [],
@@ -221,7 +215,7 @@ return [
         ],
         // A message when an SSH login fails: a key that isn't allowed, a user that doesn't
         // exist or may not log in (root). SSH only takes your own addresses (firewall), so
-        // this shouldn't happen. Through fail2ban (needs 'fail2ban' => true); one message
+        // this shouldn't happen. Through fail2ban; one message
         // per address an hour. Installed with the login alerts.
         'failed_login_alerts' => true,
     ],
@@ -305,7 +299,6 @@ return [
         // before the app sees anything, and only a hash is on the server. Paths here stay open without it: exact ('/up') or
         // a folder ('/webhooks/*'), for a payment webhook or the app's own health route that other services call.
         'basic_auth_open' => [],
-        'scheduler' => true,            // a cron entry or systemd timer runs schedule:run
         // Queue workers setup runs as the app user (systemd server-kit-queue@1..n); health
         // checks this many run. 0 = none from setup (stops any it started). 'horizon' with 1
         // worker for Horizon. Your own workers (supervisor...) need UMask 0007 too.
@@ -315,7 +308,7 @@ return [
         // or a list. Every worker serves all of them. null = the connection's default queue.
         // Per server: SERVER_KIT_n_QUEUE_WORKERS=2 and SERVER_KIT_n_QUEUES=high,default in .env.
         'queues' => null,
-        'http_path' => '/up',           // must answer 200 (null = skip)
+        'http_path' => '/up',           // the page that must answer 200
         // The site makes its sitemap every night with spatie/laravel-sitemap: 'composer server sitemap NAME' adds the package
         // and its nightly job, and health warns without it or when the sitemap is older than 'sitemap_days' (the job doesn't
         // run). false = this site makes its own: health only checks that it is there and in order.
@@ -326,7 +319,8 @@ return [
         // browsers to use https from then on (HSTS, one year). The URL sets this; after changing it: setup, then deploy.
         'http_redirect' => false,
         // Serve the domain only once its DNS points at SERVER_KIT_n_HOST. false = serve it
-        // anyway: for a domain on a Reserved IP or load balancer in front of the server.
+        // anyway: for a domain on a Reserved IP or load balancer in front of the server. Only setup and
+        // deploy use this: health still checks the domain (say why it's all right: composer server excuse).
         'dns_check' => true,
         // What a Laravel project must pass before it is deployed, and before it is pushed (composer
         // server hooks install). They run on this computer on a clean copy of the commit; nothing is
@@ -353,7 +347,7 @@ return [
         // Caddy's access log, for `composer server stats` (GoAccess): visitors' full addresses,
         // readable only with sudo, rolled daily and deleted after keep_days. null = no log.
         'access_log' => ['keep_days' => 14],
-        'certificate_min_days' => 14,   // TLS certificate on SERVER_KIT_n_URL (null = skip); also used by the caddy check
+        'certificate_min_days' => 14,   // TLS certificate on SERVER_KIT_n_URL fewer than this many days left = fail; also used by the caddy check
     ],
 
     /*
@@ -732,7 +726,7 @@ return [
     |
     | A backup nobody has restored is a hope: composer server backups --test-restore
     | restores the newest into a throwaway place and checks it. health warns when that
-    | is older than this many days (0 = never ask), and fails when the last one failed.
+    | is older than this many days (at least 1), and fails when the last one failed.
     | Set it for your own computer in .env: SERVER_KIT_RESTORE_TEST_DAYS=30
     */
     'offsite' => true,

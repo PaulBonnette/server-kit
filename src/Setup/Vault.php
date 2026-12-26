@@ -52,7 +52,7 @@ final class Vault
             'retention' => self::retention($server),
             'quota_mb' => max(0, (int) $server->setting('vault.quota_mb', 5000)),
             'max_age_hours' => max(1, (int) $server->setting('vault.max_age_hours', 26)),
-            'restore_days' => max(1, \PaulBonnette\ServerKit\Offsite::restoreDays($server) ?: 30),
+            'restore_days' => \PaulBonnette\ServerKit\Offsite::restoreDays($server),
         ];
         if (($topic = (string) $server->setting('notify.topic', '')) !== '') {
             $conf['ntfy'] = ['url' => rtrim((string) $server->setting('notify.url', 'https://ntfy.sh'), '/'), 'topic' => $topic];
@@ -125,7 +125,7 @@ final class Vault
             'SFTP for the servers that push backups here, on port '.self::PORT.' (each with its own key: add files only, no listing, reading, deleting or renaming)',
             'an ingest job every minute: each upload is checked, then moved where the source cannot reach it',
             "rotation at 04:30: the newest of the last {$r['daily']} days, {$r['weekly']} weeks, {$r['monthly']} months and {$r['yearly']} years are kept",
-            'a restore check of each source\'s newest backup every '.max(1, \PaulBonnette\ServerKit\Offsite::restoreDays($server) ?: 30).' days, and a phone message when a source goes quiet',
+            'a restore check of each source\'s newest backup every '.\PaulBonnette\ServerKit\Offsite::restoreDays($server).' days, and a phone message when a source goes quiet',
         ];
     }
 

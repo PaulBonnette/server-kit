@@ -127,7 +127,7 @@ class ExcuseTest extends TestCase
         $this->load();
         $this->app->forgetInstance(\PaulBonnette\ServerKit\Servers\ServerRepository::class);
         $this->artisan('server:excuse', ['--check' => 'warns', '--reason' => 'why not'])
-            ->expectsQuestion('Which server (web, shop)', 'shop')->assertSuccessful();
+            ->expectsQuestion('Which server (web, shop, or all)', 'shop')->assertSuccessful();
         $this->assertStringContainsString('SERVER_KIT_2_EXCUSE_WARNS="why not"', (string) file_get_contents("{$this->dir}/.env"));
         $this->assertStringContainsString('Say which server with --server', $this->excuse(['--check' => 'warns', '--reason' => 'x'])[1]);
     }
@@ -208,14 +208,44 @@ class ExcuseTest extends TestCase
         $this->assertSame($before, file_get_contents("{$this->dir}/.env"), 'as it was');
     }
 
-    public function test_a_misspelled_check_is_said_and_can_be_taken_out(): void
+    public function test_one_excuse_for_every_server_and_a_servers_own_comes_first(): void
     {
-        file_put_contents("{$this->dir}/.env", "SERVER_KIT_1_EXCUSE_FIALS=\"why\"\nSERVER_KIT_1_EXCUSE_FIALS_UNTIL=2099-01-01\n", FILE_APPEND);
+        file_put_contents("{$this->dir}/.env", "SERVER_KIT_2_ALIAS=shop\nSERVER_KIT_2_TYPE=laravel-caddy\nSERVER_KIT_2_HOST=203.0.113.10\nSERVER_KIT_2_USER=admin\nSERVER_KIT_2_SOURCE=git@github.com:you/shop.git\n", FILE_APPEND);
+        $before = file_get_contents("{$this->dir}/.env");
         $this->load();
-        [, $said] = $this->run_('server:health');
-        $this->assertStringContainsString('.env excuses what is no check: SERVER_KIT_1_EXCUSE_FIALS', $said);
-        $this->assertSame(0, $this->excuse(['--check' => 'fials', '--as' => 'normal'])[0]);
-        $this->assertStringNotContainsString('FIALS', (string) file_get_contents("{$this->dir}/.env"));
+        [$code, $said] = $this->excuse(['--server' => 'all', '--check' => 'fails', '--reason' => 'new sites in March', '--as' => 'warning', '--until' => '2099-03-01']);
+        $this->assertSame(0, $code, $said);
+        $this->assertStringContainsString('fails on all servers is only a warning until 2099-03-01', $said);
+        $this->excuse(['--server' => 'all', '--check' => 'passes-now2', '--reason' => 'why not']);
+        $today = date('Y-m-d');
+        $env = (string) file_get_contents("{$this->dir}/.env");
+        $this->assertStringContainsString("SERVER_KIT_SSH_FROM=203.0.113.7\nSERVER_KIT_ALL_EXCUSE_FAILS=\"new sites in March\"\nSERVER_KIT_ALL_EXCUSE_FAILS_AS=warning\nSERVER_KIT_ALL_EXCUSE_FAILS_SINCE={$today}\nSERVER_KIT_ALL_EXCUSE_FAILS_UNTIL=2099-03-01\nSERVER_KIT_ALL_EXCUSE_PASSES_NOW2=\"why not\"\n", $env);
+
+        $this->excuse(['--server' => 'shop', '--check' => 'fails', '--reason' => 'shop only']);
+        config(['server-kit.servers' => []]);
+        $this->load();
+        $servers = ServerList::fromEnv(Dotenv::parse((string) file_get_contents("{$this->dir}/.env")));
+        $this->assertSame(['new sites in March', 'shop only'], [$servers['web']['excuses']['fails']['reason'], $servers['shop']['excuses']['fails']['reason']]);
+        $this->assertArrayNotHasKey('as', $servers['shop']['excuses']['fails'], 'its own excuse is not mixed with the one for all');
+
+        [, $said] = $this->run_('server:health', ['--check' => ['fails', 'passes-now2']]);
+        $this->assertStringContainsString("→ Excused     new sites in March  (for all servers, a failure without this, since {$today}, until 2099-03-01, still true?)", $said);
+        $this->assertStringContainsString('→ Excused     shop only  (a failure without this', $said);
+        $this->assertStringNotContainsString('not needed now', $said, 'another server may need the one for all');
+
+        // Not for one server: it says how.
+        [$code, $said] = $this->excuse(['--server' => 'web', '--check' => 'fails', '--as' => 'normal']);
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('composer server excuse --server=all --check=fails --as=normal', $said);
+        $this->excuse(['--server' => 'shop', '--check' => 'fails', '--as' => 'normal']);
+        $this->excuse(['--server' => 'all', '--check' => 'passes-now2', '--as' => 'normal']);
+        $this->assertSame(0, $this->excuse(['--server' => 'all', '--check' => 'fails', '--as' => 'normal'])[0]);
+        $this->assertSame($before, file_get_contents("{$this->dir}/.env"), 'as it was');
+
+        $this->load("SERVER_KIT_ALL_EXCUSE_FAILS=\"old\"\nSERVER_KIT_ALL_EXCUSE_FAILS_UNTIL=2020-01-31\n");
+        $this->assertStringContainsString('→ Renew       composer server excuse --server=all --check=fails --reason="why"', $this->run_('server:health', ['--check' => ['fails']])[1]);
+        $this->load("SERVER_KIT_ALL_EXCUSE_FAILS_AS=warning\n");
+        $this->assertStringContainsString('ignored: the reason is missing  (SERVER_KIT_ALL_EXCUSE_FAILS in .env)', $this->run_('server:health', ['--check' => ['fails']])[1]);
     }
 
     public function test_no_setting_skips_a_check(): void

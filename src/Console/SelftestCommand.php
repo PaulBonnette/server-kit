@@ -79,6 +79,8 @@ class SelftestCommand extends Command
         'Security' => 'uploaded PHP, private files over the web, logs, file permissions',
     ];
 
+    private const NO_SCHEDULER = 'SERVER_KIT_1_EXCUSE_SCHEDULER="the selftest runs no jobs"';
+
     private const NOT_CHECKED = 'PHPStan, Pint, tests and the pre-push hook (switched off here); the scheduler and queue workers; '
         .'the add, env, cache, config and ssh commands.';
 
@@ -177,7 +179,7 @@ class SelftestCommand extends Command
         $resume = (bool) $this->option('resume');
         // The app's jobs never run on a test server: no scheduler, no queue workers.
         // No checks before deploy: the selftest tests server-kit, not the test app.
-        config(['server-kit.app.scheduler' => false, 'server-kit.app.queue_workers' => 0, 'server-kit.app.before_deploy' => null,
+        config(['server-kit.selftest' => true, 'server-kit.app.queue_workers' => 0, 'server-kit.app.before_deploy' => null,
             'server-kit.app.phpstan' => false, 'server-kit.app.pint' => false, 'server-kit.app.tests' => false]);
 
         if ($resume && ! is_file("{$this->dir}/.env")) {
@@ -274,6 +276,9 @@ class SelftestCommand extends Command
         } elseif (! isset(self::readEnv("{$this->dir}/.env")['SERVER_KIT_1_SOURCE'])) {
             file_put_contents("{$this->dir}/.env", "\nSERVER_KIT_1_SOURCE={$source}\n", FILE_APPEND);   // written by an earlier version
         }
+        if (! str_contains((string) file_get_contents("{$this->dir}/.env"), self::NO_SCHEDULER)) {
+            file_put_contents("{$this->dir}/.env", "\n".self::NO_SCHEDULER."\n", FILE_APPEND);
+        }
 
         $this->laravel->useEnvironmentPath($this->dir);
         config(['server-kit.project' => $app, 'server-kit.stay_here' => true]);   // deploys the test app from here, whatever folder lists the server
@@ -332,6 +337,7 @@ class SelftestCommand extends Command
             "SERVER_KIT_1_URL=https://{$domain}",
             "SERVER_KIT_1_SOURCE={$source}",
             'SERVER_KIT_1_BRANCH=main',
+            self::NO_SCHEDULER,
             ...(($db = Database::of($server)) !== null ? ["SERVER_KIT_1_DATABASE={$db}"] : []),
             ...($server->port !== 22 ? ["SERVER_KIT_1_PORT={$server->port}"] : []),
             '',
@@ -1083,7 +1089,7 @@ class SelftestCommand extends Command
         $yours = array_map(fn ($class) => $this->laravel->make($class)->name(), (array) config('server-kit.checks.add', []));
         $wrong = [];
         foreach ($results as $check => $result) {
-            $allowed = $expected[$check] ?? ['ok'];
+            $allowed = $check === 'scheduler' ? ['excused'] : ($expected[$check] ?? ['ok']);
             if (! in_array($result['status'], $allowed, true)) {
                 $wrong[] = "{$check}: {$result['status']} (expected ".implode(' or ', $allowed)."): {$result['message']}"
                     .(in_array($check, $yours, true) ? ' (your project\'s own check)' : '');

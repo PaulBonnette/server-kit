@@ -29,8 +29,8 @@ class AccessTest extends TestCase
         $this->assertSame(Status::Ok, $check->evaluate($server, new Output("user=deploy\nkeys=2"))->status);
         $this->assertSame(Status::Warn, $check->evaluate($server, new Output("user=deploy\nkeys=0"))->status);
 
-        $this->assertSame(Status::Ok, $check->evaluate($this->server(config: ['security.min_keys' => 1]), new Output("user=deploy\nkeys=1"))->status);
-        $this->assertFalse($check->applies($this->server(config: ['security.min_keys' => 0])));
+        $this->assertTrue($check->applies($this->server(config: ['security.min_keys' => 0])), 'the old setting hides nothing');
+        $this->assertSame(Status::Warn, $check->evaluate($this->server(config: ['security.min_keys' => 1]), new Output("user=deploy\nkeys=1"))->status);
     }
 
     public function test_access_check_counts_keys_with_options_and_skips_comments(): void

@@ -13,8 +13,8 @@ final class ConfigFile
 {
     /**
      * Settings server-kit renamed or removed, by dot path ('*' = any key at
-     * that level), with what to do instead. Only these make a project's file
-     * need a change.
+     * that level), with what to do instead. Only these (and NEEDS_VALUE) make a
+     * project's file need a change.
      *
      * @var array<string, string>
      */
@@ -28,8 +28,22 @@ final class ConfigFile
         'checks.laravel' => "the check lists stay in server-kit: add yours with 'checks' => ['add' => [...]]",
         'checks.python' => "the check lists stay in server-kit: add yours with 'checks' => ['add' => [...]]",
         'checks.skip' => 'removed, every check runs: when one may fail on a server, say why with composer server excuse',
+        'security.fail2ban' => 'removed, '.self::ALWAYS.'fail2ban',
+        'security.unattended_upgrades' => 'removed, '.self::ALWAYS.'auto-updates',
+        'security.min_keys' => 'removed, two keys are always asked for: when one is all right on a server, say why with composer server excuse --check=access',
+        'app.scheduler' => 'removed, setup always adds it and '.self::ALWAYS.'scheduler',
+        'standards.composer' => 'removed, '.self::ALWAYS.'composer',
         'services.coturn' => 'coturn was removed: setup no longer installs it',
     ];
+
+    /** Settings that need a value: null or 0 once switched a check off. [path => the check and the standard used instead] */
+    private const NEEDS_VALUE = [
+        'app.http_path' => ['http', "'/up'"],
+        'app.certificate_min_days' => ['certificate', '14'],
+        'restore_test_days' => ['restore-test', '30'],
+    ];
+
+    private const ALWAYS = 'it is always checked: when it may fail on a server, say why with composer server excuse --check=';
 
     /** Old type names in .env (SERVER_KIT_n_TYPE), and their new ones. */
     public const RENAMED_TYPES = [
@@ -73,6 +87,12 @@ final class ConfigFile
         foreach (self::RENAMED as $path => $instead) {
             foreach (self::find($project, explode('.', $path)) as $where) {
                 $found[] = "{$where}: {$instead}";
+            }
+        }
+        foreach (self::NEEDS_VALUE as $path => [$check, $standard]) {
+            $value = \Illuminate\Support\Arr::get($project, $path, $standard);
+            if ($value === null || $value === '' || (is_numeric($value) && $value < 1)) {
+                $found[] = "{$path}: can't switch the check off any more, so {$standard} is used: when it may fail on a server, say why with composer server excuse --check={$check}";
             }
         }
 

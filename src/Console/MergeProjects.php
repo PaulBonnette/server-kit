@@ -26,7 +26,11 @@ final class MergeProjects
         $from = [];
         foreach (self::listed($here) as $written => $folder) {
             $env = "{$folder}/.env";
-            foreach (self::entries($folder, is_readable($env) ? (string) file_get_contents($env) : '') as $alias => $entry) {
+            $content = is_readable($env) ? (string) file_get_contents($env) : '';
+            if (($problem = EnvFile::keyProblems($content, self::addsChecks($folder) ? null : EnvFile::checkNames(...), "{$written}/.env")) !== null) {
+                throw new InvalidArgumentException($problem);
+            }
+            foreach (self::entries($folder, $content) as $alias => $entry) {
                 if (isset($from[$alias])) {
                     throw new InvalidArgumentException("{$from[$alias]} and {$written} both have a server called {$alias}. Change SERVER_KIT_n_ALIAS in one of their .env files.");
                 }
@@ -38,6 +42,14 @@ final class MergeProjects
         }
 
         return $servers;
+    }
+
+    /** Whether that project has health checks of its own ('checks' => ['add' => ...]), whose names aren't known here. */
+    private static function addsChecks(string $folder): bool
+    {
+        $config = "{$folder}/config/server-kit.php";
+
+        return is_readable($config) && str_contains((string) preg_replace('~^\s*(//|\*|\|).*$~m', '', (string) file_get_contents($config)), "'add'");
     }
 
     /**

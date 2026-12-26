@@ -8,8 +8,14 @@ namespace PaulBonnette\ServerKit\Servers;
  */
 final class ServerList
 {
+    /** Settings that aren't one server's: SERVER_KIT_SSH_FROM. */
+    public const SHARED = ['SSH_FROM', 'SSH', 'NTFY_TOPIC', 'NTFY_URL', 'PROJECTS', 'RESTORE_TEST_DAYS', 'TESTING'];
+
+    /** Still read, to say what replaced them. */
+    public const OLD = ['NAME', 'PATH', 'REPO'];
+
     /** NAME: the old spelling of ALIAS, still read so a server keeps its name (and production stays production). */
-    private const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD', 'DATABASE', 'QUEUE_WORKERS', 'QUEUES', 'SOURCE', 'REPO', 'RUN_EVERY', 'COMMAND', 'SITE_PACKAGES', 'APT_INSTALL', 'INTERFACES', 'BACKUP_TO', 'PROVIDER', 'DNS', 'DNS_TOKEN', 'SOFTWARE', 'IBMI_HOST', 'BASIC_AUTH'];
+    public const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD', 'DATABASE', 'QUEUE_WORKERS', 'QUEUES', 'SOURCE', 'REPO', 'RUN_EVERY', 'COMMAND', 'SITE_PACKAGES', 'APT_INSTALL', 'INTERFACES', 'BACKUP_TO', 'PROVIDER', 'DNS', 'DNS_TOKEN', 'SOFTWARE', 'IBMI_HOST', 'BASIC_AUTH'];
 
     /**
      * @param  array<string, mixed>|null  $env  defaults to $_ENV + $_SERVER + getenv()
@@ -19,14 +25,18 @@ final class ServerList
     {
         $env ??= $_ENV + $_SERVER + (getenv() ?: []);
 
-        $found = [];
+        $found = $forAll = [];
         foreach ($env as $key => $value) {
-            // SERVER_KIT_n_EXCUSE_LOGIN_ALERTS (and _AS, _SINCE, _UNTIL): why the check login-alerts may fail. Kept when
-            // empty: health says the reason is missing.
-            if (is_string($key) && is_scalar($value) && preg_match('/^(SERVER_KIT_(\d+)_EXCUSE_([A-Z0-9_]+?))(?:_(AS|SINCE|UNTIL))?$/', $key, $m)) {
+            // SERVER_KIT_n_EXCUSE_LOGIN_ALERTS (and _AS, _SINCE, _UNTIL): why the check login-alerts may fail; ALL for n:
+            // on every server here. Kept when empty: health says the reason is missing.
+            if (is_string($key) && is_scalar($value) && preg_match('/^(SERVER_KIT_(\d+|ALL)_EXCUSE_([A-Z0-9_]+?))(?:_(AS|SINCE|UNTIL))?$/', $key, $m)) {
+                $excuse = [strtolower($m[4] ?? 'reason') => trim((string) $value), 'key' => $m[1]];
                 $check = strtolower(str_replace('_', '-', $m[3]));
-                $found[(int) $m[2]]['excuses'][$check][strtolower($m[4] ?? 'reason')] = trim((string) $value);
-                $found[(int) $m[2]]['excuses'][$check]['key'] = $m[1];
+                if ($m[2] === 'ALL') {
+                    $forAll[$check] = $excuse + ($forAll[$check] ?? []) + ['all' => '1'];
+                } else {
+                    $found[(int) $m[2]]['excuses'][$check] = $excuse + ($found[(int) $m[2]]['excuses'][$check] ?? []);
+                }
 
                 continue;
             }
@@ -49,6 +59,8 @@ final class ServerList
             }
             $name = $entry['alias'] ?? $entry['name'] ?? "server{$n}";
             unset($entry['alias'], $entry['name']);
+            $excuses = ($entry['excuses'] ?? []) + $forAll;   // its own first
+            $entry = ($excuses === [] ? [] : ['excuses' => $excuses]) + $entry;
             $servers[$name] = $entry;
         }
 

@@ -178,7 +178,7 @@ final class HealthRunner
     }
 
     /** Names health uses for rows of its own. */
-    public const OWN_ROWS = ['type', 'checked', 'names', 'excuses'];
+    public const OWN_ROWS = ['type', 'checked', 'names'];
 
     /**
      * Every check has a name of its own (lowercase letters, digits, dashes): --check and excuses go by it, and of two
@@ -293,15 +293,7 @@ final class HealthRunner
                 $results[$name] = $results[$name]->withExcuse(Excuse::from($env, (string) $name));
             }
         }
-        // A name with a typing error would excuse nothing and never be noticed.
-        [$named, $problems, $classes] = $this->named($server);
-        $known = array_map(fn (Check $check) => $check->name(), $named);
-        $unknown = array_diff(array_map('strval', array_keys($excuses)), $known);
-        if ($job['everything'] && $unknown !== []) {
-            $results['excuses'] = Result::warn('.env excuses what is no check: '.implode(', ', array_map(fn ($n) => $excuses[$n]['key'] ?? $n, $unknown)))
-                ->withHint("Correct the name in .env, or run: composer server excuse --server={$server->name} --check=".reset($unknown).' --as=normal  (takes it out)');
-            [$categories['excuses'], $groups['excuses']] = ['system', 'check'];
-        }
+        [, $problems, $classes] = $this->named($server);
         if ($problems !== []) {   // after the excuses: this one can't have any
             $results['names'] = Result::fail(implode('; ', $problems).'. Not run until it has a name of its own')
                 ->withHint('In '.implode(', ', $classes).', let name() return a name no other check has, in lowercase letters, digits and dashes (queue-depth).');

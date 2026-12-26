@@ -17,11 +17,6 @@ class Access extends Check
 
     public function category(): string { return 'security'; }
 
-    public function applies(Server $server): bool
-    {
-        return (int) $server->setting('security.min_keys', 2) > 0;
-    }
-
     public function advice(Server $server): ?string
     {
         return "Make a backup key: ssh-keygen -t ed25519 -f ~/.ssh/backup_ed25519 -C backup  (skip this if you have one; afterwards keep the private file somewhere safe that is not this computer)\n"
@@ -44,14 +39,13 @@ class Access extends Check
         $p = $output->pairs();
         $user = $p['user'] ?? '?';
         $keys = (int) ($p['keys'] ?? 0);
-        $min = (int) $server->setting('security.min_keys', 2);
         $plural = $keys === 1 ? 'key' : 'keys';
         $hint = $this->advice($server);
 
         if ($keys === 0) {
             return Result::warn("{$user} has no keys in ~/.ssh/authorized_keys (logged in some other way)")->withHint($hint);
         }
-        if ($keys < $min) {
+        if ($keys < 2) {
             return Result::warn("{$user} has {$keys} {$plural}: lose ".($keys === 1 ? 'it' : 'them').' and you lose SSH')->withHint($hint);
         }
 

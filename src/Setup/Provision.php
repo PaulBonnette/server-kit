@@ -232,7 +232,7 @@ final class Provision
             echo "step=app folder \$app (owner \$a, group www-data)"
             SH;
             $app .= "\n".self::permissionsScript($server);
-            if ($server->setting('app.scheduler', true)) {
+            if (! $server->setting('selftest', false)) {   // the selftest's app runs no jobs
                 $app .= "\n".<<<SH
                 line="* * * * * umask 007; cd {$path}/current 2>/dev/null || cd {$path}; [ -f artisan ] && php artisan schedule:run >> /dev/null 2>&1"
                 # Only this app's line is replaced: other apps on this server keep theirs.
@@ -448,7 +448,7 @@ final class Provision
             'Composer'.($node !== null ? ', Node and npm' : ''),
             'app user '.self::appUser($server).': runs the app, no sudo (taken away if it has any)',
             $server->path !== null
-                ? "app folder {$server->path}, owned by ".self::appUser($server).($server->setting('app.scheduler', true) ? ', with the Laravel scheduler in its crontab' : '')
+                ? "app folder {$server->path}, owned by ".self::appUser($server).(! $server->setting('selftest', false) ? ', with the Laravel scheduler in its crontab' : '')
                 : 'no app folder yet',
             self::queueWorkers($server) > 0 && $server->path !== null
                 ? self::queueWorkers($server).' queue worker'.(self::queueWorkers($server) === 1 ? '' : 's').' as '.self::appUser($server).': php artisan '.self::queueCommand($server).' (systemd server-kit-queue@N, restarted at each deploy)'

@@ -24,7 +24,7 @@ class Dns extends Check
 
     public function applies(Server $server): bool
     {
-        return Provision::siteHost($server) !== '' && $server->setting('app.dns_check', true);
+        return Provision::siteHost($server) !== '';
     }
 
     public function advice(Server $server): ?string
@@ -61,7 +61,10 @@ class Dns extends Check
         return match ($status) {
             Lookup::HERE => str_contains($text, '(also ') ? Result::warn($text) : Result::ok($text),
             Lookup::UNKNOWN => Result::skip($text),
-            default => Result::fail($text)->withHint("Then: composer server deploy --server={$server->name}  (puts {$name} back in Caddy)"),
+            // 'dns_check' => false: deploy serves the domain wherever it points (a load balancer in front).
+            default => Result::fail($text)->withHint($server->setting('app.dns_check', true)
+                ? "Then: composer server deploy --server={$server->name}  (puts {$name} back in Caddy)"
+                : "If something in front of the server is meant to have that address: composer server excuse --server={$server->name} --check=dns --until=never --reason=\"why\""),
         };
     }
 }

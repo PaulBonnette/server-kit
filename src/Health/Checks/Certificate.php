@@ -19,8 +19,7 @@ class Certificate extends Check
     public function applies(Server $server): bool
     {
         return $server->url !== null
-            && str_starts_with($server->url, 'https://')
-            && $server->setting('app.certificate_min_days') !== null;
+            && str_starts_with($server->url, 'https://');
     }
 
     public function advice(Server $server): ?string
@@ -56,7 +55,7 @@ class Certificate extends Check
 
         $days = (int) floor(($cert['validTo_time_t'] - time()) / 86400);
         $issuer = $cert['issuer']['O'] ?? $cert['issuer']['CN'] ?? 'unknown issuer';
-        $min = (int) $server->setting('app.certificate_min_days', 14);
+        $min = (int) ($server->setting('app.certificate_min_days') ?? 14);
         $text = "{$host}: {$days} days left ({$issuer})";
 
         return match (true) {

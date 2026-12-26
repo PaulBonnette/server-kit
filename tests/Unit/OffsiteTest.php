@@ -131,7 +131,8 @@ class OffsiteTest extends TestCase
         $this->assertFalse((new RestoreTest)->applies($this->server(['type' => 'pi-python'])));
 
         $this->assertSame(7, Offsite::restoreDays($this->server(config: ['restore_test_days' => 7])));
-        $this->assertFalse((new RestoreTest)->applies($this->server(config: ['restore_test_days' => 0])));
+        $this->assertTrue((new RestoreTest)->applies($this->server(config: ['restore_test_days' => 0])));
+        $this->assertSame(30, Offsite::restoreDays($this->server(config: ['restore_test_days' => 0])), 'never off');
     }
 
     public function test_env_sets_the_restore_interval(): void

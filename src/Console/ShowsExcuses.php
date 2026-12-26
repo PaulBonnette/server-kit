@@ -16,11 +16,11 @@ trait ShowsExcuses
         if ($excuse === null) {
             return;
         }
-        $command = "composer server excuse --server={$server->name} --check={$check}";
+        $command = 'composer server excuse --server='.($excuse->all ? 'all' : $server->name)." --check={$check}";
         $reason = OutputFormatter::escape($excuse->reason);
         $passes = ! in_array($result->was ?? $result->status, [Status::Fail, Status::Warn], true);
         if ($passes) {
-            if ($result->status === Status::Ok) {
+            if ($result->status === Status::Ok && ! $excuse->all) {   // for all: another server may need it
                 $this->arrow('gray', 'Excused', "not needed now: {$reason}  <fg=gray>(take it out: {$command} --as=normal)</>");
             }
         } elseif ($excuse->ended) {
@@ -30,6 +30,7 @@ trait ShowsExcuses
             $this->arrow('yellow', 'Excused', 'ignored: '.OutputFormatter::escape($excuse->problem)."  <fg=gray>({$excuse->key} in .env)</>");
         } else {
             $facts = array_filter([
+                $excuse->all ? 'for all servers' : null,
                 $result->was === $result->status ? null : 'a '.($result->was === Status::Fail ? 'failure' : 'warning').' without this',
                 $excuse->since === null ? null : "since {$excuse->since}",
                 $excuse->until === null ? null : "until {$excuse->until}",

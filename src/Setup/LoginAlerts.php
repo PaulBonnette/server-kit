@@ -72,7 +72,7 @@ final class LoginAlerts
     /** A message for every failed SSH login (security.failed_login_alerts), through fail2ban. */
     public static function failedLogins(Server $server): bool
     {
-        return (bool) $server->setting('security.failed_login_alerts', true) && (bool) $server->setting('security.fail2ban', true);
+        return (bool) $server->setting('security.failed_login_alerts', true);
     }
 
     /** Anything to install: login alerts for some user, or failed-login alerts. */
