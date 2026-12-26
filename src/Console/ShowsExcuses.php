@@ -22,7 +22,7 @@ trait ShowsExcuses
         }
         $until = $excuse->until === null ? 'forever' : "until {$excuse->until}";
 
-        return 'Excused: '.OutputFormatter::escape($excuse->reason).'  <fg=gray>('.($excuse->all ? 'all servers, ' : '')."{$until})</>";
+        return "<fg={$result->status->color()}>Excused</>: ".OutputFormatter::escape($excuse->reason).'  <fg=gray>('.($excuse->all ? 'all servers, ' : '')."{$until})</>";
     }
 
     private function excuseLine(Server $server, string $check, Result $result, bool $details = false): void
@@ -45,7 +45,7 @@ trait ShowsExcuses
             $this->arrow('yellow', 'Excused', 'ignored: '.OutputFormatter::escape($excuse->problem)."  <fg=gray>({$excuse->key} in .env)</>");
         } elseif ($result->status === Status::Excused) {
             $facts = 'a '.($result->was === Status::Fail ? 'failure' : 'warning').' without this'.($excuse->since === null ? '' : ", since {$excuse->since}");
-            $details && $this->arrow('blue', 'Found', "{$result->message}  <fg=gray>({$facts})</>");
+            $details && $this->arrow(Status::Excused->color(), 'Found', "{$result->message}  <fg=gray>({$facts})</>");
         } else {
             $facts = array_filter([
                 $excuse->all ? 'for all servers' : null,
@@ -53,7 +53,7 @@ trait ShowsExcuses
                 $excuse->since === null ? null : "since {$excuse->since}",
                 $excuse->until === null ? null : "until {$excuse->until}",
             ]);
-            $this->arrow('blue', 'Excused', "{$reason}  <fg=gray>(".implode(', ', [...$facts, 'still true?']).')</>');
+            $this->arrow(Status::Excused->color(), 'Excused', "{$reason}  <fg=gray>(".implode(', ', [...$facts, 'still true?']).')</>');
         }
     }
 

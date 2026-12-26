@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Console;
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Health\Excuse;
 use PaulBonnette\ServerKit\Health\HealthRunner;
+use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 
@@ -99,6 +100,7 @@ class ExcuseCommand extends Command
             $new = (string) EnvFile::removeServerValue($new, $name, $line);
         }
 
+        $color = $as === 'normal' ? 'green' : Status::Excused->color();
         if ($as === 'normal') {
             $said = "{$check} on {$where} counts again";
         } else {
@@ -134,7 +136,7 @@ class ExcuseCommand extends Command
                 $new = (string) EnvFile::setServerValue($new, $name, $line, $value);
             }
             $named = trim((string) $this->option('server')) !== '' && trim((string) $this->option('check')) !== '';
-            $said = ($named ? '' : "{$check} on {$where}: ").($warning ? 'only a warning ' : 'excused ').($until === 'forever' ? $until : "until {$until}")
+            $said = ($named ? '' : "{$check} on {$where}: ").($warning ? 'only a warning ' : "<fg={$color}>excused</> ").($until === 'forever' ? $until : "until {$until}")
                 .'  <fg=gray>(to end it: '.($named ? 'add --as=normal' : 'composer server excuse --server='.($forAll ? 'all' : $name)." --check={$check} --as=normal").')</>';
         }
 
@@ -142,7 +144,7 @@ class ExcuseCommand extends Command
             return $this->stop("Couldn't write {$env}, so nothing was changed. See who owns it: ls -l {$env}", $name, $check);
         }
         self::loadServersFrom($new, $forAll ? '' : (string) $servers[$name]->setting('home', ''));
-        $this->line("  <fg=green>✓</> {$said}");
+        $this->line("  <fg={$color}>✓</> {$said}");
 
         return self::SUCCESS;
     }

@@ -17,7 +17,7 @@ enum Status: string
             self::Warn => '!',
             self::Fail => '✗',
             self::Skip => '–',
-            self::Excused => '☑',
+            self::Excused => '✓',
         };
     }
 
@@ -28,7 +28,7 @@ enum Status: string
             self::Warn => 'yellow',
             self::Fail => 'red',
             self::Skip => 'gray',
-            self::Excused => 'blue',
+            self::Excused => 'magenta',   // only for excuses, everywhere: take it from here
         };
     }
 

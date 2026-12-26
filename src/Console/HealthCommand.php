@@ -261,7 +261,7 @@ class HealthCommand extends Command
                 $report->count(Status::Ok) ? "<fg=green>{$report->count(Status::Ok)} ok</>" : null,
                 $report->count(Status::Warn) ? "<fg=yellow>{$report->count(Status::Warn)} warning".($report->count(Status::Warn) > 1 ? 's' : '').'</>' : null,
                 $report->count(Status::Fail) ? "<fg=red>{$report->count(Status::Fail)} failed</>" : null,
-                $report->count(Status::Excused) ? "<fg=blue>{$report->count(Status::Excused)} excused</>" : null,
+                $report->count(Status::Excused) ? '<fg='.Status::Excused->color().">{$report->count(Status::Excused)} excused</>" : null,
                 $report->count(Status::Skip) ? "<fg=gray>{$report->count(Status::Skip)} skipped</>" : null,
             ]);
             $this->line(implode(' · ', [$head, ...$counts]));
@@ -347,7 +347,7 @@ class HealthCommand extends Command
             }
             // One column each, as wide as its heading; a zero is left blank.
             $counts = '';
-            foreach ([[Status::Ok, 'green'], [Status::Warn, 'yellow'], [Status::Fail, 'red'], ...($hasExcused ? [[Status::Excused, 'blue']] : [])] as [$status, $color]) {
+            foreach ([[Status::Ok, 'green'], [Status::Warn, 'yellow'], [Status::Fail, 'red'], ...($hasExcused ? [[Status::Excused, Status::Excused->color()]] : [])] as [$status, $color]) {
                 $n = $report->count($status);
                 $counts .= ($n ? "<fg={$color}>{$n}</>" : '').str_repeat(' ', 6 - ($n ? strlen((string) $n) : 0));
             }

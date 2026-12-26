@@ -10,10 +10,13 @@ use PaulBonnette\ServerKit\Health\Checks\Missing;
 use PaulBonnette\ServerKit\Health\Excuse;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Tests\TestCase;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\OutputInterface;
 
 /** An admin may lower a check's failure, but only with a reason, and health keeps showing it. */
 class ExcuseTest extends TestCase
@@ -80,7 +83,7 @@ class ExcuseTest extends TestCase
         foreach ([[], ['--warn' => true]] as $options) {
             [$code, $said] = $this->run_('server:health', $options);
             $this->assertSame(0, $code, $said);
-            $this->assertStringContainsString("☑ fails           Excused: {$reason}  (until {$month})\n", $said);
+            $this->assertStringContainsString("✓ fails           Excused: {$reason}  (until {$month})\n", $said);
             $this->assertStringNotContainsString('it broke', $said, 'what it found is in --details');
             $this->assertStringNotContainsString('without this, since', explode('leaked-secrets', $said)[0]);
             $this->assertStringNotContainsString('composer server mend', $said, 'an excused check asks for no repair');
@@ -90,7 +93,7 @@ class ExcuseTest extends TestCase
         }
         $details = $this->run_('server:health', ['--details' => true])[1];
         $this->assertStringContainsString('composer server mend', $details);
-        $this->assertStringContainsString("☑ fails           Excused: {$reason}  (until {$month})\n", $details);
+        $this->assertStringContainsString("✓ fails           Excused: {$reason}  (until {$month})\n", $details);
         $this->assertStringContainsString("→ Found         it broke  (a failure without this, since {$today})", $details);
         $this->assertMatchesRegularExpression('/Pass  Warn  Fail  Excused\n.*1     1           2\n/', $this->run_('server:health', ['--list' => true])[1]);
         $json = json_decode($this->run_('server:health', ['--json' => true])[1], true);
@@ -115,7 +118,7 @@ class ExcuseTest extends TestCase
         $this->assertSame(1, substr_count($env, 'EXCUSE_FAILS='));
         config(['server-kit.servers' => []]);
         $this->load();
-        $this->assertStringContainsString("☑ fails           Excused: other  (forever)\n", $this->run_('server:health', ['--check' => ['fails']])[1]);
+        $this->assertStringContainsString("✓ fails           Excused: other  (forever)\n", $this->run_('server:health', ['--check' => ['fails']])[1]);
     }
 
     public function test_in_a_terminal_it_asks_which_check_and_why(): void
@@ -143,6 +146,26 @@ class ExcuseTest extends TestCase
             ->expectsQuestion('Which server (web, shop, or all)', 'shop')->assertSuccessful();
         $this->assertStringContainsString('SERVER_KIT_2_EXCUSE_WARNS="why not"', (string) file_get_contents("{$this->dir}/.env"));
         $this->assertStringContainsString('Say which server with --server', $this->excuse(['--check' => 'warns', '--reason' => 'x'])[1]);
+    }
+
+    public function test_excused_has_a_colour_of_its_own_from_one_place(): void
+    {
+        $this->assertSame('magenta', Status::Excused->color());
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2).'/src', \FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
+            if (! str_ends_with((string) $file, 'Status.php')) {
+                $this->assertStringNotContainsString('magenta', (string) file_get_contents((string) $file), "{$file}: use Status::Excused->color(), and only for excuses");
+            }
+        }
+        $this->excuse(['--check' => 'fails', '--reason' => 'why']);
+        $this->load();
+        $this->app->forgetInstance(ServerRepository::class);
+        $out = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, true);
+        Artisan::call('server:health', ['--check' => ['fails']], $out);
+        $said = $out->fetch();
+        foreach (['✓', 'Excused', '1 excused'] as $part) {
+            $this->assertStringContainsString("\e[35m{$part}\e[39m", $said);
+        }
     }
 
     public function test_no_reason_no_excuse(): void
@@ -247,11 +270,11 @@ class ExcuseTest extends TestCase
 
         [, $said] = $this->run_('server:health', ['--check' => ['fails', 'passes-now2']]);
         $this->assertStringContainsString("→ Excused       new sites in March  (for all servers, a failure without this, since {$today}, until 2099-03-01, still true?)", $said);
-        $this->assertStringContainsString('☑ fails           Excused: shop only  (until ', $said);
+        $this->assertStringContainsString('✓ fails           Excused: shop only  (until ', $said);
         $this->assertStringNotContainsString('not needed now', $said, 'another server may need the one for all');
 
         $this->load("SERVER_KIT_ALL_EXCUSE_WARNS=every\n");
-        $this->assertStringContainsString('☑ warns           Excused: every  (all servers, forever)', $this->run_('server:health', ['--check' => ['warns']])[1]);
+        $this->assertStringContainsString('✓ warns           Excused: every  (all servers, forever)', $this->run_('server:health', ['--check' => ['warns']])[1]);
 
         // Not for one server: it says how.
         [$code, $said] = $this->excuse(['--server' => 'web', '--check' => 'fails', '--as' => 'normal']);
