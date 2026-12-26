@@ -18,17 +18,34 @@ final class Rename
         return $server->setting('hostname', true) === true && ! str_ends_with(strtolower($server->host), '.local');
     }
 
-    /** Read only, before asking: database=NAME as the app's own .env on the server has it (nothing when there is no .env yet). */
+    /**
+     * Read only, before asking: database=NAME (TYPE) as the app's own .env on the server has it, nothing when
+     * there is no .env yet. Never a user or password: from a DB_URL only the host and the name are taken.
+     */
     public static function database(Server $server): string
     {
         return Provision::prelude().strtr(<<<'SH'
-        env=__APP__/.env
-        if asroot test -f "$env"; then
-          envval() { asroot sed -n "s/^$1=//p" "$env" | tail -1 | tr -d '"\r'; }
-          db=$(envval DB_DATABASE); host=$(envval DB_HOST)
-          if [ "$(envval DB_CONNECTION)" = sqlite ]; then db=${db:-__APP__/database/database.sqlite}
-          else case "$host" in ''|127.0.0.1|localhost|::1) ;; *) db="$db on $host" ;; esac; fi
-          echo "database=$db"
+        d=__APP__; ! asroot test -d "$d/current" || d="$d/current"
+        if asroot test -f "$d/.env"; then
+          # The last KEY= line, without its quotes, or without the comment after it.
+          envval() { asroot sed -n "s/^$1=//p" "$d/.env" | tail -1 | tr -d '\r' | sed -E "s/^\"([^\"]*)\".*/\1/; t; s/^'([^']*)'.*/\1/; t; s/[[:space:]]+#.*//; s/[[:space:]]+\$//"; }
+          conn=$(envval DB_CONNECTION); db=$(envval DB_DATABASE); host=$(envval DB_HOST); url=$(envval DB_URL)
+          if [ -n "$url" ] && [ "${conn:-sqlite}" != sqlite ]; then
+            rest=${url#*://}; rest=${rest%%\?*}
+            case "$rest" in */*) db=${rest##*/}; rest=${rest%/*} ;; esac
+            host=${rest##*@}; host=${host%:*}
+          fi
+          case "${conn:-sqlite}" in
+            sqlite)
+              type=SQLite; host=; db=${db:-$d/database/database.sqlite}
+              case "$db" in /*|:memory:) ;; *) db="$d/$db" ;; esac ;;
+            pgsql) type=PostgreSQL ;;
+            mysql) type=MySQL ;;
+            mariadb) type=MariaDB ;;
+            *) type=$conn ;;
+          esac
+          case "$host" in ''|127.0.0.1|localhost|::1) ;; *) type="$type on $host" ;; esac
+          echo "database=${db:-no DB_DATABASE in its .env} ($type)"
         fi
         SH, ['__APP__' => escapeshellarg((string) $server->path)]);
     }

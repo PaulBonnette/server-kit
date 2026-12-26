@@ -196,9 +196,77 @@ class RenameTest extends TestCase
             return $p->getOutput();
         };
         $this->assertSame('', $look(null));
-        $this->assertSame("database=website\n", $look("DB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\nDB_DATABASE=\"website\"\nDB_PASSWORD=secret\n"));
-        $this->assertSame("database=website on db.example.com\n", $look("DB_CONNECTION=mysql\nDB_HOST=db.example.com\nDB_DATABASE=website\n"));
-        $this->assertSame("database={$app}/database/database.sqlite\n", $look("DB_CONNECTION=sqlite\n"));
+        foreach ([
+            "DB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\nDB_DATABASE=\"website\"\nDB_PASSWORD=secret\n" => 'website (PostgreSQL)',
+            "DB_CONNECTION=mysql\nDB_HOST=db.example.com\nDB_DATABASE='website'\nDB_PASSWORD=secret\n" => 'website (MySQL on db.example.com)',
+            "DB_CONNECTION=mariadb # ours\r\nDB_HOST=localhost\r\nDB_DATABASE=website # the old name\r\n" => 'website (MariaDB)',
+            "DB_CONNECTION=pgsql\nDB_DATABASE=unused\nDB_URL=\"postgres://me:secret@db.example.com:5432/shop?sslmode=require\"\n" => 'shop (PostgreSQL on db.example.com)',
+            "DB_CONNECTION=mysql\n" => 'no DB_DATABASE in its .env (MySQL)',
+            "DB_CONNECTION=sqlite\nDB_HOST=db.example.com\n" => "{$app}/database/database.sqlite (SQLite)",
+            "DB_DATABASE=/srv/data.sqlite\n" => '/srv/data.sqlite (SQLite)',
+        ] as $env => $shown) {
+            $this->assertSame("database={$shown}\n", $look($env));
+        }
+
+        // The older layout, with releases.
+        unlink("{$app}/.env");
+        mkdir("{$app}/current");
+        file_put_contents("{$app}/current/.env", "DB_CONNECTION=pgsql\nDB_DATABASE=website\n");
+        $p = new Process(['bash', '-c', str_replace([(string) $server->path, 'sudo -n "$@"'], [$app, '"$@"'], Rename::database($server))]);
+        $p->mustRun();
+        $this->assertSame("database=website (PostgreSQL)\n", $p->getOutput());
+    }
+
+    /** @return array<string, array{0: string, 1: string}> DB_CONNECTION, and what the question says */
+    public static function databases(): array
+    {
+        return [
+            'PostgreSQL' => ['pgsql', 'website (PostgreSQL)'],
+            'MySQL' => ['mysql', 'website (MySQL)'],
+            'MariaDB' => ['mariadb', 'website (MariaDB)'],
+            'SQLite' => ['sqlite', 'database/database.sqlite (SQLite)'],
+        ];
+    }
+
+    /** The whole command, its scripts run for real, on the .env the first deploy wrote; then the next deploy, under the new name. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('databases')]
+    public function test_with_every_database_the_app_keeps_its_own(string $connection, string $shown): void
+    {
+        $this->env();
+        $server = $this->app->make(\PaulBonnette\ServerKit\Servers\ServerRepository::class)->find('website');
+        $app = "{$this->dir}/www";
+        mkdir($app);
+        file_put_contents("{$app}/.env.example", "DB_CONNECTION={$connection}\n# DB_HOST=127.0.0.1\n# DB_DATABASE=laravel\n# DB_USERNAME=root\n# DB_PASSWORD=\n");
+        file_put_contents("{$this->dir}/bin/install", "#!/bin/bash\nargs=(); while [ \$# -gt 0 ]; do case \"\$1\" in -o|-g) shift 2 ;; *) args+=(\"\$1\"); shift ;; esac; done\nexec /usr/bin/install \"\${args[@]}\"\n");
+        chmod("{$this->dir}/bin/install", 0755);
+        // Any database program that is started leaves its name behind.
+        foreach (['psql', 'mysql', 'mariadb'] as $program) {
+            file_put_contents("{$this->dir}/bin/{$program}", "#!/bin/sh\necho {$program} >> {$this->dir}/called\ncat >/dev/null\n");
+            chmod("{$this->dir}/bin/{$program}", 0755);
+        }
+        $deployEnv = function (string $name) use ($app): string {
+            $script = \PaulBonnette\ServerKit\Deploy\DeployScripts::env($app, 'www-data', ['APP_ENV' => 'production'], database: $name, username: "{$name}_user");
+            $p = new Process(['bash', '-c', str_replace('sudo -n "$@"', '"$@"', $script)], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
+            $p->mustRun();
+
+            return $p->getOutput();
+        };
+        $deployEnv('website');
+        $before = (string) file_get_contents("{$app}/.env");
+        @unlink("{$this->dir}/called");
+
+        file_put_contents("{$this->dir}/ssh", "#!/bin/bash\nexport PATH={$this->dir}/bin:\$PATH\nsed -e 's#/etc/#{$this->dir}/etc/#g' -e 's#{$server->path}#{$app}#g' -e 's#sudo -n \"\$@\"#\"\$@\"#' | bash\n");
+        $this->artisan('server:rename', ['--old' => 'website', '--new' => 'portfolio'])
+            ->expectsOutputToContain($shown)
+            ->expectsConfirmation('Rename it now?', 'yes')
+            ->expectsOutputToContain('website is now called portfolio')
+            ->assertSuccessful();
+
+        $this->assertSame('portfolio', $this->alias());
+        $this->assertFileExists("{$this->dir}/etc/caddy/sites/portfolio.caddy");
+        $this->assertStringContainsString("env=kept\n", $deployEnv('portfolio'));
+        $this->assertSame($before, file_get_contents("{$app}/.env"), 'its database, user and password');
+        $this->assertFileDoesNotExist("{$this->dir}/called", 'no database program was started');
     }
 
     public function test_the_names_can_be_options_or_mixed_or_asked(): void
