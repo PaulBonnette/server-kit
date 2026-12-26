@@ -19,7 +19,8 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
       # The version asked for, or stop: a setting the action doesn't know is ignored without an error.
-      - run: php -r 'exit(str_starts_with(PHP_VERSION, "${{ matrix.php }}.") ? 0 : 1);'
+      - run: |
+          php -r 'exit(str_starts_with(PHP_VERSION, "${{ matrix.php }}.") ? 0 : 1);'
       - run: composer update --no-interaction --no-progress --prefer-dist
       - run: vendor/bin/phpunit
       - run: vendor/bin/phpunit --testsuite Real
