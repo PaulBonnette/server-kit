@@ -18,8 +18,10 @@ class RenameCommand extends Command
     use RemoteSteps;
 
     protected $signature = 'server:rename
-        {old : The name it has}
-        {new : The name it gets (lowercase letters and digits)}
+        {old-name? : Shortcut for --old}
+        {new-name? : Shortcut for --new}
+        {--old= : The name it has}
+        {--new= : The name it gets (lowercase letters and digits)}
         {--env-only : Change only .env: for a server that isn\'t set up yet, or is gone}
         {--yes : Don\'t ask}';
 
@@ -28,8 +30,20 @@ class RenameCommand extends Command
     public function handle(ServerRepository $servers, Ssh $ssh): int
     {
         Warning::show($this);
-        $old = strtolower(trim((string) $this->argument('old')));
-        $new = strtolower(trim((string) $this->argument('new')));
+        // Both forms, also mixed: rename website portfolio, --old=website --new=portfolio, website --new=portfolio.
+        $names = array_values(array_filter([$this->argument('old-name'), $this->argument('new-name')], fn ($v) => $v !== null));
+        $old = $this->option('old') ?? array_shift($names);
+        $new = $this->option('new') ?? array_shift($names);
+        if ($names !== []) {
+            return $this->stop('Too many names. Use: composer server rename OLD NEW');
+        }
+        if (($old === null || $new === null) && ! $this->input->isInteractive()) {
+            return $this->stop('Say both names: composer server rename OLD NEW');
+        }
+        $old ??= $this->ask('Which server? Its name now ('.implode(', ', array_keys($servers->all())).')');
+        $new ??= $this->ask("New name for {$old} (lowercase letters and digits)");
+        $old = strtolower(trim((string) $old));
+        $new = strtolower(trim((string) $new));
         foreach ([$old, $new] as $name) {
             if (($problem = Server::aliasProblem($name)) !== null) {
                 return $this->stop($problem);

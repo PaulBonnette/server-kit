@@ -33,7 +33,7 @@ composer server rename website portfolio
 
 Gives a Laravel server another alias, on the server and then in `.env`: its web server's site file (tested and reloaded, the site stays up), queue workers, the name in login alerts and the hostname. It shows this and asks first. **The database, uploads, the app's folder and its `.env` are not touched**: a database keeps its name. If a step fails, the old name is put back and `.env` isn't changed.
 
-- `composer server edit website --alias=portfolio` does the same.
+- `composer server rename --old=website --new=portfolio` and `composer server edit website --alias=portfolio` do the same. A name you leave out is asked for.
 - **Changed the alias in `.env` by hand?** `deploy` notices that the site has another name on the server and offers to finish the rename; the same command does it too.
 - `--env-only` changes only `.env`, for a server that isn't set up yet or is gone.
 - Python servers, backup servers, and servers that send their backups to one are refused: users, folders or backups there carry the name.

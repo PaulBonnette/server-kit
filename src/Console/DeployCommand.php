@@ -394,7 +394,7 @@ class DeployCommand extends Command
             $this->newLine();
             $this->line("<fg=yellow>!</> This site is called <options=bold>{$old}</> on the server and {$server->name} in .env.");
 
-            return $this->call('server:rename', ['old' => $old, 'new' => $server->name]) === self::SUCCESS;
+            return $this->call('server:rename', ['--old' => $old, '--new' => $server->name]) === self::SUCCESS;
         }
 
         return $this->remote($ssh, $server, Provision::siteCheck($server)) !== null;

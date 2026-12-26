@@ -131,7 +131,7 @@ class EditCommand extends Command
 
         // A name is also on the server: rename does both, and leaves .env alone when the server says no.
         if (isset($new['alias'])) {
-            if ($this->call('server:rename', array_filter(['old' => $server->name, 'new' => $new['alias'], '--yes' => ! $this->input->isInteractive()])) !== self::SUCCESS) {
+            if ($this->call('server:rename', array_filter(['--old' => $server->name, '--new' => $new['alias'], '--yes' => ! $this->input->isInteractive()])) !== self::SUCCESS) {
                 return self::FAILURE;
             }
             $server = $this->laravel->make(ServerRepository::class)->withoutUserCheck()->find($new['alias']);   // as .env has it now

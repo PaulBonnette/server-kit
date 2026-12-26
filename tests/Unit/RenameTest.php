@@ -151,32 +151,57 @@ class RenameTest extends TestCase
     public function test_the_command_says_what_stays_and_changes_env_last(): void
     {
         $this->env();
-        $this->artisan('server:rename', ['old' => 'website', 'new' => 'portfolio'])
+        $this->artisan('server:rename', ['old-name' => 'website', 'new-name' => 'portfolio'])
             ->expectsOutputToContain('Not touched:  the database, uploads')
             ->expectsConfirmation('Rename it now?', 'no')->assertFailed();
         $this->assertSame('website', $this->alias());
 
-        $this->artisan('server:rename', ['old' => 'website', 'new' => 'portfolio', '--yes' => true])->assertSuccessful();
+        $this->artisan('server:rename', ['old-name' => 'website', 'new-name' => 'portfolio', '--yes' => true])->assertSuccessful();
         $this->assertSame('portfolio', $this->alias());
 
         // By hand in .env: the same command finishes it on the server.
-        $this->artisan('server:rename', ['old' => 'website', 'new' => 'portfolio', '--yes' => true])
+        $this->artisan('server:rename', ['old-name' => 'website', 'new-name' => 'portfolio', '--yes' => true])
             ->expectsOutputToContain('only the server is left')->assertSuccessful();
     }
 
     public function test_env_stays_as_it_is_when_the_server_refuses_and_bad_names_are_refused(): void
     {
         $this->env(works: false);
-        $this->artisan('server:rename', ['old' => 'website', 'new' => 'portfolio', '--yes' => true])
+        $this->artisan('server:rename', ['old-name' => 'website', 'new-name' => 'portfolio', '--yes' => true])
             ->expectsOutputToContain('still called website')->assertFailed();
         $this->artisan('server:edit', ['--server' => 'website', '--alias' => 'portfolio', '--no-interaction' => true])->assertFailed();
         $this->assertSame('website', $this->alias());
 
         foreach ([['website', 'my-site'], ['website', 'website'], ['nobody', 'portfolio']] as [$old, $new]) {
-            $this->artisan('server:rename', ['old' => $old, 'new' => $new, '--yes' => true])->assertFailed();
+            $this->artisan('server:rename', ['old-name' => $old, 'new-name' => $new, '--yes' => true])->assertFailed();
         }
-        $this->artisan('server:rename', ['old' => 'website', 'new' => 'portfolio', '--env-only' => true, '--yes' => true])->assertSuccessful();
+        $this->artisan('server:rename', ['old-name' => 'website', 'new-name' => 'portfolio', '--env-only' => true, '--yes' => true])->assertSuccessful();
         $this->assertSame('portfolio', $this->alias());
+    }
+
+    public function test_the_names_can_be_options_or_mixed_or_asked(): void
+    {
+        foreach ([
+            ['--old' => 'website', '--new' => 'portfolio'],
+            ['old-name' => 'website', '--new' => 'portfolio'],
+            ['--old' => 'website', 'old-name' => 'portfolio'],
+        ] as $names) {
+            $this->env();
+            $this->artisan('server:rename', [...$names, '--yes' => true])->assertSuccessful();
+            $this->assertSame('portfolio', $this->alias());
+        }
+
+        $this->env();
+        $this->artisan('server:rename', ['--yes' => true])
+            ->expectsQuestion('Which server? Its name now (website)', 'website')
+            ->expectsQuestion('New name for website (lowercase letters and digits)', 'portfolio')
+            ->assertSuccessful();
+        $this->assertSame('portfolio', $this->alias());
+
+        $this->env();
+        $this->artisan('server:rename', ['old-name' => 'website', '--no-interaction' => true])->assertFailed();
+        $this->artisan('server:rename', ['old-name' => 'website', 'new-name' => 'shop', '--new' => 'portfolio', '--yes' => true])->assertFailed();
+        $this->assertSame('website', $this->alias());
     }
 
     public function test_python_servers_and_those_that_send_backups_to_a_vault_are_refused(): void
