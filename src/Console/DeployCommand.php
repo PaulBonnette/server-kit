@@ -286,6 +286,8 @@ class DeployCommand extends Command
         $problems += $this->finalExtras($server, $siteOk);
         $this->warnAboutReach();
         if ($siteOk) {
+            $this->firstSitemap($ssh, $server);
+
             return $problems === 0 ? self::SUCCESS : self::FAILURE;
         }
 
@@ -315,6 +317,24 @@ class DeployCommand extends Command
     private ?int $siteCode = null;
 
     /** PHPStan, Pint and the tests (app.before_deploy): run here, before the server is touched. False = no deploy. */
+    /** The nightly job makes the sitemap; the first one is made right away. The site works, so a problem here only warns. */
+    private function firstSitemap(Ssh $ssh, Server $server): void
+    {
+        if ((string) $server->setting('app.basic_auth', '') !== '') {
+            return;   // nobody sees it without the password
+        }
+        try {
+            $made = self::pairs((string) $this->remote($ssh, $server, SitemapCommand::firstScript($server), timeout: 900))['made'] ?? null;
+        } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
+            $made = 'it took over 15 minutes';
+        }
+        config([SitemapCommand::MADE => $made === 'yes']);
+        if ($made !== null && $made !== 'yes') {
+            $this->line('  <fg=yellow>!</> The sitemap could not be made: '.\Symfony\Component\Console\Formatter\OutputFormatter::escape($made));
+            $this->line("    <fg=yellow>→</> Then: composer server sitemap {$server->name}  <fg=gray>(makes it; the site itself is fine)</>");
+        }
+    }
+
     /** --commit-and-push (or its short form, --commit). */
     private function commitAndPush(): bool
     {

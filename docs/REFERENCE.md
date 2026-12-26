@@ -600,7 +600,7 @@ SERVER_KIT_ALL_EXCUSE_SITEMAP="new sites in March"      # ALL: every server in t
 composer server sitemap website
 ```
 
-Gives a Laravel site a sitemap that stays up to date, with [spatie/laravel-sitemap](https://github.com/spatie/laravel-sitemap) (PHP 8.4 and up). The first time it changes the project on this computer, after showing what and asking: the package, a command (`app/Console/Commands/GenerateSitemap.php`), its schedule (every night at 03:00, in `routes/console.php`), and a line in `.gitignore` and `public/robots.txt`. Deploy that, and run it again to make the first sitemap right away.
+Gives a Laravel site a sitemap that stays up to date, with [spatie/laravel-sitemap](https://github.com/spatie/laravel-sitemap) (PHP 8.4 and up). The first time it changes the project on this computer, after showing what and asking: the package, a command (`app/Console/Commands/GenerateSitemap.php`), its schedule (every night at 03:00, in `routes/console.php`), and a line in `.gitignore` and `public/robots.txt`. Then it offers to deploy that and make the first sitemap. If you deploy later, deploy makes the first one itself. Run it again at any time to make the sitemap now.
 
 The command visits the site at `APP_URL` and lists the pages it finds links to. Redirects, downloads, broken pages, private ones (`/login`, `/admin`...) and pages with `noindex` are left out. If the site doesn't answer, the old sitemap stays. The links it finds broken go into `storage/app/broken-links.json`, for `health`. The command is the project's own: change `belongs()` to leave out more.
 

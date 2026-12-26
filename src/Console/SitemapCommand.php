@@ -25,6 +25,9 @@ class SitemapCommand extends Command
     use RemoteSteps;
     use Targets;
 
+    /** Set by a deploy that made the first sitemap, so it isn't made twice. */
+    public const MADE = 'server-kit.sitemap_made';
+
     protected $signature = 'server:sitemap
         {server-name? : Shortcut for --server}
         {--server= : Server name}
@@ -53,11 +56,51 @@ class SitemapCommand extends Command
 
         $setup = new SitemapSetup(Project::path());
 
-        return $setup->missing() === [] ? $this->make($ssh, $server) : $this->add($setup, $server);
+        if ($setup->missing() !== []) {
+            return $this->add($setup, $server, $ssh);
+        }
+        // Added here, but not on the server yet: a deploy comes first.
+        if ($this->asks() && (self::pairs((string) $this->remote($ssh, $server, self::hasScript($server), quiet: true))['has'] ?? '') === 'no') {
+            $this->newLine();
+            $this->line("  This project makes its sitemap with php artisan sitemap:generate, but {$server->name} doesn't have that yet.");
+
+            return $this->deployAndMake($server, $ssh);
+        }
+
+        return $this->make($ssh, $server);
+    }
+
+    private function asks(): bool
+    {
+        return ! $this->option('yes') && $this->input->isInteractive();
+    }
+
+    /** The server makes the sitemap, so what was added must be on it first. */
+    private function deployAndMake(Server $server, Ssh $ssh): int
+    {
+        $deploy = "composer server deploy {$server->name} --commit-and-push";
+        if (! $this->asks() || ! $this->confirm('Deploy it and make the first sitemap now? (deploy shows what it will commit, and asks first)', true)) {
+            $this->newLine();
+            $this->line('Next:');
+            $this->line("  <fg=cyan>{$deploy}</>  <fg=gray>(shows what changed, commits and pushes it, puts it on the server, and makes the first sitemap)</>");
+
+            return self::SUCCESS;
+        }
+        config([self::MADE => false]);
+        if ($this->call('server:deploy', ['server-name' => $server->name, '--commit-and-push' => true]) !== self::SUCCESS) {
+            if (! config(self::MADE)) {
+                $this->newLine();
+                $this->line("  <fg=yellow>!</> No sitemap yet: see above why deploy stopped. The next deploy that works makes it: <fg=cyan>{$deploy}</>");
+            }
+
+            return self::FAILURE;
+        }
+
+        return config(self::MADE) ? self::SUCCESS : $this->make($ssh, $server);
     }
 
     /** Step 1: the project on this computer. */
-    private function add(SitemapSetup $setup, Server $server): int
+    private function add(SitemapSetup $setup, Server $server, Ssh $ssh): int
     {
         $this->newLine();
         $this->line('<options=bold>A sitemap for '.Provision::siteHost($server).', made every night</>: this changes the project on this computer:');
@@ -99,11 +142,8 @@ class SitemapCommand extends Command
             $this->line('  <fg=yellow>!</> public/sitemap.xml is in git, and the server\'s own would clash with it. Take it out: git rm --cached public/sitemap.xml');
         }
         $this->newLine();
-        $this->line('Next:');
-        $this->line("  <fg=cyan>composer server deploy {$server->name} --commit-and-push</>  <fg=gray>(shows what changed, commits and pushes it, and puts it on the server)</>");
-        $this->line("  <fg=cyan>composer server sitemap {$server->name}</>  <fg=gray>(makes the first sitemap now, instead of tonight)</>");
 
-        return self::SUCCESS;
+        return $this->deployAndMake($server, $ssh);
     }
 
     /** Step 2: on the server, as the app user, the same as the nightly job. */
@@ -117,6 +157,35 @@ class SitemapCommand extends Command
         $this->line("  Check it: composer server health {$server->name} --check=sitemap-job,sitemap");
 
         return self::SUCCESS;
+    }
+
+    /** Whether the server has the command: has=yes or has=no. Nothing when no app is there. */
+    private static function hasScript(Server $server): string
+    {
+        $path = escapeshellarg((string) $server->path);
+
+        return DeployScripts::asUser(Provision::appUser($server), <<<SH
+        d={$path}; [ -d "\$d/current" ] && d="\$d/current"
+        cd "\$d" 2>/dev/null || exit 0
+        grep -rqs 'sitemap:generate' app routes && echo has=yes || echo has=no
+        SH);
+    }
+
+    /** At the end of a deploy: the first sitemap, when the app has the command and no sitemap was ever made. Never an error: the site works. */
+    public static function firstScript(Server $server): string
+    {
+        $path = escapeshellarg((string) $server->path);
+
+        return DeployScripts::asUser(Provision::appUser($server), <<<SH
+        d={$path}; [ -d "\$d/current" ] && d="\$d/current"
+        cd "\$d" 2>/dev/null || exit 0
+        [ ! -s public/sitemap.xml ] && grep -rqs 'sitemap:generate' app routes || exit 0
+        php artisan list --raw 2>/dev/null | grep -q '^sitemap:generate' || exit 0
+        echo "step=no sitemap yet, so it is made now (it visits every page: this can take a few minutes)"
+        umask 007
+        if out=\$(php artisan sitemap:generate --no-ansi 2>&1); then echo "step=\$(printf '%s' "\$out" | grep -v '^[[:space:]]*\$' | tail -1 | sed 's/^[[:space:]]*//')"; echo made=yes
+        else echo "made=\$(printf '%s' "\$out" | grep -v '^[[:space:]]*\$' | tail -1 | sed 's/^[[:space:]]*//')"; fi
+        SH);
     }
 
     public static function script(Server $server): string

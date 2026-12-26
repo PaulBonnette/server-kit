@@ -2,6 +2,8 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Illuminate\Contracts\Console\Kernel;
+use PaulBonnette\ServerKit\Console\DeployCommand;
 use PaulBonnette\ServerKit\Console\SitemapCommand;
 use PaulBonnette\ServerKit\Links\SitemapSetup;
 use PaulBonnette\ServerKit\Ssh\Ssh;
@@ -118,6 +120,81 @@ class SitemapCommandTest extends TestCase
         $this->artisan('server:sitemap', ['server-name' => 'web'])->expectsOutputToContain('No pages found')->assertFailed();
     }
 
+    public function test_it_offers_to_deploy_and_makes_the_first_sitemap(): void
+    {
+        $this->ssh('echo "step=public/sitemap.xml lists 12 pages."');
+        SitemapDeploy::$returns = [0, false];
+        $question = 'Deploy it and make the first sitemap now? (deploy shows what it will commit, and asks first)';
+        $this->app->make(Kernel::class)->registerCommand(new SitemapDeploy);
+
+        // Said no: nothing is deployed or made, and the command to do it is there.
+        $this->artisan('server:sitemap', ['server-name' => 'web'])
+            ->expectsConfirmation('Add it now?', 'yes')->expectsConfirmation($question, 'no')
+            ->expectsOutputToContain('composer server deploy web --commit-and-push')->assertSuccessful();
+        $this->assertSame([], SitemapDeploy::$calls);
+
+        // Added here, not on the server: the same question.
+        $this->ssh('if grep -q has=no '.$this->dir.'/sent; then echo has=no; else echo "step=public/sitemap.xml lists 12 pages."; fi');
+        $this->artisan('server:sitemap', ['server-name' => 'web'])
+            ->expectsOutputToContain("web doesn't have that yet")->expectsConfirmation($question, 'yes')
+            ->expectsOutputToContain('lists 12 pages')->assertSuccessful();
+        $this->assertSame([['web', true]], SitemapDeploy::$calls);
+
+        // Deploy made it: not again. Deploy stopped: said, and nothing is made.
+        SitemapDeploy::$returns = [0, true];
+        $this->artisan('server:sitemap', ['server-name' => 'web'])->expectsConfirmation($question, 'yes')->doesntExpectOutputToContain('lists 12 pages')->assertSuccessful();
+        SitemapDeploy::$returns = [1, false];
+        $this->artisan('server:sitemap', ['server-name' => 'web'])->expectsConfirmation($question, 'yes')->expectsOutputToContain('No sitemap yet: see above why deploy stopped')->doesntExpectOutputToContain('lists 12 pages')->assertFailed();
+    }
+
+    /** At the end of a deploy, run for real with a pretend artisan. */
+    public function test_a_deploy_makes_the_first_sitemap_and_only_the_first(): void
+    {
+        $server = $this->server(['url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git'], ['app.user' => trim((string) shell_exec('id -un'))]);
+        $run = function () use ($server): array {
+            $p = new Process(['bash', '-c', str_replace((string) $server->path, "{$this->dir}/www", SitemapCommand::firstScript($server))]);
+            $p->run();
+
+            return [$p->getExitCode(), trim($p->getOutput())];
+        };
+        $artisan = fn (string $then) => file_put_contents("{$this->dir}/www/artisan", '<?php if ($argv[1] === "list") { echo "sitemap:generate  Make it\n"; exit; } '.$then);
+        $this->assertSame([0, ''], $run(), 'nothing there');
+        mkdir("{$this->dir}/www/routes", 0755, true);
+        mkdir("{$this->dir}/www/public");
+        $artisan('echo "public/sitemap.xml lists 3 pages.\n";');
+        $this->assertSame([0, ''], $run(), 'a project without the command');
+        file_put_contents("{$this->dir}/www/routes/console.php", "<?php Schedule::command('sitemap:generate');");
+        [$code, $said] = $run();
+        $this->assertSame(0, $code);
+        $this->assertStringStartsWith('step=no sitemap yet, so it is made now', $said);
+        $this->assertStringEndsWith("step=public/sitemap.xml lists 3 pages.\nmade=yes", $said);
+        $artisan('echo "No pages found\n"; exit(1);');
+        $this->assertStringEndsWith('made=No pages found', $run()[1]);
+        $this->assertSame(0, $run()[0], 'never fails a deploy');
+        file_put_contents("{$this->dir}/www/public/sitemap.xml", '<urlset/>');
+        $this->assertSame([0, ''], $run(), 'the nightly job does the rest');
+    }
+
+    public function test_deploy_only_warns_when_the_sitemap_cannot_be_made(): void
+    {
+        $server = $this->server(['url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git']);
+        $out = new \Symfony\Component\Console\Output\BufferedOutput;
+        $deploy = $this->app->make(DeployCommand::class);
+        $deploy->setLaravel($this->app);
+        $deploy->setOutput(new \Illuminate\Console\OutputStyle(new \Symfony\Component\Console\Input\ArrayInput([]), $out));
+        $first = new \ReflectionMethod(DeployCommand::class, 'firstSitemap');
+        $this->ssh('echo "made=No pages found"');
+        $first->invoke($deploy, $this->app->make(Ssh::class), $server);
+        $said = $out->fetch();
+        $this->assertStringContainsString('! The sitemap could not be made: No pages found', $said);
+        $this->assertStringContainsString('composer server sitemap web', $said);
+        $this->assertFalse(config(SitemapCommand::MADE));
+        $this->ssh('echo "step=public/sitemap.xml lists 3 pages."; echo made=yes');
+        $first->invoke($deploy, $this->app->make(Ssh::class), $server);
+        $this->assertStringContainsString('lists 3 pages', $out->fetch());
+        $this->assertTrue(config(SitemapCommand::MADE));
+    }
+
     /** The server's part, run for real with a pretend artisan. */
     public function test_the_script_says_what_happened(): void
     {
@@ -136,5 +213,23 @@ class SitemapCommandTest extends TestCase
         $this->assertSame([0, 'step=public/sitemap.xml lists 3 pages.'], $run());
         file_put_contents("{$this->dir}/www/artisan", '<?php if ($argv[1] === "list") { echo "sitemap:generate  Make it\n"; exit; } echo "No pages found\n"; exit(1);');
         $this->assertSame([1, 'error=the sitemap could not be made: No pages found'], $run());
+    }
+}
+
+/** Stands in for a deploy: what it was asked, and what it answers [exit code, whether it made the sitemap]. */
+class SitemapDeploy extends \Illuminate\Console\Command
+{
+    public static array $calls = [];
+
+    public static array $returns = [0, false];
+
+    protected $signature = 'server:deploy {server-name} {--commit-and-push}';
+
+    public function handle(): int
+    {
+        self::$calls[] = [$this->argument('server-name'), $this->option('commit-and-push')];
+        config([SitemapCommand::MADE => self::$returns[1]]);
+
+        return self::$returns[0];
     }
 }
