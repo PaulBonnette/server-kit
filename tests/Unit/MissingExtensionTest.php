@@ -80,6 +80,24 @@ class MissingExtensionTest extends TestCase
         $this->assertMatchesRegularExpression('/^error=nonexistent\w+ nonexistent\w+ extensions not installed\./m', $run->getOutput());
     }
 
+    /** Composer ends with every ini file PHP reads, a line each: the reason is far above them. */
+    public function test_a_computer_with_many_extensions_still_gets_the_reason(): void
+    {
+        mkdir("{$this->dir}/ini");
+        foreach (range(1, 60) as $i) {
+            touch("{$this->dir}/ini/{$i}-more.ini");
+        }
+        putenv("PHP_INI_SCAN_DIR=:{$this->dir}/ini");
+        try {
+            $failure = (new PreDeployChecks(sys_get_temp_dir(), new CheckTimings(sys_get_temp_dir().'/sk-t-'.bin2hex(random_bytes(3)))))
+                ->run(['folder' => $this->dir], ['true'], null, fn () => null);
+        } finally {
+            putenv('PHP_INI_SCAN_DIR');
+        }
+        $this->assertStringContainsString("This computer's PHP lacks: nonexistentzip.", (string) $failure['output']);
+        $this->assertStringNotContainsString('-more.ini', $failure['output']);
+    }
+
     public function test_the_checks_here_say_which_extension_this_computer_lacks(): void
     {
         $failure = (new PreDeployChecks(sys_get_temp_dir(), new CheckTimings(sys_get_temp_dir().'/sk-t-'.bin2hex(random_bytes(3)))))

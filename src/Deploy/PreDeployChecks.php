@@ -448,7 +448,10 @@ final class PreDeployChecks
             return null;
         }
 
-        return implode("\n", array_slice(preg_split('/\R/', rtrim($process->getOutput())), -40));
+        // Composer lists every ini file PHP reads, which can be more than these 40 lines: the reason comes before it.
+        $lines = preg_grep('/^\s*- \S+\.ini\s*$/', preg_split('/\R/', rtrim($process->getOutput())) ?: [], PREG_GREP_INVERT) ?: [];
+
+        return implode("\n", array_slice($lines, -40));
     }
 
     private function must(array $command, string $cwd): void
