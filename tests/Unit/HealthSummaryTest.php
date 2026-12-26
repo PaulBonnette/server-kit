@@ -42,7 +42,7 @@ class HealthSummaryTest extends TestCase
         ]));
     }
 
-    public function test_the_heading_names_the_site_with_a_port_that_is_not_80_or_443(): void
+    public function test_the_heading_names_the_server_and_its_site_with_a_port_that_is_not_80_or_443(): void
     {
         foreach ([
             'example.com' => 'example.com',
@@ -52,14 +52,14 @@ class HealthSummaryTest extends TestCase
             'https://example.com:4443' => 'example.com:4443',
             'example.com:4443' => 'example.com:4443',
         ] as $url => $shown) {
-            $this->assertSame($shown, $this->site(['url' => $url]), $url);
+            $this->assertSame("\"web\", {$shown}", $this->subject(['url' => $url]), $url);
         }
-        $this->assertSame('web', $this->site([]), 'no site: the name of the server');
+        $this->assertSame('"web"', $this->subject([]), 'no site: only the name');
     }
 
-    private function site(array $entry): string
+    private function subject(array $entry): string
     {
-        return (new \ReflectionMethod(HealthCommand::class, 'site'))->invoke(null, $this->server($entry + ['source' => 'git@github.com:you/shop.git']));
+        return (new \ReflectionMethod(HealthCommand::class, 'subject'))->invoke(null, $this->server($entry + ['source' => 'git@github.com:you/shop.git']));
     }
 
     public function test_a_healthy_report_and_warn(): void
@@ -87,8 +87,9 @@ class HealthSummaryTest extends TestCase
 
         (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 9.24);
         $lines = preg_split('/\R/', $out->fetch());
+        $this->assertCount(1, preg_grep('/^✗ "web" deploy@203\.0\.113\.9 · laravel-caddy  1 failed$/u', $lines), implode("\n", $lines));
         $this->assertSame(1, count(preg_grep('/1 failure/', $lines)), 'the count is said once');
-        $this->assertContains('Health of shop.example.com, checked at '.now()->format('Y-m-d').' in 9.2s', $lines, 'one server is not counted');
+        $this->assertContains('Health of "web", shop.example.com, checked at '.now()->format('Y-m-d').' in 9.2s', $lines, 'one server is not counted');
         $row = array_values(array_filter($lines, fn ($l) => str_contains($l, 'firewall')))[0];
         $fix = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server setup web')))[0];
         $why = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server run web')))[0];

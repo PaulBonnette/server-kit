@@ -130,13 +130,16 @@ class HealthCommand extends Command
         return defined('STDIN') && stream_isatty(STDIN);
     }
 
-    /** The site as its visitors type it: example.com, or example.com:4443 on any other port than 80 and 443. The server's name when it has none. */
-    private static function site(Server $server): string
+    /**
+     * "website", example.com: the server's name, and its site as visitors type it, with the port when that is
+     * not 80 or 443 (example.com:4443). Only the name for a server without a site.
+     */
+    private static function subject(Server $server): string
     {
         $host = Provision::siteHost($server);
         $port = Provision::sitePort($server);
 
-        return $host === '' ? $server->name : $host.(in_array($port, [80, 443], true) ? '' : ":{$port}");
+        return "\"{$server->name}\"".($host === '' ? '' : ", {$host}".(in_array($port, [80, 443], true) ? '' : ":{$port}"));
     }
 
     /** @param  array<string, ServerReport>  $reports */
@@ -145,7 +148,7 @@ class HealthCommand extends Command
         $this->newLine();
         $this->line(sprintf(
             '<options=bold>%s</> of %s, checked at %s in %.1fs',
-            $this->title, count($reports) === 1 ? self::site(reset($reports)->server) : count($reports).' servers', now()->format('Y-m-d'), $seconds,
+            $this->title, count($reports) === 1 ? self::subject(reset($reports)->server) : count($reports).' servers', now()->format('Y-m-d'), $seconds,
         ));
 
         $width = max(array_map(fn ($r) => mb_strlen($r->server->name), $reports)) + 2;
@@ -158,7 +161,7 @@ class HealthCommand extends Command
 
         foreach ($reports as $report) {
             $this->newLine();
-            $name = str_pad($report->server->name, $width);
+            $name = str_pad("\"{$report->server->name}\"", $width + 1);   // the quotes, and one space
             $host = "<fg=gray>{$report->server->destination()} · {$report->server->type}</>";
 
             if (! $report->reachable) {
