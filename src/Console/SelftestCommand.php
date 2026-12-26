@@ -99,7 +99,7 @@ class SelftestCommand extends Command
         'storage' => ['skip'],          // nothing deployed yet
         // Nothing to serve yet: the web checks may say anything but crash.
         'http' => ['ok', 'warn', 'fail', 'skip'],
-        'leaks' => ['ok', 'warn', 'fail', 'skip'],
+        'leaked-secrets' => ['ok', 'warn', 'fail', 'skip'],
         'sitemap-job' => ['ok', 'warn', 'fail', 'skip'],
         'sitemap' => ['ok', 'warn', 'fail', 'skip'],
         'broken-links' => ['ok', 'warn', 'fail', 'skip'],
@@ -110,11 +110,11 @@ class SelftestCommand extends Command
     private const AS_BROWSER = ['allow_redirects' => false, 'headers' => ['Accept' => 'text/html']];
 
     /** The checks that look at the deployed app, not the server. */
-    public const APP_CHECKS = ['app-env', 'deployed', 'storage', 'http', 'sitemap-job', 'sitemap', 'broken-links', 'leaks', 'certificate'];
+    public const APP_CHECKS = ['app-env', 'deployed', 'storage', 'http', 'sitemap-job', 'sitemap', 'broken-links', 'leaked-secrets', 'certificate'];
 
     /** After a deploy: the site is there, so the web checks pass too. */
     public const EXPECTED_AFTER_DEPLOY = [
-        'leaks' => ['ok', 'warn'],   // the test project's git
+        'leaked-secrets' => ['ok', 'warn'],   // the test project's git
         'firewall' => ['ok', 'warn'],
         'access' => ['ok', 'warn'],
         'sitemap-job' => ['ok', 'warn', 'fail'],

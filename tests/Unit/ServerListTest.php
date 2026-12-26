@@ -295,14 +295,14 @@ class ServerListTest extends TestCase
 
     public function test_a_name_server_kit_does_not_have_is_told_before_anything_runs(): void
     {
-        $checks = fn () => ['sitemap', 'login-alerts', 'leaks'];
+        $checks = fn () => ['sitemap', 'login-alerts', 'leaked-secrets'];
         $said = fn (string $env) => (string) \PaulBonnette\ServerKit\Console\EnvFile::keyProblems($env, $checks);
         foreach ([
             'SERVER_KIT_1_EXCUSED_SITEMAP' => ' (line 1) is not a server-kit name. Did you mean SERVER_KIT_1_EXCUSE_SITEMAP?',
             'SERVER_KIT_1_EXCUSED_SITEMAP_UNTIL' => ' (line 1) is not a server-kit name. Did you mean SERVER_KIT_1_EXCUSE_SITEMAP_UNTIL?',
             'SERVER_KIT_ALL_EXCUSED_SITEMAP_AS' => ' (line 1) is not a server-kit name. Did you mean SERVER_KIT_ALL_EXCUSE_SITEMAP_AS?',
             'SERVER_KIT_2_EXCUSE_SITEMPA' => ' (line 1): there is no check called sitempa. Did you mean SERVER_KIT_2_EXCUSE_SITEMAP?',
-            'SERVER_KIT_2_EXCUSE_NOTHING_SINCE' => ' (line 1): there is no check called nothing. The checks: leaks, login-alerts, sitemap.',
+            'SERVER_KIT_2_EXCUSE_NOTHING_SINCE' => ' (line 1): there is no check called nothing. The checks: leaked-secrets, login-alerts, sitemap.',
             'SERVER_KIT_1_HOTS' => ' (line 1) is not a server-kit name. Did you mean SERVER_KIT_1_HOST?',
             'SERVER_KIT_12_BRANHC' => ' Did you mean SERVER_KIT_12_BRANCH?',
             'SERVER_KIT_HOST' => ' Did you mean SERVER_KIT_1_HOST?',

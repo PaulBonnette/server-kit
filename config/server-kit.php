@@ -836,7 +836,7 @@ return [
             Checks\SitemapJob::class,
             Checks\Sitemap::class,
             Checks\BrokenLinks::class,
-            Checks\Leaks::class,
+            Checks\LeakedSecrets::class,
         ],
         'python' => [
             Checks\OperatingSystem::class,
@@ -861,7 +861,7 @@ return [
             Checks\PythonUnits::class,
             Checks\EnvValues::class,
             Checks\Jobs::class,
-            Checks\Leaks::class,
+            Checks\LeakedSecrets::class,
         ],
     ],
 ];

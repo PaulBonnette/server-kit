@@ -67,11 +67,11 @@ class ExcuseTest extends TestCase
             $this->assertSame(0, $code, $said);
             $this->assertStringContainsString("{$check} on web is excused until {$month}", $said);
         }
-        $this->excuse(['--server' => 'web', '--check' => 'leaks', '--reason' => 'old copy', '--until' => 'never']);
+        $this->excuse(['--server' => 'web', '--check' => 'leaked-secrets', '--reason' => 'old copy', '--until' => 'never']);
         $env = (string) file_get_contents("{$this->dir}/.env");
         $this->assertStringContainsString("\nOTHER=1\n", $env, 'the rest of .env stays');
         $today = date('Y-m-d');
-        $this->assertStringContainsString("\nSERVER_KIT_1_EXCUSE_WARNS_SINCE={$today}\nSERVER_KIT_1_EXCUSE_WARNS_UNTIL={$month}\nSERVER_KIT_1_EXCUSE_LEAKS=\"old copy\"\nSERVER_KIT_1_EXCUSE_LEAKS_AS=warning\nSERVER_KIT_1_EXCUSE_LEAKS_SINCE={$today}\n", $env);
+        $this->assertStringContainsString("\nSERVER_KIT_1_EXCUSE_WARNS_SINCE={$today}\nSERVER_KIT_1_EXCUSE_WARNS_UNTIL={$month}\nSERVER_KIT_1_EXCUSE_LEAKED_SECRETS=\"old copy\"\nSERVER_KIT_1_EXCUSE_LEAKED_SECRETS_AS=warning\nSERVER_KIT_1_EXCUSE_LEAKED_SECRETS_SINCE={$today}\n", $env);
         $this->assertStringNotContainsString('EXCUSE_FAILS_AS', $env, 'only written for a warning');
         $this->load();   // what a new run reads from .env
 
@@ -79,12 +79,12 @@ class ExcuseTest extends TestCase
             [$code, $said] = $this->run_('server:health', $options);
             $this->assertSame(0, $code, $said);
             $this->assertMatchesRegularExpression('/• fails\s+it broke/u', $said);
-            $this->assertStringContainsString("→ Excused     {$reason}  (a failure without this, since {$today}, until {$month}, still true?)", $said);
+            $this->assertStringContainsString("→ Excused       {$reason}  (a failure without this, since {$today}, until {$month}, still true?)", $said);
             $this->assertStringContainsString('a warning without this', $said);
             $this->assertStringNotContainsString('composer server mend', $said, 'an excused check asks for no repair');
             $this->assertStringContainsString('· 2 excused', $said);
             $this->assertStringContainsString('2 excused, so not counted: are the reasons still true?', $said);
-            $this->assertMatchesRegularExpression('/! leaks/u', $said);
+            $this->assertMatchesRegularExpression('/! leaked-secrets/u', $said);
             $this->assertStringNotContainsString('Renew', $said);
         }
         $this->assertStringContainsString('composer server mend', $this->run_('server:health', ['--details' => true])[1]);
@@ -114,7 +114,7 @@ class ExcuseTest extends TestCase
     public function test_in_a_terminal_it_asks_which_check_and_why(): void
     {
         $this->artisan('server:excuse')
-            ->expectsQuestion('Which check (not passing now: fails, warns, leaks)', 'fails')
+            ->expectsQuestion('Which check (not passing now: fails, warns, leaked-secrets)', 'fails')
             ->expectsQuestion('Why is that all right', 'done elsewhere')
             ->expectsOutputToContain('fails on web is excused until')->assertSuccessful();
         $this->artisan('server:excuse', ['--check' => 'warns'])
@@ -151,12 +151,12 @@ class ExcuseTest extends TestCase
             'SERVER_KIT_1_EXCUSE_FAILS_AS=warning' => 'the reason is missing  (SERVER_KIT_1_EXCUSE_FAILS in .env)',
             "SERVER_KIT_1_EXCUSE_FAILS=why\nSERVER_KIT_1_EXCUSE_FAILS_AS=note" => 'say excused or warning  (SERVER_KIT_1_EXCUSE_FAILS_AS in .env)',
             "SERVER_KIT_1_EXCUSE_FAILS=why\nSERVER_KIT_1_EXCUSE_FAILS_UNTIL=2027-02-30" => '2027-02-30 is not a date  (SERVER_KIT_1_EXCUSE_FAILS_UNTIL in .env)',
-            "SERVER_KIT_1_EXCUSE_LEAKS=why\nSERVER_KIT_1_EXCUSE_LEAKS_AS=excused" => 'leaks can only become a warning  (SERVER_KIT_1_EXCUSE_LEAKS_AS in .env)',
+            "SERVER_KIT_1_EXCUSE_LEAKED_SECRETS=why\nSERVER_KIT_1_EXCUSE_LEAKED_SECRETS_AS=excused" => 'leaked-secrets can only become a warning  (SERVER_KIT_1_EXCUSE_LEAKED_SECRETS_AS in .env)',
         ] as $lines => $message) {
             $this->load("{$lines}\n");
-            [$code, $said] = $this->run_('server:health', ['--check' => ['fails', 'leaks']]);
+            [$code, $said] = $this->run_('server:health', ['--check' => ['fails', 'leaked-secrets']]);
             $this->assertSame(1, $code, $lines);
-            $this->assertStringContainsString("→ Excused     ignored: {$message}", $said);
+            $this->assertStringContainsString("→ Excused       ignored: {$message}", $said);
             $this->assertStringNotContainsString('Renew', $said);
             $this->assertMatchesRegularExpression('/✗ fails/u', $said);
         }
@@ -170,8 +170,8 @@ class ExcuseTest extends TestCase
         $this->load("SERVER_KIT_1_EXCUSE_FAILS=\"new site in March\"\nSERVER_KIT_1_EXCUSE_FAILS_AS=warning\nSERVER_KIT_1_EXCUSE_FAILS_UNTIL=2020-01-31\n");
         [$code, $said] = $this->run_('server:health', ['--check' => ['fails']]);
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('→ Excused     until 2020-01-31, so not any more: new site in March', $said);
-        $this->assertStringContainsString('→ Renew       composer server excuse --server=web --check=fails --as=warning --reason="why"', $said);
+        $this->assertStringContainsString('→ Excused       until 2020-01-31, so not any more: new site in March', $said);
+        $this->assertStringContainsString('→ Renew         composer server excuse --server=web --check=fails --as=warning --reason="why"', $said);
 
         foreach (['2020-01-01', '2027-02-30', 'soon'] as $until) {
             $this->assertSame(1, $this->excuse(['--check' => 'fails', '--reason' => 'x y', '--until' => $until])[0], $until);
@@ -186,12 +186,12 @@ class ExcuseTest extends TestCase
             [['--reason' => 'why'], 'Say which check with --check'],
             [['--check' => 'nope', '--reason' => 'why'], 'has no check called nope'],
             [['--check' => 'fails', '--as' => 'note', '--reason' => 'why'], "--as=note isn't one of these"],
-            [['--check' => 'leaks', '--as' => 'excused', '--reason' => 'why'], 'leaks can only become a warning'],
+            [['--check' => 'leaked-secrets', '--as' => 'excused', '--reason' => 'why'], 'leaked-secrets can only become a warning'],
         ] as [$options, $message]) {
             [$code, $said] = $this->excuse($options);
             $this->assertSame(1, $code);
             $this->assertStringContainsString($message, $said);
-            $this->assertMatchesRegularExpression('/Example: composer server excuse --server=\w+ --check=\w+ --reason="/', $said);
+            $this->assertMatchesRegularExpression('/Example: composer server excuse --server=\w+ --check=[a-z-]+ --reason="/', $said);
         }
         $this->assertStringNotContainsString('EXCUSE', (string) file_get_contents("{$this->dir}/.env"));
     }
@@ -203,7 +203,7 @@ class ExcuseTest extends TestCase
         $this->load();
         [$code, $said] = $this->run_('server:health', ['--check' => ['passes-now2']]);
         $this->assertSame(0, $code);
-        $this->assertStringContainsString('→ Excused     not needed now: why not', $said);
+        $this->assertStringContainsString('→ Excused       not needed now: why not', $said);
         $this->assertSame(0, $this->excuse(['--check' => 'passes-now2', '--as' => 'normal'])[0]);
         $this->assertSame($before, file_get_contents("{$this->dir}/.env"), 'as it was');
     }
@@ -229,8 +229,8 @@ class ExcuseTest extends TestCase
         $this->assertArrayNotHasKey('as', $servers['shop']['excuses']['fails'], 'its own excuse is not mixed with the one for all');
 
         [, $said] = $this->run_('server:health', ['--check' => ['fails', 'passes-now2']]);
-        $this->assertStringContainsString("→ Excused     new sites in March  (for all servers, a failure without this, since {$today}, until 2099-03-01, still true?)", $said);
-        $this->assertStringContainsString('→ Excused     shop only  (a failure without this', $said);
+        $this->assertStringContainsString("→ Excused       new sites in March  (for all servers, a failure without this, since {$today}, until 2099-03-01, still true?)", $said);
+        $this->assertStringContainsString('→ Excused       shop only  (a failure without this', $said);
         $this->assertStringNotContainsString('not needed now', $said, 'another server may need the one for all');
 
         // Not for one server: it says how.
@@ -243,9 +243,28 @@ class ExcuseTest extends TestCase
         $this->assertSame($before, file_get_contents("{$this->dir}/.env"), 'as it was');
 
         $this->load("SERVER_KIT_ALL_EXCUSE_FAILS=\"old\"\nSERVER_KIT_ALL_EXCUSE_FAILS_UNTIL=2020-01-31\n");
-        $this->assertStringContainsString('→ Renew       composer server excuse --server=all --check=fails --reason="why"', $this->run_('server:health', ['--check' => ['fails']])[1]);
+        $this->assertStringContainsString('→ Renew         composer server excuse --server=all --check=fails --reason="why"', $this->run_('server:health', ['--check' => ['fails']])[1]);
         $this->load("SERVER_KIT_ALL_EXCUSE_FAILS_AS=warning\n");
         $this->assertStringContainsString('ignored: the reason is missing  (SERVER_KIT_ALL_EXCUSE_FAILS in .env)', $this->run_('server:health', ['--check' => ['fails']])[1]);
+    }
+
+    /** A check that never ran must not look like one that passed. */
+    public function test_health_refuses_a_check_it_does_not_have(): void
+    {
+        foreach ([
+            [['--check' => ['leaks']], 'There is no check called leaks. The checks: fails, leaked-secrets, passes-now2, warns.'],
+            [['--check' => ['passes-now2,fials']], 'There is no check called fials.'],
+            [['--check' => ['leaks'], '--json' => true], 'There is no check called leaks.'],
+            [['--category' => ['nothing']], 'There are no checks in a category nothing. The categories: '],
+            [['--check' => ['away']], "The check away doesn't run on web."],
+        ] as [$options, $message]) {
+            config(['server-kit.checks.add' => [ExcuseAway::class]]);
+            [$code, $said] = $this->run_('server:health', $options);
+            $this->assertSame(1, $code, $message);
+            $this->assertStringContainsString($message, $said);
+            $this->assertStringNotContainsString('No failures', $said);
+        }
+        $this->assertSame(0, $this->run_('server:health', ['--check' => ['passes-now2']])[0]);
     }
 
     public function test_no_setting_skips_a_check(): void
@@ -309,7 +328,7 @@ class ExcusePasses extends ExcuseCheck
 
 class ExcuseLeaks extends ExcuseCheck
 {
-    public function name(): string { return 'leaks'; }
+    public function name(): string { return 'leaked-secrets'; }
 
     public function evaluate(Server $server, ?Output $output): Result { return Result::fail('a leak'); }
 }
@@ -327,4 +346,11 @@ class ExcuseNameless extends ExcusePasses
 class ExcuseUntil extends ExcusePasses
 {
     public function name(): string { return 'open-until'; }
+}
+
+class ExcuseAway extends ExcusePasses
+{
+    public function name(): string { return 'away'; }
+
+    public function applies(Server $server): bool { return false; }
 }

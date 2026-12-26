@@ -51,7 +51,7 @@ server-kit has a list of addresses attackers ask every site for (`/.env`, `/.git
 - **A broken link is one your page really has.** Scanners claim to come from your pages, so `broken-links` reads the page and fails only when the link is there. A link made by a JavaScript file isn't seen; it turns up in `probes` instead.
 - **One may stay broken.** `composer server links website --allow=/old-post`: `health` and `links` no longer report it (`--disallow` takes that back). Kept in `config/server-kit-links.json`: commit it.
 - The daily counts use the list setup put on the server: after a change, `composer server setup website --no-upgrade`. Days already counted stay as they are. No visitor's address is kept or shown.
-- Caddy only, like `stats`. On nginx, `leaks` still checks the list, and `broken-links` knows what the nightly sitemap job found.
+- Caddy only, like `stats`. On nginx, `leaked-secrets` still checks the list, and `broken-links` knows what the nightly sitemap job found.
 
 ## Servers in .env
 
@@ -578,7 +578,7 @@ Without a terminal nothing is asked: a missing check or reason is refused, with 
 - **It never goes quiet.** The check still runs, and `health` shows what it found and your reason every time, also with `--warn`: a reason can stop being true. `--list` has an `Excused` column.
 - **After its last day** the failure is back, with your old reason and the command to renew it, so you decide again.
 - When the check passes, `health` says the excuse isn't needed.
-- `leaks` can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed.
+- `leaked-secrets` can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed.
 - **For all servers:** `--server=all` covers every server in that `.env`, also those you add later. A server's own excuse comes first. It ends for all of them at once (`--server=all --as=normal`).
 - **No setting hides a check.** `checks.skip`, `security.fail2ban`, `security.unattended_upgrades`, `security.min_keys`, `app.scheduler`, `app.sitemap_package` and `standards.composer` are gone from `config/server-kit.php`, and `null` or `0` no longer switches off `app.http_path`, `app.certificate_min_days` or `SERVER_KIT_RESTORE_TEST_DAYS`. `app.dns_check` is for setup and deploy only: `false` serves a domain that points at a load balancer, and `health` still checks it.
 
@@ -624,8 +624,8 @@ A site behind a password (`BASIC_AUTH`) isn't asked for the package: search engi
 
 - **Two users.** server-kit logs in as `admin` (sudo, your keys). The app runs as `deploy` (no sudo, no SSH login), so a bad package can't reach root.
 - **No copy of `.env` left behind.** Every deploy and rollback deletes the copies of `.env` editors leave (vim's `.env.swp`, nano's `.env.save`, `.env~`...) from the app's folder, and says so when one is in your repository. `.env.bak`, `.env.old` and `.env.backup` stay: someone made those on purpose.
-- **No copy of `.env` in git.** `deploy` adds the lines your `.gitignore` lacks for `.env` and all those copies, and says which. `health` (`leaks`) tells you when your GitHub project leaks credentials: a copy that was pushed, even if deleted since, with a secret your `.env` still uses. It asks GitHub, without logging in, whether the project is public (✗) or private (!). It names the settings, never their values, and compares with the `.env` on this computer, not the server's.
-- **No copy of `.env` on the server.** `leaks` also names those in the app's folder, and checks that the website doesn't hand one out. It says `none` and how many checks it made, or lists the files. What an editor left is deleted by the next deploy, or by the command it shows.
+- **No copy of `.env` in git.** `deploy` adds the lines your `.gitignore` lacks for `.env` and all those copies, and says which. `health` (`leaked-secrets`) tells you when your GitHub project leaks credentials: a copy that was pushed, even if deleted since, with a secret your `.env` still uses. It asks GitHub, without logging in, whether the project is public (✗) or private (!). It names the settings, never their values, and compares with the `.env` on this computer, not the server's.
+- **No copy of `.env` on the server.** `leaked-secrets` also names those in the app's folder, and checks that the website doesn't hand one out. It says `none` and how many checks it made, or lists the files. What an editor left is deleted by the next deploy, or by the command it shows.
 - **You can't lock yourself out.** `user` and `setup` test a fresh login before keeping any SSH or firewall change, and undo it if it fails. Add a backup key (`composer server key production --add=~/.ssh/backup_ed25519.pub`); `health` warns until you do. If SSH fails anyway: see [If you are locked out](../README.md#if-you-are-locked-out).
 - **Login alerts.** A message through [ntfy](https://ntfy.sh) when root or admin logs in, or a login fails. `composer server alerts --test` proves it works.
 

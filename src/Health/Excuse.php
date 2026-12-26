@@ -14,7 +14,7 @@ namespace PaulBonnette\ServerKit\Health;
 final class Excuse
 {
     /** Checks made of several parts, where a new problem must not go unnoticed: a warning at least. */
-    public const ONLY_WARNING = ['leaks'];
+    public const ONLY_WARNING = ['leaked-secrets'];
 
     /** The lines after the reason's own. No check's name may end like one of them (HealthRunner). */
     public const PARTS = ['AS', 'SINCE', 'UNTIL'];

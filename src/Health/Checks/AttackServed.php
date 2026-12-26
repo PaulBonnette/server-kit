@@ -9,7 +9,7 @@ use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\Provision;
 
-/** Part of leaks: addresses on the attack list (Probes) that someone got a 200 from in the last 24 hours. */
+/** Part of leaked-secrets: addresses on the attack list (Probes) that someone got a 200 from in the last 24 hours. */
 class AttackServed extends Check
 {
     public function name(): string { return 'attack-served'; }

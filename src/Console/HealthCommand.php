@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\HintLine;
@@ -61,12 +62,15 @@ class HealthCommand extends Command
             [$this->categories, $this->title] = [['security', 'patches'], 'Security'];
         }
 
+        $categories = $this->categories ?: $this->listOption('category');
+        if (($problem = self::nothingToCheck($runner, $servers, $categories, $this->listOption('check'))) !== null) {
+            $this->components->error($problem);
+
+            return self::FAILURE;
+        }
+
         $started = microtime(true);
-        $reports = $runner->run(
-            $servers,
-            $this->categories ?: $this->listOption('category'),
-            $this->listOption('check'),
-        );
+        $reports = $runner->run($servers, $categories, $this->listOption('check'));
         $seconds = microtime(true) - $started;
 
         if ($this->option('json')) {
@@ -85,6 +89,38 @@ class HealthCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Why what was asked for can't be checked, or null. Said, because a check that never ran would look like one that passed.
+     *
+     * @param  array<string, Server>  $servers
+     * @param  list<string>  $categories
+     * @param  list<string>  $only
+     */
+    private static function nothingToCheck(HealthRunner $runner, array $servers, array $categories, array $only): ?string
+    {
+        $here = array_merge(...array_values(array_map(fn (Server $server) => $runner->checksFor($server), $servers)));
+        $names = array_values(array_unique(array_map(fn (Check $check) => $check->name(), $here)));
+        $on = count($servers) === 1 ? (string) array_key_first($servers) : 'these servers';
+        sort($names);
+        $all = EnvFile::checkNames();
+        foreach ($only as $name) {
+            if (! in_array($name, $names, true)) {
+                return (in_array($name, $all, true) ? "The check {$name} doesn't run on {$on}." : "There is no check called {$name}.").' The checks: '.implode(', ', $names).'.';
+            }
+        }
+        $known = array_values(array_unique(array_map(fn (Check $check) => $check->category(), $here)));
+        if (($wrong = array_values(array_diff($categories, $known, ['security', 'patches']))) !== []) {
+            return "There are no checks in a category {$wrong[0]}. The categories: ".implode(', ', $known).'.';
+        }
+        foreach ($servers as $server) {
+            if ($runner->checksFor($server, $categories, $only) !== []) {
+                return null;
+            }
+        }
+
+        return 'None of the checks you name is in the category you ask for'.($only === [] ? '' : ': '.implode(', ', $only)).'. Leave one of the two out.';
     }
 
     /**
@@ -175,7 +211,7 @@ class HealthCommand extends Command
 
     private function row(string $group, Status $status, string $check, string $message): void
     {
-        $this->line(sprintf('  <fg=gray>%-9s</> <fg=%s>%s</> %-13s %s', $group, $status->color(), $status->symbol(), $check, $message));
+        $this->line(sprintf('  <fg=gray>%-9s</> <fg=%s>%s</> %-15s %s', $group, $status->color(), $status->symbol(), $check, $message));
     }
 
     /** @param  array<string, ServerReport>  $reports */
@@ -218,7 +254,7 @@ class HealthCommand extends Command
             }
 
             $shown = null;   // the group whose heading is out
-            $indent = str_repeat(' ', 28);
+            $indent = str_repeat(' ', 30);
             foreach ($report->results as $check => $result) {
                 if ($this->option('warn') && ! in_array($result->status, [Status::Fail, Status::Warn, Status::Excused], true)) {
                     continue;
@@ -236,7 +272,7 @@ class HealthCommand extends Command
                 if ($result->hint !== null && $result->status !== Status::Ok && ($result->was === null || $result->status !== Status::Excused || $this->option('details'))) {
                     foreach (array_filter(array_map('trim', explode("\n", $result->hint))) as $hint) {
                         [$label, $text, $comment] = HintLine::parse($hint);
-                        $this->line(str_repeat(' ', 14).'<fg=cyan>'."→ {$label}".str_repeat(' ', max(1, 12 - mb_strlen($label))).'</>'.HintLine::show($text, $comment));
+                        $this->line(str_repeat(' ', 14).'<fg=cyan>'."→ {$label}".str_repeat(' ', max(1, 14 - mb_strlen($label))).'</>'.HintLine::show($text, $comment));
                     }
                 }
             }

@@ -104,8 +104,8 @@ class HealthSummaryTest extends TestCase
         $this->assertSame(1, count(preg_grep('/1 failure/', $lines)), 'the count is said once');
         $this->assertSame('', $lines[0]);
         $this->assertStringStartsWith('✗ Unhealthy', $lines[1], 'no heading above it');
-        $this->assertSame('  check     ✓ type          laravel-caddy', $lines[2]);
-        $this->assertSame('            ✓ checked       '.now()->format('Y-m-d').' in 9.2s', $lines[3]);
+        $this->assertSame('  check     ✓ type            laravel-caddy', $lines[2]);
+        $this->assertSame('            ✓ checked         '.now()->format('Y-m-d').' in 9.2s', $lines[3]);
         $row = array_values(array_filter($lines, fn ($l) => str_contains($l, 'firewall')))[0];
         $fix = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server setup web')))[0];
         $why = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server run web')))[0];

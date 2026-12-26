@@ -217,7 +217,7 @@ class WebChecksTest extends TestCase
         $dir = sys_get_temp_dir().'/sk-leaks-'.bin2hex(random_bytes(4));
         mkdir("{$dir}/public", 0777, true);
         $server = $this->server(['url' => 'https://example.com', 'path' => $dir]);
-        $check = new Checks\Leaks;
+        $check = new Checks\LeakedSecrets;
         $run = function () use ($check, $server) {
             $script = new Process(['bash', '-c', "asroot() { \"\$@\"; }\n".$check->command($server)]);
             $script->run();

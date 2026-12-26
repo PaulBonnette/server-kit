@@ -41,6 +41,6 @@ trait ShowsExcuses
 
     private function arrow(string $color, string $label, string $text): void
     {
-        $this->line(str_repeat(' ', 14)."<fg={$color}>→ ".str_pad($label, 12)."</>{$text}");
+        $this->line(str_repeat(' ', 14)."<fg={$color}>→ ".str_pad($label, 14)."</>{$text}");
     }
 }
