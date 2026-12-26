@@ -136,7 +136,7 @@ class RenameTest extends TestCase
         file_put_contents("{$this->dir}/app/.env", "SERVER_KIT_1_ALIAS={$alias}\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.9\nSERVER_KIT_1_USER=admin\nSERVER_KIT_1_SOURCE=git@github.com:you/shop.git\n");
         $this->app->useEnvironmentPath("{$this->dir}/app");
         config(['server-kit.servers' => \PaulBonnette\ServerKit\Servers\ServerList::fromEnv(\Dotenv\Dotenv::parse((string) file_get_contents("{$this->dir}/app/.env")))]);
-        file_put_contents("{$this->dir}/ssh", "#!/bin/sh\ncat >/dev/null\n".($works ? 'echo renamed=yes' : 'echo "error=no. The name was put back"; exit 1')."\n");
+        file_put_contents("{$this->dir}/ssh", "#!/bin/sh\ncat >/dev/null\n".($works ? 'echo database=shopdb; echo renamed=yes' : 'echo "error=no. The name was put back"; exit 1')."\n");
         chmod("{$this->dir}/ssh", 0755);
         $this->app->bind(Ssh::class, fn () => new Ssh([], "{$this->dir}/ssh"));
     }
@@ -152,8 +152,12 @@ class RenameTest extends TestCase
     {
         $this->env();
         $this->artisan('server:rename', ['old-name' => 'website', 'new-name' => 'portfolio'])
-            ->expectsOutputToContain('Not touched:  the database, uploads')
+            ->expectsOutputToContain('app folder  /var/www/shop')
+            ->expectsOutputToContain('database    shopdb')
+            ->expectsOutputToContain('your own scripts that say "website"')
             ->expectsConfirmation('Rename it now?', 'no')->assertFailed();
+        $this->artisan('server:rename', ['--old' => 'website', '--new' => 'portfolio', '--no-interaction' => true])
+            ->expectsOutputToContain('no terminal to ask in')->assertFailed();
         $this->assertSame('website', $this->alias());
 
         $this->artisan('server:rename', ['old-name' => 'website', 'new-name' => 'portfolio', '--yes' => true])->assertSuccessful();
@@ -177,6 +181,24 @@ class RenameTest extends TestCase
         }
         $this->artisan('server:rename', ['old-name' => 'website', 'new-name' => 'portfolio', '--env-only' => true, '--yes' => true])->assertSuccessful();
         $this->assertSame('portfolio', $this->alias());
+    }
+
+    public function test_the_database_shown_is_the_one_in_the_apps_env_and_never_a_password(): void
+    {
+        $server = $this->server();
+        $app = "{$this->dir}/www";
+        mkdir($app);
+        $look = function (?string $env) use ($server, $app): string {
+            $env === null ? @unlink("{$app}/.env") : file_put_contents("{$app}/.env", $env);
+            $p = new Process(['bash', '-c', str_replace([(string) $server->path, 'sudo -n "$@"'], [$app, '"$@"'], Rename::database($server))]);
+            $p->mustRun();
+
+            return $p->getOutput();
+        };
+        $this->assertSame('', $look(null));
+        $this->assertSame("database=website\n", $look("DB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\nDB_DATABASE=\"website\"\nDB_PASSWORD=secret\n"));
+        $this->assertSame("database=website on db.example.com\n", $look("DB_CONNECTION=mysql\nDB_HOST=db.example.com\nDB_DATABASE=website\n"));
+        $this->assertSame("database={$app}/database/database.sqlite\n", $look("DB_CONNECTION=sqlite\n"));
     }
 
     public function test_the_names_can_be_options_or_mixed_or_asked(): void

@@ -12,10 +12,26 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 final class Rename
 {
-    /** What it changes and what it leaves alone, to show before asking. */
-    public const CHANGES = 'the web server\'s site file, queue workers, the name in login alerts, the hostname, and .env on this computer';
+    /** Whether the hostname is renamed too, as Provision::hostnameFor: only one that follows the alias, and not one reached by its .local name. */
+    public static function renamesHostname(Server $server): bool
+    {
+        return $server->setting('hostname', true) === true && ! str_ends_with(strtolower($server->host), '.local');
+    }
 
-    public const UNTOUCHED = 'the database, uploads, the app\'s folder and its .env on the server';
+    /** Read only, before asking: database=NAME as the app's own .env on the server has it (nothing when there is no .env yet). */
+    public static function database(Server $server): string
+    {
+        return Provision::prelude().strtr(<<<'SH'
+        env=__APP__/.env
+        if asroot test -f "$env"; then
+          envval() { asroot sed -n "s/^$1=//p" "$env" | tail -1 | tr -d '"\r'; }
+          db=$(envval DB_DATABASE); host=$(envval DB_HOST)
+          if [ "$(envval DB_CONNECTION)" = sqlite ]; then db=${db:-__APP__/database/database.sqlite}
+          else case "$host" in ''|127.0.0.1|localhost|::1) ;; *) db="$db on $host" ;; esac; fi
+          echo "database=$db"
+        fi
+        SH, ['__APP__' => escapeshellarg((string) $server->path)]);
+    }
 
     /** Why this server can't be renamed, or null. */
     public static function problem(Server $server): ?string
@@ -35,8 +51,7 @@ final class Rename
                 throw new InvalidArgumentException($problem);
             }
         }
-        // As Provision::hostnameFor: only a hostname that follows the alias, and not one reached by its .local name.
-        $hostname = $server->setting('hostname', true) === true && ! str_ends_with(strtolower($server->host), '.local') ? 'yes' : 'no';
+        $hostname = self::renamesHostname($server) ? 'yes' : 'no';
 
         return Provision::prelude().strtr(<<<'SH'
         o=__OLD__; n=__NEW__; hostname=__HOSTNAME__; app=__APP__

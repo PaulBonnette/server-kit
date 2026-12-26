@@ -80,11 +80,20 @@ class RenameCommand extends Command
             return $this->stop("Can't write {$env}, so nothing was changed. See who owns it: ls -l {$env}");
         }
 
+        // The server's own answer, so an unreachable one is known before the question.
+        $look = '';
+        if (! $envOnly && ($look = $this->remote($ssh, $server, Rename::database($server))) === null) {
+            return $this->serverFailed($old, $new, $finish);
+        }
+
         $this->newLine();
         $this->line("<options=bold>Rename {$old} to {$new}</>".($finish ? ' (.env has the new name already, so only the server is left)' : ''));
-        $this->line('  Changes:      '.($envOnly ? '.env on this computer only' : Rename::CHANGES));
-        $this->line('  Not touched:  '.Rename::UNTOUCHED);
         $this->newLine();
+        $this->summary($server, $old, $envOnly, $finish, preg_match('/^database=(.+)$/m', $look, $m) === 1 ? trim($m[1]) : null);
+        $this->newLine();
+        if (! $this->option('yes') && ! $this->input->isInteractive()) {
+            return $this->stop("Nothing was changed: there is no terminal to ask in. To rename it without being asked: composer server rename --old={$old} --new={$new} --yes");
+        }
         if (! $this->option('yes') && ! $this->confirm('Rename it now?', true)) {
             $this->line('  Nothing was changed.');
 
@@ -93,10 +102,7 @@ class RenameCommand extends Command
 
         // The server first: when that fails, it puts itself back and .env still has the name that is right.
         if (! $envOnly && ! $this->onServer($ssh, $server, $old, $new)) {
-            $this->line($finish ? "  .env still says {$new}." : "  .env wasn't changed: it is still called {$old}.");
-            $this->line("  <fg=cyan>→ Fix</>  composer server rename --old={$old} --new={$new} --env-only  (only if the server isn't set up yet, or is gone)");
-
-            return self::FAILURE;
+            return $this->serverFailed($old, $new, $finish);
         }
         if (! $finish && @file_put_contents($env, $changed) === false) {
             $back = $envOnly || $this->onServer($ssh, $server, $new, $old);
@@ -115,6 +121,31 @@ class RenameCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** What gets the new name, what stays, and what is left to the user: with the real folder, database and site. */
+    private function summary(Server $server, string $old, bool $envOnly, bool $finish, ?string $database): void
+    {
+        $row = fn (string $label, string $text) => $this->line('  '.str_pad($label, 15).$text);
+        if ($envOnly) {
+            $row('Renamed:', 'only the alias in .env on this computer');
+            $row('Stays as is:', 'everything on the server');
+        } else {
+            $row('Renamed:', "the web server's site file, queue workers, login alerts".(Rename::renamesHostname($server) ? ', the hostname' : ''));
+            $finish || $row('', 'and the alias in .env on this computer');
+            $row('Stays as is:', "app folder  {$server->path}");
+            $row('', 'database    '.($database ?? 'none yet (the app has no .env on the server)'));
+            $server->url === null || $row('', "site        {$server->url}");
+        }
+        $row('You change:', "your own scripts that say \"{$old}\"");
+    }
+
+    private function serverFailed(string $old, string $new, bool $finish): int
+    {
+        $this->line($finish ? "  .env still says {$new}." : "  .env wasn't changed: it is still called {$old}.");
+        $this->line("  <fg=cyan>→ Fix</>  composer server rename --old={$old} --new={$new} --env-only  (only if the server isn't set up yet, or is gone)");
+
+        return self::FAILURE;
     }
 
     private function onServer(Ssh $ssh, Server $server, string $old, string $new): bool
