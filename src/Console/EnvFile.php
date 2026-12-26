@@ -273,7 +273,7 @@ final class EnvFile
         }
 
         // Add it after the server's last line.
-        preg_match_all("/^SERVER_KIT_{$n}_[A-Z_]+=.*$/m", $content, $m, PREG_OFFSET_CAPTURE);
+        preg_match_all("/^SERVER_KIT_{$n}_[A-Z0-9_]+=.*$/m", $content, $m, PREG_OFFSET_CAPTURE);
         [$last, $offset] = end($m[0]);
         $at = $offset + strlen($last);
 

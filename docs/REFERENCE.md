@@ -516,7 +516,7 @@ A server's type says what it is. server-kit grows one type at a time:
 The standards live in the package, so `composer update` brings new checks and fixes. **A normal project needs no config file: everything about a server is in `.env`.** Only to change a standard, `composer server config` writes a short `config/server-kit.php` that holds **only what your project does differently**: every line starts as a comment showing the standard value. The common changes:
 
 ```php
-'checks' => ['skip' => ['sitemap'], 'add' => [App\Health\QueueDepth::class]],
+'checks' => ['add' => [App\Health\QueueDepth::class]],   // your own checks
 'types' => ['laravel-caddy' => ['services' => ['ssh', 'caddy', 'php*-fpm', 'cron', 'postgresql']]],
 'services' => ['my-dashboard' => ['8080/tcp' => '192.168.1.0/24']],   // a port the firewall opens
 'security' => ['login_alerts' => ['admin' => 'first-time']],
@@ -539,39 +539,47 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 
 ## Excuse a check, and say why
 
-Sometimes a failure is all right on one server. Say so, with the reason, and it no longer counts:
+Sometimes a failure is all right on one server. Say why, and it no longer counts:
 
 ```bash
-composer server excuse --server=website --check=backups --as=note --reason="the host makes a nightly snapshot"
-composer server excuse --server=website --check=sitemap --as=warning --reason="new site in March" --until=2027-03-01
-composer server excuse --server=website --check=sitemap --as=normal    # no excuse any more: it counts again
+composer server excuse                                            # asks which check, and why
+composer server excuse --check=sitemap --reason="done elsewhere"   # excused for a month
+composer server excuse --server=website --check=sitemap --reason="new site in March" --as=warning --until=2027-03-01
+composer server excuse --check=sitemap --as=normal                 # ends it: the check counts again
 ```
 
-| `--as` | What it does |
-|---|---|
-| `warning` | a failure (✗) becomes a warning (!) |
-| `note` | a failure or warning becomes a note (•): no problem, and `health` doesn't exit 1 for it |
-| `normal` | ends the excuse; needs no reason |
+| Option | | Left out |
+|---|---|---|
+| `--server` | which server | your only one, or it asks |
+| `--check` | the check's name in `health` | it asks, and lists the checks that don't pass now |
+| `--reason` | why it is all right | it asks; without one nothing changes |
+| `--as` | `excused`: no problem, `health` doesn't exit 1 for it. `warning`: a failure becomes a warning. `normal`: ends the excuse | `excused` |
+| `--until` | the last day it counts, or `never` | one month from today |
+
+Without a terminal nothing is asked: a missing check or reason is refused, with an example.
 
 ```
   website   • sitemap       no sitemap: /sitemap.xml answered 404
-              → Excused     done elsewhere  (a failure without this, since 2026-12-26, still true?)
+              → Excused     done elsewhere  (a failure without this, since 2026-12-26, until 2027-01-26, still true?)
 ```
 
-- **No reason, no excuse.** Without one the command changes nothing, and a line in `.env` without one is ignored: the ✗ stays and `health` says the reason is missing.
-- **It never goes quiet.** The check still runs, and `health` shows what it found and your reason every time, also with `--warn`: a reason can stop being true.
-- **`--until`** is the last day it counts. After it the failure is back, with your old reason beside it, so you decide again.
+- **No reason, no excuse.** A line in `.env` without one is ignored: the ✗ stays and `health` says the reason is missing.
+- **It never goes quiet.** The check still runs, and `health` shows what it found and your reason every time, also with `--warn`: a reason can stop being true. `--list` has an `Excused` column.
+- **After its last day** the failure is back, with your old reason and the command to renew it, so you decide again.
 - When the check passes, `health` says the excuse isn't needed.
 - `leaks` can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed.
-- `'checks' => ['skip' => [...]]` in `config/server-kit.php` still turns a check off for every server, and `health` now shows it as a note that asks for a reason.
+- There is no setting that skips checks: `'checks' => ['skip' => ...]` is gone from `config/server-kit.php`.
 
-It is one line in the project's `.env` on this computer, `SERVER_KIT_n_EXCUSE_` and the check's name with `_` for `-`. Nothing goes on the server or into git, so a teammate or CI still sees the failure:
+It is kept in the project's `.env` on this computer, by the check's name with `_` for `-`. Nothing goes on the server or into git, so a teammate or CI still sees the failure:
 
 ```
-SERVER_KIT_1_EXCUSE_LOGIN_ALERTS="note since 2026-12-26 until 2027-03-01: no phone until March"
+SERVER_KIT_1_EXCUSE_LOGIN_ALERTS="no phone until March"
+SERVER_KIT_1_EXCUSE_LOGIN_ALERTS_AS=warning             # only for a warning; left out: excused
+SERVER_KIT_1_EXCUSE_LOGIN_ALERTS_SINCE=2026-12-26       # only information
+SERVER_KIT_1_EXCUSE_LOGIN_ALERTS_UNTIL=2027-03-01       # left out: no end
 ```
 
-**Every check has a name of its own**, in lowercase letters, digits and dashes. `health` fails (`names`) when a check your project adds has none, or one that is taken, and doesn't run it until that is put right.
+**Every check has a name of its own**, in lowercase letters, digits and dashes, not ending in `-as`, `-since` or `-until`. `health` fails (`names`) when a check your project adds has none, or one that is taken, and doesn't run it until that is put right.
 
 ## A sitemap for search engines
 
@@ -664,7 +672,7 @@ Every command prints in sections: a bold heading with `▸` in front, and under 
 | `✓` | green | good: done, or checked and fine |
 | `!` | yellow | warning: look at it, but it didn't stop anything |
 | `✗` | red | failure: it needs fixing |
-| `•` | blue | note: a health check that doesn't pass, and you said why that is all right ([excuses](#excuse-a-check-and-say-why)) |
+| `•` | blue | excused: a health check that doesn't pass, and you said why that is all right ([excuses](#excuse-a-check-and-say-why)) |
 | `?` | yellow | a question: it waits for your answer |
 | `…` | gray | in progress |
 

@@ -93,9 +93,8 @@ return [
     // Scheduled jobs (systemd timers): the last run succeeded within this age.
     // 'jobs' => ['sensor-upload.service' => '15 minutes'],
 
-    // Health checks: every standard check runs. Turn one off by name, or add your own.
+    // Health checks: every standard check runs. Add your own here; when one may fail on a server: composer server excuse.
     // 'checks' => [
-    //     'skip' => ['sitemap'],
     //     'add' => [App\Health\QueueDepth::class],
     // ],
 

@@ -2,7 +2,6 @@
 
 namespace PaulBonnette\ServerKit\Console;
 
-use PaulBonnette\ServerKit\Health\Excuse;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
@@ -18,33 +17,29 @@ trait ShowsExcuses
             return;
         }
         $command = "composer server excuse --server={$server->name} --check={$check}";
-        if ($excuse->problem !== null) {
-            $as = $excuse->as === Status::Warn || in_array($check, Excuse::ONLY_WARNING, true) ? 'warning' : 'note';
-            // One that ended keeps its reason in sight: is it over, or does it need a new date?
-            $was = Excuse::isReason($excuse->reason) ? ': '.OutputFormatter::escape($excuse->reason) : '';
-            $this->arrow('Excuse', 'yellow', "ignored, {$excuse->problem}{$was}");
-            $this->arrow('Renew', 'yellow', "{$command} --as={$as} --reason=\"why\"  <fg=gray>(or take the excuse out: --as=normal)</>");
-
-            return;
-        }
         $reason = OutputFormatter::escape($excuse->reason);
-        if ($result->was === null && $result->status !== Status::Note) {   // it passes, or was skipped: nothing to excuse
+        $passes = ! in_array($result->was ?? $result->status, [Status::Fail, Status::Warn], true);
+        if ($passes) {
             if ($result->status === Status::Ok) {
-                $this->arrow('Excuse', 'gray', "not needed now, the check passes: {$reason}  <fg=gray>(take it out: {$command} --as=normal)</>");
+                $this->arrow('gray', 'Excused', "not needed now: {$reason}  <fg=gray>(take it out: {$command} --as=normal)</>");
             }
-
-            return;
+        } elseif ($excuse->ended) {
+            $this->arrow('yellow', 'Excused', "until {$excuse->until}, so not any more: {$reason}");
+            $this->arrow('yellow', 'Renew', $command.($excuse->as === Status::Warn ? ' --as=warning' : '').' --reason="why"');
+        } elseif ($excuse->problem !== null) {
+            $this->arrow('yellow', 'Excused', 'ignored: '.OutputFormatter::escape($excuse->problem)."  <fg=gray>({$excuse->key} in .env)</>");
+        } else {
+            $facts = array_filter([
+                $result->was === $result->status ? null : 'a '.($result->was === Status::Fail ? 'failure' : 'warning').' without this',
+                $excuse->since === null ? null : "since {$excuse->since}",
+                $excuse->until === null ? null : "until {$excuse->until}",
+            ]);
+            $this->arrow('blue', 'Excused', "{$reason}  <fg=gray>(".implode(', ', [...$facts, 'still true?']).')</>');
         }
-        $facts = array_filter([
-            $result->was === null || $result->was === $result->status ? null : 'a '.($result->was === Status::Fail ? 'failure' : 'warning').' without this',
-            $excuse->since === null ? null : "since {$excuse->since}",
-            $excuse->until === null ? null : "until {$excuse->until}",
-        ]);
-        $this->arrow('Excused', 'blue', "{$reason}  <fg=gray>(".implode(', ', [...$facts, 'still true?']).')</>');
     }
 
-    private function arrow(string $label, string $color, string $text): void
+    private function arrow(string $color, string $label, string $text): void
     {
-        $this->line(str_repeat(' ', 14)."<fg={$color}>→ {$label}".str_repeat(' ', max(1, 12 - mb_strlen($label)))."</>{$text}");
+        $this->line(str_repeat(' ', 14)."<fg={$color}>→ ".str_pad($label, 12)."</>{$text}");
     }
 }

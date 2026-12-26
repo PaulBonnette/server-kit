@@ -769,13 +769,11 @@ return [
     |--------------------------------------------------------------------------
     | Health checks
     |--------------------------------------------------------------------------
-    | Every check in a server's list runs. 'skip' turns checks off by name
-    | ('sitemap', 'node'...), 'add' runs your own check classes too, on every
-    | server; each needs a name() of its own. To excuse a check on one server,
-    | with the reason, which is better than 'skip': composer server excuse
+    | Every check in a server's list runs. 'add' runs your own check classes
+    | too, on every server; each needs a name() of its own. When a check may
+    | fail on a server, say why: composer server excuse.
     */
     'checks' => [
-        'skip' => [],
         'add' => [],
     ],
 

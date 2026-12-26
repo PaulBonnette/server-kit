@@ -25,8 +25,9 @@ final class ConfigFile
         'types.python-pi' => 'renamed pi-python',
         'types.*.checks' => "a type names its check list with 'check_list'",
         'types.*.os' => 'server-kit needs Ubuntu 26.04 or later, or Debian 13 or later: nothing to configure',
-        'checks.laravel' => "the check lists stay in server-kit: turn checks off with 'checks' => ['skip' => [...]], add yours with 'add'",
-        'checks.python' => "the check lists stay in server-kit: turn checks off with 'checks' => ['skip' => [...]], add yours with 'add'",
+        'checks.laravel' => "the check lists stay in server-kit: add yours with 'checks' => ['add' => [...]]",
+        'checks.python' => "the check lists stay in server-kit: add yours with 'checks' => ['add' => [...]]",
+        'checks.skip' => 'removed, every check runs: when one may fail on a server, say why with composer server excuse',
         'services.coturn' => 'coturn was removed: setup no longer installs it',
     ];
 

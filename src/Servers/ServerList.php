@@ -21,9 +21,12 @@ final class ServerList
 
         $found = [];
         foreach ($env as $key => $value) {
-            // SERVER_KIT_n_EXCUSE_LOGIN_ALERTS: why the check login-alerts may fail. An empty one is kept: health says it has no reason.
-            if (is_string($key) && is_scalar($value) && preg_match('/^SERVER_KIT_(\d+)_EXCUSE_([A-Z0-9_]+)$/', $key, $m)) {
-                $found[(int) $m[1]]['excuses'][strtolower(str_replace('_', '-', $m[2]))] = trim((string) $value);
+            // SERVER_KIT_n_EXCUSE_LOGIN_ALERTS (and _AS, _SINCE, _UNTIL): why the check login-alerts may fail. Kept when
+            // empty: health says the reason is missing.
+            if (is_string($key) && is_scalar($value) && preg_match('/^(SERVER_KIT_(\d+)_EXCUSE_([A-Z0-9_]+?))(?:_(AS|SINCE|UNTIL))?$/', $key, $m)) {
+                $check = strtolower(str_replace('_', '-', $m[3]));
+                $found[(int) $m[2]]['excuses'][$check][strtolower($m[4] ?? 'reason')] = trim((string) $value);
+                $found[(int) $m[2]]['excuses'][$check]['key'] = $m[1];
 
                 continue;
             }

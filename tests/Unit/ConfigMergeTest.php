@@ -17,7 +17,7 @@ class ConfigMergeTest extends TestCase
         ];
         $project = [
             'standards' => ['php' => ['extensions' => ['a']]],
-            'checks' => ['laravel' => ['X']],
+            'checks' => ['laravel' => ['X'], 'skip' => ['node']],
             'services' => ['web' => ['8080/tcp' => 'any']],
         ];
 
@@ -37,7 +37,7 @@ class ConfigMergeTest extends TestCase
         (new \PaulBonnette\ServerKit\ServerKitServiceProvider($this->app))->register();
 
         $this->assertNotEmpty(config('server-kit.check_lists.laravel'));
-        $this->assertSame(['skip' => [], 'add' => []], config('server-kit.checks'));
+        $this->assertSame(['add' => []], config('server-kit.checks'));
         $this->assertSame(['ssh', 'caddy', 'php*-fpm', 'cron'], config('server-kit.types.laravel-caddy.services'));
         $this->assertSame(3, config('server-kit.app.queue_workers'));
         $this->assertSame('deploy', config('server-kit.app.user'));
@@ -71,14 +71,14 @@ class ConfigMergeTest extends TestCase
         $lines = ConfigFile::compare([
             'app' => ['queue_workers' => 2, 'user' => 'deploy'],
             'types' => ['worker' => ['like' => 'laravel-caddy']],
-            'checks' => ['skip' => ['sitemap']],
+            'checks' => ['add' => ['X']],
         ]);
 
         $this->assertSame([
             '~ app.queue_workers: 2, the standard 0',
             "= app.user: 'deploy' (the same as the standard)",
             '+ types.worker: {"like":"laravel-caddy"} (yours only)',
-            '~ checks.skip: ["sitemap"], the standard []',
+            '~ checks.add: ["X"], the standard []',
         ], $lines);
     }
 
@@ -89,7 +89,7 @@ class ConfigMergeTest extends TestCase
         $old = [
             'written' => ['config-version' => 6],
             'types' => ['laravel-website' => ['checks' => 'laravel', 'os' => ['ubuntu 26.04']]],
-            'checks' => ['laravel' => ['X']],
+            'checks' => ['laravel' => ['X'], 'skip' => ['node']],
             'services' => ['coturn' => ['3478' => 'any']],
         ];
         $this->assertSame([
@@ -97,7 +97,8 @@ class ConfigMergeTest extends TestCase
             'types.laravel-website: renamed laravel-caddy',
             "types.laravel-website.checks: a type names its check list with 'check_list'",
             'types.laravel-website.os: server-kit needs Ubuntu 26.04 or later, or Debian 13 or later: nothing to configure',
-            "checks.laravel: the check lists stay in server-kit: turn checks off with 'checks' => ['skip' => [...]], add yours with 'add'",
+            "checks.laravel: the check lists stay in server-kit: add yours with 'checks' => ['add' => [...]]",
+            'checks.skip: removed, every check runs: when one may fail on a server, say why with composer server excuse',
             'services.coturn: coturn was removed: setup no longer installs it',
         ], ConfigFile::leftovers($old));
         $this->assertStringStartsWith("config/server-kit.php uses settings server-kit renamed or removed:\n  - written", (string) ConfigFile::notice($old));

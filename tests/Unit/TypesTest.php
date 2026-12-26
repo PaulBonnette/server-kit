@@ -154,7 +154,7 @@ class TypesTest extends TestCase
         (new ServerRepository($config))->type('a');
     }
 
-    public function test_checks_are_skipped_by_name_and_added_for_every_type(): void
+    public function test_checks_are_added_for_every_type_and_none_can_be_skipped(): void
     {
         $config = ConfigFile::standard();
         $config['checks'] = ['skip' => ['sitemap', 'disk'], 'add' => [ProjectCheck::class]];
@@ -167,8 +167,7 @@ class TypesTest extends TestCase
 
         foreach (array_keys(self::types()) as $type) {
             $names = array_map(fn ($c) => $c->name(), $runner->checksFor($repo->find($type)));
-            $this->assertNotContains('sitemap', $names, $type);
-            $this->assertNotContains('disk', $names, $type);
+            $this->assertContains('disk', $names, "{$type}: the old skip setting hides nothing");
             $this->assertContains('project-check', $names, $type);
         }
     }

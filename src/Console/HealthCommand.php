@@ -92,21 +92,21 @@ class HealthCommand extends Command
     {
         [$failed, $warned] = self::totals($reports);
         if ($failed === '' && $warned === '') {
-            return '<fg=green>No failures, no warnings.</>'.self::notes($reports);
+            return '<fg=green>No failures, no warnings.</>'.self::excused($reports);
         }
         $one = in_array($failed.$warned, ['1 failure.', '1 warning.'], true);
         $tip = $this->option('warn') ? '' : '  <fg=gray>(--warn shows only '.($one ? 'this' : 'these').')</>';
         $said = array_filter([$failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
 
-        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.$tip.self::notes($reports);
+        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.$tip.self::excused($reports);
     }
 
     /** @param  array<string, ServerReport>  $reports */
-    private static function notes(array $reports): string
+    private static function excused(array $reports): string
     {
-        $notes = array_sum(array_map(fn (ServerReport $r) => $r->count(Status::Note), $reports));
+        $count = array_sum(array_map(fn (ServerReport $r) => $r->count(Status::Excused), $reports));
 
-        return $notes === 0 ? '' : "\n<fg=blue>".($notes === 1 ? '1 note' : "{$notes} notes").'</> <fg=gray>(excused, so not counted: is the reason still true?)</>';
+        return $count === 0 ? '' : "\n<fg=blue>{$count} excused</>, so not counted: ".($count === 1 ? 'is the reason' : 'are the reasons').' still true?';
     }
 
     /**
@@ -203,7 +203,7 @@ class HealthCommand extends Command
                 $report->count(Status::Ok) ? "<fg=green>{$report->count(Status::Ok)} ok</>" : null,
                 $report->count(Status::Warn) ? "<fg=yellow>{$report->count(Status::Warn)} warning".($report->count(Status::Warn) > 1 ? 's' : '').'</>' : null,
                 $report->count(Status::Fail) ? "<fg=red>{$report->count(Status::Fail)} failed</>" : null,
-                $report->count(Status::Note) ? "<fg=blue>{$report->count(Status::Note)} note".($report->count(Status::Note) > 1 ? 's' : '').'</>' : null,
+                $report->count(Status::Excused) ? "<fg=blue>{$report->count(Status::Excused)} excused</>" : null,
                 $report->count(Status::Skip) ? "<fg=gray>{$report->count(Status::Skip)} skipped</>" : null,
             ]);
             $this->line(implode(' · ', [$head, ...$counts]));
@@ -216,7 +216,7 @@ class HealthCommand extends Command
             $shown = null;   // the group whose heading is out
             $indent = str_repeat(' ', 28);
             foreach ($report->results as $check => $result) {
-                if ($this->option('warn') && ! in_array($result->status, [Status::Fail, Status::Warn, Status::Note], true)) {
+                if ($this->option('warn') && ! in_array($result->status, [Status::Fail, Status::Warn, Status::Excused], true)) {
                     continue;
                 }
                 $group = $report->groups[$check] ?? '';
@@ -229,7 +229,7 @@ class HealthCommand extends Command
                 }
                 $this->excuseLine($report->server, $check, $result);
                 // An excused one needs no repair: how to do it is in --details.
-                if ($result->hint !== null && $result->status !== Status::Ok && ($result->was === null || $result->status !== Status::Note || $this->option('details'))) {
+                if ($result->hint !== null && $result->status !== Status::Ok && ($result->was === null || $result->status !== Status::Excused || $this->option('details'))) {
                     foreach (array_filter(array_map('trim', explode("\n", $result->hint))) as $hint) {
                         [$label, $text, $comment] = HintLine::parse($hint);
                         $this->line(str_repeat(' ', 14).'<fg=cyan>'."→ {$label}".str_repeat(' ', max(1, 12 - mb_strlen($label))).'</>'.HintLine::show($text, $comment));
@@ -269,12 +269,12 @@ class HealthCommand extends Command
         $openWidth = array_filter($reports, fn ($r) => $open($r) !== '') === [] ? 0
             : max(mb_strlen('Open ports'), ...array_values(array_map($shownWidth, $reports))) + 2;
 
-        $hasNotes = array_filter($reports, fn (ServerReport $r) => $r->count(Status::Note) > 0) !== [];
+        $hasExcused = array_filter($reports, fn (ServerReport $r) => $r->count(Status::Excused) > 0) !== [];
 
         $this->newLine();
         if ($shown !== []) {
             $this->line('<fg=gray>'.mb_str_pad('Server', $width).mb_str_pad('Domain', $domainWidth).mb_str_pad('Address', $hostWidth).($tagsWidth === 0 ? '' : mb_str_pad('Tags', $tagsWidth))
-                .($openWidth === 0 ? '' : mb_str_pad('Open ports', $openWidth)).'Pass  Warn  Fail'.($hasNotes ? '  Note' : '').'</>');
+                .($openWidth === 0 ? '' : mb_str_pad('Open ports', $openWidth)).'Pass  Warn  Fail'.($hasExcused ? '  Excused' : '').'</>');
         }
         foreach ($shown as $report) {
             $name = str_pad($report->server->name, $width);
@@ -289,7 +289,7 @@ class HealthCommand extends Command
             }
             // One column each, as wide as its heading; a zero is left blank.
             $counts = '';
-            foreach ([[Status::Ok, 'green'], [Status::Warn, 'yellow'], [Status::Fail, 'red'], ...($hasNotes ? [[Status::Note, 'blue']] : [])] as [$status, $color]) {
+            foreach ([[Status::Ok, 'green'], [Status::Warn, 'yellow'], [Status::Fail, 'red'], ...($hasExcused ? [[Status::Excused, 'blue']] : [])] as [$status, $color]) {
                 $n = $report->count($status);
                 $counts .= ($n ? "<fg={$color}>{$n}</>" : '').str_repeat(' ', 6 - ($n ? strlen((string) $n) : 0));
             }

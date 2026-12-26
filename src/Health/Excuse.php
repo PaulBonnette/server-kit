@@ -3,53 +3,66 @@
 namespace PaulBonnette\ServerKit\Health;
 
 /**
- * Why a check that doesn't pass is all right on this server, in .env:
- *   SERVER_KIT_1_EXCUSE_SITEMAP="note since 2026-12-26 until 2027-03-01: done elsewhere"
- * warning makes a failure a warning; note makes a failure or warning a note, which is no problem but is always shown,
- * with the reason: a reason can stop being true. Without a reason, or after its last day, the excuse is ignored and
- * health says so. The check itself still runs. Written by composer server excuse.
+ * Why a check that doesn't pass is all right on this server, in .env (written by composer server excuse):
+ *   SERVER_KIT_1_EXCUSE_SITEMAP="new site in March"      the reason: without one there is no excuse
+ *   SERVER_KIT_1_EXCUSE_SITEMAP_AS=warning               only to make a failure a warning; left out: excused, no problem
+ *   SERVER_KIT_1_EXCUSE_SITEMAP_SINCE=2026-12-26         only information
+ *   SERVER_KIT_1_EXCUSE_SITEMAP_UNTIL=2027-01-26         the last day it counts; left out: no end
+ * The check still runs, and health always shows what it found and the reason: a reason can stop being true.
  */
 final class Excuse
 {
     /** Checks made of several parts, where a new problem must not go unnoticed: a warning at least. */
     public const ONLY_WARNING = ['leaks'];
 
+    /** The lines after the reason's own. No check's name may end like one of them (HealthRunner). */
+    public const PARTS = ['AS', 'SINCE', 'UNTIL'];
+
     /** @param  ?string  $problem  why it is ignored, or null when it counts */
     private function __construct(
-        public readonly ?Status $as,
+        public readonly Status $as,
         public readonly string $reason,
         public readonly ?string $since,
         public readonly ?string $until,
         public readonly ?string $problem,
+        public readonly ?string $key,       // the .env line the problem is in
+        public readonly bool $ended,        // it did count, until its last day
     ) {}
 
-    /** From what .env says; $today is a date (2026-12-26). */
-    public static function parse(string $text, ?string $today = null, string $check = ''): self
+    /**
+     * From what .env says; $today is a date (2026-12-26).
+     *
+     * @param  array{reason?: string, as?: string, since?: string, until?: string, key?: string}  $env
+     */
+    public static function from(array $env, string $check = '', ?string $today = null): self
     {
-        $text = trim((string) preg_replace('/[\s\p{C}]+/u', ' ', $text));
-        $date = '(\d{4}-\d{2}-\d{2})';
-        if (preg_match("/^(note|warning|warn)\\b(?: since {$date})?(?: until {$date})? ?(?::(.*))?$/iu", $text, $m, PREG_UNMATCHED_AS_NULL) !== 1) {
-            return new self(null, '', null, null, $text === '' ? 'it has no reason' : 'it must start with note: or warning:, then the reason');
-        }
-        $as = strtolower((string) $m[1]) === 'note' ? Status::Note : Status::Warn;
-        $reason = trim((string) ($m[4] ?? ''));
-        [$since, $until] = [$m[2] ?? null, $m[3] ?? null];
-        $problem = match (true) {
-            ! self::isReason($reason) => 'it has no reason',
-            $as === Status::Note && in_array($check, self::ONLY_WARNING, true) => "{$check} can only become a warning",
-            $until !== null && ! self::isDate($until) => "{$until} is not a date",
-            $until !== null && $until < ($today ?? date('Y-m-d')) => "it ended on {$until}",
-            default => null,
+        $said = array_map(self::clean(...), $env) + ['reason' => '', 'as' => '', 'since' => '', 'until' => '', 'key' => self::key($check)];
+        $as = strtolower($said['as']);
+        $onlyWarning = in_array($check, self::ONLY_WARNING, true);
+        [$problem, $line] = match (true) {
+            ! self::isReason($said['reason']) => ['the reason is missing', ''],
+            ! in_array($as, ['', 'excused', 'warning'], true) => ['say excused or warning', '_AS'],
+            $as === 'excused' && $onlyWarning => ["{$check} can only become a warning", '_AS'],
+            $said['until'] !== '' && ! self::isDate($said['until']) => ["{$said['until']} is not a date", '_UNTIL'],
+            default => [null, null],
         };
+        $ended = $problem === null && $said['until'] !== '' && $said['until'] < ($today ?? date('Y-m-d'));
 
-        return new self($as, $reason, $since, $until, $problem);
+        return new self(
+            $as === 'warning' || $onlyWarning ? Status::Warn : Status::Excused,
+            $said['reason'],
+            self::isDate($said['since']) ? $said['since'] : null,
+            $said['until'] === '' ? null : $said['until'],
+            $ended ? "it ended on {$said['until']}" : $problem,
+            $problem === null ? null : $said['key'].$line,
+            $ended,
+        );
     }
 
-    /** What goes into .env, without the quotes. */
-    public static function text(Status $as, string $reason, string $since, ?string $until = null): string
+    /** One line, without control characters. */
+    public static function clean(string $text): string
     {
-        return ($as === Status::Note ? 'note' : 'warning')." since {$since}".($until === null ? '' : " until {$until}").': '
-            .trim((string) preg_replace('/[\s\p{C}]+/u', ' ', $reason));
+        return trim((string) preg_replace('/[\s\p{C}]+/u', ' ', $text));
     }
 
     /** Words, not only dots, dashes or spaces. */
@@ -72,12 +85,12 @@ final class Excuse
     /** The status of a check with this excuse. */
     public function status(Status $status): Status
     {
-        return $this->problem === null && $this->as !== null && in_array($status, [Status::Fail, Status::Warn], true) ? $this->as : $status;
+        return $this->problem === null && in_array($status, [Status::Fail, Status::Warn], true) ? $this->as : $status;
     }
 
-    /** @return array{as: ?string, reason: string, since: ?string, until: ?string, ignored: ?string} */
+    /** @return array{as: string, reason: string, since: ?string, until: ?string, ignored: ?string} */
     public function toArray(): array
     {
-        return ['as' => $this->as?->value, 'reason' => $this->reason, 'since' => $this->since, 'until' => $this->until, 'ignored' => $this->problem];
+        return ['as' => $this->as === Status::Warn ? 'warning' : 'excused', 'reason' => $this->reason, 'since' => $this->since, 'until' => $this->until, 'ignored' => $this->problem];
     }
 }
