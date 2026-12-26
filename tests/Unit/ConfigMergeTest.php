@@ -99,13 +99,13 @@ class ConfigMergeTest extends TestCase
         // Whatever a project's file says, each of them runs.
         $config = ConfigFile::standard();
         $config['security'] = ['fail2ban' => false, 'unattended_upgrades' => false, 'min_keys' => 0] + $config['security'];
-        $config['app'] = ['scheduler' => false, 'http_path' => null, 'certificate_min_days' => null, 'dns_check' => false] + $config['app'];
+        $config['app'] = ['sitemap_package' => false, 'scheduler' => false, 'http_path' => null, 'certificate_min_days' => null, 'dns_check' => false] + $config['app'];
         $config['standards']['composer'] = false;
         $config['restore_test_days'] = 0;
         $config['servers'] = ['web' => ['host' => '203.0.113.9', 'user' => 'admin', 'type' => 'laravel-caddy', 'url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git']];
         $server = (new \PaulBonnette\ServerKit\Servers\ServerRepository($config))->find('web');
         $names = array_map(fn ($c) => $c->name(), $this->app->make(\PaulBonnette\ServerKit\Health\HealthRunner::class)->checksFor($server));
-        $this->assertSame([], array_diff(['fail2ban', 'auto-updates', 'access', 'scheduler', 'composer', 'http', 'certificate', 'restore-test', 'dns'], $names));
+        $this->assertSame([], array_diff(['fail2ban', 'auto-updates', 'access', 'scheduler', 'composer', 'http', 'certificate', 'restore-test', 'dns', 'sitemap-job', 'sitemap'], $names));
     }
 
     public function test_renamed_and_removed_settings_are_pointed_out(): void
@@ -116,6 +116,7 @@ class ConfigMergeTest extends TestCase
             'written' => ['config-version' => 6],
             'types' => ['laravel-website' => ['checks' => 'laravel', 'os' => ['ubuntu 26.04']]],
             'checks' => ['laravel' => ['X'], 'skip' => ['node']],
+            'app' => ['sitemap_package' => false],
             'services' => ['coturn' => ['3478' => 'any']],
         ];
         $this->assertSame([
@@ -125,6 +126,7 @@ class ConfigMergeTest extends TestCase
             'types.laravel-website.os: server-kit needs Ubuntu 26.04 or later, or Debian 13 or later: nothing to configure',
             "checks.laravel: the check lists stay in server-kit: add yours with 'checks' => ['add' => [...]]",
             'checks.skip: removed, every check runs: when one may fail on a server, say why with composer server excuse',
+            'app.sitemap_package: removed: when a site makes its own sitemap, say so with composer server excuse --check=sitemap-job',
             'services.coturn: coturn was removed: setup no longer installs it',
         ], ConfigFile::leftovers($old));
         $this->assertStringStartsWith("config/server-kit.php uses settings server-kit renamed or removed:\n  - written", (string) ConfigFile::notice($old));

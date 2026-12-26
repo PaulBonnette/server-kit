@@ -33,6 +33,7 @@ final class ConfigFile
         'security.min_keys' => 'removed, two keys are always asked for: when one is all right on a server, say why with composer server excuse --check=access',
         'app.scheduler' => 'removed, setup always adds it and '.self::ALWAYS.'scheduler',
         'standards.composer' => 'removed, '.self::ALWAYS.'composer',
+        'app.sitemap_package' => 'removed: when a site makes its own sitemap, say so with composer server excuse --check=sitemap-job',
         'services.coturn' => 'coturn was removed: setup no longer installs it',
     ];
 

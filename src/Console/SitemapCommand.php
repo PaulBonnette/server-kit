@@ -68,8 +68,8 @@ class SitemapCommand extends Command
         if (self::hasRoute()) {
             $this->newLine();
             $this->line("  <fg=yellow>!</> This project makes /sitemap.xml itself, with a route. The new file is served instead of it, and lists only");
-            $this->line('    pages that something links to. Take the route out, or keep yours and leave this: \'app\' => [\'sitemap_package\' => false]');
-            $this->line('    in config/server-kit.php.');
+            $this->line('    pages that something links to. Take the route out, or keep yours, leave this and say so:');
+            $this->line("    composer server excuse --server={$server->name} --check=sitemap-job --until=never --reason=\"the site makes its own sitemap\"");
         }
         $this->newLine();
         if (! $this->option('yes') && ! $this->input->isInteractive()) {
@@ -114,7 +114,7 @@ class SitemapCommand extends Command
         if ($this->remote($ssh, $server, self::script($server), timeout: 900) === null) {
             return self::FAILURE;
         }
-        $this->line("  Check it: composer server health {$server->name} --check=sitemap");
+        $this->line("  Check it: composer server health {$server->name} --check=sitemap-job,sitemap");
 
         return self::SUCCESS;
     }

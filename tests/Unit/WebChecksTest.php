@@ -91,6 +91,7 @@ class WebChecksTest extends TestCase
             $this->assertSame(Status::Fail, $result->status, $url);
             $this->assertStringContainsString('the sitemap lists /up', $result->message);
             $this->assertStringContainsString('generated::', (string) $result->hint);
+            $this->assertStringNotContainsString('laravel-sitemap', $result->message, 'how it is made is sitemap-job');
         }
         foreach (['https://example.com/upgrade', 'https://example.com/blog/up'] as $url) {
             $sitemap = "<url><loc>{$url}</loc></url>";
@@ -98,22 +99,19 @@ class WebChecksTest extends TestCase
         }
     }
 
-    public function test_the_sitemap_is_made_by_the_package_and_is_under_a_week_old(): void
+    public function test_sitemap_job_wants_the_package_a_job_and_a_sitemap_under_a_week_old(): void
     {
-        Http::fake([
-            'example.com/robots.txt' => Http::response("User-agent: *\nDisallow:\nSitemap: https://example.com/sitemap.xml\n"),
-            'example.com/sitemap.xml' => Http::response('<urlset><url><loc>https://example.com/</loc></url></urlset>'),
-        ]);
+        Http::fake();
         $now = 1_800_000_000;
-        $says = function (string $package, ?int $age, array $config = []) use ($now): array {
+        $says = function (string $package, ?int $age, array $config = [], string $job = 'yes') use ($now): array {
             $server = $this->server(['url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git'], $config);
-            $result = (new Checks\Sitemap)->evaluate($server, new Output("sitemap_package={$package}\nsitemap_made=".($age === null ? '' : $now - $age)."\nsitemap_now={$now}"));
+            $result = (new Checks\SitemapJob)->evaluate($server, new Output("sitemap_package={$package}\nsitemap_job={$job}\nsitemap_made=".($age === null ? '' : $now - $age)."\nsitemap_now={$now}"));
 
             return [$result->status, $result->message, (string) $result->hint];
         };
         $day = 86400;
-        $this->assertSame([Status::Ok, 'sitemap lists 1 page, made 5h ago, robots.txt points to it'], array_slice($says('yes', 5 * 3600), 0, 2));
-        $this->assertSame([Status::Ok, 'sitemap lists 1 page, made 6 days ago, robots.txt points to it'], array_slice($says('yes', 7 * $day - 1), 0, 2));
+        $this->assertSame([Status::Ok, 'spatie/laravel-sitemap made the sitemap 5h ago'], array_slice($says('yes', 5 * 3600), 0, 2));
+        $this->assertSame([Status::Ok, 'spatie/laravel-sitemap made the sitemap 6 days ago'], array_slice($says('yes', 7 * $day - 1), 0, 2));
 
         [$status, $message, $hint] = $says('yes', 9 * $day);
         $this->assertSame([Status::Fail, "the sitemap is 9 days old: its nightly job doesn't run, or fails"], [$status, $message]);
@@ -121,26 +119,28 @@ class WebChecksTest extends TestCase
         $this->assertStringContainsString('schedule:list', $hint);
         $this->assertSame(Status::Ok, $says('yes', 9 * $day, ['app.sitemap_days' => 30])[0]);
 
+        $this->assertSame(Status::Fail, $says('yes', 3600, [], 'no')[0]);
+        $this->assertStringContainsString('no job makes the sitemap', $says('yes', 3600, [], 'no')[1]);
+        $this->assertSame(Status::Warn, $says('yes', null)[0]);
         $this->assertStringContainsString('no sitemap made yet', $says('yes', null)[1]);
-        [$status, $message, $hint] = $says('no', null);
-        $this->assertSame([Status::Warn, "spatie/laravel-sitemap isn't installed, so nothing keeps the sitemap up to date"], [$status, $message]);
-        $this->assertStringContainsString("'sitemap_package' => false", $hint, 'the way out');
+        [$status, $message, $hint] = $says('no', null, ['app.sitemap_package' => false]);
+        $this->assertSame([Status::Warn, "spatie/laravel-sitemap isn't installed, so nothing keeps the sitemap up to date"], [$status, $message], 'the old setting hides nothing');
+        $this->assertStringContainsString('composer server excuse --server=web --check=sitemap-job --until=never', $hint, 'the way out');
+        $this->assertSame(Status::Skip, (new Checks\SitemapJob)->evaluate($this->site(), new Output(''))->status, 'nothing deployed');
+        Http::assertNothingSent();
 
-        // A site that makes its own, or that nobody can see without a password: not asked for.
-        $this->assertSame(Status::Ok, $says('no', null, ['app.sitemap_package' => false])[0]);
-        $own = $this->server(['url' => 'https://example.com'], ['app.sitemap_package' => false]);
-        $this->assertNull((new Checks\Sitemap)->command($own));
-        $this->assertNull((new Checks\Sitemap)->command($this->server(['url' => 'https://example.com', 'basic_auth' => 'me:long-password'])));
+        // One nobody can see without a password isn't asked for a job.
+        $this->assertTrue((new Checks\SitemapJob)->applies($this->server(['url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git'])));
+        $this->assertFalse((new Checks\SitemapJob)->applies($this->server(['url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git', 'basic_auth' => 'me:long-password'])));
     }
 
     /** What it asks the server, run for real against a pretend app. */
-    public function test_the_sitemap_check_reads_the_package_and_the_age_on_the_server(): void
+    public function test_sitemap_job_reads_the_package_and_the_age_on_the_server(): void
     {
-        Http::fake(['*' => Http::response('<urlset><url><loc>https://example.com/</loc></url></urlset>')]);
         $server = $this->server(['url' => 'https://example.com', 'source' => 'git@github.com:you/shop.git']);
         $dir = sys_get_temp_dir().'/sk-sitemap-'.bin2hex(random_bytes(4));
         $ask = function () use ($server, $dir): array {
-            $p = new Process(['bash', '-c', 'asroot() { "$@"; }; sudo() { shift 3; "$@"; }; '.str_replace((string) $server->path, $dir, (string) (new Checks\Sitemap)->command($server))]);
+            $p = new Process(['bash', '-c', 'asroot() { "$@"; }; sudo() { shift 3; "$@"; }; '.str_replace((string) $server->path, $dir, (string) (new Checks\SitemapJob)->command($server))]);
             $p->run();
 
             return (new Output($p->getOutput()))->pairs();
@@ -158,9 +158,6 @@ class WebChecksTest extends TestCase
             $this->assertSame('yes', $ask()['sitemap_job']);
             file_put_contents("{$dir}/current/artisan", '<?php echo "INFO  No scheduled tasks have been defined.\n";');
             $this->assertSame('no', $ask()['sitemap_job']);
-            $answer = (new Checks\Sitemap)->evaluate($server, new Output("sitemap_package=yes\nsitemap_made=1\nsitemap_now=2\nsitemap_job=no"));
-            $this->assertSame(Status::Fail, $answer->status);
-            $this->assertStringContainsString('no job makes the sitemap', $answer->message);
         } finally {
             exec('rm -rf '.escapeshellarg($dir));
         }

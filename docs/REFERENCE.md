@@ -580,7 +580,7 @@ Without a terminal nothing is asked: a missing check or reason is refused, with 
 - When the check passes, `health` says the excuse isn't needed.
 - `leaks` can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed.
 - **For all servers:** `--server=all` covers every server in that `.env`, also those you add later. A server's own excuse comes first. It ends for all of them at once (`--server=all --as=normal`).
-- **No setting hides a check.** `checks.skip`, `security.fail2ban`, `security.unattended_upgrades`, `security.min_keys`, `app.scheduler` and `standards.composer` are gone from `config/server-kit.php`, and `null` or `0` no longer switches off `app.http_path`, `app.certificate_min_days` or `SERVER_KIT_RESTORE_TEST_DAYS`. `app.dns_check` is for setup and deploy only: `false` serves a domain that points at a load balancer, and `health` still checks it.
+- **No setting hides a check.** `checks.skip`, `security.fail2ban`, `security.unattended_upgrades`, `security.min_keys`, `app.scheduler`, `app.sitemap_package` and `standards.composer` are gone from `config/server-kit.php`, and `null` or `0` no longer switches off `app.http_path`, `app.certificate_min_days` or `SERVER_KIT_RESTORE_TEST_DAYS`. `app.dns_check` is for setup and deploy only: `false` serves a domain that points at a load balancer, and `health` still checks it.
 
 It is kept in the project's `.env` on this computer, by the check's name with `_` for `-`. Nothing goes on the server or into git, so a teammate or CI still sees the failure:
 
@@ -604,21 +604,18 @@ Gives a Laravel site a sitemap that stays up to date, with [spatie/laravel-sitem
 
 The command visits the site at `APP_URL` and lists the pages it finds links to. Redirects, downloads, broken pages, private ones (`/login`, `/admin`...) and pages with `noindex` are left out. If the site doesn't answer, the old sitemap stays. The links it finds broken go into `storage/app/broken-links.json`, for `health`. The command is the project's own: change `belongs()` to leave out more.
 
-`health` has two checks for this, each ✓ or ✗:
+`health` has three checks for this:
 
-**`sitemap`** fails when:
+**`sitemap-job`: is it kept up to date?** It fails when no job in Laravel's schedule makes the sitemap, or it is over a week old (`'sitemap_days'`), so the job doesn't run. It warns when the package isn't installed, or hasn't made a sitemap yet.
 
-- there is no sitemap, no job in Laravel's schedule makes it, or it is over a week old, so the job doesn't run (`'sitemap_days'`)
-- it lists addresses on another domain (a wrong `APP_URL`), the same one twice, private pages, `/up` (Laravel's health page), pages `robots.txt` shuts out, or more than 50000
-
-It warns (!) when the site has a sitemap but not the package, and when `robots.txt` is missing, doesn't name the sitemap or shuts every search engine out.
+**`sitemap`: is what's in it right?** It fails when there is no sitemap, or it lists addresses on another domain (a wrong `APP_URL`), the same one twice, private pages, `/up` (Laravel's health page), pages `robots.txt` shuts out, or more than 50000. It warns when `robots.txt` is missing, doesn't name the sitemap or shuts every search engine out.
 
 **`broken-links`** fails when a page of the site links to an address on it that doesn't work. It knows from the nightly job, which visits every page it can reach, and from visitors who ran into one in the last day (Caddy only). Each is tried again first, so a repair shows at once. A page that needs a login isn't broken. `composer server links website` looks at everything now, pictures and scripts too.
 
-**A site that makes its own sitemap** turns the package off in `config/server-kit.php`; the job and the age are then not checked, and `broken-links` only knows what visitors ran into:
+**A site that makes its own sitemap** says so. What is in it is still checked, and `broken-links` only knows what visitors ran into:
 
-```php
-'app' => ['sitemap_package' => false],
+```bash
+composer server excuse --check=sitemap-job --until=never --reason="the site makes its own sitemap"
 ```
 
 A site behind a password (`BASIC_AUTH`) isn't asked for the package: search engines can't see it.
