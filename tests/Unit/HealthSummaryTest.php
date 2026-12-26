@@ -30,10 +30,18 @@ class HealthSummaryTest extends TestCase
     public function test_the_last_line_counts_and_points_at_the_advice(): void
     {
         $says = $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]);
-        $this->assertSame('1 server with failures. 2 warnings on 1 server.  → Follow advice to fix server health', $says);
+        $this->assertSame('1 failure, 2 warnings.  → Follow advice to fix server health', $says);
 
-        $this->assertSame('3 warnings on 1 server.  → Follow advice to fix server health', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
-        $this->assertSame('1 warning on 1 server.  → Follow advice to fix server health', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
+        $this->assertSame('3 warnings.  → Follow advice to fix server health', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
+        $this->assertSame('1 warning.  → Follow advice to fix server health', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
+        $this->assertSame('2 failures.  → Follow advice to fix server health', $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::fail('y')])]));
+        $this->assertSame('1 failure.  → Follow advice to fix server health', $this->said(['web' => $this->report([], reachable: false)]), 'a server that does not answer');
+
+        // More than one server: how many of them.
+        $this->assertSame('1 server with failures. 2 warnings on 1 server.  → Follow advice to fix server health', $this->said([
+            'web' => $this->report(['a' => Result::fail('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')]),
+            'shop' => $this->report(['a' => Result::ok('fine')]),
+        ]));
     }
 
     public function test_a_healthy_report_says_nothing(): void

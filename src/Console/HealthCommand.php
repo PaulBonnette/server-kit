@@ -85,19 +85,41 @@ class HealthCommand extends Command
     private function offerFixes(array $reports): void
     {
         $reports = array_filter($reports, fn (ServerReport $r) => $r->server->supported);
-        $failing = count(array_filter($reports, fn (ServerReport $r) => $r->worst() === Status::Fail));
-        $warnings = array_sum(array_map(fn (ServerReport $r) => $r->count(Status::Warn), $reports));
-        $warned = count(array_filter($reports, fn (ServerReport $r) => $r->count(Status::Warn) > 0));
-        if ($failing === 0 && $warnings === 0) {
+        $said = trim(implode(' ', self::totals($reports)));
+        if ($said === '') {
             return;
         }
-        $n = fn (int $count, string $word) => $count.' '.$word.($count === 1 ? '' : 's');
-        $said = implode('. ', array_filter([
-            $failing > 0 ? $n($failing, 'server').' with failures' : null,
-            $warnings > 0 ? $n($warnings, 'warning').' on '.$n($warned, 'server') : null,
-        ]));
         $this->newLine();
-        $this->line("{$said}.  <fg=cyan>→ Follow advice to fix server health</>");
+        $this->line("{$said}  <fg=cyan>→ Follow advice to fix server health</>");
+    }
+
+    /**
+     * What failed and what warned, each '' when nothing did. One server: "1 failure, 2 warnings." (everyone
+     * knows which one); more: "2 servers with failures. 3 warnings on 1 server."
+     *
+     * @param  array<string, ServerReport>  $reports
+     * @return array{0: string, 1: string}
+     */
+    private static function totals(array $reports): array
+    {
+        $n = fn (int $count, string $word) => $count.' '.$word.($count === 1 ? '' : 's');
+        $failing = array_filter($reports, fn (ServerReport $r) => $r->worst() === Status::Fail);
+        $warnings = array_sum(array_map(fn (ServerReport $r) => $r->count(Status::Warn), $reports));
+        if (count($reports) === 1) {
+            // An unreachable server failed without any check that did.
+            $failures = $failing === [] ? 0 : max(1, reset($failing)->count(Status::Fail));
+
+            return [
+                $failures === 0 ? '' : $n($failures, 'failure').($warnings === 0 ? '.' : ','),
+                $warnings === 0 ? '' : $n($warnings, 'warning').'.',
+            ];
+        }
+        $warned = count(array_filter($reports, fn (ServerReport $r) => $r->count(Status::Warn) > 0));
+
+        return [
+            $failing === [] ? '' : $n(count($failing), 'server').' with failures.',
+            $warnings === 0 ? '' : $n($warnings, 'warning').' on '.$n($warned, 'server').'.',
+        ];
     }
 
     protected function atTerminal(): bool
@@ -169,17 +191,14 @@ class HealthCommand extends Command
             }
         }
 
-        $failed = count(array_filter($reports, fn ($r) => $r->worst() === Status::Fail));
         $this->newLine();
         $tip = $this->option('warn') ? '' : ' <fg=gray>(--warn shows only warnings and failures)</>';
         // Warnings too, so the last line never reads as all clear when it isn't.
-        $warnings = array_sum(array_map(fn ($r) => $r->count(Status::Warn), $reports));
-        $warned = count(array_filter($reports, fn ($r) => $r->count(Status::Warn) > 0));
-        $plural = fn (int $n, string $what) => "{$n} {$what}".($n === 1 ? '' : 's');
-        $alsoWarn = $warnings === 0 ? '' : ' <fg=yellow>'.$plural($warnings, 'warning').' on '.$plural($warned, 'server').'.</>';
-        $failed === 0
-            ? $this->line(($warnings === 0 ? '<fg=green>No failures, no warnings.</>' : '<fg=green>No failures.</>').$alsoWarn.$tip)
-            : $this->line('<fg=red>'.$plural($failed, 'server').' with failures.</>'.$alsoWarn.$tip);
+        [$failed, $warned] = self::totals($reports);
+        $alsoWarn = $warned === '' ? '' : " <fg=yellow>{$warned}</>";
+        $failed === ''
+            ? $this->line(($warned === '' ? '<fg=green>No failures, no warnings.</>' : '<fg=green>No failures.</>').$alsoWarn.$tip)
+            : $this->line("<fg=red>{$failed}</>".$alsoWarn.$tip);
     }
 
     /**
