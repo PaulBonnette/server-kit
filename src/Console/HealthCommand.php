@@ -110,8 +110,8 @@ class HealthCommand extends Command
     {
         $this->newLine();
         $this->line(sprintf(
-            '<options=bold>%s</> · %d server%s · %s · checked in %.1fs',
-            $this->title, count($reports), count($reports) === 1 ? '' : 's', now()->format('Y-m-d H:i'), $seconds,
+            '<options=bold>%s</>%s · checked at %s in %.1fs',
+            $this->title, count($reports) === 1 ? '' : ' · '.count($reports).' servers', now()->format('Y-m-d'), $seconds,
         ));
 
         $width = max(array_map(fn ($r) => mb_strlen($r->server->name), $reports)) + 2;

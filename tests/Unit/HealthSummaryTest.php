@@ -55,9 +55,12 @@ class HealthSummaryTest extends TestCase
             ['firewall' => Result::fail('SSH (22/tcp) is open to everyone')->withHint("Restart it: composer server setup web\nWhy: composer server run web -- sudo ufw status")],
             ['firewall' => 'security'], 0.1, ['firewall' => 'access'],
         );
-        (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 0.1);
+        (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report, 'shop' => $report], 9.24);
+        $this->assertStringContainsString('Health · 2 servers · checked at '.now()->format('Y-m-d').' in 9.2s', $out->fetch());
 
+        (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 9.24);
         $lines = preg_split('/\R/', $out->fetch());
+        $this->assertContains('Health · checked at '.now()->format('Y-m-d').' in 9.2s', $lines, 'one server is not counted');
         $row = array_values(array_filter($lines, fn ($l) => str_contains($l, 'firewall')))[0];
         $fix = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server setup web')))[0];
         $why = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server run web')))[0];
