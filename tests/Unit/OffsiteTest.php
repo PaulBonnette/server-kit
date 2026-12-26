@@ -4,7 +4,6 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Health\Checks\OffsiteAge;
 use PaulBonnette\ServerKit\Health\Checks\RestoreTest;
-use PaulBonnette\ServerKit\Health\Fixes;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Offsite;
@@ -50,11 +49,11 @@ class OffsiteTest extends TestCase
         return ['path' => 'App/2026-12-17-03-00-00.zip', 'size' => $size, 'time' => self::NOW - $ago];
     }
 
-    public function test_no_offsite_disk_fails_and_fix_sets_it_up(): void
+    public function test_no_offsite_disk_fails_and_names_the_command(): void
     {
         $result = $this->offsite(['disks' => [], 'files' => []]);
         $this->assertSame(Status::Fail, $result->status);
-        $this->assertSame(['backups'], Fixes::of('offsite', $result));
+        $this->assertStringContainsString('composer server backups', (string) $result->hint);
     }
 
     public function test_the_hosts_own_backups_can_stand_in_but_only_as_a_warning(): void
@@ -78,7 +77,7 @@ class OffsiteTest extends TestCase
         $down = $this->offsite($with([], ['error' => 'Access Denied']));
         $this->assertSame(Status::Fail, $down->status);
         $this->assertStringContainsString('Access Denied', $down->message);
-        $this->assertSame(['backups'], Fixes::of('offsite', $down));
+        $this->assertStringContainsString('composer server backups', (string) $down->hint);
     }
 
     public function test_the_newest_of_several_copies_counts(): void
@@ -111,7 +110,7 @@ class OffsiteTest extends TestCase
 
         $never = $check("{$now}\nnever=1");
         $this->assertSame(Status::Warn, $never->status);
-        $this->assertSame(['restore-test'], Fixes::of('restore-test', $never->withHint((new RestoreTest)->advice($this->server()))));
+        $this->assertStringContainsString('--test-restore', (string) (new RestoreTest)->advice($this->server()));
 
         $ok = $check("{$now}\nts=".(self::NOW - 5 * 86400)."\nresult=ok\nwhere=offsite\ndetail=restored: 12 tables, 40 rows");
         $this->assertSame(Status::Ok, $ok->status);
@@ -157,7 +156,7 @@ class OffsiteTest extends TestCase
         $this->assertSame('my-backups', $spaces['BACKUP_S3_BUCKET']);
 
         // A secret goes to the server's .env as it is: quoting is the .env writer's job.
-        $script = \PaulBonnette\ServerKit\Setup\ServerFixes::setEnv($this->server(), $spaces);
+        $script = \PaulBonnette\ServerKit\Setup\ServerEnv::set($this->server(), $spaces);
         $this->assertStringContainsString('BACKUP_S3_SECRET', $script);
         $this->assertNotNull(Offsite::valueProblem("a\nb"));
         $this->assertNull(Offsite::valueProblem('pa$s w0rd/+="\''));

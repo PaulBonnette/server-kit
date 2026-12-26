@@ -254,7 +254,7 @@ workshop    no domain         admin@192.168.1.51  sensors          22 80      pi
                             → Allow SSH only from your addresses: composer server setup --server=staging --no-upgrade
   ...
   app       ✗ app-env       APP_DEBUG is on: error pages show secrets
-              → Fix         composer server env --server=staging  (edit it; it rebuilds the config cache after a change)
+              → Fix         composer server env --server=staging  (in the editor set APP_DEBUG=false; the config cache is rebuilt after a change)
             ! deployed      out of date: a1b2c3d is 3 commits behind main on origin (e4f5a6b)
               → Fix         composer server deploy staging  (deploy it)
   ...
@@ -367,8 +367,7 @@ composer server health --list
 
 | Command | What it does |
 |---|---|
-| `health` | checks everything; `--list`, `--warn`, `--security`; offers to fix what it finds; exits 1 on a failure, so cron or CI can run it |
-| `fix` | runs the command that fixes each thing `health` found, asking before each, then checks again |
+| `health` | checks everything; `--list`, `--warn`, `--security`; shows the command that fixes each problem; exits 1 on a failure, so cron or CI can run it |
 | `list`, `info` | your servers; what's on each one |
 | `deploy`, `branch` | put the project on a server; choose its branch |
 | `env`, `cache` | edit a server's `.env` (Laravel or Python); rebuild Laravel's config cache |

@@ -251,7 +251,7 @@ class BackupsCommand extends Command
         }
 
         $env = Offsite::env($kind, $answers);
-        if ($this->remote($ssh, $server, \PaulBonnette\ServerKit\Setup\ServerFixes::setEnv($server, $env)) === null) {
+        if ($this->remote($ssh, $server, \PaulBonnette\ServerKit\Setup\ServerEnv::set($server, $env)) === null) {
             return self::FAILURE;
         }
         $this->line('  <fg=green>✓</> the login is in the server\'s .env, not in your project');

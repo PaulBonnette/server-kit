@@ -61,12 +61,12 @@ class Services extends Check
             $details[] = ($state === 'active' ? '✓ ' : '✗ ')."{$unit}: {$state}";
             $results[] = $state === 'active' ? Result::ok() : ($state === 'not found'
                 ? Result::fail("{$unit} is {$state}")->withHint("Run: composer server setup --server={$server->name}")
-                : Result::fail("{$unit} is {$state}")->withHint("Restart it: composer server fix --server={$server->name} --check=services")->withRestart([$unit => 'restart']));
+                : Result::fail("{$unit} is {$state}")->withHint(self::restart($server, $unit)));
         }
 
         $units = self::units($server);
         $result = Result::worst($results, count($results).' running: '.implode(', ', $units));
 
-        return new Result($result->status, $result->message, $details, $result->hint, restart: $result->restart);
+        return new Result($result->status, $result->message, $details, $result->hint);
     }
 }

@@ -64,7 +64,7 @@ class SkillTest extends TestCase
         $this->assertContains('Bash(composer server health:*)', $observer['allow']);
         $this->assertContains('Bash(composer server config --all)', $observer['allow']);
         $this->assertNotContains('Bash(composer server run:*)', $observer['allow']);
-        foreach (['run', 'deploy', 'setup', 'fix', 'rollback', 'selftest', 'env', 'ssh'] as $name) {
+        foreach (['run', 'deploy', 'setup', 'rollback', 'selftest', 'env', 'ssh'] as $name) {
             $this->assertContains("Bash(composer server {$name}:*)", $observer['deny'], $name);
         }
         $this->assertSame([], $observer['ask']);
@@ -75,7 +75,7 @@ class SkillTest extends TestCase
         $this->assertContains('Bash(composer server deploy:*)', $debugger['deny']);
 
         $admin = SkillCommand::permissions('admin');
-        foreach (['deploy', 'setup', 'fix', 'rollback', 'edit', 'run', 'add'] as $name) {
+        foreach (['deploy', 'setup', 'rollback', 'edit', 'run', 'add'] as $name) {
             $this->assertContains("Bash(composer server {$name}:*)", $admin['ask'], $name);
         }
         $this->assertContains('Bash(composer server selftest:*)', $admin['deny']);

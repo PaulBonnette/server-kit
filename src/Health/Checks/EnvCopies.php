@@ -29,7 +29,7 @@ class EnvCopies extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Run: composer server fix {$server->name} --check=leaks";
+        return "See what is there: composer server run {$server->name} -- sudo ls -la ".($server->app === 'python' ? PythonDeploy::path($server) : (string) $server->path);
     }
 
     public function command(Server $server): ?string
@@ -68,13 +68,29 @@ class EnvCopies extends Check
         $results = [];
         if ($open !== []) {
             $results[] = Result::fail('on the server: '.implode(', ', $open).', which every user there can read', $open)
-                ->withHint("Delete it if you don't need it, or close it: composer server run {$server->name} -- sudo chmod o= ".implode(' ', array_map(fn ($f) => escapeshellarg("{$folder}/{$f}"), $open)));
+                ->withHint("Delete it if you don't need it, or close it: composer server run {$server->name} -- ".self::onServer('chmod o=', $folder, $open));
         }
         if ($editor !== []) {
             $results[] = Result::warn('on the server: '.implode(', ', $editor).', left by an editor', $editor)
-                ->withHint("Run: composer server fix {$server->name} --check=leaks  (the next deploy deletes them too)");
+                ->withHint("Delete them: composer server run {$server->name} -- ".self::onServer('rm -f', $folder, $editor).'  (the next deploy does it too)');
         }
 
         return Result::worst($results, 'no copies of .env left by an editor');
+    }
+
+    /**
+     * "sudo rm -f /var/www/site/.env.swp", to paste after "run NAME --". Names come from the server: one with anything
+     * unusual in it is quoted for both shells it passes through, this computer's and the server's.
+     *
+     * @param  list<string>  $files
+     */
+    private static function onServer(string $do, string $folder, array $files): string
+    {
+        $paths = array_map(fn (string $file) => "{$folder}/{$file}", $files);
+        if (preg_grep('~^[\w./@+#\~-]+$~D', $paths, PREG_GREP_INVERT) === []) {
+            return "sudo {$do} ".implode(' ', $paths);
+        }
+
+        return escapeshellarg("sudo {$do} ".implode(' ', array_map('escapeshellarg', $paths)));
     }
 }

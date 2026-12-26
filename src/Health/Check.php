@@ -38,7 +38,7 @@ abstract class Check
 
     /**
      * What to do about a warning or failure that carries no advice of its own, so none is left
-     * without a way out. A "composer server ..." command here is also what `fix` runs.
+     * without a way out.
      */
     public function advice(Server $server): ?string
     {
@@ -54,6 +54,16 @@ abstract class Check
     public function applies(Server $server): bool
     {
         return true;
+    }
+
+    /** The commands for a unit that is down: start it again, and see why it stopped. */
+    protected static function restart(Server $server, string $unit, string $label = 'Restart it', string $verb = 'restart'): string
+    {
+        // systemctl needs the .service of a pattern (php*-fpm), and quotes keep this computer's shell off the *.
+        $unit = str_contains($unit, '*') ? escapeshellarg($unit.(str_contains($unit, '.') ? '' : '.service')) : $unit;
+
+        return "{$label}: composer server run --server={$server->name} -- sudo systemctl {$verb} {$unit}\n"
+            ."Why: composer server run --server={$server->name} -- sudo journalctl -u {$unit} -n 30";
     }
 
     protected static function arg(string $value): string

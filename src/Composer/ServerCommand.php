@@ -15,7 +15,7 @@ class ServerCommand extends BaseCommand
     protected function configure(): void
     {
         $this->setName('server')
-            ->setDescription('server-kit: list, add, edit, rename, config, ssh, env, cache, run, health, fix, backups, vault, links, sitemap, probes, info, stats, user, setup, deploy, check, hooks, branch, path, key, access, alerts, selftest (forwards to php artisan server:*)')
+            ->setDescription('server-kit: list, add, edit, rename, config, ssh, env, cache, run, health, backups, vault, links, sitemap, probes, info, stats, user, setup, deploy, check, hooks, branch, path, key, access, alerts, selftest (forwards to php artisan server:*)')
             ->addArgument('args', InputArgument::IS_ARRAY | InputArgument::OPTIONAL, 'Sub-command and its arguments')
             ->ignoreValidationErrors();
     }
@@ -26,6 +26,12 @@ class ServerCommand extends BaseCommand
 
         if (! file_exists('artisan')) {
             $output->writeln('<error>No artisan file here. Run composer server from the Laravel project folder.</error>');
+
+            return 1;
+        }
+
+        if (in_array('server:fix', $command, true)) {
+            $output->writeln("<error>The fix command is gone.</error>\nHealth shows the exact command for each problem: composer server health --warn");
 
             return 1;
         }
@@ -46,8 +52,10 @@ class ServerCommand extends BaseCommand
         $index = array_search('server', $argv, true);
         $rest = $index === false ? [] : array_slice($argv, $index + 1);
 
-        // Drop composer's own flags that may follow the command name.
-        $rest = array_values(array_filter($rest, fn ($a) => ! in_array($a, ['--no-plugins', '--no-scripts', '-n', '--no-interaction'], true)));
+        // Drop composer's own flags that may follow the command name. After -- it is a command for the server: journalctl -n 30.
+        $own = array_search('--', $rest, true);
+        $own = $own === false ? count($rest) : $own;
+        $rest = array_values(array_filter($rest, fn ($a, $i) => $i > $own || ! in_array($a, ['--no-plugins', '--no-scripts', '-n', '--no-interaction'], true), ARRAY_FILTER_USE_BOTH));
 
         $sub = $rest[0] ?? null;
         if ($sub === null || str_starts_with($sub, '-') || in_array($sub, ['help', 'commands'], true)) {

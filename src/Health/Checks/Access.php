@@ -24,7 +24,9 @@ class Access extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Add a backup key: composer server key --server={$server->name} --add=~/.ssh/backup_ed25519.pub";
+        return "Make a backup key: ssh-keygen -t ed25519 -f ~/.ssh/backup_ed25519 -C backup  (skip this if you have one; afterwards keep the private file somewhere safe that is not this computer)\n"
+            ."Add it to the server: composer server key --server={$server->name} --add=~/.ssh/backup_ed25519.pub\n"
+            ."Test it: composer server access --server={$server->name}";
     }
 
     public function command(Server $server): ?string
@@ -44,8 +46,7 @@ class Access extends Check
         $keys = (int) ($p['keys'] ?? 0);
         $min = (int) $server->setting('security.min_keys', 2);
         $plural = $keys === 1 ? 'key' : 'keys';
-        $hint = "Add a backup key: composer server key --server={$server->name} --add=~/.ssh/backup_ed25519.pub"
-            ."  then test it: composer server access --server={$server->name}";
+        $hint = $this->advice($server);
 
         if ($keys === 0) {
             return Result::warn("{$user} has no keys in ~/.ssh/authorized_keys (logged in some other way)")->withHint($hint);

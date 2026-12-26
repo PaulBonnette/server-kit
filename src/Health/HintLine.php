@@ -5,8 +5,8 @@ namespace PaulBonnette\ServerKit\Health;
 /**
  * One line of a check's advice as the report shows it: a label (Fix, or Why for a command that only looks), the
  * command to copy, and a comment, always in parentheses so it can't be taken for part of the command.
- *   "Restart it: composer server fix --server=web --check=caddy"
- *     → ['Fix', 'composer server fix --server=web --check=caddy', 'restart it']
+ *   "Rebuild it: composer server cache --server=web"
+ *     → ['Fix', 'composer server cache --server=web', 'rebuild it']
  * Advice is written "Before: command  (after)": words after a command go in parentheses (HintLineTest checks).
  */
 final class HintLine
@@ -19,7 +19,6 @@ final class HintLine
         'cache' => 'rebuilds Laravel\'s caches',
         'alerts' => 'sets up the messages about logins',
         'user' => 'sets up the admin login; keep this terminal open until a new login works',
-        'fix' => 'asks before it changes anything',
         'backups' => 'sets up and checks the backups',
         'hooks' => 'checks the code before every git push on this computer',
         'config' => 'shows how your config differs from server-kit\'s',
@@ -37,7 +36,7 @@ final class HintLine
     public static function parse(string $line): array
     {
         $line = trim($line);
-        if (preg_match('/^(.*?)((?:cd \S+ && )?(?:\bcomposer server\b|(?<=&& )git ).*)$/u', $line, $m) !== 1) {
+        if (preg_match('/^(.*?)((?:cd \S+ && )?(?:\bcomposer server\b|\bssh-keygen\b|(?<=&& )git ).*)$/u', $line, $m) !== 1) {
             return [preg_match('/^(why|see)\b/i', $line) === 1 ? 'Why' : 'Fix', $line, ''];
         }
         $before = trim(rtrim(trim($m[1]), ':'));

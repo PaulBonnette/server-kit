@@ -10,7 +10,7 @@ use PaulBonnette\ServerKit\Project;
  * project's servers through server-kit, and which commands it may use. Three levels:
  *   observer  looks only: list, info, health, audit, access, links, stats
  *   debugger  also reads logs and state on a server with read-only commands (run), and runs the project's own checks
- *   admin     everything that changes a server too (setup, deploy, rollback, fix, edit, ...), asking you before each
+ *   admin     everything that changes a server too (setup, deploy, rollback, edit, ...), asking you before each
  * The file holds no addresses, names or keys (it is meant to be committed): the agent asks server-kit for those.
  * A skill is advice the agent follows, not a lock: the settings printed with it make the agent's tool ask or refuse.
  */
@@ -39,7 +39,6 @@ class SkillCommand extends Command
     ];
 
     private const ADMIN = [
-        'fix NAME [--check=…]' => 'fixes what health found, asking before each step',
         'deploy NAME' => 'puts the code on the server (its checks must pass first; rolls back by itself if the site fails and no migration ran)',
         'rollback NAME [--list] [--to=COMMIT]' => 'puts the code back at an earlier deploy; migrations are not undone',
         'setup NAME' => 'sets up or re-checks the server itself: packages, users, firewall, web server (asks first)',
@@ -172,7 +171,7 @@ class SkillCommand extends Command
     /** Every server-kit command, by its short name. */
     private static function commandNames(): array
     {
-        return ['list', 'info', 'health', 'audit', 'access', 'links', 'sitemap', 'probes', 'stats', 'config', 'run', 'check', 'branch', 'fix', 'deploy', 'rollback', 'setup', 'edit', 'rename', 'add', 'env', 'cache', 'certificate', 'workers', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh'];
+        return ['list', 'info', 'health', 'audit', 'access', 'links', 'sitemap', 'probes', 'stats', 'config', 'run', 'check', 'branch', 'deploy', 'rollback', 'setup', 'edit', 'rename', 'add', 'env', 'cache', 'certificate', 'workers', 'backups', 'vault', 'alerts', 'key', 'user', 'hooks', 'selftest', 'ssh'];
     }
 
     public static function text(string $tier): string
@@ -208,7 +207,7 @@ class SkillCommand extends Command
 
         ## Changing things
 
-        - **`setup`, `fix` and `deploy` ask questions** on their own. Pass `--yes` only after the user said yes to that exact step.
+        - **`setup` and `deploy` ask questions** on their own. Pass `--yes` only after the user said yes to that exact step.
         - **A deploy runs the project's tests and PHPStan first** and refuses when they fail. Don't work around that: fix what fails. If the site then fails with a server error and no migration ran, the deploy puts the old code back by itself.
         - **Rollback** goes back one deploy at a time and never undoes migrations. If it lists migrations that ran since, tell the user, and let them decide: undoing one can delete data.
         - **Switching the web server** (`edit NAME --type=laravel-nginx`, then `setup NAME`) removes the old one and keeps its settings. Say so before you run setup.

@@ -71,8 +71,7 @@ class Nginx extends Check
         }
         if (($p['state'] ?? '') !== 'active') {
             return Result::fail('nginx is not running ('.(($p['state'] ?? '') ?: 'unknown').')')
-                ->withHint("Restart it: composer server fix --server={$server->name} --check=nginx\nWhy: composer server run --server={$server->name} -- sudo journalctl -u nginx -n 30")
-                ->withRestart(['nginx' => 'restart']);
+                ->withHint(self::restart($server, 'nginx'));
         }
 
         $results = [];

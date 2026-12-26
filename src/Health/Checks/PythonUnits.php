@@ -78,7 +78,7 @@ class PythonUnits extends Check
             $r = self::unit($kind, $name, $u, $now, $every, $maxAge);
             // Down or failed (not just stale or restarting often): starting it again may put it right.
             if ($r->status === Status::Fail && ($u['LoadState'] ?? '') === 'loaded' && ! str_contains($r->message, 'last ran')) {
-                $r = $r->withHint("Start it again: composer server fix --server={$server->name} --check=units")->withRestart([$name => 'restart']);
+                $r = $r->withHint(self::restart($server, $name, 'Start it again'));
             } elseif (($u['LoadState'] ?? '') !== 'loaded') {
                 $r = $r->withHint("Run: composer server deploy --server={$server->name}");
             }
@@ -89,7 +89,7 @@ class PythonUnits extends Check
         $count = count($units);
         $result = Result::worst($results, $count.' unit'.($count === 1 ? '' : 's').' ok: '.implode(', ', array_map(fn ($l) => explode(' ', $l, 2)[1], array_keys($units))));
 
-        return new Result($result->status, $result->message, $details, $result->hint, restart: $result->restart);
+        return new Result($result->status, $result->message, $details, $result->hint);
     }
 
     /** @param  array<string, string>  $u  `systemctl show` values */

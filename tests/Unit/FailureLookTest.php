@@ -11,10 +11,10 @@ class FailureLookTest extends TestCase
         $output = new \Symfony\Component\Console\Output\BufferedOutput(32, false);
         $style = new \Illuminate\Console\OutputStyle(new \Symfony\Component\Console\Input\ArrayInput([]), $output);
         $components = $this->app->make(\Illuminate\Console\View\Components\Factory::class, ['output' => $style]);
-        $components->error("It broke.\nRun: composer server fix");
+        $components->error("It broke.\nRun: composer server setup");
 
         $shown = $output->fetch();
-        $this->assertStringContainsString("✗ It broke.\n    Run: composer server fix", $shown);
+        $this->assertStringContainsString("✗ It broke.\n    Run: composer server setup", $shown);
         $this->assertStringNotContainsString('ERROR', $shown);
         $this->assertInstanceOf(\PaulBonnette\ServerKit\Console\Components::class, $components);
     }

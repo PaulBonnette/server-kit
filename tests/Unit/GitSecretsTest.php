@@ -8,7 +8,6 @@ use PaulBonnette\ServerKit\Deploy\GitIgnore;
 use PaulBonnette\ServerKit\Deploy\PushGuard;
 use PaulBonnette\ServerKit\Health\Checks\EnvCopies;
 use PaulBonnette\ServerKit\Health\Checks\GitSecrets;
-use PaulBonnette\ServerKit\Health\Fixes;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
@@ -210,7 +209,9 @@ class GitSecretsTest extends TestCase
         $result = $run();
         $this->assertSame(Status::Fail, $result->status);
         $this->assertEqualsCanonicalizing(['.env.swo', '#.env#', '.env.bak'], $result->details);
-        $this->assertSame(['env-copies'], Fixes::of('leaks', $result));
+        foreach (["-- sudo rm -f ", "{$this->dir}/.env.swo", "{$this->dir}/#.env#", "-- sudo chmod o= {$this->dir}/.env.bak"] as $part) {
+            $this->assertStringContainsString($part, (string) $result->hint);
+        }
 
         array_map('unlink', ["{$this->dir}/.env.swo", "{$this->dir}/#.env#", "{$this->dir}/.env.bak"]);
         $this->assertSame(Status::Ok, $run()->status);

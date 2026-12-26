@@ -75,47 +75,60 @@ class AppEnvironment extends Check
 
         $value = fn (string $key) => isset($p[$key]) ? trim($p[$key], " \"'\r") : null;
         $on = fn (?string $v) => in_array(strtolower((string) $v), ['true', '1', 'on', 'yes', '(true)'], true);
-        $edit = "Edit it: composer server env --server={$server->name}  (it rebuilds the config cache after a change)";
+        $set = [];   // what to change in .env, for the one command that opens it
         $env = (string) $value('APP_ENV');
         $debug = $on($value('APP_DEBUG')) ? 'true' : 'false';
         $problems = [];
 
         $expect = $server->setting('app.expect_env');
         if ($expect && $env !== $expect) {
-            $problems[] = Result::fail("APP_ENV is '{$env}' (expected '{$expect}')")->withHint($edit)->withEnv(['APP_ENV' => (string) $expect]);
+            $problems[] = Result::fail("APP_ENV is '{$env}' (expected '{$expect}')");
+            $set['APP_ENV'] = (string) $expect;
         }
         if ($server->setting('app.debug_must_be_off', true) && $debug === 'true') {
-            $problems[] = Result::fail('APP_DEBUG is on: error pages show secrets')->withHint($edit)->withEnv(['APP_DEBUG' => 'false']);
+            $problems[] = Result::fail('APP_DEBUG is on: error pages show secrets');
+            $set['APP_DEBUG'] = 'false';
         }
         if ($on($value('DEBUGBAR_ENABLED'))) {
-            $problems[] = Result::fail('DEBUGBAR_ENABLED is on: every page shows queries and request data')->withHint($edit)->withEnv(['DEBUGBAR_ENABLED' => 'false']);
+            $problems[] = Result::fail('DEBUGBAR_ENABLED is on: every page shows queries and request data');
+            $set['DEBUGBAR_ENABLED'] = 'false';
         }
         if (isset($p['KEY_LENGTH']) && (int) $p['KEY_LENGTH'] < 32) {
             $problems[] = Result::fail('APP_KEY is missing or too short: sessions and encrypted data are not safe')
-                ->withHint("composer server run --server={$server->name} -- 'cd {$server->path} && sudo -u ".self::owner($server)." php artisan key:generate --force'  (logs everyone out)");
+                ->withHint("composer server run --server={$server->name} -- 'cd {$server->path} && sudo -u ".self::owner($server)." php artisan key:generate --force && sudo -u ".self::owner($server)." php artisan config:cache'  (makes a new key: everyone is logged out, and data encrypted with the old one can't be read)");
         }
 
         // The site's address: links, redirects and cookies use it.
         $url = $server->url !== null ? rtrim(strtolower($server->url), '/') : null;
         $appUrl = rtrim(strtolower((string) $value('APP_URL')), '/');
         if ($url !== null && $appUrl !== $url) {
-            $problems[] = Result::warn('APP_URL is '.($appUrl === '' ? 'not set' : "'{$appUrl}'")." (expected '{$url}')")->withHint($edit)->withEnv(['APP_URL' => $url]);
+            $problems[] = Result::warn('APP_URL is '.($appUrl === '' ? 'not set' : "'{$appUrl}'")." (expected '{$url}')");
+            $set['APP_URL'] = $url;
         }
         if ($url !== null && str_starts_with($url, 'https://') && ! $on($value('SESSION_SECURE_COOKIE'))) {
-            $problems[] = Result::warn('SESSION_SECURE_COOKIE is not true: the session cookie may be sent over plain HTTP')->withHint($edit)->withEnv(['SESSION_SECURE_COOKIE' => 'true']);
+            $problems[] = Result::warn('SESSION_SECURE_COOKIE is not true: the session cookie may be sent over plain HTTP');
+            $set['SESSION_SECURE_COOKIE'] = 'true';
         }
 
         $connection = strtolower((string) ($value('DB_CONNECTION') ?? 'sqlite'));
         if (in_array($connection, ['mysql', 'mariadb', 'pgsql', 'sqlsrv'], true) && (int) ($p['DB_PASSWORD_SET'] ?? 1) === 0) {
-            $problems[] = Result::warn("DB_PASSWORD is empty ({$connection})")->withHint($edit);
+            $problems[] = Result::warn("DB_PASSWORD is empty ({$connection})");
+            $set['DB_PASSWORD'] = null;
         }
 
         // Values this project requires (app.env).
         foreach (self::required($server) as $key => $want) {
             $have = $value($key);
             if ($have === null || strcasecmp($have, $want) !== 0) {
-                $problems[] = Result::fail("{$key} is ".($have === null ? 'not set' : "'{$have}'")." (expected '{$want}')")->withHint($edit)->withEnv([$key => $want]);
+                $problems[] = Result::fail("{$key} is ".($have === null ? 'not set' : "'{$have}'")." (expected '{$want}')");
+                $set[$key] = $want;
             }
+        }
+
+        if ($set !== []) {
+            $values = implode(', ', array_map(fn ($key, $to) => $to === null ? "{$key} to the password" : "{$key}={$to}", array_keys($set), $set));
+            // No message of its own: it is the way out of the problems above.
+            $problems[] = Result::warn('')->withHint("Run: composer server env --server={$server->name}  (in the editor set {$values}; the config cache is rebuilt after a change)");
         }
 
         // .env holds the app key and passwords: the app user and www-data only.

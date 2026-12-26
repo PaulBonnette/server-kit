@@ -135,7 +135,7 @@ class NginxTest extends TestCase
 
         $down = $check->evaluate($server, new Output("state=failed\n"));
         $this->assertSame(Status::Fail, $down->status);
-        $this->assertSame(['nginx' => 'restart'], $down->restart);
+        $this->assertStringContainsString('-- sudo systemctl restart nginx', (string) $down->hint);
     }
 
     public function test_a_caddy_server_reports_nginx_running_beside_it(): void

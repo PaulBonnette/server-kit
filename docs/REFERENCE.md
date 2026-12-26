@@ -320,7 +320,7 @@ Writes `.claude/skills/server-kit/SKILL.md` (Claude Code) and/or `.agents/skills
 |---|---|
 | `observer` | look: `list`, `info`, `health`, `audit`, `access`, `links`, `stats`, `config --all` |
 | `debugger` (default) | also read logs and state on a server with read-only commands (`run`), and run the project's own checks |
-| `admin` | also change servers (`setup`, `deploy`, `rollback`, `fix`, `edit`, ...), saying what it will run and waiting for your yes at each step |
+| `admin` | also change servers (`setup`, `deploy`, `rollback`, `edit`, ...), saying what it will run and waiting for your yes at each step |
 
 The file also recommends `composer server deploy` for putting code on a server: it runs your tests and PHPStan first, builds the front end, puts the old code back if the site stops answering, and shows every step, so you can follow it. It doesn't forbid anything: if you ask for another way, the agent says what that skips and does as you decide.
 
@@ -566,7 +566,7 @@ A site behind a password (`BASIC_AUTH`) isn't asked for the package: search engi
 - **Two users.** server-kit logs in as `admin` (sudo, your keys). The app runs as `deploy` (no sudo, no SSH login), so a bad package can't reach root.
 - **No copy of `.env` left behind.** Every deploy and rollback deletes the copies of `.env` editors leave (vim's `.env.swp`, nano's `.env.save`, `.env~`...) from the app's folder, and says so when one is in your repository. `.env.bak`, `.env.old` and `.env.backup` stay: someone made those on purpose.
 - **No copy of `.env` in git.** `deploy` adds the lines your `.gitignore` lacks for `.env` and all those copies, and says which. `health` (`leaks`) tells you when your GitHub project leaks credentials: a copy that was pushed, even if deleted since, with a secret your `.env` still uses. It asks GitHub, without logging in, whether the project is public (✗) or private (!). It names the settings, never their values, and compares with the `.env` on this computer, not the server's.
-- **No copy of `.env` on the server.** `leaks` also names those in the app's folder, and checks that the website doesn't hand one out. It says `none` and how many checks it made, or lists the files. `composer server fix` deletes what an editor left.
+- **No copy of `.env` on the server.** `leaks` also names those in the app's folder, and checks that the website doesn't hand one out. It says `none` and how many checks it made, or lists the files. What an editor left is deleted by the next deploy, or by the command it shows.
 - **You can't lock yourself out.** `user` and `setup` test a fresh login before keeping any SSH or firewall change, and undo it if it fails. Add a backup key (`composer server key production --add=~/.ssh/backup_ed25519.pub`); `health` warns until you do. If SSH fails anyway: see [If you are locked out](../README.md#if-you-are-locked-out).
 - **Login alerts.** A message through [ntfy](https://ntfy.sh) when root or admin logs in, or a login fails. `composer server alerts --test` proves it works.
 

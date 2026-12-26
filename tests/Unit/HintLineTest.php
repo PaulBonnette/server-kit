@@ -9,7 +9,8 @@ class HintLineTest extends TestCase
 {
     public function test_the_words_before_a_command_become_its_comment(): void
     {
-        $this->assertSame(['Fix', 'composer server fix --server=web --check=caddy', 'restart it'], HintLine::parse('Restart it: composer server fix --server=web --check=caddy'));
+        $this->assertSame(['Fix', 'composer server run web -- sudo systemctl restart caddy', 'restart it'], HintLine::parse('Restart it: composer server run web -- sudo systemctl restart caddy'));
+        $this->assertSame(['Fix', 'ssh-keygen -t ed25519', 'make a key; skip this if you have one'], HintLine::parse('Make a key: ssh-keygen -t ed25519  (skip this if you have one)'));
         $this->assertSame(['Fix', "composer server run shop -- 'sudo apt-get update'", 'install them now'], HintLine::parse("Install them now: composer server run shop -- 'sudo apt-get update'"));
         $this->assertSame(['Fix', 'composer server deploy --server=web', 'puts your committed code on the server'], HintLine::parse('Run: composer server deploy --server=web'));
     }

@@ -5,7 +5,6 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 use PaulBonnette\ServerKit\Backups;
 use PaulBonnette\ServerKit\Console\BackupsCommand;
 use PaulBonnette\ServerKit\Health\Checks\BackupAge;
-use PaulBonnette\ServerKit\Health\Fixes;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Tests\TestCase;
@@ -48,13 +47,13 @@ class BackupsTest extends TestCase
 
         $result = (new BackupAge)->evaluate($server, new Output('now='.time()."\ncount=0"));
         $this->assertStringContainsString('composer server backups --server=web', (new BackupAge)->advice($server));
-        $this->assertSame(['backups'], Fixes::of('backups', $result->withHint((new BackupAge)->advice($server))));
+        $this->assertContains($result->status, [\PaulBonnette\ServerKit\Health\Status::Warn, \PaulBonnette\ServerKit\Health\Status::Fail]);
     }
 
     public function test_no_backups_offers_the_setup(): void
     {
         $off = (new BackupAge)->evaluate($this->server(['path' => '/var/www/site']), null);
-        $this->assertSame(['backups'], Fixes::of('backups', $off));
+        $this->assertStringContainsString('composer server backups', (string) $off->hint);
     }
 
     public function test_the_schedule_is_added_with_its_import(): void
