@@ -273,8 +273,8 @@ class SetupCommand extends Command
         $parts = array_keys(array_filter(['base' => $base, 'app' => $app, 'firewall' => $firewall, 'notifications' => $topic !== null || $alertsOff]));
         $this->newLine();
         // "everything" only when it is: a part that was skipped, or --only, leaves some out.
-        $what = $base && $app ? 'everything' : 'only this: '.implode(', ', $parts);
-        if (! $this->ask_("Ready to start installing {$what}?", true)) {
+        $what = $base && $app ? ' everything' : ': '.implode(', ', $parts);
+        if (! $this->ask_("Ready to start installing{$what}?", true)) {
             $this->line('  Nothing was changed on the server. Run setup again when you are ready.');
 
             return self::FAILURE;
