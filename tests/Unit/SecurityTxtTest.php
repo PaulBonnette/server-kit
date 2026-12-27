@@ -241,9 +241,9 @@ class SecurityTxtTest extends TestCase
         $this->ssh('echo made=yes');
         $this->web['https://example.com/contact'] = Http::response('<form>');
         $this->artisan('server:security-txt', ['--server' => 'web'])
-            ->expectsQuestion('Where can people report a security problem? (a page such as /contact, or an email address)', '/nothere')
+            ->expectsQuestion('security-txt needs to know where visitors can report a security issue', '/nothere')
             ->expectsOutputToContain('its contact page answers 404: https://example.com/nothere')
-            ->expectsQuestion('Where can people report a security problem? (a page such as /contact, or an email address)', '/contact')
+            ->expectsQuestion('', '/contact')
             ->expectsOutputToContain('SERVER_KIT_1_SECURITY_CONTACT=/contact')
             ->run();
         $this->assertStringContainsString('Contact: https://example.com/contact', $this->sent());

@@ -120,9 +120,12 @@ class SecurityTxtCommand extends Command
         // The usual address, offered only when it is there.
         $usual = self::contactProblem('/contact', $server) === null ? '/contact' : null;
         $problem = null;
+        if ($this->output instanceof MarkedOutputStyle) {
+            $this->output->tight = true;   // the question, the answer and what is wrong with it, right under each other
+        }
         for ($try = 0; $try < 3; $try++) {
-            $value = trim((string) $this->ask('Where can people report a security problem? (a page such as /contact, or an email address)', $usual));
-            $problem = $value === '' ? 'it needs a contact' : self::contactProblem($value, $server);
+            $value = trim((string) $this->ask($try === 0 ? 'security-txt needs to know where visitors can report a security issue' : '', $usual));
+            $problem = $value === '' ? 'it needs a contact: a page of the site (/contact), a full address (https://…) or an email address' : self::contactProblem($value, $server);
             if ($problem === null) {
                 return [$value, null];
             }

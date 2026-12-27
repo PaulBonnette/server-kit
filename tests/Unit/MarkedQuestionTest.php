@@ -36,6 +36,24 @@ class MarkedQuestionTest extends TestCase
         $this->assertStringContainsString('? Commit message [x]: ', $out);
     }
 
+    public function test_a_long_question_has_its_answer_on_a_line_of_its_own(): void
+    {
+        $long = 'security-txt needs to know where visitors can report a security issue';
+        $out = $this->ask('server:security-txt', "/x\n/y\n", function ($style) use ($long) {
+            $this->assertSame('/x', $style->ask($long, '/contact'));
+            $this->assertSame('/y', $style->ask('', '/contact'), 'asked again: only the colon');
+        });
+        $this->assertStringContainsString("  ? {$long} [ /contact ]\n  : ", $out);
+        $this->assertSame(1, substr_count($out, $long));
+        $this->assertSame(1, substr_count($out, '?'));
+
+        $out = $this->ask('server:x', "y\n", fn ($style) => $style->confirm(str_repeat('long ', 12).'question?', false));
+        $this->assertStringContainsString("question (yes/no) [ no ]\n  : ", $out);
+        // A long default counts too; exactly 60 still fits.
+        $this->assertStringContainsString('[ '.str_repeat('d', 50)." ]\n  : ", $this->ask('server:x', "\n", fn ($style) => $style->ask('Commit message', str_repeat('d', 50))));
+        $this->assertStringContainsString(str_repeat('q', 58).': ', $this->ask('server:x', "a\n", fn ($style) => $style->ask(str_repeat('q', 58))));
+    }
+
     public function test_choose_stays_as_it_is_and_other_commands_are_left_alone(): void
     {
         $this->assertSame('Choose', MarkedOutputStyle::marked('Choose'));

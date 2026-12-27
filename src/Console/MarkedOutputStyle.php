@@ -45,10 +45,10 @@ class MarkedOutputStyle extends OutputStyle
         return parent::askQuestion($question);
     }
 
-    /** "Roll back?" becomes "? Roll back". "Choose" (the line under a titled list) stays as it is. */
+    /** "Roll back?" becomes "? Roll back". "Choose" (the line under a titled list) stays as it is, and so does nothing: a question asked again. */
     public static function marked(string $text): string
     {
-        if ($text === 'Choose' || str_starts_with($text, self::MARK)) {
+        if ($text === '' || $text === 'Choose' || str_starts_with($text, self::MARK)) {
             return $text;
         }
 
