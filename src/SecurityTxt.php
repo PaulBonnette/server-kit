@@ -143,7 +143,8 @@ final class SecurityTxt
 
     /**
      * Puts the file in public/.well-known, as the app user. Git on the server is told to look past it, so it is not a
-     * change to the code, and a file the project adds later simply takes its place.
+     * change to the code, and a file the project adds later simply takes its place. Says made=yes (or own: the project
+     * has one, left alone), and was=CONTACT when it replaces one.
      */
     public static function script(Server $server, string $text): string
     {
@@ -158,6 +159,7 @@ final class SecurityTxt
         cd "\$d" 2>/dev/null && [ -f artisan ] || { echo "error=nothing is deployed yet. Run: composer server deploy {$server->name}"; exit 1; }
         f={$file}
         if git ls-files --error-unmatch "\$f" >/dev/null 2>&1 || { [ -e "\$f" ] && ! grep -q {$mark} "\$f"; }; then echo made=own; exit 0; fi
+        [ ! -e "\$f" ] || echo "was=\$(sed -n 's/^Contact: *//p' "\$f" | head -1)"
         umask 022
         mkdir -p "\$(dirname "\$f")"
         if x=\$(git rev-parse --git-path info/exclude 2>/dev/null); then

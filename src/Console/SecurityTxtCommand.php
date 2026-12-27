@@ -23,6 +23,9 @@ class SecurityTxtCommand extends Command
     use RemoteSteps;
     use Targets;
 
+    /** After the line break: a note under the question. */
+    public const QUESTION = "security-txt needs to know where visitors can report a security issue\n(your answer goes on the live server right away)";
+
     protected $signature = 'server:security-txt
         {server-name? : Shortcut for --server}
         {--server= : Server name}
@@ -77,7 +80,9 @@ class SecurityTxtCommand extends Command
             return self::FAILURE;
         }
 
-        if ($value !== $env && ! $this->save($server, $value)) {
+        if ($value === $env) {
+            $this->changed('This computer', 'nothing to change in .env');
+        } elseif (! $this->save($server, $value, $env === '' ? 'added to' : 'changed in')) {
             return self::FAILURE;
         }
         $server = $server->withConfig(['security_contact' => $value] + $server->config);
@@ -85,7 +90,8 @@ class SecurityTxtCommand extends Command
         if ($out === null) {
             return self::FAILURE;
         }
-        if ((self::pairs($out)['made'] ?? '') === 'own') {
+        $said = self::pairs($out);
+        if (($said['made'] ?? '') === 'own') {
             return $this->ownFile($server);
         }
 
@@ -96,10 +102,20 @@ class SecurityTxtCommand extends Command
 
             return self::FAILURE;
         }
-        $this->line('  <fg=green>✓</> '.SecurityTxt::url($server));
-        $this->line("    {$result->message}  <fg=gray>(every deploy renews it)</>");
+        $this->changed('Live server', 'security.txt '.match ($said['was'] ?? null) {
+            null => 'added',
+            $contact => 'renewed',
+            default => 'changed',
+        }.': '.SecurityTxt::url($server));
+        $this->line(str_repeat(' ', 20)."{$result->message}  <fg=gray>(every deploy renews it)</>");
 
         return self::SUCCESS;
+    }
+
+    /** What was changed where: the file is on the live server at once, without a deploy. */
+    private function changed(string $where, string $what): void
+    {
+        $this->line('  <fg=green>✓</> '.str_pad($where, 16).$what);
     }
 
     private function asks(): bool
@@ -124,7 +140,7 @@ class SecurityTxtCommand extends Command
             $this->output->tight = true;   // the question, the answer and what is wrong with it, right under each other
         }
         for ($try = 0; $try < 3; $try++) {
-            $value = trim((string) $this->ask($try === 0 ? 'security-txt needs to know where visitors can report a security issue' : '', $usual));
+            $value = trim((string) $this->ask($try === 0 ? self::QUESTION : '', $usual));
             $problem = $value === '' ? 'it needs a contact: a page of the site (/contact), a full address (https://…) or an email address' : self::contactProblem($value, $server);
             if ($problem === null) {
                 return [$value, null];
@@ -154,7 +170,7 @@ class SecurityTxtCommand extends Command
         return self::SUCCESS;
     }
 
-    private function save(Server $server, string $value): bool
+    private function save(Server $server, string $value, string $how): bool
     {
         $env = EnvFile::pathFor($this->laravel, $server);
         $content = is_readable($env) ? EnvFile::setServerValue((string) file_get_contents($env), $server->name, 'SECURITY_CONTACT', $value) : null;
@@ -164,7 +180,7 @@ class SecurityTxtCommand extends Command
             return false;
         }
         $n = EnvFile::serverIndex($content, $server->name);
-        $this->line("  <fg=green>✓</> .env: SERVER_KIT_{$n}_SECURITY_CONTACT={$value}");
+        $this->changed('This computer', "SERVER_KIT_{$n}_SECURITY_CONTACT={$value} {$how} .env");
 
         return true;
     }

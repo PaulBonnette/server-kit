@@ -47,6 +47,8 @@ class MarkedQuestionTest extends TestCase
         $this->assertSame(1, substr_count($out, $long));
         $this->assertSame(1, substr_count($out, '?'));
 
+        $this->assertStringContainsString("  ? Where [ x ]\n    (it goes live)\n  : ", $this->ask('server:x', "a\n", fn ($style) => $style->ask("Where\n(it goes live)", 'x')), 'a note under the question');
+
         $out = $this->ask('server:x', "y\n", fn ($style) => $style->confirm(str_repeat('long ', 12).'question?', false));
         $this->assertStringContainsString("question (yes/no) [ no ]\n  : ", $out);
         // A long default counts too; exactly 60 still fits.

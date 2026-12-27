@@ -6,6 +6,7 @@ use Illuminate\Console\OutputStyle;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Console\DeployCommand;
+use PaulBonnette\ServerKit\Console\SecurityTxtCommand;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Health\Checks\SecurityTxtFile;
 use PaulBonnette\ServerKit\Health\Result;
@@ -206,8 +207,8 @@ class SecurityTxtTest extends TestCase
         };
 
         $this->artisan('server:security-txt', ['--server' => 'web', '--contact' => '/contact'])
-            ->expectsOutputToContain('.env: SERVER_KIT_1_SECURITY_CONTACT=/contact')
-            ->expectsOutputToContain('https://example.com/.well-known/security.txt')
+            ->expectsOutputToContain('✓ This computer   SERVER_KIT_1_SECURITY_CONTACT=/contact added to .env')
+            ->expectsOutputToContain('✓ Live server     security.txt added: https://example.com/.well-known/security.txt')
             ->assertSuccessful();
 
         $this->assertStringContainsString("\nSERVER_KIT_1_SECURITY_CONTACT=/contact\n", file_get_contents("{$this->dir}/.env")."\n");
@@ -217,6 +218,21 @@ class SecurityTxtTest extends TestCase
         $this->assertLessThan(time() + 365 * 86400, $until, 'less than a year');
         $this->assertGreaterThan(time() + 350 * 86400, $until);
         $this->assertSame(2, $asked, 'looked before, and after');
+    }
+
+    public function test_a_second_time_it_says_what_really_changed(): void
+    {
+        $this->web['https://example.com/.well-known/security.txt'] = fn () => Http::response($this->sent() ?: '', $this->sent() === '' ? 404 : 200);
+        $this->web['https://example.com/contact'] = $this->web['https://example.com/report'] = Http::response('<form>');
+        $this->web(['security_contact' => '/contact']);
+        $this->ssh('echo was=https://example.com/contact; echo made=yes');
+        $this->artisan('server:security-txt', ['--server' => 'web'])
+            ->expectsOutputToContain('✓ This computer   nothing to change in .env')
+            ->expectsOutputToContain('✓ Live server     security.txt renewed: ')->assertSuccessful();
+
+        $this->artisan('server:security-txt', ['--server' => 'web', '--contact' => '/report'])
+            ->expectsOutputToContain('✓ This computer   SERVER_KIT_1_SECURITY_CONTACT=/report changed in .env')
+            ->expectsOutputToContain('✓ Live server     security.txt changed: ')->assertSuccessful();
     }
 
     public function test_no_contact_no_file_and_a_page_that_is_gone_changes_nothing(): void
@@ -240,7 +256,7 @@ class SecurityTxtTest extends TestCase
         $this->ssh('echo made=yes');
         $this->web['https://example.com/contact'] = Http::response('<form>');
         $this->artisan('server:security-txt', ['--server' => 'web'])
-            ->expectsQuestion('security-txt needs to know where visitors can report a security issue', '/nothere')
+            ->expectsQuestion(SecurityTxtCommand::QUESTION, '/nothere')
             ->expectsOutputToContain('its contact page answers 404: https://example.com/nothere')
             ->expectsQuestion('', '/contact')
             ->expectsOutputToContain('SERVER_KIT_1_SECURITY_CONTACT=/contact')
@@ -273,7 +289,8 @@ class SecurityTxtTest extends TestCase
         $file = "{$app}/public/.well-known/security.txt";
 
         foreach ([1000000000, 1100000000] as $now) {
-            $this->assertStringContainsString('made=yes', $sh(SecurityTxt::script($server, SecurityTxt::text($server, 'mailto:you@example.com', $now))));
+            $said = $sh(SecurityTxt::script($server, SecurityTxt::text($server, 'mailto:you@example.com', $now)));
+            $this->assertSame($now === 1000000000 ? "made=yes\n" : "was=mailto:you@example.com\nmade=yes\n", $said);
             $this->assertSame(SecurityTxt::text($server, 'mailto:you@example.com', $now), file_get_contents($file));
         }
         $this->assertSame('0644', substr(sprintf('%o', fileperms($file)), -4), 'the web server can read it');

@@ -28,6 +28,7 @@ class InlineQuestionHelper extends QuestionHelper
             return;
         }
         $text = rtrim(OutputFormatter::escapeTrailingBackslash($question->getQuestion()));
+        [$text, $note] = explode("\n", $text, 2) + [1 => ''];   // what follows a line break is a note under the question
         $text = rtrim(rtrim($text, ':'));
         if ($text === '') {   // asked again: the question is still on screen
             $output->write('  <info>:</info> ');
@@ -42,9 +43,10 @@ class InlineQuestionHelper extends QuestionHelper
             default => ' [<comment>'.OutputFormatter::escape((string) $default).'</comment>]',
         };
 
-        if (Helper::width(Helper::removeDecoration($output->getFormatter(), $text.$suffix)) > self::LONG) {
+        if ($note !== '' || Helper::width(Helper::removeDecoration($output->getFormatter(), $text.$suffix)) > self::LONG) {
             $suffix = str_replace(['[<comment>', '</comment>]'], ['[ <comment>', '</comment> ]'], $suffix);
             $output->writeln("  <info><options=bold>{$text}</>{$suffix}</info>");
+            $note === '' || $output->writeln("    <fg=gray>{$note}</>");
             $output->write('  <info>:</info> ');
 
             return;
