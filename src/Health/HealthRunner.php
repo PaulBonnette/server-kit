@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Health;
 
 use Illuminate\Contracts\Container\Container;
+use PaulBonnette\ServerKit\Console\Folder;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Ssh\SshError;
@@ -284,7 +285,10 @@ final class HealthRunner
         foreach ($job['checks'] as $check) {
             $result = $results[$check->name()];
             if ($result->hint === null && in_array($result->status, [Status::Warn, Status::Fail], true)) {
-                $results[$check->name()] = $result->withHint($check->advice($server));
+                $results[$check->name()] = $result = $result->withHint($check->advice($server));
+            }
+            if ($result->hint !== null) {
+                $results[$check->name()] = $result->withHint(Folder::inAdvice($result->hint, $server));
             }
         }
 

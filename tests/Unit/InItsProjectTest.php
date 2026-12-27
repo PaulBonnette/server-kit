@@ -5,6 +5,8 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 use Illuminate\Console\OutputStyle;
 use Illuminate\Console\View\Components\Factory;
 use PaulBonnette\ServerKit\Console\DeployCommand;
+use PaulBonnette\ServerKit\Console\Folder;
+use PaulBonnette\ServerKit\Health\HintLine;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -63,6 +65,48 @@ class InItsProjectTest extends TestCase
         $this->assertNull($code);
         $this->assertStringContainsString("server-kit isn't installed", $printed);
         $this->assertStringContainsString('composer require', $printed);
+    }
+
+    public function test_a_fix_line_names_the_folder_only_for_a_command_that_refuses_here(): void
+    {
+        $server = function (?string $home) {
+            $config = (array) config('server-kit');
+            $config['servers'] = ['website' => ['host' => '203.0.113.9', 'user' => 'admin'] + ($home === null ? [] : ['home' => $home])];
+
+            return (new ServerRepository($config))->find('website');
+        };
+        $files = ['artisan' => '', 'vendor/paulbonnette/server-kit/composer.json' => '{}'];
+        $folder = $this->project($files);
+        $there = 'cd '.realpath($folder).' && ';
+        $shop = $server($folder);
+
+        $this->assertSame("Run: {$there}composer server setup --server=website --only=app", Folder::inAdvice('Run: composer server setup --server=website --only=app', $shop));
+        $this->assertSame("See: composer server run --server=website -- uptime\nThen: {$there}composer server deploy --server=website  (asks)",
+            Folder::inAdvice("See: composer server run --server=website -- uptime\nThen: composer server deploy --server=website  (asks)", $shop), 'each line by itself');
+        foreach (['Run: composer server excuse --server=website --check=x', 'Run: composer server security-txt --server=website', 'Run: cd /x && composer server deploy --server=website', 'Free some space'] as $same) {
+            $this->assertSame($same, Folder::inAdvice($same, $shop));
+        }
+
+        // This project's own server, and a folder where the command wouldn't refuse: as it was.
+        $run = 'Run: composer server deploy --server=website';
+        foreach ([null, $this->project(['artisan' => '']), $this->project(['.env' => ''])] as $home) {
+            $this->assertSame($run, Folder::inAdvice($run, $server($home)));
+        }
+
+        // A folder with a space still reads as one command.
+        rename($folder, "{$folder} x");
+        $this->assertSame(['Fix', "cd '".realpath("{$folder} x")."' && composer server deploy --server=website", ''], HintLine::parse(Folder::inAdvice($run, $server("{$folder} x"))));
+    }
+
+    public function test_the_list_of_commands_is_the_ones_that_refuse(): void
+    {
+        $using = [];
+        foreach (glob(dirname(__DIR__, 2).'/src/Console/*Command.php') ?: [] as $file) {
+            if (str_contains((string) file_get_contents($file), 'use InItsProject;')) {
+                $using[] = strtolower(basename($file, 'Command.php'));
+            }
+        }
+        $this->assertEqualsCanonicalizing(Folder::IN_ITS_PROJECT, $using);
     }
 
     public function test_a_project_that_is_not_laravel_runs_here(): void

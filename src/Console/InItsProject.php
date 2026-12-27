@@ -14,16 +14,14 @@ trait InItsProject
     /** The exit code when the command has to be run in the server's own project, or null to carry on here. */
     protected function inItsProject(Server $server): ?int
     {
-        $folder = (string) $server->setting('home', '');
-        // No 'home': the server is this project's own. Not Laravel: nothing can be run there.
-        if ($folder === '' || config('server-kit.stay_here') || ! is_file("{$folder}/artisan") || realpath($folder) === realpath($this->laravel->basePath())) {
+        $folder = Folder::ofOtherProject($server);
+        if ($folder === null) {
             return null;
         }
-        $folder = (string) realpath($folder);   // listed as ../shop: said, and typed, in full
         $project = basename($folder);
         $there = 'cd '.Folder::path($folder).' && ';
 
-        if (! is_file("{$folder}/vendor/paulbonnette/server-kit/composer.json")) {
+        if (! Folder::hasServerKit($folder)) {
             $this->components->warn("{$server->name} is {$project}'s server, but server-kit isn't installed in {$folder}, so this runs here: "
                 ."{$project}'s config/server-kit.php is not used. To use it: {$there}composer require --dev paulbonnette/server-kit");
 

@@ -496,7 +496,7 @@ Keep `.env` out of git. **Several projects?** Let one folder see them all, with 
 SERVER_KIT_PROJECTS=~/shop,~/blog,greenhouse
 ```
 
-You see all their servers there. To `deploy` or `setup` a Laravel project's server, server-kit gives you the line to run in that project's folder, so its own code and settings are used.
+You see all their servers there. To `deploy` or `setup` a Laravel project's server, server-kit gives you the line to run in that project's folder, so its own code and settings are used. The `Fix` lines of `health` have that folder in them already.
 
 
 ## If you are locked out

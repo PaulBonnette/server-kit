@@ -16,7 +16,7 @@ final class HintLine
     public static function parse(string $line): array
     {
         $line = trim($line);
-        if (preg_match('/^(.*?)((?:cd \S+ && )?(?:\bcomposer server\b|\bssh-keygen\b|(?<=&& )git ).*)$/u', $line, $m) !== 1) {
+        if (preg_match('/^(.*?)((?:cd (?:\'[^\']*\'|\S+) && )?(?:\bcomposer server\b|\bssh-keygen\b|(?<=&& )git ).*)$/u', $line, $m) !== 1) {
             return [preg_match('/^(why|see)\b/i', $line) === 1 ? 'Why' : 'Fix', $line, ''];
         }
         $before = trim(rtrim(trim($m[1]), ':'));

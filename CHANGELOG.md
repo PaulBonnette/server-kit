@@ -4,6 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- **`Fix` lines work where you read them:** for another project's server (`SERVER_KIT_PROJECTS`), a command that must run in that project starts with `cd ~/shop &&`.
 - **Hardening:** setup's base makes five groups of small settings from the CIS list for Ubuntu (SSH, network, crash dumps, unused kernel modules, cron files), and the new check `hardening` warns when one is missing. Existing servers get them with `composer server setup --server=NAME --only=base --no-upgrade`.
 - **`composer server COMMAND --help`** shows that command's own help (`-h`, `-?` and `composer server help COMMAND` do too). It used to show Composer's page about `composer server`.
 - **Remove an excuse with `--remove`** (was `--as=normal`): `composer server excuse --server=NAME --check=CHECK --remove`. Without `--check` it lists what is excused. The help starts with examples.
