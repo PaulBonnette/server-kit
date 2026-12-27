@@ -36,7 +36,7 @@ trait ShowsExcuses
         $passes = ! in_array($result->was ?? $result->status, [Status::Fail, Status::Warn], true);
         if ($passes) {
             if ($result->status === Status::Ok && ! $excuse->all) {   // for all: another server may need it
-                $this->arrow('gray', 'Excused', "not needed now: {$reason}  <fg=gray>(take it out: {$command} --as=normal)</>");
+                $this->arrow('gray', 'Excused', "not needed now: {$reason}  <fg=gray>(remove it: {$command} --remove)</>");
             }
         } elseif ($excuse->ended) {
             $this->arrow('yellow', 'Excused', "until {$excuse->until}, so not any more: {$reason}");

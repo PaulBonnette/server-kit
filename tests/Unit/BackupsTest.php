@@ -133,7 +133,7 @@ class BackupsTest extends TestCase
             ->expectsOutputToContain('composer server excuse --server=web --check=backups')
             ->expectsQuestion('Why excused', 'the host copies the server')
             ->expectsQuestion('Until what date (YYYY-MM-DD) or forever', 'forever')
-            ->expectsOutputToContain('✓ excused forever  (to end it: add --as=normal)')
+            ->expectsOutputToContain('✓ excused forever  (to remove it: add --remove)')
             ->assertSuccessful();
         $this->assertStringContainsString('SERVER_KIT_1_EXCUSE_BACKUPS="the host copies the server"', (string) file_get_contents("{$this->project}/.env"));
         $this->assertFalse(config(ExcuseCommand::OFFERED));

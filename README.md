@@ -383,7 +383,7 @@ composer server health --list
 | Command | What it does |
 |---|---|
 | `health` | checks everything; `--list`, `--warn`, `--security`; shows the command that fixes each problem; exits 1 on a failure, so cron or CI can run it |
-| `excuse` | say why a check may fail on a server: it no longer counts, and `health` keeps showing the reason |
+| `excuse` | say why a check may fail on a server: it no longer counts, and `health` keeps showing the reason; `--remove` takes it out |
 | `list`, `info` | your servers; what's on each one |
 | `deploy`, `branch` | put the project on a server; choose its branch |
 | `env`, `cache` | edit a server's `.env` (Laravel or Python); rebuild Laravel's config cache |

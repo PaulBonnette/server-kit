@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use Dotenv\Dotenv;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 use PaulBonnette\ServerKit\Console\EnvFile;
 use PaulBonnette\ServerKit\Health\Check;
@@ -16,6 +17,7 @@ use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Tests\TestCase;
+use Symfony\Component\Console\Helper\DescriptorHelper;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -71,7 +73,7 @@ class ExcuseTest extends TestCase
         foreach (['fails', 'warns'] as $check) {
             [$code, $said] = $this->excuse(['--check' => $check, '--reason' => $reason]);   // the rest by itself
             $this->assertSame(0, $code, $said);
-            $this->assertStringContainsString("{$check} on web: excused until {$month}  (to end it: composer server excuse --server=web --check={$check} --as=normal)", $said);
+            $this->assertStringContainsString("{$check} on web: excused until {$month}  (to remove it: composer server excuse --server=web --check={$check} --remove)", $said);
         }
         $this->excuse(['--server' => 'web', '--check' => 'leaked-secrets', '--reason' => 'old copy', '--until' => 'never']);
         $env = (string) file_get_contents("{$this->dir}/.env");
@@ -121,6 +123,56 @@ class ExcuseTest extends TestCase
         config(['server-kit.servers' => []]);
         $this->load();
         $this->assertStringContainsString("✓ fails           Excused: other  (forever)\n", $this->run_('server:health', ['--check' => ['fails']])[1]);
+    }
+
+    public function test_remove_takes_an_excuse_out(): void
+    {
+        $this->assertStringContainsString('Nothing is excused on web.', $this->excuse(['--remove' => true])[1]);
+        $before = file_get_contents("{$this->dir}/.env");
+        $this->excuse(['--check' => 'fails', '--reason' => 'done elsewhere', '--until' => '2099-03-01']);
+        $this->excuse(['--check' => 'warns', '--reason' => 'later', '--until' => 'forever']);
+        $this->load();
+
+        // Which one: listed with their reasons, and 0 changes nothing.
+        $env = file_get_contents("{$this->dir}/.env");
+        [$code, $said] = $this->excuse(['--remove' => true]);
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString("Excused on web: fails, warns.\n    Example: composer server excuse --server=web --check=fails --remove", $said);
+        $this->artisan('server:excuse', ['--remove' => true])
+            ->expectsOutputToContain('[1] fails  done elsewhere  (until 2099-03-01)')
+            ->expectsOutputToContain('[2] warns  later  (forever)')
+            ->expectsQuestion('Choose', '0')->assertSuccessful();
+        $this->assertSame($env, file_get_contents("{$this->dir}/.env"));
+        $this->artisan('server:excuse', ['--remove' => true])->expectsQuestion('Choose', '2')
+            ->expectsOutputToContain('✓ excuse removed: warns counts again')->assertSuccessful();
+        $this->load();
+        $this->assertStringContainsString('✓ excuse removed: fails counts again', $this->excuse(['--check' => 'fails', '--remove' => true])[1]);
+        $this->assertSame($before, file_get_contents("{$this->dir}/.env"), 'nothing is left behind');
+
+        // The old way says the new one, and a removal has no reason.
+        $this->assertStringContainsString('composer server excuse --server=web --check=fails --remove', $this->excuse(['--check' => 'fails', '--as' => 'normal'])[1]);
+        $this->assertSame(1, $this->excuse(['--check' => 'fails', '--remove' => true, '--reason' => 'x'])[0]);
+        $this->assertSame($before, file_get_contents("{$this->dir}/.env"));
+    }
+
+    public function test_one_for_all_servers_is_not_said_to_be_gone(): void
+    {
+        $this->excuse(['--server' => 'all', '--check' => 'fails', '--reason' => 'for all']);
+        $this->load();
+        $this->assertStringContainsString('Nothing is excused on web alone. For all servers: fails', $this->excuse(['--server' => 'web', '--remove' => true])[1]);
+        $this->excuse(['--server' => 'web', '--check' => 'fails', '--reason' => 'its own']);
+        $this->load();
+        $this->assertStringContainsString('excuse removed: fails now has the one for all servers', $this->excuse(['--server' => 'web', '--check' => 'fails', '--remove' => true])[1]);
+    }
+
+    public function test_the_help_starts_with_how_to_excuse_and_how_to_remove(): void
+    {
+        $out = new BufferedOutput;
+        (new DescriptorHelper)->describe($out, $this->app->make(Kernel::class)->all()['server:excuse']);
+        $said = $out->fetch();
+        $this->assertStringContainsString("Usage:\n  Excuse a check       composer server excuse --server=NAME --check=CHECK\n", $said);
+        $this->assertStringContainsString("\n  Remove an excuse     composer server excuse --server=NAME --check=CHECK --remove\n", $said);
+        $this->assertStringNotContainsString('normal', explode('--help', $said)[0]);
     }
 
     public function test_in_a_terminal_it_asks_which_check_and_why(): void
@@ -246,7 +298,7 @@ class ExcuseTest extends TestCase
         [$code, $said] = $this->run_('server:health', ['--check' => ['passes-now2']]);
         $this->assertSame(0, $code);
         $this->assertStringContainsString('→ Excused       not needed now: why not', $said);
-        $this->assertSame(0, $this->excuse(['--check' => 'passes-now2', '--as' => 'normal'])[0]);
+        $this->assertSame(0, $this->excuse(['--check' => 'passes-now2', '--remove' => true])[0]);
         $this->assertSame($before, file_get_contents("{$this->dir}/.env"), 'as it was');
     }
 
@@ -257,7 +309,7 @@ class ExcuseTest extends TestCase
         $this->load();
         [$code, $said] = $this->excuse(['--server' => 'all', '--check' => 'fails', '--reason' => 'new sites in March', '--as' => 'warning', '--until' => '2099-03-01']);
         $this->assertSame(0, $code, $said);
-        $this->assertStringContainsString('✓ only a warning until 2099-03-01  (to end it: add --as=normal)', $said);
+        $this->assertStringContainsString('✓ only a warning until 2099-03-01  (to remove it: add --remove)', $said);
         $this->excuse(['--server' => 'all', '--check' => 'passes-now2', '--reason' => 'why not']);
         $today = LocalTime::date('Y-m-d');
         $env = (string) file_get_contents("{$this->dir}/.env");
@@ -279,12 +331,12 @@ class ExcuseTest extends TestCase
         $this->assertStringContainsString('✓ warns           Excused: every  (all servers, forever)', $this->run_('server:health', ['--check' => ['warns']])[1]);
 
         // Not for one server: it says how.
-        [$code, $said] = $this->excuse(['--server' => 'web', '--check' => 'fails', '--as' => 'normal']);
+        [$code, $said] = $this->excuse(['--server' => 'web', '--check' => 'fails', '--remove' => true]);
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('composer server excuse --server=all --check=fails --as=normal', $said);
-        $this->excuse(['--server' => 'shop', '--check' => 'fails', '--as' => 'normal']);
-        $this->excuse(['--server' => 'all', '--check' => 'passes-now2', '--as' => 'normal']);
-        $this->assertSame(0, $this->excuse(['--server' => 'all', '--check' => 'fails', '--as' => 'normal'])[0]);
+        $this->assertStringContainsString('composer server excuse --server=all --check=fails --remove', $said);
+        $this->excuse(['--server' => 'shop', '--check' => 'fails', '--remove' => true]);
+        $this->excuse(['--server' => 'all', '--check' => 'passes-now2', '--remove' => true]);
+        $this->assertSame(0, $this->excuse(['--server' => 'all', '--check' => 'fails', '--remove' => true])[0]);
         $this->assertSame($before, file_get_contents("{$this->dir}/.env"), 'as it was');
 
         $this->load("SERVER_KIT_ALL_EXCUSE_FAILS=\"old\"\nSERVER_KIT_ALL_EXCUSE_FAILS_UNTIL=2020-01-31\n");

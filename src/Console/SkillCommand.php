@@ -44,7 +44,7 @@ class SkillCommand extends Command
         'rollback NAME [--list] [--to=COMMIT]' => 'puts the code back at an earlier deploy; migrations are not undone',
         'setup NAME' => 'sets up or re-checks the server itself: packages, users, firewall, web server (asks first)',
         'edit NAME --option=value' => "changes a server's settings in .env (address, domain, type, software, DNS…)",
-        'excuse --server=NAME|all --check=CHECK --reason="…" [--as=warning] [--until=DATE|forever]' => 'excuses a check that may fail on a server, for a month unless --until says otherwise, in .env (the user must give the reason: never make one up; --as=normal ends it)',
+        'excuse --server=NAME|all --check=CHECK --reason="…" [--as=warning] [--until=DATE|forever]' => 'excuses a check that may fail on a server, for a month unless --until says otherwise, in .env (the user must give the reason: never make one up; --check=CHECK --remove takes it out)',
         'sitemap NAME' => 'adds spatie/laravel-sitemap and its nightly job to the project (asks first), or makes the sitemap on the server now',
         'security-txt --server=NAME [--contact=/PAGE]' => 'makes the file that says where people report a security problem (ask the user which page or address: an email address becomes public)',
         'rename --old=NAME --new=NAME' => 'gives a server another name, on the server and in .env (asks first; the database and files stay)',

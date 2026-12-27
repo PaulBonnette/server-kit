@@ -557,7 +557,8 @@ composer server excuse                                            # asks which c
 composer server excuse --check=sitemap --reason="done elsewhere"   # excused for a month
 composer server excuse --server=website --check=sitemap --reason="new site in March" --as=warning --until=2027-03-01
 composer server excuse --server=all --check=sitemap --reason="new sites in March"   # on every server
-composer server excuse --check=sitemap --as=normal                 # ends it: the check counts again
+composer server excuse --check=sitemap --remove                    # the check counts again
+composer server excuse --remove                                   # lists what is excused, to choose from
 ```
 
 | Option | | Left out |
@@ -565,10 +566,11 @@ composer server excuse --check=sitemap --as=normal                 # ends it: th
 | `--server` | which server, or `all` | your only one, or it asks |
 | `--check` | the check's name in `health` | it asks, and lists the checks that don't pass now |
 | `--reason` | why it is all right | it asks; without one nothing changes |
-| `--as` | `excused`: no problem, `health` doesn't exit 1 for it. `warning`: a failure becomes a warning. `normal`: ends the excuse | `excused` |
+| `--as` | `excused`: no problem, `health` doesn't exit 1 for it. `warning`: a failure becomes a warning. | `excused` |
 | `--until` | the last day it counts, or `forever` | it asks when it asks why, else one month from today |
+| `--remove` | takes the excuse out: the check counts again. With `--check`, or it lists what is excused | |
 
-`health` ends with this command when something fails or warns, and `composer server backups` and `composer server sitemap` offer it as a choice.
+`health` shows this command under each problem, and `composer server backups` and `composer server sitemap` offer it as a choice.
 
 Without a terminal nothing is asked: a missing check or reason is refused, with an example.
 
@@ -579,10 +581,10 @@ Without a terminal nothing is asked: a missing check or reason is refused, with 
 
 - **No reason, no excuse.** A line in `.env` without one is ignored: the ✗ stays and `health` says the reason is missing.
 - **It never goes quiet.** The check still runs, and `health` shows your reason every time, also with `--warn`. `--details` adds what the check found: look now and then, since a reason can stop being true. `--list` has an `Excused` column.
-- **After its last day**, on your computer's clock, the failure is back, with your old reason and the command to renew it, so you decide again.
+- **After its last day**, on your computer's clock, the failure is back, with your old reason and the command to excuse it again, so you decide again.
 - When the check passes, `health` says the excuse isn't needed.
 - `leaked-secrets` can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed.
-- **For all servers:** `--server=all` covers every server in that `.env`, also those you add later. A server's own excuse comes first. It ends for all of them at once (`--server=all --as=normal`).
+- **For all servers:** `--server=all` covers every server in that `.env`, also those you add later. A server's own excuse comes first. It is removed for all of them at once (`--server=all --check=CHECK --remove`).
 - **No setting hides a check.** `checks.skip`, `security.fail2ban`, `security.unattended_upgrades`, `security.min_keys`, `app.scheduler`, `app.sitemap_package` and `standards.composer` are gone from `config/server-kit.php`, and `null` or `0` no longer switches off `app.http_path`, `app.certificate_min_days` or `SERVER_KIT_RESTORE_TEST_DAYS`. `app.dns_check` is for setup and deploy only: `false` serves a domain that points at a load balancer, and `health` still checks it.
 
 It is kept in the project's `.env` on this computer, by the check's name with `_` for `-`. Nothing goes on the server or into git, so a teammate or CI still sees the failure:

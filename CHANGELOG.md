@@ -4,6 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- **Remove an excuse with `--remove`** (was `--as=normal`): `composer server excuse --server=NAME --check=CHECK --remove`. Without `--check` it lists what is excused. The help starts with examples.
 - **`scheduler` and `queue`** no longer count a script that only mentions them as a running one.
 - **`health` says under each problem how to excuse it,** with the whole command: under every `Fix`, also to change an excuse or renew one that ended. Its last line is shorter, and a command only has a comment when it tells you something you need for that problem.
 - **Long questions are easier to read:** over 60 characters, the answer goes on a line of its own.
