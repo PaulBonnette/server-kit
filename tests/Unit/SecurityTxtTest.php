@@ -226,13 +226,52 @@ class SecurityTxtTest extends TestCase
         $this->web['https://example.com/contact'] = $this->web['https://example.com/report'] = Http::response('<form>');
         $this->web(['security_contact' => '/contact']);
         $this->ssh('echo was=https://example.com/contact; echo made=yes');
-        $this->artisan('server:security-txt', ['--server' => 'web'])
+        $this->artisan('server:security-txt', ['--server' => 'web', '--yes' => true])
             ->expectsOutputToContain('✓ This computer   nothing to change in .env')
             ->expectsOutputToContain('✓ Live server     security.txt renewed: ')->assertSuccessful();
 
         $this->artisan('server:security-txt', ['--server' => 'web', '--contact' => '/report'])
             ->expectsOutputToContain('✓ This computer   SERVER_KIT_1_SECURITY_CONTACT=/report changed in .env')
             ->expectsOutputToContain('✓ Live server     security.txt changed: ')->assertSuccessful();
+    }
+
+    /** One in .env doesn't mean it is still the right one. */
+    public function test_it_asks_every_time_and_enter_keeps_the_contact(): void
+    {
+        $this->web['https://example.com/.well-known/security.txt'] = fn () => Http::response($this->sent() ?: '', $this->sent() === '' ? 404 : 200);
+        $this->web['https://example.com/report'] = $this->web['https://example.com/new'] = Http::response('<form>');
+        $this->web(['security_contact' => '/report']);
+        $this->ssh('echo was=https://example.com/report; echo made=yes');
+        $ask = function (string $answers): string {
+            $command = $this->app->make(SecurityTxtCommand::class);
+            $command->setLaravel($this->app);
+            $input = new ArrayInput(['--server' => 'web']);
+            $stream = fopen('php://memory', 'r+');
+            fwrite($stream, $answers);
+            rewind($stream);
+            $input->setStream($stream);
+            $command->run($input, $out = new BufferedOutput);
+
+            return $out->fetch();
+        };
+        $said = $ask("\n");
+        $this->assertStringContainsString('/report', explode('This computer', $said)[0], 'the current one is shown');
+        $this->assertStringContainsString('nothing to change in .env', $said);
+        $this->assertStringContainsString('security.txt renewed', $said);
+
+        $said = $ask("/new\n");
+        $this->assertStringContainsString('SERVER_KIT_1_SECURITY_CONTACT=/new changed in .env', $said);
+        $this->assertStringContainsString('security.txt changed', $said);
+
+        // The page is gone: Enter doesn't take it, and Enter once more takes nothing else either.
+        unset($this->web['https://example.com/report']);
+        $this->web['https://example.com/contact'] = Http::response('<form>');
+        $this->web(['security_contact' => '/report']);
+        unlink("{$this->dir}/sent");
+        $said = $ask("\n\n\n");
+        $this->assertStringContainsString('its contact page answers 404: https://example.com/report', $said);
+        $this->assertStringContainsString('it needs a contact', $said);
+        $this->assertFileDoesNotExist("{$this->dir}/sent");
     }
 
     public function test_no_contact_no_file_and_a_page_that_is_gone_changes_nothing(): void

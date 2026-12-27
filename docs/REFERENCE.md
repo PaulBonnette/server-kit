@@ -637,7 +637,8 @@ Gives a Laravel site a `/.well-known/security.txt` ([the standard](https://www.r
 SERVER_KIT_1_SECURITY_CONTACT=/contact
 ```
 
-- **No contact, no file.** Without `--contact` or that line, the command asks. The page must work: one that is gone or needs a login is refused, and nothing changes.
+- **It asks every time,** with the contact in `.env` filled in: Enter keeps it. Not with `--contact`, nor with `-n` or `--yes`, which use the one in `.env`.
+- **No contact, no file.** The page must work: one that is gone or needs a login is refused, and nothing changes.
 - **It is made on the server,** not in your project, and is valid for 360 days. Every deploy renews it, unless its contact page doesn't work: then deploy says so and leaves the old file.
 - **A `security.txt` in your project wins.** server-kit leaves it as it is, and only checks it.
 

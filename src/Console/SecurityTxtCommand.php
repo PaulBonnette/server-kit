@@ -30,7 +30,7 @@ class SecurityTxtCommand extends Command
         {server-name? : Shortcut for --server}
         {--server= : Server name}
         {--contact= : Where people report a security problem: a page of the site (/contact), a full address, or an email address}
-        {--yes : Don\'t ask}';
+        {--yes : Don\'t ask: use the contact in .env}';
 
     protected $description = 'Make the site\'s security.txt: where people can report a security problem';
 
@@ -58,14 +58,14 @@ class SecurityTxtCommand extends Command
 
         $env = trim((string) $server->setting('security_contact', ''));
         $value = trim((string) ($this->option('contact') ?? $env));
-        if ($value === '' && ! $this->asks()) {
+        if ($this->option('contact') === null && $this->asks()) {   // also when there is one: it may have to change
+            [$value, $problem] = $this->askContact($server, $env);
+        } elseif ($value === '') {
             $this->components->error("Nothing was made: it needs to say where people can report a problem. Name your contact form: composer server security-txt --server={$server->name} --contact=/contact");
 
             return self::FAILURE;
-        }
-        $problem = $value === '' ? null : self::contactProblem($value, $server);
-        if ($value === '') {
-            [$value, $problem] = $this->askContact($server);
+        } else {
+            $problem = self::contactProblem($value, $server);
         }
         if ($problem !== null) {
             $this->components->error("Nothing was changed: {$problem}. Name a page that works: composer server security-txt --server={$server->name} --contact=/PAGE");
@@ -131,16 +131,20 @@ class SecurityTxtCommand extends Command
     }
 
     /** @return array{0: string, 1: ?string} the answer, and what is wrong with it after three tries */
-    private function askContact(Server $server): array
+    private function askContact(Server $server, string $current): array
     {
-        // The usual address, offered only when it is there.
-        $usual = self::contactProblem('/contact', $server) === null ? '/contact' : null;
+        // Enter takes the one in .env, else the usual address when that is there. Not when it asks again: what Enter would do isn't on screen then.
+        $default = match (true) {
+            $current !== '' => $current,
+            self::contactProblem('/contact', $server) === null => '/contact',
+            default => null,
+        };
         $problem = null;
         if ($this->output instanceof MarkedOutputStyle) {
             $this->output->tight = true;   // the question, the answer and what is wrong with it, right under each other
         }
         for ($try = 0; $try < 3; $try++) {
-            $value = trim((string) $this->ask($try === 0 ? self::QUESTION : '', $usual));
+            $value = trim((string) $this->ask($try === 0 ? self::QUESTION : '', $try === 0 ? $default : null));
             $problem = $value === '' ? 'it needs a contact: a page of the site (/contact), a full address (https://…) or an email address' : self::contactProblem($value, $server);
             if ($problem === null) {
                 return [$value, null];
