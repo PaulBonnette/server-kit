@@ -13,7 +13,9 @@ Once on each computer where you work on server-kit itself:
 composer hooks
 ```
 
-From then on `git push` first makes sure that no `.env` or copy of it is in the commits on their way out, and that PHPStan (likely bugs, level 5), Pint (formatting) and the unit tests pass on a clean copy of the pushed commit. By hand, on what is in the folder now: `composer check`. To format the code: `composer format`. A commit that passed isn't tested again. `git push --no-verify` skips it once.
+From then on `git push` first makes sure that no `.env` or copy of it is in the commits on their way out, and that PHPStan (likely bugs, level 5), Pint (formatting) and the unit tests pass on a clean copy of the pushed commit. By hand, before you commit: `composer check` does the same on a clean copy of what is in the folder now (all that git doesn't ignore). To format the code: `composer format`.
+
+**Nothing is tested twice, and nothing goes out untested.** Code that passed is remembered by git's fingerprint of all its files, with the package versions and PHP's (`tests/clean.sh`). So after `composer check`, `git add -A` and `git commit`, the push goes through at once. If anything differs, even one character, the push tests it first. `git push --no-verify` skips it once.
 
 ## The selftest
 

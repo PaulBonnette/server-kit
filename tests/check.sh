@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PHPStan, Pint and the unit tests at the same time: what the pre-push hook runs. By hand: composer check
+# PHPStan, Pint and the unit tests at the same time: on the folder it is in. clean.sh runs it on a clean copy (composer check, and the pre-push hook)
 cd "$(dirname "$0")/.." || exit 1
 said=$(mktemp -d) || exit 1
 trap 'rm -rf "$said"' EXIT
