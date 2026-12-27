@@ -2,7 +2,7 @@
 
 /*
 |--------------------------------------------------------------------------
-| server-kit: this project's settings (WORK IN PROGRESS)
+| server-kit: this project's settings (beta)
 |--------------------------------------------------------------------------
 | server-kit, because AI: bots try every server for every mistake, so check
 | every server before they do.

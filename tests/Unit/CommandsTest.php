@@ -30,7 +30,7 @@ class CommandsTest extends TestCase
     public function test_list(): void
     {
         $this->artisan('server:list')
-            ->expectsOutputToContain('work in progress')
+            ->expectsOutputToContain('server-kit is in beta')
             ->expectsOutputToContain('deploy@localhost')
             ->assertSuccessful();
 

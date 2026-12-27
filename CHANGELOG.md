@@ -4,6 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- The notice now says that server-kit is in beta. The comment in `.env` changes with it, the next time server-kit writes there.
 - `health` ends with the command that excuses a problem, and `backups` and `sitemap` offer "Excuse the error" as a choice.
 - `composer server excuse` asks until when, and says less. No end date is now `--until=forever`; `never` still works.
 - `health` puts each group's name on a line of its own, with `at` and `duration` under `check`, and `alias` and `type` under `system`.

@@ -5,7 +5,7 @@
 **server-kit locks down your servers, wherever they are:** cloud droplets, servers on your own network, and Raspberry Pis collecting data. It puts your Laravel or Python project on them, and tells you in plain words what's wrong and the command that fixes it. It shows you security warnings and errors, and makes maintenance as easy as possible.
 
 > [!WARNING]
-> **Work in progress. Do not use this yet.** Commands, config and behaviour will change without notice. Don't rely on it to tell you a server is secure, and don't point it at servers you care about. [MIT license](LICENSE): **no warranty of any kind**.
+> **Beta. Not recommended for production servers yet.** Commands, config and behaviour will change without notice. Don't rely on it to tell you a server is secure. [MIT license](LICENSE): **no warranty of any kind**.
 
 ## Why it matters
 
