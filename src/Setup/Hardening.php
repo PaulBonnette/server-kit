@@ -118,7 +118,8 @@ final class Hardening
         for k in send_redirects secure_redirects; do echo "\$k=\$(cat /proc/sys/net/ipv4/conf/*/\$k 2>/dev/null | sort -rn | head -1)"; done
         echo "core=\$(cat /proc/sys/kernel/core_pattern 2>/dev/null)"
         echo "suid_dumpable=\$(cat /proc/sys/fs/suid_dumpable 2>/dev/null)"
-        for m in {$modules}; do asroot modprobe -n -v "\$m" 2>/dev/null | grep -q '^insmod' && echo "module=\$m"; done
+        # It would load what a module needs first (insmod ...), also when the module itself is blocked (install /bin/false).
+        for m in {$modules}; do w=\$(asroot modprobe -n -v "\$m" 2>/dev/null || true); case "\$w" in *'install /bin/false'*) ;; *insmod*) echo "module=\$m";; esac; done
         for f in {$cron}; do [ -e "\$f" ] && [ -n "\$(find "\$f" -maxdepth 0 -perm /077 2>/dev/null)" ] && echo "cron=\$f"; done
         true
         SH;

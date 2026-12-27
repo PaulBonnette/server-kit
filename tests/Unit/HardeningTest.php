@@ -169,6 +169,16 @@ class HardeningTest extends TestCase
         $this->assertSame('could not read the settings', $this->check('')->message);
     }
 
+    /** cramfs needs mtd: modprobe would load that, and then be stopped. */
+    public function test_a_blocked_module_that_needs_another_one_is_not_open(): void
+    {
+        $this->stub('modprobe', 'case "$3" in cramfs) echo "insmod /lib/mtd.ko.zst"; echo "install /bin/false ";; hfs) echo "install /bin/false ";; rds) echo "insmod /lib/rds.ko.zst";; *) echo "FATAL: not found" >&2; exit 1;; esac');
+        $process = new Process(['bash', '-c', 'asroot() { "$@"; }; '.Hardening::read()], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
+        $process->mustRun();
+        preg_match_all('/^module=(.*)$/m', $process->getOutput(), $m);
+        $this->assertSame(['rds'], $m[1]);
+    }
+
     /** Cron's files are for root only now: the scheduler check must read them as root. */
     public function test_the_scheduler_check_reads_cron_as_root(): void
     {
