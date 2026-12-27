@@ -43,15 +43,26 @@ final class ServerRepository
         );
     }
 
+    /**
+     * Stops on a mistake in .env, here or in a folder SERVER_KIT_PROJECTS lists. The servers may then be missing, so
+     * this comes before anything that would say there are none.
+     *
+     * @param  array<string, mixed>  $config  config('server-kit')
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function readable(array $config): void
+    {
+        $problem = $config['projects_problem'] ?? $config['env_problem'] ?? null;
+        if ($problem !== null) {
+            throw new InvalidArgumentException((string) $problem);
+        }
+    }
+
     /** @return array<string, Server> keyed by name */
     public function all(): array
     {
-        if (isset($this->config['projects_problem'])) {
-            throw new InvalidArgumentException($this->config['projects_problem']);
-        }
-        if (isset($this->config['env_problem'])) {
-            throw new InvalidArgumentException($this->config['env_problem']);
-        }
+        self::readable($this->config);
         $servers = [];
         foreach ($this->config['servers'] ?? [] as $name => $entry) {
             $servers[$name] = $this->make((string) $name, (array) $entry);

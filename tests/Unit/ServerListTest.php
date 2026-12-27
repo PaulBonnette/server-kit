@@ -12,6 +12,18 @@ use PaulBonnette\ServerKit\Tests\TestCase;
 
 class ServerListTest extends TestCase
 {
+    public function test_a_mistake_in_env_is_told_and_not_taken_for_no_servers(): void
+    {
+        foreach (['projects_problem', 'env_problem'] as $key) {
+            config(['server-kit.servers' => [], 'server-kit.projects_problem' => null, 'server-kit.env_problem' => null, "server-kit.{$key}" => "~/pi/.env has names that need fixing: {$key}"]);
+            foreach (['server:health', 'server:list', 'server:setup', 'server:add'] as $command) {
+                // In a terminal: any question here would fail the test.
+                $this->artisan($command)->expectsOutputToContain("names that need fixing: {$key}")
+                    ->doesntExpectOutputToContain('No servers yet')->assertFailed();
+            }
+        }
+    }
+
     public function test_reads_numbered_env_entries_in_order(): void
     {
         $servers = ServerList::fromEnv([
@@ -305,6 +317,7 @@ class ServerListTest extends TestCase
             'SERVER_KIT_ALL_EXCUSED_SITEMAP_AS' => ' (line 1) is not a server-kit name. Did you mean SERVER_KIT_ALL_EXCUSE_SITEMAP_AS?',
             'SERVER_KIT_2_EXCUSE_SITEMPA' => ' (line 1): there is no check called sitempa. Did you mean SERVER_KIT_2_EXCUSE_SITEMAP?',
             'SERVER_KIT_2_EXCUSE_NOTHING_SINCE' => ' (line 1): there is no check called nothing. The checks: leaked-secrets, login-alerts, sitemap.',
+            'SERVER_KIT_2_ROLE' => ' (line 1) was removed: SERVER_KIT_2_TYPE says what the server is. Delete this line.',
             'SERVER_KIT_1_HOTS' => ' (line 1) is not a server-kit name. Did you mean SERVER_KIT_1_HOST?',
             'SERVER_KIT_12_BRANHC' => ' Did you mean SERVER_KIT_12_BRANCH?',
             'SERVER_KIT_HOST' => ' Did you mean SERVER_KIT_1_HOST?',

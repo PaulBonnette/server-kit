@@ -14,6 +14,9 @@ final class ServerList
     /** Still read, to say what replaced them. */
     public const OLD = ['NAME', 'PATH', 'REPO'];
 
+    /** Gone, and what to do about a line that is still there; {n} is the server's number. */
+    public const REMOVED = ['ROLE' => 'was removed: SERVER_KIT_{n}_TYPE says what the server is. Delete this line.'];
+
     /** NAME: the old spelling of ALIAS, still read so a server keeps its name (and production stays production). */
     public const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD', 'DATABASE', 'QUEUE_WORKERS', 'QUEUES', 'SOURCE', 'REPO', 'RUN_EVERY', 'COMMAND', 'SITE_PACKAGES', 'APT_INSTALL', 'INTERFACES', 'BACKUP_TO', 'PROVIDER', 'DNS', 'DNS_TOKEN', 'SOFTWARE', 'IBMI_HOST', 'BASIC_AUTH'];
 

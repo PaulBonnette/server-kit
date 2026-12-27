@@ -8,6 +8,7 @@ use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -22,8 +23,10 @@ trait FirstServer
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         try {
+            ServerRepository::readable((array) config('server-kit', []));
+
             return parent::execute($input, $output);
-        } catch (InvalidArgumentException $e) {   // @phpstan-ignore catch.neverThrown (the command's handle() throws it; PHPStan can't see that call)
+        } catch (InvalidArgumentException $e) {
             $this->components->error($e->getMessage());
 
             return self::FAILURE;
@@ -34,7 +37,10 @@ trait FirstServer
     {
         parent::initialize($input, $output);
 
-        if ($input->isInteractive() && (array) config('server-kit.servers', []) === []) {
+        // With a mistake in .env there may be servers that weren't read: execute() says what is wrong instead.
+        $config = (array) config('server-kit', []);
+        $mistake = isset($config['projects_problem']) || isset($config['env_problem']);
+        if ($input->isInteractive() && ! $mistake && (array) ($config['servers'] ?? []) === []) {
             $this->newLine();
             $this->line("No servers yet. Let's add the first one.");
             $this->newLine();

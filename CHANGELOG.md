@@ -4,6 +4,8 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- A mistake in `.env`, here or in a folder `SERVER_KIT_PROJECTS` lists, is told first. When no server could be read because of it, server-kit asked for a first server instead.
+- `SERVER_KIT_n_ROLE`, an old setting, is said to be removed: delete that line.
 - The notice now says that server-kit is in beta. The comment in `.env` changes with it, the next time server-kit writes there.
 - `health` ends with the command that excuses a problem, and `backups` and `sitemap` offer "Excuse the error" as a choice.
 - `composer server excuse` asks until when, and says less. No end date is now `--until=forever`; `never` still works.

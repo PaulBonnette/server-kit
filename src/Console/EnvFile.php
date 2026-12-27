@@ -102,6 +102,10 @@ final class EnvFile
             return null;
         }
 
+        if ($n !== '' && $n !== 'ALL' && isset(ServerList::REMOVED[$name])) {
+            return ' '.str_replace('{n}', $n, ServerList::REMOVED[$name]);
+        }
+
         $server = array_values(array_diff(ServerList::KEYS, ServerList::OLD));
         $names = array_map(fn ($k) => "SERVER_KIT_{$k}", ServerList::SHARED);
         $one = $n === '' || $n === 'ALL' ? '1' : $n;
