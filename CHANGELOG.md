@@ -5,7 +5,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 ## Not released yet
 
 - **`scheduler` and `queue`** no longer count a script that only mentions them as a running one.
-- **`health` says under each problem how to excuse it,** with the whole command. Its last line is shorter, and a command only has a comment when it tells you something you need for that problem.
+- **`health` says under each problem how to excuse it,** with the whole command: under every `Fix`, also to change an excuse or renew one that ended. Its last line is shorter, and a command only has a comment when it tells you something you need for that problem.
 - **Long questions are easier to read:** over 60 characters, the answer goes on a line of its own.
 - **`-n` works:** `composer server COMMAND -n` no longer stops to ask something. It doesn't mean yes: a command that needs one says which option to add.
 - **New check and command: `security-txt`.** `composer server security-txt --server=NAME --contact=/contact` gives a site a `security.txt`, which says where people can report a security problem. The contact is `SERVER_KIT_n_SECURITY_CONTACT` in `.env`, and every deploy renews the file. `health` warns when there is none, fails when the page it names doesn't work, and always shows where reports go.

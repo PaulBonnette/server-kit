@@ -51,8 +51,7 @@ class Fail2ban extends Check
                 ->withHint("composer server setup --server={$server->name}");
         }
         if ($output->needsSudo()) {
-            return Result::skip('running, but no admin login yet to see its jails')
-                ->withHint("Run: composer server setup --server={$server->name}");
+            return Result::skip('running, but no admin login yet to see its jails');
         }
 
         $jails = array_values(array_filter(array_map('trim', explode(',', $p['jails'] ?? ''))));

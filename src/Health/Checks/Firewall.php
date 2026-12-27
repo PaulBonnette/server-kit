@@ -42,8 +42,7 @@ class Firewall extends Check
                 ->withHint("Run: composer server setup --server={$server->name}");
         }
         if ($output->needsSudo()) {
-            return Result::skip('no admin login yet')
-                ->withHint("Run: composer server setup --server={$server->name}");
+            return Result::skip('no admin login yet');
         }
 
         $status = UfwStatus::parse($output->text);

@@ -151,20 +151,18 @@ class HealthCommand extends Command
     }
 
     /**
-     * The other way out, under every problem: "→ Excuse  composer server excuse …". Null for what can't be excused (a
-     * problem health has itself, a warning at the lowest it can go), what has an excuse already, and advice that
-     * names the command itself.
+     * The other way out, under every Fix: "→ Excuse  composer server excuse …", also to change an excuse or renew one
+     * that ended. Null for a problem health has itself (it can't be excused), and for a check of the project's own
+     * whose advice names the command already.
      */
     private static function orExcuse(Server $server, string $check, Result $result): ?string
     {
-        $lowest = $result->status === Status::Warn && in_array($check, Excuse::ONLY_WARNING, true);
-        if (! in_array($result->status, [Status::Fail, Status::Warn], true) || $result->was !== null || $lowest
-            || in_array($check, HealthRunner::OWN_ROWS, true) || ($result->excuse->ended ?? false)
-            || str_contains((string) $result->hint, 'composer server excuse')) {
+        if (in_array($check, HealthRunner::OWN_ROWS, true) || str_contains((string) $result->hint, 'composer server excuse')) {
             return null;
         }
+        $for = ($result->excuse->all ?? false) ? 'all' : $server->name;
 
-        return HintLine::show("composer server excuse --server={$server->name} --check={$check}", '');
+        return HintLine::show("composer server excuse --server={$for} --check={$check}", '');
     }
 
     /**
@@ -322,14 +320,14 @@ class HealthCommand extends Command
                     }
                 }
                 $this->excuseLine($report->server, $check, $result, (bool) $this->option('details'));
-                // An excused one needs no repair: how to do it is in --details.
-                if ($result->hint !== null && $result->status !== Status::Ok && ($result->was === null || $result->status !== Status::Excused || $this->option('details'))) {
-                    foreach (array_filter(array_map('trim', explode("\n", $result->hint))) as $hint) {
-                        [$label, $text, $comment] = HintLine::parse($hint);
-                        $this->line(str_repeat(' ', 14).'<fg=cyan>'."→ {$label}".str_repeat(' ', max(1, 14 - mb_strlen($label))).'</>'.HintLine::show($text, $comment));
-                    }
+                // An excused one needs no repair (how to do it is in --details), and a skipped one is no problem.
+                $fix = $result->hint !== null && ! in_array($result->status, [Status::Ok, Status::Skip], true)
+                    && ($result->was === null || $result->status !== Status::Excused || $this->option('details'));
+                foreach ($fix ? array_filter(array_map('trim', explode("\n", (string) $result->hint))) : [] as $hint) {
+                    [$label, $text, $comment] = HintLine::parse($hint);
+                    $this->arrow('cyan', $label, HintLine::show($text, $comment));
                 }
-                if (($or = self::orExcuse($report->server, $check, $result)) !== null) {
+                if (($fix || in_array($result->status, [Status::Fail, Status::Warn], true)) && ($or = self::orExcuse($report->server, $check, $result)) !== null) {
                     $this->arrow('cyan', 'Excuse', $or);
                 }
             }

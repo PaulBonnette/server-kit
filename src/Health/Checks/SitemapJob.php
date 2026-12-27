@@ -11,7 +11,7 @@ use PaulBonnette\ServerKit\Setup\Provision;
 /**
  * Something keeps the sitemap up to date: spatie/laravel-sitemap is installed, a job in Laravel's schedule makes the
  * sitemap every night (composer server sitemap adds both), and the file is under a week old, so that job really runs.
- * What is in the sitemap is the check `sitemap`. A site that makes its own says so: composer server excuse.
+ * What is in the sitemap is the check `sitemap`. A site that makes its own says so with an excuse.
  */
 class SitemapJob extends Check
 {
@@ -64,7 +64,7 @@ class SitemapJob extends Check
         $command = "composer server sitemap {$server->name}";
         if ($p['sitemap_package'] !== 'yes') {
             return Result::warn("spatie/laravel-sitemap isn't installed, so nothing keeps the sitemap up to date")
-                ->withHint("Run: {$command}\nThis site makes its own sitemap? Then say so: composer server excuse --server={$server->name} --check=sitemap-job --until=forever --reason=\"the site makes its own sitemap\"");
+                ->withHint("Run: {$command}");
         }
         if (($p['sitemap_job'] ?? '') === 'no') {
             return Result::fail('no job makes the sitemap: it is not in the schedule (php artisan schedule:list)')

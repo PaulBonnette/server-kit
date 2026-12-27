@@ -90,7 +90,7 @@ class ExcuseTest extends TestCase
             $this->assertStringNotContainsString('composer server mend', $said, 'an excused check asks for no repair');
             $this->assertStringContainsString('· 2 excused', $said);
             $this->assertMatchesRegularExpression('/! leaked-secrets/u', $said);
-            $this->assertStringNotContainsString('Renew', $said);
+            $this->assertStringNotContainsString('--check=fails', $said, 'nothing left to excuse');
         }
         $details = $this->run_('server:health', ['--details' => true])[1];
         $this->assertStringContainsString('composer server mend', $details);
@@ -110,6 +110,7 @@ class ExcuseTest extends TestCase
         $this->assertMatchesRegularExpression('/! fails\s+it broke/u', $said);
         $this->assertStringContainsString('composer server mend', $said);
         $this->assertStringContainsString('until 2099-03-01', $said);
+        $this->assertMatchesRegularExpression('/→ Excused .*\n.*→ Fix .*\n.*→ Excuse  .*--check=fails\n/u', $said, 'to change it');
 
         // A new one replaces every line of the old one.
         $this->excuse(['--check' => 'fails', '--reason' => 'other', '--until' => 'forever']);
@@ -212,7 +213,7 @@ class ExcuseTest extends TestCase
         [$code, $said] = $this->run_('server:health', ['--check' => ['fails']]);
         $this->assertSame(1, $code);
         $this->assertStringContainsString('→ Excused       until 2020-01-31, so not any more: new site in March', $said);
-        $this->assertStringContainsString('→ Renew         composer server excuse --server=web --check=fails --as=warning --reason="why"', $said);
+        $this->assertStringContainsString('→ Excuse        composer server excuse --server=web --check=fails', $said);
 
         foreach (['2020-01-01', '2027-02-30', 'soon'] as $until) {
             $this->assertSame(1, $this->excuse(['--check' => 'fails', '--reason' => 'x y', '--until' => $until])[0], $until);
@@ -287,7 +288,7 @@ class ExcuseTest extends TestCase
         $this->assertSame($before, file_get_contents("{$this->dir}/.env"), 'as it was');
 
         $this->load("SERVER_KIT_ALL_EXCUSE_FAILS=\"old\"\nSERVER_KIT_ALL_EXCUSE_FAILS_UNTIL=2020-01-31\n");
-        $this->assertStringContainsString('→ Renew         composer server excuse --server=all --check=fails --reason="why"', $this->run_('server:health', ['--check' => ['fails']])[1]);
+        $this->assertStringContainsString('→ Excuse        composer server excuse --server=all --check=fails', $this->run_('server:health', ['--check' => ['fails']])[1]);
         $this->load("SERVER_KIT_ALL_EXCUSE_FAILS_AS=warning\n");
         $this->assertStringContainsString('ignored: the reason is missing  (SERVER_KIT_ALL_EXCUSE_FAILS in .env)', $this->run_('server:health', ['--check' => ['fails']])[1]);
     }

@@ -44,8 +44,7 @@ class LoginAlerts extends Check
     public function evaluate(Server $server, ?Output $output): Result
     {
         if ($output->needsSudo()) {
-            return Result::skip('no admin login yet')
-                ->withHint("Run: composer server setup --server={$server->name}");
+            return Result::skip('no admin login yet');
         }
 
         $fix = "composer server alerts --server={$server->name}";

@@ -141,22 +141,33 @@ class HealthSummaryTest extends TestCase
         $this->assertSame(['app'], $groups(['os' => $ok, 'env' => Result::warn('x')], ['os' => 'system', 'env' => 'app'], ['--warn' => true]));
     }
 
-    /** Every problem has its own command, with nothing to fill in. */
-    public function test_each_problem_says_how_to_excuse_it(): void
+    /** Under every Fix, last, with nothing to fill in. */
+    public function test_every_fix_has_an_excuse_below_it(): void
     {
-        $or = function (string $check, Result $result): ?string {
-            $said = (new \ReflectionMethod(HealthCommand::class, 'orExcuse'))->invoke(null, $this->server(), $check, $result);
+        $show = function (string $check, Result $result): array {
+            $command = new HealthCommand;
+            $command->setLaravel($this->app);
+            $command->setOutput(new OutputStyle(new ArrayInput([]), $out = new BufferedOutput));
+            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('warn'), new InputOption('details'), new InputOption('list')])));
+            (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => new ServerReport($this->server(), true, null, [$check => $result])], 0.1);
+            preg_match_all('/^ {14}→ (.+?) *$/mu', $out->fetch(), $m);
 
-            return $said === null ? null : strip_tags($said);
+            return array_map(fn ($line) => (string) preg_replace('/  +/', ' ', $line), $m[1]);
         };
-        $this->assertSame('composer server excuse --server=web --check=a', $or('a', Result::warn('x')));
-        $this->assertNotNull($or('leaked-secrets', Result::fail('x')));
+        $fix = 'Fix composer server mend';
+        $excuse = 'Excuse composer server excuse --server=web --check=';
+        $hint = 'Run: composer server mend';
+        foreach (['a', 'leaked-secrets', 'dns', 'sitemap-job'] as $check) {
+            $this->assertSame([$fix, $excuse.$check], $show($check, Result::warn('x')->withHint($hint)));
+            $this->assertSame([$fix, $excuse.$check], $show($check, Result::fail('x')->withHint($hint)));
+        }
+        $this->assertSame([$excuse.'a'], $show('a', Result::fail('x')), 'a check of their own without advice');
 
-        $this->assertNull($or('a', Result::ok('x')));
-        $this->assertNull($or('a', Result::skip('x')));
-        $this->assertNull($or('leaked-secrets', Result::warn('x')), 'at the lowest it can go');
-        $this->assertNull($or('names', Result::fail('x')), 'a problem health has itself');
-        $this->assertNull($or('sitemap-job', Result::fail('x')->withHint('Its own? composer server excuse --server=web --check=sitemap-job')), 'said already');
+        $this->assertSame([], $show('a', Result::ok('x')->withHint($hint)));
+        $this->assertSame([], $show('a', Result::skip('x')->withHint($hint)), 'skipped is no problem: no Fix either');
+        $this->assertSame([$fix], $show('names', Result::fail('x')->withHint($hint)), 'only the code can put that right');
+        $own = 'composer server excuse --server=web --check=a';
+        $this->assertSame(["Excuse {$own} (it is meant to be so)"], $show('a', Result::fail('x')->withHint("It is meant to be so: {$own}")), 'said once');
     }
 
     public function test_a_healthy_report_and_warn(): void

@@ -70,7 +70,7 @@ class Dns extends Check
             // 'dns_check' => false: deploy serves the domain wherever it points (a load balancer in front).
             default => Result::fail($text)->withHint($server->setting('app.dns_check', true)
                 ? "Then: composer server deploy --server={$server->name}  (puts {$name} back in Caddy)"
-                : "If something in front of the server is meant to have that address: composer server excuse --server={$server->name} --check=dns --until=never --reason=\"why\""),
+                : 'Point the domain at this server, unless something in front of it is meant to have that address'),
         };
     }
 }

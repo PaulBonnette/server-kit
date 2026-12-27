@@ -40,7 +40,6 @@ trait ShowsExcuses
             }
         } elseif ($excuse->ended) {
             $this->arrow('yellow', 'Excused', "until {$excuse->until}, so not any more: {$reason}");
-            $this->arrow('yellow', 'Renew', $command.($excuse->as === Status::Warn ? ' --as=warning' : '').' --reason="why"');
         } elseif ($excuse->problem !== null) {
             $this->arrow('yellow', 'Excused', 'ignored: '.OutputFormatter::escape($excuse->problem)."  <fg=gray>({$excuse->key} in .env)</>");
         } elseif ($result->status === Status::Excused) {
