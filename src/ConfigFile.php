@@ -44,6 +44,7 @@ final class ConfigFile
         'app.http_path' => ['http', "'/up'"],
         'app.certificate_min_days' => ['certificate', '14'],
         'restore_test_days' => ['restore-test', '30'],
+        'contact_test_days' => ['contact-test', '30'],
     ];
 
     private const ALWAYS = 'it is always checked: when it may fail on a server, say why with composer server excuse --check=';

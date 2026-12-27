@@ -676,7 +676,24 @@ SERVER_KIT_1_SECURITY_CONTACT=/contact
 | no file; it ends within 30 days; `.env` names another contact than the file | warning |
 | the contact page is gone, broken or needs a login; the file has ended, or has no contact or no end date | failure |
 
-An email address is `(not tested)`: only sending mail would show that it works. Neither is whether your form's messages reach you: send yourself one now and then. A site without a domain or https, or behind a password, isn't checked.
+An email address is `(not tested)`: only sending mail would show that it works. A site without a domain or https, or behind a password, isn't checked.
+
+### Does a message arrive?
+
+A form that opens can still lose every message, when the mail behind it is broken. Only you can find out, so server-kit asks:
+
+```bash
+composer server security-txt --server=website --test
+```
+
+It names the contact in your live `security.txt`. Send a message there, and answer when you have looked: `y` or `n` is saved with today's date, Enter saves nothing. The answer is kept on the server, so every computer sees the same one. It can't be answered with `-n` or `--yes`.
+
+| `health` (`contact-test`) | Result |
+|---|---|
+| never tested, last tested more than 30 days ago, or the contact changed since | warning |
+| the last message did not arrive | failure |
+
+Another number of days, for all servers, in `.env`: `SERVER_KIT_CONTACT_TEST_DAYS=60`.
 
 ## Safety
 

@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
+use PaulBonnette\ServerKit\ContactTest;
 use PaulBonnette\ServerKit\Health\Checks\SecurityTxtFile;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\SecurityTxt;
@@ -26,10 +27,13 @@ class SecurityTxtCommand extends Command
     /** After the line break: a note under the question. */
     public const QUESTION = "security-txt needs to know where visitors can report a security issue\n(your answer goes on the live server right away)";
 
+    public const ARRIVED = 'Did it arrive? (y/n, Enter: not yet)';
+
     protected $signature = 'server:security-txt
         {server-name? : Shortcut for --server}
         {--server= : Server name}
         {--contact= : Where people report a security problem: a page of the site (/contact), a full address, or an email address}
+        {--test : Test the contact: send it a message yourself, and say whether it arrived}
         {--yes : Don\'t ask: use the contact in .env}';
 
     protected $description = 'Make the site\'s security.txt: where people can report a security problem';
@@ -51,6 +55,9 @@ class SecurityTxtCommand extends Command
             });
 
             return self::FAILURE;
+        }
+        if ($this->option('test')) {
+            return $this->test($server, $ssh);
         }
         if ($this->hasItsOwn($server)) {
             return $this->ownFile($server);
@@ -108,6 +115,67 @@ class SecurityTxtCommand extends Command
             default => 'changed',
         }.': '.SecurityTxt::url($server));
         $this->line(str_repeat(' ', 20)."{$result->message}  <fg=gray>(every deploy renews it)</>");
+
+        return self::SUCCESS;
+    }
+
+    /** Only a person can send the message (a form may ask for proof of that) and see it arrive. */
+    private function test(Server $server, Ssh $ssh): int
+    {
+        $command = "composer server security-txt --server={$server->name}";
+        if ($this->option('contact') !== null) {
+            $this->components->error("Nothing was done: --contact changes the contact and --test tests the one there is. First: {$command} --contact=".$this->option('contact')."  Then: {$command} --test");
+
+            return self::FAILURE;
+        }
+        if (! $this->asks()) {
+            $this->components->error("Nothing was saved: only you can see whether the message arrived, so this has to ask. Run it yourself: {$command} --test");
+
+            return self::FAILURE;
+        }
+        $out = $this->remote($ssh, $server, ContactTest::PRELUDE.ContactTest::read($server));
+        if ($out === null) {
+            return self::FAILURE;
+        }
+        $contact = (string) (self::pairs($out)['contact'] ?? '');
+        if ($contact === '' || SecurityTxt::problem($contact) !== null) {
+            $this->components->error($contact === '' ? "There is no contact to test yet: the site has no security.txt. Make it: {$command}"
+                : "The contact in security.txt can't be tested: ".SecurityTxt::problem($contact).". Change it: {$command}");
+
+            return self::FAILURE;
+        }
+
+        $this->newLine();
+        $this->line('  Send a test message: '.SecurityTxt::shown($contact));
+        $arrived = null;
+        for ($try = 0; $try < 3 && $arrived === null; $try++) {
+            $answer = strtolower(trim((string) $this->ask(self::ARRIVED)));
+            if ($answer === '') {
+                $this->line("  Nothing was saved. When it has arrived: {$command} --test");
+
+                return self::SUCCESS;
+            }
+            $arrived = ['y' => true, 'yes' => true, 'n' => false, 'no' => false][$answer] ?? null;
+            if ($arrived === null) {
+                $this->line('  <fg=red>✗</> Type y or n, or press Enter to answer later.');
+            }
+        }
+        if ($arrived === null) {
+            $this->line("  Nothing was saved. Try again: {$command} --test");
+
+            return self::FAILURE;
+        }
+        if ($this->remote($ssh, $server, ContactTest::save($server, $contact, $arrived)) === null) {
+            return self::FAILURE;
+        }
+        if (! $arrived) {
+            $this->line('  <fg=red>✗</> Saved: it did not arrive. Look in your spam folder, then at the mail settings (MAIL_) in the .env on the server.');
+            $this->line("  Test it again: {$command} --test");
+
+            return self::FAILURE;
+        }
+        $days = ContactTest::days($server);
+        $this->line('  <fg=green>✓</> Saved: it arrived. health asks for the next test '.($days === 1 ? 'after a day.' : "after {$days} days."));
 
         return self::SUCCESS;
     }

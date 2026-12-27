@@ -9,7 +9,7 @@ namespace PaulBonnette\ServerKit\Servers;
 final class ServerList
 {
     /** Settings that aren't one server's: SERVER_KIT_SSH_FROM. */
-    public const SHARED = ['SSH_FROM', 'SSH', 'NTFY_TOPIC', 'NTFY_URL', 'PROJECTS', 'RESTORE_TEST_DAYS', 'TESTING'];
+    public const SHARED = ['SSH_FROM', 'SSH', 'NTFY_TOPIC', 'NTFY_URL', 'PROJECTS', 'RESTORE_TEST_DAYS', 'CONTACT_TEST_DAYS', 'TESTING'];
 
     /** Still read, to say what replaced them. */
     public const OLD = ['NAME', 'PATH', 'REPO'];

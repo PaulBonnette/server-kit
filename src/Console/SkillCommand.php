@@ -47,6 +47,7 @@ class SkillCommand extends Command
         'excuse --server=NAME|all --check=CHECK --reason="…" [--as=warning] [--until=DATE|forever]' => 'excuses a check that may fail on a server, for a month unless --until says otherwise, in .env (the user must give the reason: never make one up; --check=CHECK --remove takes it out)',
         'sitemap NAME' => 'adds spatie/laravel-sitemap and its nightly job to the project (asks first), or makes the sitemap on the server now',
         'security-txt --server=NAME [--contact=/PAGE]' => 'makes the file that says where people report a security problem (ask the user which page or address: an email address becomes public)',
+        'security-txt --server=NAME --test' => 'asks whether a test message to that contact arrived (ask the user to do this one: only they can send it and see it arrive)',
         'rename --old=NAME --new=NAME' => 'gives a server another name, on the server and in .env (asks first; the database and files stay)',
         'add' => 'adds a server to .env (asks for its address and type; ask the user for those)',
         'env NAME' => "the app's .env on the server (opens an editor: ask the user to do this one)",
@@ -247,6 +248,7 @@ class SkillCommand extends Command
         - **A server that can't be reached** has one line, `✗ connect`, and under it lines with a `?`: what may be the case, each with a command or advice. They are questions for the user, not steps to run one after another: ask which one it is.
         - **"The server's SSH host key changed"**: stop, and ask the user whether they rebuilt that server. Only if they say so is `edit NAME --forget-key` right (it belongs to the admin level). If they didn't, another machine may be answering at that address: don't connect, and don't remove the key from `known_hosts` some other way.
         - **`security-txt`** shows where people's reports of a security problem go. Which page or address that is, is for the user to say: never fill in one yourself, and never an email address you found somewhere.
+        - **`contact-test`** says when the user last tested that contact. Never answer `--test` for them or send the message yourself: give them the command.
         - **"… has names that need fixing"**: a setting in a `.env` is misspelled, there twice or was removed. No server is checked until it is put right, also when it is in the `.env` of another project that `SERVER_KIT_PROJECTS` lists. Tell the user the file, the name and the line; they edit it.
         - **Testing**: deploy asks 0 skip / 1 PHPStan and Pint / 2 plus the tests. Never pick 0 for the user; `--skip-tests` is 1.
         - **Branches**: a server deploys one branch (`SERVER_KIT_n_BRANCH`, default main) and only from the same branch here. On another one deploy offers stop, switch, or make this branch the server's (`composer server branch BRANCH --server=NAME`). Ask the user before changing a server's branch.

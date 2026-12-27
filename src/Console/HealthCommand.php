@@ -52,9 +52,12 @@ class HealthCommand extends Command
         if (! $this->option('json') && ($notice = ConfigFile::notice(is_file($path) ? (array) require $path : null)) !== null) {
             $this->line("<fg=yellow>{$notice}</>");
         }
-        $days = config('server-kit.restore_test_days');
-        if (! $this->option('json') && $days !== null && (int) $days < 1) {
-            $this->line("<fg=yellow>SERVER_KIT_RESTORE_TEST_DAYS in .env must be 1 or more, so 30 is used. When a server's backups need no restore test, say why: composer server excuse --check=restore-test</>");
+        foreach (['contact' => "messages to a site's contact need no test", 'restore' => "a server's backups need no restore test"] as $test => $unneeded) {
+            $days = config("server-kit.{$test}_test_days");
+            if ($this->option('json') || $days === null || (int) $days >= 1) {
+                continue;
+            }
+            $this->line('<fg=yellow>SERVER_KIT_'.strtoupper($test)."_TEST_DAYS in .env must be 1 or more, so 30 is used. When {$unneeded}, say why: composer server excuse --check={$test}-test</>");
         }
 
         $servers = $repository->select($this->targets('servers'), $this->listOption('tag'));

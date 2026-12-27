@@ -4,6 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- **New check `contact-test`:** when did a test message to the contact in your `security.txt` last arrive? `composer server security-txt --server=NAME --test` asks you and saves the answer. `health` warns when that is over 30 days ago (`SERVER_KIT_CONTACT_TEST_DAYS`) or never, so every site with a `security.txt` starts with a warning, and fails when the message didn't arrive.
 - **`Fix` lines work where you read them:** for another project's server (`SERVER_KIT_PROJECTS`), a command that must run in that project starts with `cd ~/shop &&`.
 - **Hardening:** setup's base makes five groups of small settings from the CIS list for Ubuntu (SSH, network, crash dumps, unused kernel modules, cron files), and the new check `hardening` warns when one is missing. Existing servers get them with `composer server setup --server=NAME --only=base --no-upgrade`.
 - **`composer server COMMAND --help`** shows that command's own help (`-h`, `-?` and `composer server help COMMAND` do too). It used to show Composer's page about `composer server`.

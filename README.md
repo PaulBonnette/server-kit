@@ -305,7 +305,7 @@ The numbers come from your site's own log on your server. Nothing is added to yo
 | Set up | `setup` | turns a new server or Pi into a locked-down one that's ready for your project |
 | Deploy | `deploy`, `branch` | puts your project on a server from git or a folder; builds the front end on your computer |
 | Sitemap | `sitemap` | adds a sitemap for search engines that is made every night, and makes it now |
-| security.txt | `security-txt` | tells people where to report a security problem; your contact form is checked, and every deploy renews the file |
+| security.txt | `security-txt` | tells people where to report a security problem; your contact form is checked, `--test` asks whether a message arrives, and every deploy renews the file |
 | Link checker | `links` | visits every page of your site and reports what's broken |
 | Attack attempts | `probes`, `stats --trend` | who tries `/.env`, `/.git` and the like on your site, and new addresses for you to judge; `health` fails if one is ever served |
 | What's on it | `list`, `info` | your servers, and each one's site, code version, services and firewall |

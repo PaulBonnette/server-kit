@@ -732,6 +732,17 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Test of the contact in security.txt
+    |--------------------------------------------------------------------------
+    | A contact form that opens can still lose every message. Send yourself one:
+    | composer server security-txt --test asks whether it arrived. health warns when
+    | that is older than this many days (at least 1), and fails when it didn't arrive.
+    | Set it for your own computer in .env: SERVER_KIT_CONTACT_TEST_DAYS=30
+    */
+    'contact_test_days' => (int) env('SERVER_KIT_CONTACT_TEST_DAYS', 30),
+
+    /*
+    |--------------------------------------------------------------------------
     | Backup vaults (type sftp-backup)
     |--------------------------------------------------------------------------
     | A vault takes backups from the servers whose SERVER_KIT_n_BACKUP_TO names it,
@@ -839,6 +850,7 @@ return [
             Checks\Sitemap::class,
             Checks\BrokenLinks::class,
             Checks\SecurityTxtFile::class,
+            Checks\ContactTested::class,
             Checks\LeakedSecrets::class,
         ],
         'python' => [
