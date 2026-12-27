@@ -20,6 +20,19 @@ class ServerCommand extends BaseCommand
             ->ignoreValidationErrors();
     }
 
+    /**
+     * Composer keeps --help for itself and prints a page about this command: about `composer server`, and nothing about
+     * the one that was asked for. It calls this (with false) right before it prints, so the command's own help comes instead.
+     */
+    #[\Override]
+    public function mergeApplicationDefinition(bool $mergeArgs = true): void
+    {
+        if (! $mergeArgs && file_exists('artisan')) {
+            exit(self::forward(self::artisanCommand($_SERVER['argv'] ?? [])));
+        }
+        parent::mergeApplicationDefinition($mergeArgs);
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $command = self::artisanCommand($_SERVER['argv'] ?? []);
@@ -36,6 +49,12 @@ class ServerCommand extends BaseCommand
             return 1;
         }
 
+        return self::forward($command);
+    }
+
+    /** @param  list<string>  $command */
+    private static function forward(array $command): int
+    {
         $process = proc_open($command, [STDIN, STDOUT, STDERR], $pipes);
 
         return is_resource($process) ? proc_close($process) : 1;
@@ -58,6 +77,15 @@ class ServerCommand extends BaseCommand
         // -n, before or after "server": the command must not ask either.
         $quiet = array_intersect(['-n', '--no-interaction'], [...array_slice($argv, 0, (int) $index), ...array_slice($rest, 0, $own)]) !== [];
         $rest = array_values(array_filter($rest, fn ($a, $i) => $i > $own || ! in_array($a, ['--no-plugins', '--no-scripts', '-n', '--no-interaction'], true), ARRAY_FILTER_USE_BOTH));
+
+        // "excuse --help", "excuse -h", "excuse -?", "--help excuse" and "help excuse": all the same page.
+        $before = array_slice($argv, 0, (int) $index);
+        $own = array_search('--', $rest, true);
+        $asked = [...$before, ...array_slice($rest, 0, $own === false ? null : $own)];
+        $names = array_values(array_filter($rest, fn ($a) => ! str_starts_with($a, '-') && $a !== 'help'));
+        if ($names !== [] && $names[0] !== 'commands' && (($rest[0] ?? '') === 'help' || array_intersect(['--help', '-h', '-?'], $asked) !== [])) {
+            return [$php, 'artisan', "server:{$names[0]}", '--help'];
+        }
 
         $sub = $rest[0] ?? null;
         if ($sub === null || str_starts_with($sub, '-') || in_array($sub, ['help', 'commands'], true)) {

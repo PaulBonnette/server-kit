@@ -376,6 +376,8 @@ A project that lacks PHPStan or Pint gets them added on your computer, never on 
 
 ## Every day
 
+What a command can do: `composer server COMMAND -h`. All commands: `composer server`.
+
 ```bash
 composer server health --list
 ```

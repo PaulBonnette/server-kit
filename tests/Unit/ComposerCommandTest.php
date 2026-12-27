@@ -70,6 +70,18 @@ class ComposerCommandTest extends TestCase
         rmdir($dir);
     }
 
+    public function test_help_is_the_help_of_the_command_you_name(): void
+    {
+        foreach (['server excuse --help', 'server excuse -h', 'server excuse -?', 'server -? excuse', 'server --help excuse', 'server help excuse', '--help server excuse', 'server excuse --server=web --check=dns -h', 'server -n excuse --help'] as $typed) {
+            $this->assertSame(['php', 'artisan', 'server:excuse', '--help'], ServerCommand::artisanCommand(['composer', ...explode(' ', $typed)], 'php'), $typed);
+        }
+        foreach (['server --help', 'server -h', 'server -?', 'server help', 'help server'] as $typed) {
+            $this->assertSame(['php', 'artisan', 'server:version', '--commands'], ServerCommand::artisanCommand(['composer', ...explode(' ', $typed)], 'php'), $typed);
+        }
+        $this->assertSame(['php', 'artisan', 'server:run', 'web', '--', 'df', '-h'],
+            ServerCommand::artisanCommand(['composer', 'server', 'run', 'web', '--', 'df', '-h'], 'php'), 'after -- it is for the server');
+    }
+
     public function test_no_sub_command_lists_commands(): void
     {
         $this->assertSame(['php', 'artisan', 'server:version', '--commands'], ServerCommand::artisanCommand(['composer', 'server'], 'php'));
