@@ -91,6 +91,11 @@ class StatsCommand extends Command
             return self::FAILURE;
         }
         if (($p['goaccess'] ?? '') !== 'yes') {
+            if (! $this->input->isInteractive()) {   // -n is not a yes
+                $this->components->error("GoAccess (the report maker) isn't on {$server->name}, and nobody to ask. Install it: composer server stats --server={$server->name}  (without -n)");
+
+                return self::FAILURE;
+            }
             if (! $this->confirm("GoAccess (the report maker) isn't on {$server->name}: setup installs it, but this server was set up before that. Install it now from Ubuntu's packages?", true)) {
                 return self::FAILURE;
             }

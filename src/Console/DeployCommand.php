@@ -1041,6 +1041,11 @@ class DeployCommand extends Command
 
         $this->line("  <fg=red>✗</> {$server->name} can't read {$repo->name()}: the repository is private.");
         $this->explainDeployKey($server, $repo);
+        if (! $this->option('yes') && ! $this->input->isInteractive()) {   // -n is not a yes
+            $this->line("  Nobody to ask, so no key was made. To give {$server->name} read-only access: composer server deploy {$server->name} --yes");
+
+            return null;
+        }
         if (! $this->option('yes') && ! $this->yesNo("Give {$server->name} read-only access to it?")) {
             return null;
         }

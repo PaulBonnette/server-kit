@@ -55,6 +55,8 @@ class ServerCommand extends BaseCommand
         // Drop composer's own flags that may follow the command name. After -- it is a command for the server: journalctl -n 30.
         $own = array_search('--', $rest, true);
         $own = $own === false ? count($rest) : $own;
+        // -n, before or after "server": the command must not ask either.
+        $quiet = array_intersect(['-n', '--no-interaction'], [...array_slice($argv, 0, (int) $index), ...array_slice($rest, 0, $own)]) !== [];
         $rest = array_values(array_filter($rest, fn ($a, $i) => $i > $own || ! in_array($a, ['--no-plugins', '--no-scripts', '-n', '--no-interaction'], true), ARRAY_FILTER_USE_BOTH));
 
         $sub = $rest[0] ?? null;
@@ -62,6 +64,6 @@ class ServerCommand extends BaseCommand
             return [$php, 'artisan', 'server:version', '--commands'];
         }
 
-        return [$php, 'artisan', "server:{$sub}", ...array_slice($rest, 1)];
+        return [$php, 'artisan', "server:{$sub}", ...($quiet ? ['--no-interaction'] : []), ...array_slice($rest, 1)];
     }
 }
