@@ -8,7 +8,7 @@ use PaulBonnette\ServerKit\Servers\ServerList;
 /** The beta notice, shown once per command, and servers in .env without a type. */
 final class Warning
 {
-    public const NOTICE = 'server-kit is in beta. Not recommended for production servers yet.';
+    public const NOTICE = 'server-kit is in beta. Not yet recommended for production.';
 
     public static function show(Command $command): void
     {

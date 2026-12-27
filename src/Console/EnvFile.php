@@ -17,8 +17,11 @@ final class EnvFile
 {
     public const NOTICE = '# '.Warning::NOTICE;
 
-    /** What it said up to 0.1.1: replaced by the notice above. */
-    private const OLD_NOTICE = '# server-kit is a work in progress: not recommended for servers you care about yet.';
+    /** What it said before (the first up to 0.1.1): replaced by the notice above. */
+    private const OLD_NOTICES = [
+        '# server-kit is a work in progress: not recommended for servers you care about yet.',
+        '# server-kit is in beta. Not recommended for production servers yet.',
+    ];
 
     /** Where a server's code comes from: said once, above the first server. */
     public const SOURCE_COMMENT = "# Where a server's code comes from: SERVER_KIT_n_SOURCE. Leave it out to use this project's own git remote 'origin'.\n"
@@ -195,7 +198,7 @@ final class EnvFile
      */
     public static function withHeader(string $content): string
     {
-        $content = str_replace(self::OLD_NOTICE, self::NOTICE, $content);
+        $content = str_replace(self::OLD_NOTICES, self::NOTICE, $content);
         $hasNotice = str_contains($content, self::NOTICE);
         $hasSshFrom = preg_match('/^SERVER_KIT_SSH_FROM=/m', $content) === 1;
         if ($hasNotice && $hasSshFrom) {

@@ -5,7 +5,7 @@ use PaulBonnette\ServerKit\Servers\ServerList;
 
 /*
 |--------------------------------------------------------------------------
-| server-kit (beta: not recommended for production servers yet)
+| server-kit (beta: not yet recommended for production)
 |--------------------------------------------------------------------------
 |
 | server-kit, because AI: bots try every server for every mistake, so check
