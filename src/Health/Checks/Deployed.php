@@ -82,11 +82,11 @@ class Deployed extends Check
             return Result::skip("couldn't ask origin for {$server->branch}");
         }
         if ($here === $origin) {
-            return Result::ok('up to date: '.substr($here, 0, 7).", the same as {$server->branch} on origin");
+            return Result::ok(substr($here, 0, 7).", latest on {$server->branch}");
         }
 
         if (self::onlyDevPackages($here, $origin)) {
-            return Result::ok('up to date: '.substr($here, 0, 7).", {$server->branch} on origin only changed development packages since (".substr($origin, 0, 7).')');
+            return Result::ok(substr($here, 0, 7).', only dev packages changed since');
         }
 
         $count = new Process(['git', 'rev-list', '--count', "{$here}..{$origin}"], Project::path());
@@ -94,9 +94,9 @@ class Deployed extends Check
         $n = trim($count->getOutput());
         $behind = $count->isSuccessful() && ctype_digit($n) && $n !== '0'
             ? ($n === '1' ? '1 commit' : "{$n} commits").' behind'
-            : 'not the latest';
+            : 'not the latest on';
 
-        return Result::warn('out of date: '.substr($here, 0, 7)." is {$behind} {$server->branch} on origin (".substr($origin, 0, 7).')')
+        return Result::warn(substr($here, 0, 7).", {$behind} {$server->branch}")
             ->withHint("Deploy it: composer server deploy {$server->name}");
     }
 

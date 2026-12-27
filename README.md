@@ -262,7 +262,7 @@ workshop    no domain         admin@192.168.1.51  sensors          22 80      pi
   app
             ✗ app-env         APP_DEBUG is on: error pages show secrets
               → Fix           composer server env --server=staging  (in the editor set APP_DEBUG=false; the config cache is rebuilt after a change)
-            ! deployed        out of date: a1b2c3d is 3 commits behind main on origin (e4f5a6b)
+            ! deployed        a1b2c3d, 3 commits behind main
               → Fix           composer server deploy staging  (deploy it)
   ...
 ```

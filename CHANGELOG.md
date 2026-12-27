@@ -4,6 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- The `deployed` check says it shorter: `402eb62, latest on main`.
 - `health` shows a server it can't reach like any other problem: what is wrong on one line, then what may be the case and what to do about it, a line each with a `?`. `--list` says it in a few words.
 - Dates and times are in your computer's time zone, and an excuse ends on your day. They were in the project's, which is UTC in most Laravel projects: in the evening in America, health said it was tomorrow.
 - A mistake in `.env`, here or in a folder `SERVER_KIT_PROJECTS` lists, is told first. When no server could be read because of it, server-kit asked for a first server instead.

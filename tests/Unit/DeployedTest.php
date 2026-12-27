@@ -67,7 +67,7 @@ class DeployedTest extends TestCase
 
         $result = $this->check($deployed);
         $this->assertSame(Status::Ok, $result->status, $result->message);
-        $this->assertStringContainsString('only changed development packages since', $result->message);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{7}, only dev packages changed since$/', $result->message);
 
         $this->lock(['laravel/framework', 'guzzlehttp/guzzle'], ['phpunit/phpunit', 'paulbonnette/server-kit']);
         $this->assertSame(Status::Warn, $this->check($deployed)->status, 'a production package changed');
@@ -95,7 +95,7 @@ class DeployedTest extends TestCase
         $result = $this->check($this->commits[2]);
 
         $this->assertSame(Status::Ok, $result->status, $result->message);
-        $this->assertSame('up to date: '.substr($this->commits[2], 0, 7).', the same as main on origin', $result->message);
+        $this->assertSame(substr($this->commits[2], 0, 7).', latest on main', $result->message);
     }
 
     public function test_behind_warns_with_how_many_and_how_to_fix_it(): void
@@ -103,8 +103,7 @@ class DeployedTest extends TestCase
         $result = $this->check($this->commits[0]);
 
         $this->assertSame(Status::Warn, $result->status);
-        $this->assertStringStartsWith('out of date: ', $result->message);
-        $this->assertStringContainsString('is 2 commits behind main on origin', $result->message);
+        $this->assertSame(substr($this->commits[0], 0, 7).', 2 commits behind main', $result->message);
         $this->assertSame('Deploy it: composer server deploy web', $result->hint);
     }
 
