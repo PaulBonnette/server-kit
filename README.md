@@ -99,6 +99,7 @@ For example:
   access
             ✗ firewall        SSH (22/tcp) is open to everyone
               → Fix           composer server setup --server=staging --no-upgrade  (allow SSH only from your addresses)
+              → Or            composer server excuse --server=staging --check=firewall  (it's all right here: asks why)
 ```
 
 ## Security set up for you, automatically
@@ -259,12 +260,15 @@ workshop    no domain         admin@192.168.1.51  sensors          22 80      pi
   access
             ✗ firewall        SSH (22/tcp) is open to everyone
               → Fix           composer server setup --server=staging --no-upgrade  (allow SSH only from your addresses)
+              → Or            composer server excuse --server=staging --check=firewall  (it's all right here: asks why)
   ...
   app
             ✗ app-env         APP_DEBUG is on: error pages show secrets
               → Fix           composer server env --server=staging  (in the editor set APP_DEBUG=false; the config cache is rebuilt after a change)
+              → Or            composer server excuse --server=staging --check=app-env  (it's all right here: asks why)
             ! deployed        a1b2c3d, 3 commits behind main
               → Fix           composer server deploy staging  (deploy it)
+              → Or            composer server excuse --server=staging --check=deployed  (it's all right here: asks why)
   ...
 ```
 

@@ -8,6 +8,7 @@ use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Excuse;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\HintLine;
+use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\LocalTime;
@@ -129,7 +130,7 @@ class HealthCommand extends Command
     }
 
     /**
-     * The end of the report: how many problems, that the advice above fixes them, and how to see only those.
+     * The end of the report: how many problems, that what to do is above, and how to see only those.
      *
      * @param  array<string, ServerReport>  $reports
      */
@@ -146,32 +147,24 @@ class HealthCommand extends Command
         $tip = $this->option('warn') ? '' : '  <fg=gray>(--warn shows only '.($one ? 'this' : 'these').')</>';
         $said = array_filter([$failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
 
-        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above to fix '.($one ? 'it' : 'them').'</>'.self::orExcuse($reports, $one).$tip;
+        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above</>'.$tip;
     }
 
     /**
-     * ", or: composer server excuse …": the other way out, said once. Not for what can't be excused: a server that
-     * doesn't answer, a problem health has itself, a warning that is one already because of its excuse.
-     *
-     * @param  array<string, ServerReport>  $reports
+     * The other way out, under every problem: "→ Or  composer server excuse …". Null for what can't be excused (a
+     * problem health has itself, a warning at the lowest it can go), what has an excuse already, and advice that
+     * names the command itself.
      */
-    private static function orExcuse(array $reports, bool $one): string
+    private static function orExcuse(Server $server, string $check, Result $result): ?string
     {
-        $checks = [];
-        foreach ($reports as $report) {
-            foreach ($report->problems() as $check => $result) {
-                $lowest = $result->status === Status::Warn && in_array($check, Excuse::ONLY_WARNING, true);
-                if ($result->was === null && ! $lowest && ! in_array($check, HealthRunner::OWN_ROWS, true)) {
-                    $checks[] = [$report->server->name, $check];
-                }
-            }
+        $lowest = $result->status === Status::Warn && in_array($check, Excuse::ONLY_WARNING, true);
+        if (! in_array($result->status, [Status::Fail, Status::Warn], true) || $result->was !== null || $lowest
+            || in_array($check, HealthRunner::OWN_ROWS, true) || ($result->excuse->ended ?? false)
+            || str_contains((string) $result->hint, 'composer server excuse')) {
+            return null;
         }
-        if ($checks === []) {
-            return '';
-        }
-        $names = array_unique(array_column($checks, 0));
 
-        return '<fg=cyan>, or: composer server excuse --server='.(count($names) === 1 ? $names[0] : 'NAME').' --check='.($one ? $checks[0][1] : 'NAME').'</>';
+        return HintLine::show("composer server excuse --server={$server->name} --check={$check}", "it's all right here: asks why");
     }
 
     /**
@@ -335,6 +328,9 @@ class HealthCommand extends Command
                         [$label, $text, $comment] = HintLine::parse($hint);
                         $this->line(str_repeat(' ', 14).'<fg=cyan>'."→ {$label}".str_repeat(' ', max(1, 14 - mb_strlen($label))).'</>'.HintLine::show($text, $comment));
                     }
+                }
+                if (($or = self::orExcuse($report->server, $check, $result)) !== null) {
+                    $this->arrow('cyan', 'Or', $or);
                 }
             }
             $which && $this->which($report->server);
