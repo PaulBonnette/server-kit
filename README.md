@@ -38,7 +38,7 @@ shop        shop.example.com  admin@203.0.113.10  web, production  22 80 443   3
 blog        blog.example.com  admin@203.0.113.11  web              22 80 443   29    2
 staging     test.example.com  admin@203.0.113.12  test             22 80 443   27    2     2
 greenhouse  no domain         admin@192.168.1.50  sensors          22 80       20
-workshop    no domain         admin@192.168.1.51  sensors          ✗ can't connect: ssh: connect to host 192.168.1.51 port 22: Connection timed out
+workshop    no domain         admin@192.168.1.51  sensors          ✗ Connection timed out
 
 2 healthy · 1 with warnings · 2 failing
 The details, and how to fix each problem: composer server health --server=staging,workshop,blog
@@ -56,7 +56,7 @@ composer server health --list --warn
 Server      Domain            Address             Tags             Open ports  Pass  Warn  Fail
 blog        blog.example.com  admin@203.0.113.11  web              22 80 443   29    2
 staging     test.example.com  admin@203.0.113.12  test             22 80 443   27    2     2
-workshop    no domain         admin@192.168.1.51  sensors          ✗ can't connect: ssh: connect to host 192.168.1.51 port 22: Connection timed out
+workshop    no domain         admin@192.168.1.51  sensors          ✗ Connection timed out
 
 2 healthy · 1 with warnings · 2 failing
 The details, and how to fix each problem: composer server health --server=staging,workshop,blog
@@ -71,7 +71,7 @@ composer server health --list --tag=sensors
 ```
 Server      Domain     Address             Tags     Open ports  Pass  Warn  Fail
 greenhouse  no domain  admin@192.168.1.50  sensors  22 80       20
-workshop    no domain  admin@192.168.1.51  sensors  ✗ can't connect: ssh: connect to host 192.168.1.51 port 22: Connection timed out
+workshop    no domain  admin@192.168.1.51  sensors  ✗ Connection timed out
 
 1 healthy · 1 failing
 The details, and how to fix each problem: composer server health --server=workshop

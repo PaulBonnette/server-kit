@@ -118,7 +118,7 @@ final class Access
     }
 
     /** Where the README says what to do when SSH won't let you in. */
-    public const LOCKED_OUT = 'README.md#if-you-are-locked-out';
+    public const LOCKED_OUT = 'https://github.com/PaulBonnette/server-kit#if-you-are-locked-out';
 
     /** @return list<string> the short version shown after setup and user: the one thing to do now, and where the rest is */
     public static function recoveryShort(Server $server): array

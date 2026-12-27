@@ -71,7 +71,7 @@ class CommandsTest extends TestCase
     public function test_health_exit_code_is_failure_when_something_fails(): void
     {
         $this->artisan('server:health', ['servers' => ['gone']])
-            ->expectsOutputToContain("can't connect")
+            ->expectsOutputToContain('✗ connect         Connection refused (port 22)')
             ->assertFailed();
     }
 
@@ -129,7 +129,7 @@ class CommandsTest extends TestCase
         // The selftest reads this same line.
         $this->assertMatchesRegularExpression(SelftestCommand::listLine('web', 'localhost'), $output);
         $this->assertMatchesRegularExpression('/^web\s+no domain\s+deploy@localhost\s+web\s+(\S.*?\s+)?\d+ +\d+ +\d+$/u', $lines[0]);
-        $this->assertStringContainsString("✗ can't connect", $lines[2]);
+        $this->assertStringEndsWith('✗ Connection refused', $lines[2]);
         $this->assertStringContainsString('composer server health --server=', $output, 'says how to see the details');
 
         Artisan::call('server:health', ['servers' => ['web', 'pi', 'gone'], '--list' => true, '--warn' => true]);
@@ -223,15 +223,15 @@ class CommandsTest extends TestCase
         $server = new Server('web', '203.0.113.9', 'root');
         $changed = "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nHost key verification failed.\n";
 
-        $this->assertSame("the server's SSH host key changed! If you rebuilt it on purpose: composer server edit web --forget-key", SshError::explain($server, $changed));
-        $this->assertStringContainsString("root doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server setup --server=web", SshError::explain($server, "root@203.0.113.9: Permission denied (publickey).\n"));
-        $this->assertSame("can't connect: ssh: connect to host 203.0.113.9 port 22: Connection timed out. Locked out? README.md#if-you-are-locked-out",
+        $this->assertSame("can't connect: the server's SSH host key changed. Rebuilt it? composer server edit web --forget-key. Not rebuilt? don't connect: another machine may be answering", SshError::explain($server, $changed));
+        $this->assertStringContainsString("root doesn't accept this computer's SSH key. Key not installed? composer server setup --server=web", SshError::explain($server, "root@203.0.113.9: Permission denied (publickey).\n"));
+        $this->assertSame("can't connect: Connection timed out (port 22). Switched off? check that it's on. New address? composer server edit web --host=NEW-ADDRESS. Locked out? https://github.com/PaulBonnette/server-kit#if-you-are-locked-out",
             SshError::explain($server, "Warning: Permanently added 'x' (ED25519) to the list of known hosts.\nssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
 
         // SSH only from SERVER_KIT_SSH_FROM: a timeout shows your local and public addresses, a reminder you may have moved.
         Http::fake(['api.ipify.org' => Http::response("192.0.2.77\n")]);
         $locked = new Server('web', '203.0.113.9', 'admin', config: ['firewall' => ['sources' => ['admin' => ['198.51.100.25']]]]);
-        $this->assertMatchesRegularExpression("/^can't connect: ssh: connect to host 203\\.0\\.113\\.9 port 22: Connection timed out \\(you're at (\\S+ local, )?192\\.0\\.2\\.77 public\\)\\. Locked out\\? README\\.md#if-you-are-locked-out$/",
+        $this->assertMatchesRegularExpression("/ You moved\\? you're at (\\S+ local, )?192\\.0\\.2\\.77 public, and SSH is open only to SERVER_KIT_SSH_FROM\\. Locked out\\? https/",
             SshError::explain($locked, "ssh: connect to host 203.0.113.9 port 22: Connection timed out\n"));
         $this->assertSame("you're at 192.168.1.20 local, 192.0.2.77 public", SshError::whereYouAre('192.168.1.20', '192.0.2.77'));
         $this->assertSame("you're at 192.168.1.20 local", SshError::whereYouAre('192.168.1.20', null));

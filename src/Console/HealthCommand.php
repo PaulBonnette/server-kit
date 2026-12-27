@@ -139,6 +139,9 @@ class HealthCommand extends Command
         if ($failed === '' && $warned === '') {
             return '<fg=green>No failures, no warnings.</>';
         }
+        if ($warned === '' && array_filter($reports, fn (ServerReport $r) => $r->reachable && $r->worst() === Status::Fail) === []) {
+            return "<fg=red>{$failed}</>";   // only servers that don't answer: what to try is right there
+        }
         $one = in_array($failed.$warned, ['1 failure.', '1 warning.'], true);
         $tip = $this->option('warn') ? '' : '  <fg=gray>(--warn shows only '.($one ? 'this' : 'these').')</>';
         $said = array_filter([$failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
@@ -231,6 +234,20 @@ class HealthCommand extends Command
         };
     }
 
+    /** Why it can't be reached, then what may be the case, each with a question mark: which one it is, only you can tell. */
+    private function unreachable(ServerReport $report): void
+    {
+        $this->group('access');
+        $this->row(Status::Fail, 'connect', $report->ssh?->said() ?? (string) $report->error);
+        $tries = $report->ssh->tries ?? [];
+        $width = max([14, ...array_map(fn ($try) => mb_strlen($try[0]) + 2, $tries)]);   // 14: in line with the message above
+        foreach ($tries as [$maybe, $answer]) {
+            [$text, $comment] = preg_match('/^(composer server .*?)  \((.+)\)$/', $answer, $m) === 1 ? [$m[1], $m[2]] : [$answer, ''];
+            $copy = preg_match('~^(composer |https:)~', $text) === 1;
+            $this->line(str_repeat(' ', 14).'<fg=cyan>? '.mb_str_pad($maybe, $width).'</>'.($copy ? HintLine::show($text, $comment) : $text));
+        }
+    }
+
     private function which(Server $server): void
     {
         $this->group('system');
@@ -269,7 +286,7 @@ class HealthCommand extends Command
 
             if (! $report->reachable) {
                 $this->line("{$head} <fg=gray>· {$report->server->destination()}</>");
-                $this->line("    <fg=red>{$report->error}</>");
+                $this->unreachable($report);
 
                 continue;
             }
@@ -368,7 +385,7 @@ class HealthCommand extends Command
                 $report->server->url === null ? 'gray' : 'default', mb_str_pad($domain($report), $domainWidth), mb_str_pad($report->server->address(), $hostWidth),
             ).($tagsWidth === 0 ? '' : '<fg=gray>'.mb_str_pad($tags($report), $tagsWidth).'</>');
             if (! $report->reachable) {
-                $this->line("<options=bold>{$name}</>{$where}<fg=red>✗ ".strtok((string) $report->error, "\n").'</>');
+                $this->line("<options=bold>{$name}</>{$where}<fg=red>✗ ".($report->ssh->message ?? strtok((string) $report->error, "\n")).'</>');
 
                 continue;
             }

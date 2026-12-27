@@ -251,7 +251,7 @@ final class HealthRunner
             }
             // 255 = ssh itself failed (unreachable, refused, bad key, host key changed).
             if ($process->getExitCode() === 255) {
-                return new ServerReport($server, false, SshError::explain($server, $process->getErrorOutput()) ?: 'ssh exited with 255', seconds: $seconds);
+                return new ServerReport($server, false, SshError::explain($server, $process->getErrorOutput()), seconds: $seconds, ssh: SshError::read($server, $process->getErrorOutput()));
             }
 
             $outputs = RemoteScript::parse($process->getOutput())['outputs'];

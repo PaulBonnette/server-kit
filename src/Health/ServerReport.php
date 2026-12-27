@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Health;
 
 use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Ssh\SshError;
 
 final class ServerReport
 {
@@ -18,6 +19,7 @@ final class ServerReport
         public readonly array $categories = [],
         public readonly float $seconds = 0.0,
         public readonly array $groups = [],   // check name => group (Check::GROUPS)
+        public readonly ?SshError $ssh = null,   // why it can't be reached, when ssh said so
     ) {}
 
     public function count(Status $status): int

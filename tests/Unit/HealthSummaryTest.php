@@ -8,6 +8,8 @@ use PaulBonnette\ServerKit\Console\HealthCommand;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\LocalTime;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Ssh\SshError;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputDefinition;
@@ -37,7 +39,7 @@ class HealthSummaryTest extends TestCase
         $this->assertSame('3 warnings.  → Follow the advice above to fix them, or: composer server excuse --server=web --check=NAME  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
         $this->assertSame('1 warning.  → Follow the advice above to fix it, or: composer server excuse --server=web --check=a  (--warn shows only this)', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
         $this->assertSame('2 failures.  → Follow the advice above to fix them, or: composer server excuse --server=web --check=NAME  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::fail('y')])]));
-        $this->assertSame('1 failure.  → Follow the advice above to fix it  (--warn shows only this)', $this->said(['web' => $this->report([], reachable: false)]), 'a server that does not answer');
+        $this->assertSame('1 failure.', $this->said(['web' => $this->report([], reachable: false)]), 'a server that does not answer');
 
         // Nothing that can be excused: a warning at the lowest it can go, and a problem health has itself.
         $this->assertStringNotContainsString('excuse', $this->said(['web' => $this->report(['leaked-secrets' => Result::warn('x'), 'names' => Result::fail('y')])]));
@@ -79,6 +81,48 @@ class HealthSummaryTest extends TestCase
     private function subject(array $entry): string
     {
         return (new \ReflectionMethod(HealthCommand::class, 'subject'))->invoke(null, $this->server($entry + ['source' => 'git@github.com:you/shop.git']));
+    }
+
+    public function test_a_server_that_does_not_answer_says_what_may_be_the_case(): void
+    {
+        $show = function (array $said): array {
+            $reports = [];
+            foreach ($said as $name => [$host, $stderr]) {
+                $server = new Server($name, $host, 'admin');
+                $reports[$name] = new ServerReport($server, false, SshError::explain($server, $stderr), ssh: SshError::read($server, $stderr));
+            }
+            $command = new HealthCommand;
+            $out = new BufferedOutput;
+            $command->setLaravel($this->app);
+            $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
+            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('warn'), new InputOption('details'), new InputOption('list')])));
+            (new \ReflectionMethod($command, 'render'))->invoke($command, $reports, 0.1);
+
+            return explode("\n", trim($out->fetch()));
+        };
+
+        $this->assertSame([
+            '✗ Unreachable Server "pi" · admin@192.168.1.136',
+            '  access',
+            '            ✗ connect         No route to host (port 22)',
+            "              ? Switched off  check that it's on, and on your network",
+            '              ? New address   composer server edit pi --host=NEW-ADDRESS',
+            '              ? Locked out    https://github.com/PaulBonnette/server-kit#if-you-are-locked-out',
+            '',
+            '✗ Unreachable Server "test" · admin@203.0.113.9',
+            '  access',
+            "            ✗ connect         the server's SSH host key changed",
+            '              ? Rebuilt it    composer server edit test --forget-key --user=root',
+            "              ? Not rebuilt   don't connect: another machine may be answering",
+            '',
+            '2 servers with failures.',
+        ], $show([
+            'pi' => ['192.168.1.136', 'ssh: connect to host 192.168.1.136 port 22: No route to host'],
+            'test' => ['203.0.113.9', 'Host key verification failed.'],
+        ]));
+        $refused = $show(['web' => ['203.0.113.9', 'admin@203.0.113.9: Permission denied (publickey).']]);
+        $this->assertContains('              ? New cloud server   composer server edit web --user=root  (it logs in as root at first)', $refused);
+        $this->assertSame('1 failure.', end($refused));
     }
 
     public function test_a_group_is_named_once(): void

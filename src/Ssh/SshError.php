@@ -6,28 +6,70 @@ use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\Access;
 
-/** What an SSH failure means, in one line, with what to do when there's something to do. */
+/** What an SSH failure means: what is wrong in a few words, and what to look at or try. */
 final class SshError
 {
+    /**
+     * @param  string  $message  what is wrong: "No route to host"
+     * @param  list<array{0: string, 1: string}>  $tries  what may be the case ("New address"), and the command or advice for it
+     */
+    private function __construct(public readonly string $message, public readonly ?int $port, public readonly array $tries) {}
+
+    public static function read(Server $server, string $stderr): self
+    {
+        $edit = "composer server edit {$server->name}";
+        $lockedOut = ['Locked out', Access::LOCKED_OUT];
+        if (str_contains($stderr, 'REMOTE HOST IDENTIFICATION HAS CHANGED') || str_contains($stderr, 'Host key verification failed')) {
+            return new self("the server's SSH host key changed", null, [
+                ['Rebuilt it', "{$edit} --forget-key".($server->user === 'root' || $server->app !== 'laravel' ? '' : ' --user=root')],
+                ['Not rebuilt', "don't connect: another machine may be answering"],
+            ]);
+        }
+        if (preg_match('/Permission denied \(([^)]*)\)/', $stderr) === 1) {
+            return new self(($server->user ?? 'the login user')." doesn't accept this computer's SSH key", null, [
+                ['Key not installed', "composer server setup --server={$server->name}"],
+                ...($server->user === 'root' || $server->user === null ? [] : [['New cloud server', "{$edit} --user=root  (it logs in as root at first)"]]),
+                $lockedOut,
+            ]);
+        }
+
+        $line = self::firstLine($stderr) ?: 'ssh failed';
+        [$why, $port] = preg_match('/^ssh: connect to host \S+ port (\d+): (.+)$/', $line, $m) === 1
+            ? [$m[2], (int) $m[1]] : [(string) preg_replace('/^ssh: /', '', $line), null];
+        $moved = ['New address', "{$edit} --host=NEW-ADDRESS"];
+        $tries = match (true) {
+            preg_match('/Could not resolve|Name or service not known/i', $why) === 1 => [['Wrong name', 'check the address, and that you are online'], $moved],
+            // Nothing answers at that address: far more often switched off or moved than locked out.
+            preg_match('/No route to host|Host is down|timed out/i', $why) === 1 => [['Switched off', self::onYourNetwork($server) ? "check that it's on, and on your network" : "check that it's on"], $moved],
+            preg_match('/refused/i', $why) === 1 => [['Just restarted', 'wait a minute, then try again']],
+            default => [],
+        };
+        if (self::firewallMayBlock($server, $stderr) && ($where = self::whereYouAre(self::localIp(), self::publicIp())) !== null) {
+            $tries[] = ['You moved', "{$where}, and SSH is open only to SERVER_KIT_SSH_FROM"];
+        }
+
+        return new self($why, $port, [...$tries, $lockedOut]);
+    }
+
+    /** "No route to host (port 22)" */
+    public function said(): string
+    {
+        return $this->message.($this->port === null ? '' : " (port {$this->port})");
+    }
+
+    /** All of it on one line, for a command that has no room for a list. */
     public static function explain(Server $server, string $stderr): string
     {
-        if (str_contains($stderr, 'REMOTE HOST IDENTIFICATION HAS CHANGED') || str_contains($stderr, 'Host key verification failed')) {
-            return "the server's SSH host key changed! If you rebuilt it on purpose: composer server edit {$server->name} --forget-key".($server->user === 'root' || $server->app !== 'laravel' ? '' : ' --user=root');
-        }
-        if (preg_match('/Permission denied \(([^)]*)\)/', $stderr, $m)) {
-            return ($server->user ?? 'the login user')." doesn't accept your SSH key: this computer's key is not on the server. To install it: composer server setup --server={$server->name}"
-                .($server->user === 'root' || $server->user === null ? '' : " (a new cloud server logs in as root: composer server edit {$server->name} --user=root)")
-                .'. Locked out? '.Access::LOCKED_OUT;
-        }
+        $error = self::read($server, $stderr);
 
-        $why = "can't connect: ".(self::firstLine($stderr) ?: 'ssh failed');
-        $where = self::firewallMayBlock($server, $stderr) ? self::whereYouAre(self::localIp(), self::publicIp()) : null;
+        return "can't connect: {$error->said()}. ".implode('. ', array_map(fn ($try) => "{$try[0]}? {$try[1]}", $error->tries));
+    }
 
-        // Nothing answers at that address: far more often switched off or moved than locked out.
-        $gone = preg_match('/No route to host|Could not resolve|Name or service not known|Host is down/i', $stderr) === 1
-            ? ". Is it switched on and on the network? If its address changed: composer server edit {$server->name} --host=NEW-ADDRESS" : '';
-
-        return ($where ? "{$why} ({$where})" : $why).$gone.'. Locked out? '.Access::LOCKED_OUT;
+    /** At home or in the office, rather than in the cloud. */
+    private static function onYourNetwork(Server $server): bool
+    {
+        return str_ends_with($server->host, '.local')
+            || (filter_var($server->host, FILTER_VALIDATE_IP) !== false && filter_var($server->host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE) === false);
     }
 
     /**
