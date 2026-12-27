@@ -2,6 +2,8 @@
 
 namespace PaulBonnette\ServerKit\Health;
 
+use PaulBonnette\ServerKit\LocalTime;
+
 /**
  * Why a check that doesn't pass is all right on this server, in .env (written by composer server excuse):
  *   SERVER_KIT_1_EXCUSE_SITEMAP="new site in March"      the reason: without one there is no excuse
@@ -52,7 +54,7 @@ final class Excuse
             $said['until'] !== '' && ! self::isDate($said['until']) => ["{$said['until']} is not a date", '_UNTIL'],
             default => [null, null],
         };
-        $ended = $problem === null && $said['until'] !== '' && $said['until'] < ($today ?? date('Y-m-d'));
+        $ended = $problem === null && $said['until'] !== '' && $said['until'] < ($today ?? LocalTime::date('Y-m-d'));
 
         return new self(
             $as === 'warning' || $onlyWarning ? Status::Warn : Status::Excused,

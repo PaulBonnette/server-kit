@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Console;
 
 use Composer\InstalledVersions;
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\LocalTime;
 
 /**
  * Which server-kit is installed here. A command, since Composer answers composer server --version itself: with its own
@@ -58,6 +59,6 @@ class VersionCommand extends Command
 
         return ($released ? ltrim($version, 'v') : $version)
             .($released || $commit === '' ? '' : ' '.substr($commit, 0, 7))
-            .($date === false ? '' : ' ('.date('Y-m-d', $date).')');
+            .($date === false ? '' : ' ('.LocalTime::date('Y-m-d', $date).')');
     }
 }

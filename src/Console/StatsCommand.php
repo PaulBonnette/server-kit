@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\LocalTime;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
@@ -119,7 +120,7 @@ class StatsCommand extends Command
 
             return self::FAILURE;
         }
-        $file = $this->laravel->storagePath('app/server-kit/stats-'.$server->name.'-'.date('Y-m-d-His').'.html');
+        $file = $this->laravel->storagePath('app/server-kit/stats-'.$server->name.'-'.LocalTime::date('Y-m-d-His').'.html');
         @mkdir(dirname($file), 0700, true);
         file_put_contents($file, $html->getOutput());
         $this->components->info("Report saved: {$file}");

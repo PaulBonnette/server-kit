@@ -2,6 +2,8 @@
 
 namespace PaulBonnette\ServerKit\Deploy;
 
+use PaulBonnette\ServerKit\LocalTime;
+
 /**
  * What a visitor gets from the site, in one line, and why when it doesn't work.
  * The site is fetched from this computer; a certificate problem is explained
@@ -42,7 +44,7 @@ final class SiteCheck
                 $error = (string) $entry['error'];
             }
         }
-        $when = isset($json['ts']) ? date('H:i', (int) $json['ts']) : '';
+        $when = isset($json['ts']) ? LocalTime::date('H:i', (int) $json['ts']) : '';
 
         if ($msg === 'certificate obtained successfully') {
             return ['ok', ''];

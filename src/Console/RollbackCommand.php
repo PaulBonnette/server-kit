@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Deploy\DeployScripts;
 use PaulBonnette\ServerKit\Deploy\History;
 use PaulBonnette\ServerKit\Deploy\SiteCheck;
+use PaulBonnette\ServerKit\LocalTime;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\BasicAuth;
@@ -91,7 +92,7 @@ class RollbackCommand extends Command
         $short = substr($target['commit'], 0, 7);
         $this->newLine();
         $this->line("<options=bold>{$server->name}</> is at ".substr($history->head, 0, 7).($this->subject($history, $history->head) !== '' ? ' ('.$this->subject($history, $history->head).')' : '').'.');
-        $this->line("It goes back to <options=bold>{$short}</> ({$target['subject']}), deployed ".date('Y-m-d H:i', $target['time']).'.');
+        $this->line("It goes back to <options=bold>{$short}</> ({$target['subject']}), deployed ".LocalTime::date('Y-m-d H:i', $target['time']).'.');
         if ($after !== []) {
             $this->components->warn(count($after).' migration'.(count($after) === 1 ? '' : 's').' ran since, and stay: '.implode(', ', array_slice($after, 0, 5)).(count($after) > 5 ? ', …' : '').'. '
                 .'The older code will run on the newer database. That is usually fine when they only added things. If one removed or renamed something the older code needs, undo it yourself: '
@@ -139,7 +140,7 @@ class RollbackCommand extends Command
         $rows = [];
         foreach (array_reverse($history->deploys) as $d) {
             $rows[] = [
-                date('Y-m-d H:i', $d['time']),
+                LocalTime::date('Y-m-d H:i', $d['time']),
                 substr($d['commit'], 0, 7).($d['commit'] === $history->head ? ' ← now' : ''),
                 $d['kind'] === 'rollback' ? 'rollback' : 'deploy',
                 $d['migrations'] === [] ? '' : count($d['migrations']).' migration'.(count($d['migrations']) === 1 ? '' : 's'),

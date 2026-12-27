@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Health\Excuse;
 use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\LocalTime;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 
@@ -46,7 +47,7 @@ class ExcuseCommand extends Command
         if (! in_array($as, ['excused', 'warning', 'normal'], true)) {
             return $this->stop("--as={$as} isn't one of these: excused (no problem), warning (a failure becomes a warning) or normal (ends the excuse).", $name ?: array_key_first($all));
         }
-        $month = now()->addMonthNoOverflow()->format('Y-m-d');
+        $month = LocalTime::now()->addMonthNoOverflow()->format('Y-m-d');
         $until = self::until((string) ($this->option('until') ?? $month));
         if ($until === null) {
             return $this->stop("--until={$this->option('until')} must be a day from today on, written as {$month}, or forever.", $name ?: array_key_first($all));
@@ -129,7 +130,7 @@ class ExcuseCommand extends Command
                 // In double quotes, as Laravel reads .env: a \, " or $ in the reason stays what it is.
                 $lines[0] => '"'.addcslashes($reason, '\\"$').'"',
                 "{$lines[0]}_AS" => $warning ? 'warning' : null,
-                "{$lines[0]}_SINCE" => date('Y-m-d'),
+                "{$lines[0]}_SINCE" => LocalTime::date('Y-m-d'),
                 "{$lines[0]}_UNTIL" => $until === 'forever' ? null : $until,
             ], fn ($value) => $value !== null);
             foreach ($values as $line => $value) {
@@ -157,7 +158,7 @@ class ExcuseCommand extends Command
             return 'forever';
         }
 
-        return Excuse::isDate($typed) && $typed >= date('Y-m-d') ? $typed : null;
+        return Excuse::isDate($typed) && $typed >= LocalTime::date('Y-m-d') ? $typed : null;
     }
 
     /**

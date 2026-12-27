@@ -10,6 +10,7 @@ use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Health\HintLine;
 use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\LocalTime;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Provision;
@@ -255,7 +256,7 @@ class HealthCommand extends Command
         if ($this->option('list')) {
             // A table has no place for the time by each server.
             $servers = count($reports) === 1 ? '1 server' : count($reports).' servers';
-            $this->line(sprintf('<options=bold>%s</> of %s, at %s, in %.1fs', $this->title, $servers, now()->format(self::DATE), $seconds));
+            $this->line(sprintf('<options=bold>%s</> of %s, at %s, in %.1fs', $this->title, $servers, LocalTime::now()->format(self::DATE), $seconds));
             $this->renderList($reports, max(array_map(fn ($r) => mb_strlen($r->server->name), $reports)) + 2);
 
             return;
@@ -284,7 +285,7 @@ class HealthCommand extends Command
             if (! $this->option('warn')) {   // which shows only problems
                 $took = count($reports) === 1 ? $seconds : $report->seconds;
                 $this->group('check');
-                $this->row(Status::Ok, 'at', now()->format(self::DATE));
+                $this->row(Status::Ok, 'at', LocalTime::now()->format(self::DATE));
                 $this->row(Status::Ok, 'duration', sprintf('%.1fs', $took));
             }
 

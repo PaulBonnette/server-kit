@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Console;
 use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
 use PaulBonnette\ServerKit\Health\Checks\Services;
+use PaulBonnette\ServerKit\LocalTime;
 use PaulBonnette\ServerKit\Project;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
@@ -186,7 +187,7 @@ class InfoCommand extends Command
     {
         $time = strtotime($iso);
 
-        return $time === false ? $iso : date('Y-m-d H:i', $time);
+        return $time === false ? $iso : LocalTime::date('Y-m-d H:i', $time);
     }
 
     /** @return array<string, list<string>> each key's values, in order */

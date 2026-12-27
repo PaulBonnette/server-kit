@@ -11,6 +11,7 @@ use PaulBonnette\ServerKit\Health\Excuse;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\LocalTime;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
@@ -65,7 +66,7 @@ class ExcuseTest extends TestCase
         [$code, $said] = $this->run_('server:health');
         $this->assertSame(1, $code, $said);
 
-        $month = now()->addMonthNoOverflow()->format('Y-m-d');
+        $month = LocalTime::now()->addMonthNoOverflow()->format('Y-m-d');
         $reason = 'done "elsewhere" for $5 \\ don\'t worry <fg=red>#1';
         foreach (['fails', 'warns'] as $check) {
             [$code, $said] = $this->excuse(['--check' => $check, '--reason' => $reason]);   // the rest by itself
@@ -75,7 +76,7 @@ class ExcuseTest extends TestCase
         $this->excuse(['--server' => 'web', '--check' => 'leaked-secrets', '--reason' => 'old copy', '--until' => 'never']);
         $env = (string) file_get_contents("{$this->dir}/.env");
         $this->assertStringContainsString("\nOTHER=1\n", $env, 'the rest of .env stays');
-        $today = date('Y-m-d');
+        $today = LocalTime::date('Y-m-d');
         $this->assertStringContainsString("\nSERVER_KIT_1_EXCUSE_WARNS_SINCE={$today}\nSERVER_KIT_1_EXCUSE_WARNS_UNTIL={$month}\nSERVER_KIT_1_EXCUSE_LEAKED_SECRETS=\"old copy\"\nSERVER_KIT_1_EXCUSE_LEAKED_SECRETS_AS=warning\nSERVER_KIT_1_EXCUSE_LEAKED_SECRETS_SINCE={$today}\n", $env);
         $this->assertStringNotContainsString('EXCUSE_FAILS_AS', $env, 'only written for a warning');
         $this->load();   // what a new run reads from .env
@@ -257,7 +258,7 @@ class ExcuseTest extends TestCase
         $this->assertSame(0, $code, $said);
         $this->assertStringContainsString('✓ only a warning until 2099-03-01  (to end it: add --as=normal)', $said);
         $this->excuse(['--server' => 'all', '--check' => 'passes-now2', '--reason' => 'why not']);
-        $today = date('Y-m-d');
+        $today = LocalTime::date('Y-m-d');
         $env = (string) file_get_contents("{$this->dir}/.env");
         $this->assertStringContainsString("SERVER_KIT_SSH_FROM=203.0.113.7\nSERVER_KIT_ALL_EXCUSE_FAILS=\"new sites in March\"\nSERVER_KIT_ALL_EXCUSE_FAILS_AS=warning\nSERVER_KIT_ALL_EXCUSE_FAILS_SINCE={$today}\nSERVER_KIT_ALL_EXCUSE_FAILS_UNTIL=2099-03-01\nSERVER_KIT_ALL_EXCUSE_PASSES_NOW2=\"why not\"\n", $env);
 

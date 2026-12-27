@@ -7,6 +7,7 @@ use PaulBonnette\ServerKit\Console\AuditCommand;
 use PaulBonnette\ServerKit\Console\HealthCommand;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\ServerReport;
+use PaulBonnette\ServerKit\LocalTime;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputDefinition;
@@ -133,7 +134,7 @@ class HealthSummaryTest extends TestCase
         $this->assertStringStartsWith('✗ Unhealthy', $lines[1], 'no heading above it');
         $this->assertSame([
             '  check',
-            '            ✓ at              '.now()->format('M j, Y'),
+            '            ✓ at              '.LocalTime::now()->format('M j, Y'),
             '            ✓ duration        9.2s',
             '  system',
             '            ✓ alias           web',
