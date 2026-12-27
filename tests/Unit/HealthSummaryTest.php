@@ -149,7 +149,7 @@ class HealthSummaryTest extends TestCase
 
             return $said === null ? null : strip_tags($said);
         };
-        $this->assertSame("composer server excuse --server=web --check=a  (it's all right here: asks why)", $or('a', Result::warn('x')));
+        $this->assertSame('composer server excuse --server=web --check=a', $or('a', Result::warn('x')));
         $this->assertNotNull($or('leaked-secrets', Result::fail('x')));
 
         $this->assertNull($or('a', Result::ok('x')));
@@ -210,6 +210,6 @@ class HealthSummaryTest extends TestCase
         $this->assertStringContainsString('(restart it)', $fix);
         $this->assertStringContainsString('→ Why ', $why);
         $at = array_search($why, $lines, true);
-        $this->assertSame("              → Or            composer server excuse --server=web --check=firewall  (it's all right here: asks why)", $lines[$at + 1], 'after what fixes it, in the same columns');
+        $this->assertSame('              → Excuse        composer server excuse --server=web --check=firewall', $lines[$at + 1], 'after what fixes it, in the same columns');
     }
 }

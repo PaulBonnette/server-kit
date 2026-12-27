@@ -97,7 +97,7 @@ class Deployed extends Check
             : 'not the latest on';
 
         return Result::warn(substr($here, 0, 7).", {$behind} {$server->branch}")
-            ->withHint("Deploy it: composer server deploy {$server->name}");
+            ->withHint("Run: composer server deploy {$server->name}");
     }
 
     /**

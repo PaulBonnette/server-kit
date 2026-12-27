@@ -91,7 +91,7 @@ class Storage extends Check
             return Result::skip('no app deployed yet');
         }
         $user = (string) $server->setting('app.user', 'deploy');
-        $deploy = "Fix: composer server deploy --server={$server->name}  (puts owners and modes right)";
+        $deploy = "Run: composer server deploy --server={$server->name}";
 
         $results = [];
         foreach (self::PROBLEMS as $key => $what) {

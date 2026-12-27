@@ -33,7 +33,7 @@ class Preflight extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Edit it: composer server env --server={$server->name}";
+        return "Run: composer server env --server={$server->name}";
     }
 
     public function command(Server $server): ?string
@@ -79,7 +79,7 @@ class Preflight extends Check
         # Queue workers started before the config was last cached may run old code and old settings.
         c="\$d/bootstrap/cache/config.php"
         oldest=0
-        for pid in \$(pgrep -f 'artisan (queue:work|horizon)' 2>/dev/null); do
+        for pid in \$(pgrep -f '[a]rtisan (queue:work|horizon)' 2>/dev/null); do
           t=\$(stat -c %Y /proc/\$pid 2>/dev/null) && { [ "\$oldest" -eq 0 ] || [ "\$t" -lt "\$oldest" ]; } && oldest=\$t
         done
         echo "workers_oldest=\$oldest"
@@ -98,7 +98,7 @@ class Preflight extends Check
         }
         $names = fn (string $prefix) => array_values(array_unique(array_map(fn ($l) => substr($l, strlen($prefix)), array_filter($lines, fn ($l) => str_starts_with($l, $prefix)))));
         $list = fn (array $items) => implode(', ', array_slice($items, 0, 8)).(count($items) > 8 ? ', …' : '');
-        $edit = "Edit it: composer server env --server={$server->name}";
+        $edit = "Run: composer server env --server={$server->name}";
         // What the app says it is (the app-env check complains when that isn't what the server expects).
         $appEnv = strtolower($p['v_APP_ENV'] ?? '');
         $production = in_array($appEnv, ['production', 'prod'], true) || ($appEnv === '' && strtolower((string) $server->setting('app.expect_env', '')) === 'production');

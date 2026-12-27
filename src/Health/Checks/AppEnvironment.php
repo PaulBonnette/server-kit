@@ -76,7 +76,7 @@ class AppEnvironment extends Check
         }
         if (isset($p['NO-ENV'])) {
             return Result::fail("{$p['NO-ENV']} is missing or not readable")
-                ->withHint("composer server deploy --server={$server->name}  (makes it the first time)");
+                ->withHint("composer server deploy --server={$server->name}");
         }
 
         $value = fn (string $key) => isset($p[$key]) ? trim($p[$key], " \"'\r") : null;

@@ -3,36 +3,15 @@
 namespace PaulBonnette\ServerKit\Health;
 
 /**
- * One line of a check's advice as the report shows it: a label (Fix, or Why for a command that only looks), the
- * command to copy, and a comment, always in parentheses so it can't be taken for part of the command.
+ * One line of a check's advice as the report shows it: a label (Fix, Excuse, or Why for a command that only looks),
+ * the command to copy, and a comment, always in parentheses so it can't be taken for part of the command. A comment
+ * says what you need to know for this problem, not what the command does: its name says that.
  *   "Rebuild it: composer server cache --server=web"
  *     → ['Fix', 'composer server cache --server=web', 'rebuild it']
  * Advice is written "Before: command  (after)": words after a command go in parentheses (HintLineTest checks).
  */
 final class HintLine
 {
-    /** What a command does, for advice that is only the command. */
-    private const DOES = [
-        'setup' => 'puts it right on the server, asking about each part',
-        'deploy' => 'puts your committed code on the server',
-        'env' => 'opens the server\'s .env in an editor',
-        'cache' => 'rebuilds Laravel\'s caches',
-        'alerts' => 'sets up the messages about logins',
-        'user' => 'sets up the admin login; keep this terminal open until a new login works',
-        'backups' => 'sets up and checks the backups',
-        'hooks' => 'checks the code before every git push on this computer',
-        'config' => 'shows how your config differs from server-kit\'s',
-        'edit' => 'changes .env on this computer',
-        'key' => 'adds an SSH key to the server',
-        'vault' => 'sets up the backup server',
-        'health' => 'checks again',
-        'excuse' => 'says why it is all right; health keeps showing the reason',
-        'sitemap' => 'adds a sitemap made every night, or makes it now',
-        'links' => 'follows every link on the site',
-        'probes' => 'shows attack attempts, for you to review',
-        'run' => 'runs it on the server',
-    ];
-
     /** @return array{0: string, 1: string, 2: string} label, text, comment */
     public static function parse(string $line): array
     {
@@ -51,10 +30,10 @@ final class HintLine
         // Lower case, but not for a name: PHP-FPM.
         $before = preg_match('/^\p{Lu}\p{Ll}/u', $before) === 1 ? mb_strtolower(mb_substr($before, 0, 1)).mb_substr($before, 1) : $before;
         $label = preg_match('/^(why|see)\b/i', $before) === 1 || str_contains($command, ' run ') && preg_match('/\b(journalctl|tail|cat|ls|grep)\b/', $command) === 1 ? 'Why' : 'Fix';
+        $label = str_contains($command, 'composer server excuse') ? 'Excuse' : $label;
         $comment = implode('; ', array_filter([$label === 'Why' ? preg_replace('/^(why|see why)\b\s*/i', '', $before) : $before, $comment]));
-        if ($comment === '') {
-            preg_match('/composer server ([a-z]+)/', $command, $name);
-            $comment = $label === 'Why' ? 'shows why; changes nothing' : (self::DOES[$name[1] ?? ''] ?? 'the command to run');
+        if ($comment === '' && $label === 'Why') {
+            $comment = 'shows why; changes nothing';
         }
 
         return [$label, $command, self::flat($comment)];

@@ -177,7 +177,7 @@ class WebChecksTest extends TestCase
         $this->assertSame(Status::Fail, $result->status);
         $this->assertStringContainsString('no sitemap: /sitemap.xml answered 404', $result->message);
         $this->assertStringContainsString('shuts every search engine out', $result->message);
-        $this->assertStringContainsString('Run: composer server sitemap web  (adds spatie/laravel-sitemap', (string) $result->hint);
+        $this->assertStringContainsString('Run: composer server sitemap web', (string) $result->hint);
 
         // One that breaks isn't missing: no package needed.
         Http::swap(new Factory);

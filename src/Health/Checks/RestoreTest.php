@@ -32,7 +32,7 @@ class RestoreTest extends Check
 
     public function advice(Server $server): ?string
     {
-        return "composer server backups --server={$server->name} --test-restore  (restores the newest backup into a throwaway place and checks it)";
+        return "composer server backups --server={$server->name} --test-restore";
     }
 
     public function command(Server $server): ?string

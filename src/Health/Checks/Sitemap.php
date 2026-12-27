@@ -67,7 +67,7 @@ class Sitemap extends Check
         if ($pages === null) {
             $results[] = Result::fail('no sitemap: '.($named ?? '/sitemap.xml').' answered '.$sitemap->status())
                 ->withHint($sitemap->status() === 404
-                    ? "Run: composer server sitemap {$server->name}  (adds spatie/laravel-sitemap and a nightly job, asking first)"
+                    ? "Run: composer server sitemap {$server->name}"
                     : 'See why '.($named ?? '/sitemap.xml').' answers '.$sitemap->status().': it must be a list of the site\'s pages.');
         } elseif ($named === null && $text !== null) {
             $results[] = Result::warn("robots.txt doesn't name the sitemap")

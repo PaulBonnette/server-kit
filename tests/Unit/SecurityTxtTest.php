@@ -85,8 +85,7 @@ class SecurityTxtTest extends TestCase
         $result = $this->check();
         $this->assertSame(Status::Warn, $result->status);
         $this->assertSame('missing: nobody can see how to report a security problem', $result->message);
-        $this->assertSame('Run: composer server security-txt --server=web  (asks where your contact form is, then makes it)', $result->hint);
-        $this->assertStringEndsWith('(makes it)', (string) $this->check($this->web(['security_contact' => '/contact']))->hint);
+        $this->assertSame('Run: composer server security-txt --server=web', $result->hint);
 
         // An app that answers every address with its own page.
         $this->file('<!DOCTYPE html><title>Shop</title> Contact: us');

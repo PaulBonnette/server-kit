@@ -35,7 +35,7 @@ class EnvValues extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Edit it: composer server env --server={$server->name}";
+        return "Run: composer server env --server={$server->name}";
     }
 
     public function command(Server $server): ?string

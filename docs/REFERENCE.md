@@ -550,7 +550,7 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 
 ## Excuse a check, and say why
 
-Sometimes a failure is all right on one server. Say why, and it no longer counts (`health` shows the command under each problem, after `→ Or`):
+Sometimes a failure is all right on one server. Say why, and it no longer counts (`health` shows the command under each problem, after `→ Excuse`):
 
 ```bash
 composer server excuse                                            # asks which check, why, and until when

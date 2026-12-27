@@ -28,7 +28,7 @@ class BackupAge extends Check
 
     public function advice(Server $server): ?string
     {
-        return "composer server backups --server={$server->name}  (makes a backup now and checks what it needs)";
+        return "composer server backups --server={$server->name}";
     }
 
     public function command(Server $server): ?string
@@ -58,7 +58,7 @@ class BackupAge extends Check
             $own = Backups::own(Backups::folder($server));
 
             return Result::fail($own !== null ? "this project makes its own ({$own}), which server-kit can't check" : 'there are no backups: nothing checks that this server is backed up')
-                ->withHint("composer server backups --server={$server->name}  (sets up nightly backups of the database and files, with spatie/laravel-backup)");
+                ->withHint("composer server backups --server={$server->name}");
         }
         $p = $output->pairs();
 

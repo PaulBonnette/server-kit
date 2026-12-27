@@ -41,7 +41,7 @@ class SecurityTxtFile extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Run: composer server security-txt --server={$server->name}  (makes it again)";
+        return "Run: composer server security-txt --server={$server->name}";
     }
 
     public function command(Server $server): ?string
@@ -67,11 +67,11 @@ class SecurityTxtFile extends Check
             return Result::warn($file->successful() || $file->status() === 404
                 ? 'missing: nobody can see how to report a security problem'.($wanted === null ? '' : ' (.env says '.SecurityTxt::shown($wanted).')')
                 : SecurityTxt::url($server).' answers '.$file->status())
-                ->withHint("Run: {$command}  (".($wanted === null ? 'asks where your contact form is, then makes it' : 'makes it').')');
+                ->withHint("Run: {$command}");
         }
 
         $file = 'public'.SecurityTxt::PATH;
-        $fix = fn (string $what) => $says['own'] ? "Change {$file} in the project ({$what}), then: composer server deploy {$server->name}" : "Run: {$command}  (makes it again)";
+        $fix = fn (string $what) => $says['own'] ? "Change {$file} in the project ({$what}), then: composer server deploy {$server->name}" : "Run: {$command}";
         $results = [];
         if ($says['contacts'] === []) {
             $results[] = Result::fail('it has no Contact line, so nobody can see how to report a problem')->withHint($fix('Contact: https://…'));
@@ -80,11 +80,11 @@ class SecurityTxtFile extends Check
             $problem = SecurityTxt::problem($contact) ?? (SecurityTxt::isEmail($contact) ? null : SecurityTxt::pageProblem($contact, $server));
             if ($problem !== null) {
                 $results[] = Result::fail($problem)
-                    ->withHint($says['own'] ? $fix('name a page that works') : "Run: {$command} --contact=/PAGE  (names the right page)");
+                    ->withHint($says['own'] ? $fix('name a page that works') : "Run: {$command} --contact=/PAGE");
             }
         }
         if (! $says['own'] && $wanted !== null && $says['contacts'] !== [] && ! in_array($wanted, $says['contacts'], true)) {
-            $results[] = Result::warn('reports go to '.SecurityTxt::shown($says['contacts'][0]).', and .env says '.SecurityTxt::shown($wanted))->withHint("Run: {$command}  (puts what .env says in it)");
+            $results[] = Result::warn('reports go to '.SecurityTxt::shown($says['contacts'][0]).', and .env says '.SecurityTxt::shown($wanted))->withHint("Run: {$command}");
         }
         $until = $says['expires'];
         $days = $until === null ? null : (int) floor(($until - time()) / 86400);

@@ -31,7 +31,7 @@ class QueueWorkers extends Check
 
     public function command(Server $server): ?string
     {
-        return "pgrep -fc 'artisan (queue:work|horizon)' || true";
+        return "pgrep -fc '[a]rtisan (queue:work|horizon)' || true";
     }
 
     public function evaluate(Server $server, ?Output $output): Result

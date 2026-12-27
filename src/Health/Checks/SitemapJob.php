@@ -34,7 +34,7 @@ class SitemapJob extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Run: composer server sitemap {$server->name}  (adds the nightly job, or makes the sitemap now)";
+        return "Run: composer server sitemap {$server->name}";
     }
 
     public function command(Server $server): ?string
@@ -64,11 +64,11 @@ class SitemapJob extends Check
         $command = "composer server sitemap {$server->name}";
         if ($p['sitemap_package'] !== 'yes') {
             return Result::warn("spatie/laravel-sitemap isn't installed, so nothing keeps the sitemap up to date")
-                ->withHint("Run: {$command}  (adds it and a nightly job, asking first)\nThis site makes its own sitemap? Then say so: composer server excuse --server={$server->name} --check=sitemap-job --until=forever --reason=\"the site makes its own sitemap\"");
+                ->withHint("Run: {$command}\nThis site makes its own sitemap? Then say so: composer server excuse --server={$server->name} --check=sitemap-job --until=forever --reason=\"the site makes its own sitemap\"");
         }
         if (($p['sitemap_job'] ?? '') === 'no') {
             return Result::fail('no job makes the sitemap: it is not in the schedule (php artisan schedule:list)')
-                ->withHint("Run: {$command}  (adds the nightly job, asking first)\nThen: composer server deploy {$server->name}  (puts it on the server)");
+                ->withHint("Run: {$command}\nThen: composer server deploy {$server->name}");
         }
         $made = (int) ($p['sitemap_made'] ?? 0);
         if ($made === 0) {
@@ -79,7 +79,7 @@ class SitemapJob extends Check
         $days = intdiv($hours, 24);
         if ($days >= max(1, (int) $server->setting('app.sitemap_days', 7))) {
             return Result::fail("the sitemap is {$days} days old: its nightly job doesn't run, or fails")
-                ->withHint("Run: {$command}  (makes it now, or says why it can't)\nWhy: composer server run {$server->name} -- 'cd {$server->path} && php artisan schedule:list'  (sitemap:generate must be in the list)");
+                ->withHint("Run: {$command}\nWhy: composer server run {$server->name} -- 'cd {$server->path} && php artisan schedule:list'  (sitemap:generate must be in the list)");
         }
 
         return Result::ok('spatie/laravel-sitemap made the sitemap '.($hours < 48 ? "{$hours}h" : "{$days} days").' ago');

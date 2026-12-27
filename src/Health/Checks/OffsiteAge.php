@@ -33,7 +33,7 @@ class OffsiteAge extends Check
 
     public function advice(Server $server): ?string
     {
-        return "composer server backups --server={$server->name} --offsite  (sets up copies on an SFTP server or S3/Spaces)";
+        return "composer server backups --server={$server->name} --offsite";
     }
 
     public function command(Server $server): ?string
@@ -64,7 +64,7 @@ class OffsiteAge extends Check
             }
 
             return Result::fail('the backups are only on this server: losing it loses them')
-                ->withHint("composer server backups --server={$server->name} --offsite  (sets up copies on an SFTP server or S3/Spaces)\n"
+                ->withHint("composer server backups --server={$server->name} --offsite\n"
                     ."Or, if your host's own backups are the copy: 'offsite' => 'host' in config/server-kit.php");
         }
         if (isset($found['error'])) {
@@ -75,7 +75,7 @@ class OffsiteAge extends Check
         $files = (array) ($found['files'] ?? []);
         if ($files === []) {
             return Result::fail('nothing has been copied offsite yet')
-                ->withHint("composer server backups --server={$server->name}  (makes a backup now, and copies it)");
+                ->withHint("composer server backups --server={$server->name}");
         }
 
         usort($files, fn ($a, $b) => (int) $b['time'] <=> (int) $a['time']);

@@ -104,7 +104,7 @@ class DeployedTest extends TestCase
 
         $this->assertSame(Status::Warn, $result->status);
         $this->assertSame(substr($this->commits[0], 0, 7).', 2 commits behind main', $result->message);
-        $this->assertSame('Deploy it: composer server deploy web', $result->hint);
+        $this->assertSame('Run: composer server deploy web', $result->hint);
     }
 
     public function test_skipped_before_a_deploy_and_for_another_projects_server(): void

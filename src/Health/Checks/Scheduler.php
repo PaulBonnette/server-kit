@@ -30,7 +30,7 @@ class Scheduler extends Check
         return <<<'SH'
         { crontab -l 2>/dev/null; cat /etc/crontab /etc/cron.d/* 2>/dev/null; asroot sh -c 'cat /var/spool/cron/crontabs/* 2>/dev/null'; } | grep -v '^\s*#' | grep -c 'schedule:run' | sed 's/^/cron=/'
         grep -rls 'schedule:run' /etc/systemd/system 2>/dev/null | head -3 | sed 's/^/unit=/'
-        echo "worker=$(pgrep -fc 'artisan schedule:work')"
+        echo "worker=$(pgrep -fc '[a]rtisan schedule:work')"
         SH;
     }
 

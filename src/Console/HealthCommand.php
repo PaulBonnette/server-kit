@@ -151,7 +151,7 @@ class HealthCommand extends Command
     }
 
     /**
-     * The other way out, under every problem: "→ Or  composer server excuse …". Null for what can't be excused (a
+     * The other way out, under every problem: "→ Excuse  composer server excuse …". Null for what can't be excused (a
      * problem health has itself, a warning at the lowest it can go), what has an excuse already, and advice that
      * names the command itself.
      */
@@ -164,7 +164,7 @@ class HealthCommand extends Command
             return null;
         }
 
-        return HintLine::show("composer server excuse --server={$server->name} --check={$check}", "it's all right here: asks why");
+        return HintLine::show("composer server excuse --server={$server->name} --check={$check}", '');
     }
 
     /**
@@ -330,7 +330,7 @@ class HealthCommand extends Command
                     }
                 }
                 if (($or = self::orExcuse($report->server, $check, $result)) !== null) {
-                    $this->arrow('cyan', 'Or', $or);
+                    $this->arrow('cyan', 'Excuse', $or);
                 }
             }
             $which && $this->which($report->server);
