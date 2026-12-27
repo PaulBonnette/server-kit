@@ -625,6 +625,28 @@ composer server excuse --check=sitemap-job --until=forever --reason="the site ma
 
 A site behind a password (`BASIC_AUTH`) isn't asked for the package: search engines can't see it.
 
+## Hardening
+
+`setup` makes these settings with the base, and `health` (`hardening`) warns when one is missing. They come from the [CIS list for Ubuntu](https://www.cisecurity.org/benchmark/ubuntu_linux/).
+
+| | What | Where |
+|---|---|---|
+| SSH | no graphical forwarding (X11), 60 seconds to log in, no checksums with SHA-1 or 64 bits | `/etc/ssh/sshd_config.d/01-server-kit-hardening.conf` |
+| Network | the server doesn't send redirects, nor takes them from its gateways: only routers need that | `/etc/sysctl.d/90-server-kit.conf` |
+| Crash dumps | off, with Ubuntu's crash reports (`apport`): a dump can hold passwords from memory | the same file |
+| Kernel modules | file systems and protocols a server doesn't use can't be loaded. One that is in use is left alone | `/etc/modprobe.d/server-kit.conf` |
+| Cron files | only root can read `/etc/crontab` and `/etc/cron.*` | |
+
+An existing server gets them the next time you run setup. Only this, without updates:
+
+```bash
+composer server setup --server=website --only=base --no-upgrade
+```
+
+The SSH settings are tested before they take effect. Then a new login is tried, and they are taken back if it fails.
+
+**This doesn't make a server CIS compliant.** Left out on purpose: a password for sudo (server-kit needs sudo without one), SSH tunnels switched off (people use them for the database), at most 4 login attempts (fail2ban does that), separate partitions, `auditd` and AIDE.
+
 ## Where people report a security problem
 
 ```bash

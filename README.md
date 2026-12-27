@@ -143,6 +143,7 @@ Everything else follows from the server's type: all incoming traffic is refused 
 - **Security updates** install themselves every day, on a Pi its kernel and firmware too.
 - **fail2ban** blocks addresses that keep failing to log in (never yours).
 - **Phone alerts** when root or admin logs in, or a login fails.
+- **Hardening:** small settings from the CIS list for Ubuntu that a web server can have without anyone noticing. See [Hardening](docs/REFERENCE.md#hardening).
 - **Clock sync,** so logs and certificates are right.
 - **Your list of servers** stays on your computer, never on them.
 
@@ -159,6 +160,7 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 |---|---|
 | Firewall | off, letting in something your config doesn't, or SSH open to everyone |
 | SSH settings | password logins allowed, or root can log in |
+| Hardening | small settings from the CIS list for Ubuntu that are missing: SSH, network, crash dumps, unused kernel modules, cron files |
 | Admin user | logging in as root, or as the user that runs the app |
 | App user (Laravel) | it can use sudo, can log in over SSH, or doesn't own the app |
 | Backup key | only one key: lose it and you lose the server |

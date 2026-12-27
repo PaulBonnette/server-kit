@@ -12,6 +12,7 @@ use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Access;
+use PaulBonnette\ServerKit\Setup\Hardening;
 use PaulBonnette\ServerKit\Setup\LoginAlerts;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Setup\Reach;
@@ -204,7 +205,7 @@ class SetupCommand extends Command
             $upgrade = $this->option('no-upgrade') ? 'no updates' : 'updates';
             $base = $this->pick('Set up the base:', [
                 'leave' => $present('base') ? 'Leave as is' : null,
-                'run' => ($present('base') ? 'Refresh' : 'Install').' '.$upgrade.', automatic security updates, fail2ban, time sync, cron, ufw',
+                'run' => ($present('base') ? 'Refresh' : 'Install').' '.$upgrade.', automatic security updates, fail2ban, hardening, time sync, cron, ufw',
             ], 'run') === 'run';
         }
 
@@ -301,8 +302,13 @@ class SetupCommand extends Command
         $fresh = $ssh->withOptions(['ControlMaster' => 'no', 'ControlPath' => 'none']);
 
         try {
-            if ($base && $this->remote($master, $server, Provision::base(! $this->option('no-upgrade'), ServerList::addresses($server->setting('firewall.sources.admin', [])))."\n".Provision::hostname($server), timeout: 3600) === null) {
+            if ($base && ($out = $this->remote($master, $server, Provision::base(! $this->option('no-upgrade'), ServerList::addresses($server->setting('firewall.sources.admin', [])))."\n".Hardening::apply()."\n".Provision::hostname($server), timeout: 3600)) === null) {
                 return self::FAILURE;
+            }
+            // SSH has new settings: a new login must still work, while this connection is open to take them back.
+            if ($base && (self::pairs((string) $out)['ssh_changed'] ?? '') === 'yes' && $this->remote($fresh, $server, 'echo login=ok', quiet: true) === null) {
+                $this->remote($master, $server, Hardening::undoSsh(), quiet: true);
+                $this->line('  <fg=yellow>!</> A new login failed with the stricter SSH settings, so they were taken back. Setup goes on.');
             }
 
             if ($app && ($problem = Provision::hostProblem($server, $servers->all())) !== null) {
