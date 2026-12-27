@@ -1,0 +1,168 @@
+<?php
+
+namespace PaulBonnette\ServerKit\Console;
+
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Http;
+use PaulBonnette\ServerKit\Health\Checks\SecurityTxtFile;
+use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\SecurityTxt;
+use PaulBonnette\ServerKit\Servers\Server;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Ssh\Ssh;
+use Throwable;
+
+/**
+ * Give a site a security.txt: where people can report a security problem. The contact is kept in .env
+ * (SERVER_KIT_n_SECURITY_CONTACT), and must be a page that works before anything is changed.
+ */
+class SecurityTxtCommand extends Command
+{
+    use FirstServer;
+    use PicksFromLists;
+    use RemoteSteps;
+    use Targets;
+
+    protected $signature = 'server:security-txt
+        {server-name? : Shortcut for --server}
+        {--server= : Server name}
+        {--contact= : Where people report a security problem: a page of the site (/contact), a full address, or an email address}
+        {--yes : Don\'t ask}';
+
+    protected $description = 'Make the site\'s security.txt: where people can report a security problem';
+
+    public function handle(ServerRepository $servers, Ssh $ssh): int
+    {
+        Warning::show($this);
+
+        $server = $this->oneServer($servers, 'server-name');
+        if ($server === null || $this->unsupported($server, 'security-txt')) {
+            return self::FAILURE;
+        }
+        if (! SecurityTxt::appliesTo($server)) {
+            $this->components->error(match (true) {
+                $server->app !== 'laravel' => "{$server->name} is a {$server->type} server: a security.txt is for a Laravel site.",
+                $server->url === null => "{$server->name} has no domain, so there is no site to put it on. Give it one: composer server edit {$server->name} --url=example.com",
+                (string) $server->setting('app.basic_auth', '') !== '' => "{$server->name} is behind a password (SERVER_KIT_n_BASIC_AUTH), so nobody outside could read it.",
+                default => "{$server->name} is served without https, and a security.txt must be read over https.",
+            });
+
+            return self::FAILURE;
+        }
+        if ($this->hasItsOwn($server)) {
+            return $this->ownFile($server);
+        }
+
+        $env = trim((string) $server->setting('security_contact', ''));
+        $value = trim((string) ($this->option('contact') ?? $env));
+        if ($value === '' && ! $this->asks()) {
+            $this->components->error("Nothing was made: it needs to say where people can report a problem. Name your contact form: composer server security-txt --server={$server->name} --contact=/contact");
+
+            return self::FAILURE;
+        }
+        $problem = $value === '' ? null : self::contactProblem($value, $server);
+        if ($value === '') {
+            [$value, $problem] = $this->askContact($server);
+        }
+        if ($problem !== null) {
+            $this->components->error("Nothing was changed: {$problem}. Name a page that works: composer server security-txt --server={$server->name} --contact=/PAGE");
+
+            return self::FAILURE;
+        }
+        $contact = SecurityTxt::full($value, $server);
+        if (SecurityTxt::isEmail($contact) && $value !== $env && $this->asks()
+            && ! $this->yesNo('Everyone can read this address there, also who sends spam. Use it?', false)) {
+            $this->line('  Nothing was changed.');
+
+            return self::FAILURE;
+        }
+
+        if ($value !== $env && ! $this->save($server, $value)) {
+            return self::FAILURE;
+        }
+        $server = $server->withConfig(['security_contact' => $value] + $server->config);
+        $out = $this->remote($ssh, $server, SecurityTxt::script($server, SecurityTxt::text($server, $contact, time())));
+        if ($out === null) {
+            return self::FAILURE;
+        }
+        if ((self::pairs($out)['made'] ?? '') === 'own') {
+            return $this->ownFile($server);
+        }
+
+        // As people outside see it.
+        $result = (new SecurityTxtFile)->evaluate($server, null);
+        if ($result->status !== Status::Ok) {
+            $this->components->error('It is on the server, but '.SecurityTxt::url($server)." isn't right yet: {$result->message}. Look again: composer server health --server={$server->name} --check=security-txt");
+
+            return self::FAILURE;
+        }
+        $this->line('  <fg=green>✓</> '.SecurityTxt::url($server));
+        $this->line("    {$result->message}  <fg=gray>(every deploy renews it)</>");
+
+        return self::SUCCESS;
+    }
+
+    private function asks(): bool
+    {
+        return ! $this->option('yes') && $this->input->isInteractive();
+    }
+
+    private static function contactProblem(string $value, Server $server): ?string
+    {
+        $contact = SecurityTxt::full($value, $server);
+
+        return SecurityTxt::problem($contact) ?? (SecurityTxt::isEmail($contact) ? null : SecurityTxt::pageProblem($contact, $server));
+    }
+
+    /** @return array{0: string, 1: ?string} the answer, and what is wrong with it after three tries */
+    private function askContact(Server $server): array
+    {
+        // The usual address, offered only when it is there.
+        $usual = self::contactProblem('/contact', $server) === null ? '/contact' : null;
+        $problem = null;
+        for ($try = 0; $try < 3; $try++) {
+            $value = trim((string) $this->ask('Where can people report a security problem? (a page such as /contact, or an email address)', $usual));
+            $problem = $value === '' ? 'it needs a contact' : self::contactProblem($value, $server);
+            if ($problem === null) {
+                return [$value, null];
+            }
+            $this->line("  <fg=red>✗</> {$problem}");
+        }
+
+        return ['', $problem];
+    }
+
+    private function hasItsOwn(Server $server): bool
+    {
+        try {
+            $file = Http::timeout(8)->get(SecurityTxt::url($server));
+        } catch (Throwable) {
+            return false;   // the server says it too, before anything is written
+        }
+
+        return $file->successful() && (SecurityTxt::parse($file->body())['own'] ?? false);
+    }
+
+    private function ownFile(Server $server): int
+    {
+        $this->line('  <fg=green>✓</> The project has a security.txt of its own: it was left as it is.');
+        $this->line("  Check it: composer server health --server={$server->name} --check=security-txt");
+
+        return self::SUCCESS;
+    }
+
+    private function save(Server $server, string $value): bool
+    {
+        $env = EnvFile::pathFor($this->laravel, $server);
+        $content = is_readable($env) ? EnvFile::setServerValue((string) file_get_contents($env), $server->name, 'SECURITY_CONTACT', $value) : null;
+        if ($content === null || @file_put_contents($env, $content) === false) {
+            $this->components->error("Couldn't write .env, so nothing was made. Check that {$server->name} is in it and that you may write it: ls -l {$env}");
+
+            return false;
+        }
+        $n = EnvFile::serverIndex($content, $server->name);
+        $this->line("  <fg=green>✓</> .env: SERVER_KIT_{$n}_SECURITY_CONTACT={$value}");
+
+        return true;
+    }
+}

@@ -4,6 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- **New check and command: `security-txt`.** `composer server security-txt --server=NAME --contact=/contact` gives a site a `security.txt`, which says where people can report a security problem. The contact is `SERVER_KIT_n_SECURITY_CONTACT` in `.env`, and every deploy renews the file. `health` warns when there is none, fails when the page it names doesn't work, and always shows where reports go.
 - The AI instructions say what is yours to decide: an excuse, a changed SSH host key, a server that can't be reached, a mistake in `.env`. Have them already? `composer server skill --force` writes the new ones (add `--tier=` if yours isn't the middle level).
 - The `deployed` check says it shorter: `402eb62, latest on main`.
 - `health` shows a server it can't reach like any other problem: what is wrong on one line, then what may be the case and what to do about it, a line each with a `?`. `--list` says it in a few words.

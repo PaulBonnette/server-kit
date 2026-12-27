@@ -67,6 +67,7 @@ SERVER_KIT_1_URL=https://example.com
 SERVER_KIT_1_TAGS=web,production          # production: selftest never touches it
 SERVER_KIT_1_BRANCH=main                  # what deploy puts on it
 SERVER_KIT_1_DATABASE=postgresql          # optional: postgresql, mysql, mariadb or sqlite (default: its type's)
+SERVER_KIT_1_SECURITY_CONTACT=/contact    # optional: where people report a security problem (security.txt)
 SERVER_KIT_1_QUEUE_WORKERS=2              # optional: queue workers setup runs (default 0)
 SERVER_KIT_1_QUEUES=high,default,emails   # optional: every worker serves these, first one first (default: the default queue)
 ```
@@ -621,6 +622,36 @@ composer server excuse --check=sitemap-job --until=forever --reason="the site ma
 ```
 
 A site behind a password (`BASIC_AUTH`) isn't asked for the package: search engines can't see it.
+
+## Where people report a security problem
+
+```bash
+composer server security-txt --server=website --contact=/contact
+```
+
+Gives a Laravel site a `/.well-known/security.txt` ([the standard](https://www.rfc-editor.org/rfc/rfc9116)): someone who finds a security problem looks there for how to tell you. `--contact` is a page of the site, a full `https://` address, or an email address (which everyone can then read, also who sends spam). It is kept in `.env`:
+
+```dotenv
+SERVER_KIT_1_SECURITY_CONTACT=/contact
+```
+
+- **No contact, no file.** Without `--contact` or that line, the command asks. The page must work: one that is gone or needs a login is refused, and nothing changes.
+- **It is made on the server,** not in your project, and is valid for 360 days. Every deploy renews it, unless its contact page doesn't work: then deploy says so and leaves the old file.
+- **A `security.txt` in your project wins.** server-kit leaves it as it is, and only checks it.
+
+`health` (`security-txt`) reads the file from outside, opens the page it names, and shows on every run where reports go:
+
+```
+  website
+            ✓ security-txt    reports go to https://example.com/contact, valid until Dec 22, 2027
+```
+
+| It finds | Result |
+|---|---|
+| no file; it ends within 30 days; `.env` names another contact than the file | warning |
+| the contact page is gone, broken or needs a login; the file has ended, or has no contact or no end date | failure |
+
+An email address is `(not tested)`: only sending mail would show that it works. Neither is whether your form's messages reach you: send yourself one now and then. A site without a domain or https, or behind a password, isn't checked.
 
 ## Safety
 

@@ -344,6 +344,9 @@ final class ServerRepository
         if (isset($entry['provider'])) {   // SERVER_KIT_n_PROVIDER: the hosting platform it is on (digitalocean, hetzner...)
             $config['provider'] = strtolower(trim((string) $entry['provider']));
         }
+        if (isset($entry['security_contact'])) {   // SERVER_KIT_n_SECURITY_CONTACT: see SecurityTxt
+            $config['security_contact'] = trim((string) $entry['security_contact']);
+        }
         if (isset($entry['excuses'])) {   // SERVER_KIT_n_EXCUSE_CHECK: see Health\Excuse
             $config['excuses'] = array_filter((array) $entry['excuses'], 'is_array');
         }

@@ -19,6 +19,7 @@ use PaulBonnette\ServerKit\Deploy\Standards;
 use PaulBonnette\ServerKit\Deploy\Upload;
 use PaulBonnette\ServerKit\Health\Checks\AppEnvironment;
 use PaulBonnette\ServerKit\Project;
+use PaulBonnette\ServerKit\SecurityTxt;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\BasicAuth;
@@ -294,6 +295,7 @@ class DeployCommand extends Command
         $problems += $this->finalExtras($server, $siteOk);
         $this->warnAboutReach();
         if ($siteOk) {
+            $this->renewSecurityTxt($ssh, $server);
             $this->firstSitemap($ssh, $server);
 
             return $problems === 0 ? self::SUCCESS : self::FAILURE;
@@ -325,6 +327,23 @@ class DeployCommand extends Command
     private ?int $siteCode = null;
 
     /** PHPStan, Pint and the tests (app.before_deploy): run here, before the server is touched. False = no deploy. */
+    /** security.txt has an end date: every deploy moves it. The site works, so a problem here only warns. */
+    private function renewSecurityTxt(Ssh $ssh, Server $server): void
+    {
+        $contact = SecurityTxt::contact($server);
+        if ($contact === null || ! SecurityTxt::appliesTo($server)) {
+            return;
+        }
+        $problem = SecurityTxt::problem($contact) ?? (SecurityTxt::isEmail($contact) ? null : SecurityTxt::pageProblem($contact, $server));
+        $made = $problem !== null ? null : self::pairs((string) $this->remote($ssh, $server, SecurityTxt::script($server, SecurityTxt::text($server, $contact, time())), quiet: true))['made'] ?? null;
+        if ($made === 'yes') {
+            $this->line("  <fg=green>✓</> security.txt renewed, contact: {$contact}");
+        } elseif ($made !== 'own') {
+            $this->line('  <fg=yellow>!</> security.txt was not renewed: '.OutputFormatter::escape($problem ?? "the server couldn't write it"));
+            $this->line("    <fg=yellow>→</> Then: composer server security-txt --server={$server->name}".($problem === null ? '' : ' --contact=/PAGE').'  <fg=gray>(the site itself is fine)</>');
+        }
+    }
+
     /** The nightly job makes the sitemap; the first one is made right away. The site works, so a problem here only warns. */
     private function firstSitemap(Ssh $ssh, Server $server): void
     {

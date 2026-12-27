@@ -836,6 +836,7 @@ return [
             Checks\SitemapJob::class,
             Checks\Sitemap::class,
             Checks\BrokenLinks::class,
+            Checks\SecurityTxtFile::class,
             Checks\LeakedSecrets::class,
         ],
         'python' => [
