@@ -142,4 +142,15 @@ class SkillTest extends TestCase
         $this->assertStringContainsString("You can't run it at this level", SkillCommand::text('debugger'));
         $this->assertStringContainsString('You may run it when the user says to', SkillCommand::text('admin'));
     }
+
+    public function test_every_level_knows_what_is_the_users_to_decide(): void
+    {
+        foreach (SkillCommand::TIERS as $tier) {
+            $text = SkillCommand::text($tier);
+            $this->assertStringContainsString('ask the user whether they rebuilt that server', $text, 'a changed host key');
+            $this->assertStringContainsString('Only the user excuses a check', $text);
+            $this->assertStringContainsString("server that can't be reached", $text);
+            $this->assertStringContainsString('has names that need fixing', $text);
+        }
+    }
 }

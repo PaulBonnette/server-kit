@@ -242,6 +242,10 @@ class SkillCommand extends Command
         ## Reading what health says
 
         - A check says what is wrong and the command that fixes it. Quote that command; don't invent another.
+        - **`Excused`** after a ✓: the check doesn't pass, and the user decided that is all right, with the reason on the line. Don't report it as a problem or try to fix it, and don't count it as a pass either. Only the user excuses a check, and gives the reason.
+        - **A server that can't be reached** has one line, `✗ connect`, and under it lines with a `?`: what may be the case, each with a command or advice. They are questions for the user, not steps to run one after another: ask which one it is.
+        - **"The server's SSH host key changed"**: stop, and ask the user whether they rebuilt that server. Only if they say so is `edit NAME --forget-key` right (it belongs to the admin level). If they didn't, another machine may be answering at that address: don't connect, and don't remove the key from `known_hosts` some other way.
+        - **"… has names that need fixing"**: a setting in a `.env` is misspelled, there twice or was removed. No server is checked until it is put right, also when it is in the `.env` of another project that `SERVER_KIT_PROJECTS` lists. Tell the user the file, the name and the line; they edit it.
         - **Testing**: deploy asks 0 skip / 1 PHPStan and Pint / 2 plus the tests. Never pick 0 for the user; `--skip-tests` is 1.
         - **Branches**: a server deploys one branch (`SERVER_KIT_n_BRANCH`, default main) and only from the same branch here. On another one deploy offers stop, switch, or make this branch the server's (`composer server branch BRANCH --server=NAME`). Ask the user before changing a server's branch.
         - **URL rules** (`SERVER_KIT_n_URL`): https:// and :443 are implied; `http://x:55` is unencrypted on 55; `x:3243` is encrypted on 3243; two ports `x:80,443` mean the first is unencrypted and forwards to the encrypted second; without them port 80 is closed. `https://x:80` and `http://x:443` are errors. Never edit these for the user without asking.

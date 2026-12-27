@@ -81,7 +81,7 @@ SERVER_KIT_1_QUEUES=high,default,emails   # optional: every worker serves these,
   SERVER_KIT_1_EXCUSE_SITEMPA (line 15): there is no check called sitempa. Did you mean SERVER_KIT_1_EXCUSE_SITEMAP?
 ```
 
-It tells names and line numbers, never values. With `SERVER_KIT_PROJECTS` each listed project's `.env` is checked too.
+It tells names and line numbers, never values. With `SERVER_KIT_PROJECTS` each listed project's `.env` is checked too, and a mistake in one of them stops the command for all, so no server goes missing unnoticed. The old setting `ROLE` was removed: delete that line (`SERVER_KIT_n_TYPE` says what the server is).
 
 ### One folder that sees every project
 
@@ -578,7 +578,7 @@ Without a terminal nothing is asked: a missing check or reason is refused, with 
 
 - **No reason, no excuse.** A line in `.env` without one is ignored: the ✗ stays and `health` says the reason is missing.
 - **It never goes quiet.** The check still runs, and `health` shows your reason every time, also with `--warn`. `--details` adds what the check found: look now and then, since a reason can stop being true. `--list` has an `Excused` column.
-- **After its last day** the failure is back, with your old reason and the command to renew it, so you decide again.
+- **After its last day**, on your computer's clock, the failure is back, with your old reason and the command to renew it, so you decide again.
 - When the check passes, `health` says the excuse isn't needed.
 - `leaked-secrets` can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed.
 - **For all servers:** `--server=all` covers every server in that `.env`, also those you add later. A server's own excuse comes first. It ends for all of them at once (`--server=all --as=normal`).
@@ -686,6 +686,22 @@ Every command prints in sections: a bold heading with `▸` in front, and under 
 | `✗` | red | failure: it needs fixing |
 | `✓` | magenta | excused: a health check that doesn't pass, and you said why that is all right ([excuses](#excuse-a-check-and-say-why)) |
 | `?` | yellow | a question: it waits for your answer |
+| `?` | cyan | in `health`, under a server it can't reach: what may be the case, and what to do then |
 | `…` | gray | in progress |
 
 The command that fixes a `!` or `✗` is on the line under it, indented one level more. There are no `INFO` or `ERROR` badges. The `health` table keeps its own layout: each group's name is on a line above its checks.
+
+A server `health` can't reach has one line that says what is wrong, and under it what may be the case. Which one it is, only you can tell:
+
+```
+✗ Unreachable Server "pi" · admin@192.168.1.51
+  access
+            ✗ connect         No route to host (port 22)
+              ? Switched off  check that it's on, and on your network
+              ? New address   composer server edit pi --host=NEW-ADDRESS
+              ? Locked out    https://github.com/PaulBonnette/server-kit#if-you-are-locked-out
+```
+
+When it says that the server's SSH host key changed and you didn't rebuild the server, don't connect: another machine may be answering at that address.
+
+Dates and times are in your computer's time zone, whatever your Laravel project uses.
