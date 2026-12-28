@@ -537,7 +537,7 @@ The standards live in the package, so `composer update` brings new checks and fi
 
 ## What health checks
 
-Checks are shown in groups, from the machine up to the website. Within a group the most basic comes first, so the first ✗ is usually the cause of the ones after it.
+Checks are shown in groups, from the machine up to the website. Within a group they are in alphabetical order. When several fail, start with the highest group: a problem there is often the cause of those below it.
 
 - **system:** operating system, disk, memory, load, clock
 - **updates:** pending and security updates, reboot needed, automatic updates on

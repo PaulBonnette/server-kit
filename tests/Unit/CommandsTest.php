@@ -302,7 +302,7 @@ class CommandsTest extends TestCase
         Artisan::call('server:health', ['servers' => ['web'], '--check' => ['os,disk'], '--json' => true]);
         $checks = array_column(json_decode(Artisan::output(), true)[0]['checks'], 'check');
 
-        $this->assertSame(['os', 'disk'], $checks);
+        $this->assertSame(['disk', 'os'], $checks);
     }
 
     public function test_user_refuses_to_give_the_app_user_sudo(): void

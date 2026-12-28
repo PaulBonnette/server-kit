@@ -113,6 +113,11 @@ class TypesTest extends TestCase
         sort($sorted);
         $this->assertSame($sorted, $at, 'each group together, in order: '.implode(', ', array_unique($groups)));
         $names = array_map(fn ($c) => $c->name(), $this->app->make(HealthRunner::class)->checksFor($server));
+        foreach (array_unique($groups) as $group) {
+            $in = $abc = array_values(array_intersect_key($names, array_filter($groups, fn ($g) => $g === $group)));
+            sort($abc, SORT_STRING);
+            $this->assertSame($abc, $in, "{$group}: by name");
+        }
         foreach (array_intersect(['dns', 'caddy', 'certificate', 'http', 'sitemap', 'broken-links', 'leaked-secrets'], $names) as $web) {
             $this->assertSame('website', $groups[array_search($web, $names, true)], $web);
         }

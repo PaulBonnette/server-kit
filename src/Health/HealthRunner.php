@@ -230,11 +230,11 @@ final class HealthRunner
             $checks[] = $check;
         }
 
-        // By group (Check::GROUPS), keeping the list's order within each.
+        // By group (Check::GROUPS, from the machine up to the website), and by name within each: a name is quick to find.
         $order = array_flip(Check::GROUPS);
-        uksort($checks, fn ($a, $b) => [$order[$checks[$a]->group()] ?? 99, $a] <=> [$order[$checks[$b]->group()] ?? 99, $b]);
+        usort($checks, fn ($a, $b) => [$order[$a->group()] ?? 99, $a->name()] <=> [$order[$b->group()] ?? 99, $b->name()]);
 
-        return array_values($checks);
+        return $checks;
     }
 
     private function finish(array $job): ServerReport

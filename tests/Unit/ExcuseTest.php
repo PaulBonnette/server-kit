@@ -178,7 +178,7 @@ class ExcuseTest extends TestCase
     public function test_in_a_terminal_it_asks_which_check_and_why(): void
     {
         $this->artisan('server:excuse')
-            ->expectsQuestion('Which check (not passing now: fails, warns, leaked-secrets)', 'fails')
+            ->expectsQuestion('Which check (not passing now: fails, leaked-secrets, warns)', 'fails')
             ->expectsQuestion('Why excused', 'done elsewhere')
             ->expectsQuestion('Until what date (YYYY-MM-DD) or forever', 'tomorrow')
             ->expectsQuestion('Until what date (YYYY-MM-DD) or forever', '2020-01-01')
