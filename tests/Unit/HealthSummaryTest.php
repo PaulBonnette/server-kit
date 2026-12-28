@@ -211,6 +211,13 @@ class HealthSummaryTest extends TestCase
             '  access',
             '            ✗ firewall        SSH (22/tcp) is open to everyone',
         ], array_slice($lines, 2, 8));
+
+        // Which server it is stands among the checks of system, by name too.
+        $report = new ServerReport($report->server, true, null, ['names' => Result::fail('x'), 'disk' => Result::ok('x'), 'time' => Result::ok('x'), 'ssh' => Result::ok('x')], [], 0.1, ['names' => 'check', 'disk' => 'system', 'time' => 'system', 'ssh' => 'access']);
+        (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 1.0);
+        preg_match_all('/^(?: {12}[✓✗] | {2})([a-z]+)(?= |$)/mu', $out->fetch(), $m);
+        $this->assertSame(['check', 'at', 'duration', 'names', 'system', 'alias', 'disk', 'time', 'type', 'access', 'ssh'], $m[1]);
+
         $row = array_values(array_filter($lines, fn ($l) => str_contains($l, 'firewall')))[0];
         $fix = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server setup web')))[0];
         $why = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server run web')))[0];

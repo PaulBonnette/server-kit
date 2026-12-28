@@ -242,11 +242,18 @@ class HealthCommand extends Command
         }
     }
 
-    private function which(Server $server): void
+    /**
+     * The report's results with the lines that say which server it is among those of system, by name like the rest.
+     *
+     * @return array<string, Result>
+     */
+    private static function withWhich(ServerReport $report): array
     {
-        $this->group('system');
-        $this->row(Status::Ok, 'alias', $server->name);
-        $this->row(Status::Ok, 'type', $server->type);
+        $in = fn (string $group) => array_filter($report->results, fn ($check) => ($report->groups[$check] ?? '') === $group, ARRAY_FILTER_USE_KEY);
+        $system = ['alias' => Result::ok($report->server->name), 'type' => Result::ok($report->server->type)] + $in('system');
+        ksort($system, SORT_STRING);
+
+        return $in('check') + $system + $report->results;
     }
 
     /** A group's name, on a line of its own above its checks. */
@@ -301,17 +308,12 @@ class HealthCommand extends Command
             }
 
             $shown = $this->option('warn') ? null : 'check';   // the group whose name is out
-            $which = ! $this->option('warn');              // which server it is: still to say, at the top of system
             $indent = str_repeat(' ', 30);
-            foreach ($report->results as $check => $result) {
+            foreach ($this->option('warn') ? $report->results : self::withWhich($report) as $check => $result) {
                 if ($this->option('warn') && ! in_array($result->status, [Status::Fail, Status::Warn, Status::Excused], true)) {
                     continue;
                 }
-                $group = $report->groups[$check] ?? '';
-                if ($which && $group !== 'check') {
-                    $this->which($report->server);
-                    [$which, $shown] = [false, 'system'];
-                }
+                $group = $report->groups[$check] ?? (in_array($check, HealthRunner::OWN_ROWS, true) ? 'system' : '');
                 if ($group !== $shown) {
                     $this->group($group);
                 }
@@ -334,7 +336,6 @@ class HealthCommand extends Command
                     $this->arrow('cyan', 'Excuse', $or);
                 }
             }
-            $which && $this->which($report->server);
         }
 
         $this->newLine();

@@ -257,8 +257,8 @@ workshop    no domain         admin@192.168.1.51  sensors          22 80      pi
             ✓ duration        9.8s
   system
             ✓ alias           staging
-            ✓ type            laravel-caddy
   ...
+            ✓ type            laravel-caddy
   access
             ✗ firewall        SSH (22/tcp) is open to everyone
               → Fix           composer server setup --server=staging --no-upgrade  (allow SSH only from your addresses)
