@@ -199,6 +199,10 @@ return [
         'ssh_password_login' => false,  // false = any password login fails (keys only)
         'ssh_root_login' => false,      // false = root must not log in (a key-only root login is a warning)
 
+        // Other people or programs with a login of their own on the server, e.g. ['anna'].
+        // The accounts check warns about every login that is not here (the admin and app user needn't be).
+        'logins' => [],
+
         // Private key files on this computer that `composer server access` tests,
         // besides your usual login, e.g. ['~/.ssh/backup_ed25519'].
         'backup_keys' => [],
@@ -794,9 +798,11 @@ return [
             Checks\Load::class,
             Checks\TimeSync::class,
             Checks\Firewall::class,
+            Checks\Listening::class,
             Checks\SshConfig::class,
             Checks\HardeningCheck::class,
             Checks\AdminUser::class,
+            Checks\Accounts::class,
             Checks\Access::class,
             Checks\Fail2ban::class,
             Checks\LoginAlerts::class,
@@ -815,9 +821,11 @@ return [
             Checks\Load::class,
             Checks\TimeSync::class,
             Checks\Firewall::class,
+            Checks\Listening::class,
             Checks\SshConfig::class,
             Checks\HardeningCheck::class,
             Checks\AdminUser::class,
+            Checks\Accounts::class,
             Checks\AppUser::class,
             Checks\Access::class,
             Checks\Fail2ban::class,
@@ -866,9 +874,11 @@ return [
             Checks\Load::class,
             Checks\TimeSync::class,
             Checks\Firewall::class,
+            Checks\Listening::class,
             Checks\SshConfig::class,
             Checks\HardeningCheck::class,
             Checks\AdminUser::class,
+            Checks\Accounts::class,
             Checks\Access::class,
             Checks\Fail2ban::class,
             Checks\LoginAlerts::class,

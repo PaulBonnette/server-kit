@@ -94,6 +94,7 @@ class SelftestCommand extends Command
     public const EXPECTED_AFTER_SETUP = [
         'firewall' => ['ok', 'warn'],   // warn: SSH from one address only, a lockout risk
         'swap' => ['ok', 'warn'],       // warn: a small test server that was short of memory during setup
+        'accounts' => ['ok', 'warn'],   // warn: the cloud's own login (ubuntu)
         'access' => ['ok', 'warn'],     // warn: one key only
         'app-env' => ['fail'],          // no app deployed yet
         'deployed' => ['skip'],         // nothing deployed yet
@@ -120,6 +121,7 @@ class SelftestCommand extends Command
         'leaked-secrets' => ['ok', 'warn'],   // the test project's git
         'firewall' => ['ok', 'warn'],
         'swap' => ['ok', 'warn'],       // warn: a small test server that was short of memory during setup
+        'accounts' => ['ok', 'warn'],   // warn: the cloud's own login (ubuntu)
         'access' => ['ok', 'warn'],
         'sitemap-job' => ['ok', 'warn', 'fail'],
         'sitemap' => ['ok', 'warn', 'fail'],    // the test app has no sitemap

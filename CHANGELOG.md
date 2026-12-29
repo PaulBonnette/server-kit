@@ -4,6 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- **Two checks for a way in nobody meant to leave open:** `listening` (programs others can reach that your firewall settings don't mention) and `accounts` (a second root, an empty password, or another login, such as a cloud server's `ubuntu`; `security.logins` for the ones that belong there).
 - **`health` ends with how many checks passed:** `✓ 37 checks passed. No failures. No warnings.` Excused ones are counted by themselves.
 - **`health --group=NAME`** checks one group, by the name `health` shows: `system`, `updates`, `access`, `software`, `app` or `website`. It replaces `--category`, which used other names and now tells you what to type.
 - **Swap:** setup's base makes a swap file when the server has none (1 to 2 GB, `standards.resources.swap` for another size or `false` for none), and the new check `swap` warns when there is none, when it won't last, or when the server is short of memory: now, or since the last reboot. Existing servers get it with `composer server setup --server=NAME --only=base --no-upgrade`.

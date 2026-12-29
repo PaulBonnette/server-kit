@@ -647,6 +647,30 @@ The SSH settings are tested before they take effect. Then a new login is tried, 
 
 **This doesn't make a server CIS compliant.** Left out on purpose: a password for sudo (server-kit needs sudo without one), SSH tunnels switched off (people use them for the database), at most 4 login attempts (fail2ban does that), separate partitions, `auditd` and AIDE.
 
+## Who and what can get in
+
+Two checks look for a way in that nobody meant to leave open.
+
+**`listening`** reads which programs wait for connections from outside, and compares them with the ports your firewall settings open. It warns about a program that only the firewall keeps private (a database on all addresses, say), and fails for another program than expected on the SSH or web ports, and for a port Docker opened around the firewall. What listens on the server itself only (`127.0.0.1`) is fine.
+
+**`accounts`** reads who can log in. It fails for a second root or an empty password, and warns about any login besides server-kit's own user. Cloud servers often come with one (`ubuntu`, `debian`) that has your first key and may become root: a key you remove from the admin user would still work there. To close it, and to open it again:
+
+```bash
+composer server run --server=website -- sudo usermod --expiredate 1 --shell /usr/sbin/nologin ubuntu
+```
+
+```bash
+composer server run --server=website -- sudo usermod --expiredate '' --shell /bin/bash ubuntu
+```
+
+A login that should be there goes in `config/server-kit.php`:
+
+```php
+'security' => ['logins' => ['anna']],
+```
+
+Someone who is root on your server can hide from both. They show what was left open, they don't prove that nobody got in.
+
 ## Swap
 
 Swap is disk space the server uses when its memory runs out. Without it, Linux stops a program to free memory, often the database. It is a safety net for a short peak (`composer install`, a system update), not a replacement for memory: disk is much slower.
