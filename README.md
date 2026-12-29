@@ -144,6 +144,7 @@ Everything else follows from the server's type: all incoming traffic is refused 
 - **fail2ban** blocks addresses that keep failing to log in (never yours).
 - **Phone alerts** when root or admin logs in, or a login fails.
 - **Hardening:** small settings from the CIS list for Ubuntu that a web server can have without anyone noticing. See [Hardening](docs/REFERENCE.md#hardening).
+- **Swap:** a file for when memory runs out for a moment, so Linux doesn't stop your database. See [Swap](docs/REFERENCE.md#swap).
 - **Clock sync,** so logs and certificates are right.
 - **Your list of servers** stays on your computer, never on them.
 
@@ -206,6 +207,7 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 |---|---|
 | Operating system | one server-kit doesn't support |
 | Disk, memory, load | nearly full or overloaded |
+| Swap | none on a server with under 4 GB of memory, gone after a reboot, readable by others, nearly full, or the server is short of memory |
 | Clock | not synced |
 | Raspberry Pi | too hot, not enough power, SD card errors |
 

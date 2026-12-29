@@ -169,6 +169,7 @@ return [
             'disks' => ['/'],
             'max_disk_used_percent' => 85,
             'max_memory_used_percent' => 90,
+            'swap' => null,               // swap file setup makes when there is none: null = as much as the memory, 1 to 2 GB; '4G' = that much; false = none
             'max_load_per_cpu' => 2.0,
         ],
 
@@ -789,6 +790,7 @@ return [
             Checks\RebootRequired::class,
             Checks\DiskSpace::class,
             Checks\Memory::class,
+            Checks\Swap::class,
             Checks\Load::class,
             Checks\TimeSync::class,
             Checks\Firewall::class,
@@ -809,6 +811,7 @@ return [
             Checks\RebootRequired::class,
             Checks\DiskSpace::class,
             Checks\Memory::class,
+            Checks\Swap::class,
             Checks\Load::class,
             Checks\TimeSync::class,
             Checks\Firewall::class,
@@ -859,6 +862,7 @@ return [
             Checks\RebootRequired::class,
             Checks\DiskSpace::class,
             Checks\Memory::class,
+            Checks\Swap::class,
             Checks\Load::class,
             Checks\TimeSync::class,
             Checks\Firewall::class,

@@ -647,6 +647,36 @@ The SSH settings are tested before they take effect. Then a new login is tried, 
 
 **This doesn't make a server CIS compliant.** Left out on purpose: a password for sudo (server-kit needs sudo without one), SSH tunnels switched off (people use them for the database), at most 4 login attempts (fail2ban does that), separate partitions, `auditd` and AIDE.
 
+## Swap
+
+Swap is disk space the server uses when its memory runs out. Without it, Linux stops a program to free memory, often the database. It is a safety net for a short peak (`composer install`, a system update), not a replacement for memory: disk is much slower.
+
+`setup` makes `/swapfile` with the base when the server has no swap yet:
+
+- **Size:** as much as the memory, at least 1 GB and at most 2 GB, and never more than a tenth of the free disk space. If that leaves less than 1 GB, it makes none and says so.
+- **Settings:** only root can read it, it is back after a reboot, and it is used only when memory runs short (`vm.swappiness = 10`).
+- **Left alone:** swap that is already there keeps its size. A Raspberry Pi gets compressed swap in memory (zram) instead, because a swap file wears out the SD card.
+
+Another size, in `config/server-kit.php`:
+
+```php
+'standards' => ['resources' => ['swap' => '4G']],   // or false for none
+```
+
+It counts when the file is made. To change the size of one that is there, remove it first, at a quiet moment (it needs enough free memory for what is in it), then run setup:
+
+```bash
+composer server run --server=website -- "sudo swapoff /swapfile && sudo rm /swapfile"
+```
+
+```bash
+composer server setup --server=website --only=base --no-upgrade
+```
+
+`health` (`swap`) also warns when programs waited for memory more than 10% of the last 5 minutes, and when Linux stopped a program for lack of memory in the last 7 days. Those mean the server needs more memory, not more swap.
+
+What was in memory, passwords too, can end up in the swap file, and a snapshot of the whole server includes it.
+
 ## Where people report a security problem
 
 ```bash

@@ -18,6 +18,7 @@ use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Setup\Reach;
 use PaulBonnette\ServerKit\Setup\Software;
 use PaulBonnette\ServerKit\Setup\SupportedOs;
+use PaulBonnette\ServerKit\Setup\Swap;
 use PaulBonnette\ServerKit\Setup\UserSetup;
 use PaulBonnette\ServerKit\Setup\Vault;
 use PaulBonnette\ServerKit\Ssh\Ssh;
@@ -90,6 +91,13 @@ class SetupCommand extends Command
         }
         if (($code = $this->inItsProject($server)) !== null) {
             return $code;
+        }
+        try {
+            Swap::wanted($server);   // a mistake in the config is said now, not halfway
+        } catch (\InvalidArgumentException $e) {
+            $this->components->error($e->getMessage());
+
+            return self::FAILURE;
         }
         if (! in_array($server->app, ['laravel', 'python', 'vault'], true)) {
             $this->components->error("Type {$server->type} has 'app' => '{$server->app}': setup knows laravel, python and vault.");
@@ -205,7 +213,7 @@ class SetupCommand extends Command
             $upgrade = $this->option('no-upgrade') ? 'no updates' : 'updates';
             $base = $this->pick('Set up the base:', [
                 'leave' => $present('base') ? 'Leave as is' : null,
-                'run' => ($present('base') ? 'Refresh' : 'Install').' '.$upgrade.', automatic security updates, fail2ban, hardening, time sync, cron, ufw',
+                'run' => ($present('base') ? 'Refresh' : 'Install').' '.$upgrade.', automatic security updates, fail2ban, hardening, swap, time sync, cron, ufw',
             ], 'run') === 'run';
         }
 
@@ -302,7 +310,7 @@ class SetupCommand extends Command
         $fresh = $ssh->withOptions(['ControlMaster' => 'no', 'ControlPath' => 'none']);
 
         try {
-            if ($base && ($out = $this->remote($master, $server, Provision::base(! $this->option('no-upgrade'), ServerList::addresses($server->setting('firewall.sources.admin', [])))."\n".Hardening::apply()."\n".Provision::hostname($server), timeout: 3600)) === null) {
+            if ($base && ($out = $this->remote($master, $server, Swap::apply($server)."\n".Provision::base(! $this->option('no-upgrade'), ServerList::addresses($server->setting('firewall.sources.admin', [])))."\n".Hardening::apply()."\n".Provision::hostname($server), timeout: 3600)) === null) {
                 return self::FAILURE;
             }
             // SSH has new settings: a new login must still work, while this connection is open to take them back.
