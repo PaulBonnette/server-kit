@@ -110,6 +110,8 @@ final class Swap
             || [ -n "$(systemctl show -p FragmentPath --value "$(systemd-escape -p --suffix=swap "$f")" 2>/dev/null)" ] || echo "temporary=$f"
         done
         echo "waiting=$(sed -n 's/^some .*avg300=\([0-9.]*\).*/\1/p' /proc/pressure/memory 2>/dev/null)"
+        echo "waited=$(sed -n 's/^some .*total=\([0-9]*\).*/\1/p' /proc/pressure/memory 2>/dev/null)"   # microseconds since the start
+        echo "up=$(cut -d. -f1 /proc/uptime 2>/dev/null)"
         echo "killed=$(asroot journalctl _TRANSPORT=kernel --since '-7 days' -o short-unix --no-pager 2>/dev/null | sed -n 's/^\([0-9]*\)[. ].*[Oo]ut of memory: Killed process [0-9]* (\(.*\)), .*/\1 \2/p;s/^\([0-9]*\)[. ].*[Oo]ut of memory: Killed process [0-9]* (\([^)]*\)) .*/\1 \2/p' | tail -n 1)"
         SH;
     }

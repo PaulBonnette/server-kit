@@ -673,7 +673,7 @@ composer server run --server=website -- "sudo swapoff /swapfile && sudo rm /swap
 composer server setup --server=website --only=base --no-upgrade
 ```
 
-`health` (`swap`) also warns when programs waited for memory more than 10% of the last 5 minutes, and when Linux stopped a program for lack of memory in the last 7 days. Those mean the server needs more memory, not more swap.
+`health` (`swap`) says `Healthy usage` when nothing is wrong, or `Healthy so far` on the first day after a reboot. Used swap alone is fine: Linux parks data there that nobody needs. It counts how long programs have waited for memory since the last reboot (`--details` shows it), so you see a shortage at night too. It warns when that is 1% of the time or more (about 15 minutes a day, counted once the server has been up for a day), when it was 10% or more of the last 5 minutes, and when Linux stopped a program for lack of memory in the last 7 days. Those mean the server needs more memory, not more swap.
 
 What was in memory, passwords too, can end up in the swap file, and a snapshot of the whole server includes it.
 
