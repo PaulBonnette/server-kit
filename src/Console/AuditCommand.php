@@ -12,7 +12,8 @@ class AuditCommand extends HealthCommand
         {servers?* : Shortcut for --server (names or tags)}
         {--server=* : Server names or tags, repeatable or comma-separated (default: all)}
         {--tag=* : Only servers with this tag}
-        {--category=* : (ignored)}
+        {--group=* : Only checks in this group}
+        {--category=* : (now --group)}
         {--check=* : Only these checks, by name}
         {--security : (always on)}
         {--list : One line per server}

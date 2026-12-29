@@ -30,7 +30,8 @@ class HealthCommand extends Command
         {servers?* : Shortcut for --server (names or tags)}
         {--server=* : Server names or tags, repeatable or comma-separated (default: all)}
         {--tag=* : Only servers with this tag}
-        {--category=* : Only checks in this category (system, patches, security, software, web, laravel, backup, jobs)}
+        {--group=* : Only the checks health shows under this name: system, updates, access, software, app or website, comma-separated}
+        {--category=* : (now --group)}
         {--check=* : Only these checks, by name}
         {--security : Only the security and patch checks: firewall, SSH, users and keys, fail2ban, updates, private files}
         {--list : One line per server: how many checks passed, warned and failed (with --warn: only servers with problems)}
@@ -44,6 +45,9 @@ class HealthCommand extends Command
     protected array $categories = [];
 
     protected string $title = 'Health';
+
+    /** What --category called the checks (to 0.1.1), and the group most of them are in. */
+    private const OLD_CATEGORIES = ['patches' => 'updates', 'security' => 'access', 'web' => 'website', 'laravel' => 'app', 'python' => 'app', 'backup' => 'app', 'jobs' => 'app'];
 
     public function handle(ServerRepository $repository, HealthRunner $runner): int
     {
@@ -71,15 +75,21 @@ class HealthCommand extends Command
             [$this->categories, $this->title] = [['security', 'patches'], 'Security'];
         }
 
-        $categories = $this->categories ?: $this->listOption('category');
-        if (($problem = self::nothingToCheck($runner, $servers, $categories, $this->listOption('check'))) !== null) {
+        $groups = $this->listOption('group');
+        if (($old = $this->listOption('category')) !== []) {
+            $now = array_intersect(array_unique(array_map(fn (string $c) => self::OLD_CATEGORIES[$c] ?? $c, $old)), Check::GROUPS);
+            $problem = '--category is now --group'.($now === [] ? ', with the names health shows: '.implode(', ', Check::GROUPS) : ': --group='.implode(',', $now)).'.';
+        } else {
+            $problem = self::nothingToCheck($runner, $servers, $this->categories, $this->listOption('check'), $groups);
+        }
+        if ($problem !== null) {
             $this->components->error($problem);
 
             return self::FAILURE;
         }
 
         $started = microtime(true);
-        $reports = $runner->run($servers, $categories, $this->listOption('check'));
+        $reports = $runner->run($servers, $this->categories, $this->listOption('check'), $groups);
         $seconds = microtime(true) - $started;
 
         if ($this->option('json')) {
@@ -106,8 +116,9 @@ class HealthCommand extends Command
      * @param  array<string, Server>  $servers
      * @param  list<string>  $categories
      * @param  list<string>  $only
+     * @param  list<string>  $groups
      */
-    private static function nothingToCheck(HealthRunner $runner, array $servers, array $categories, array $only): ?string
+    private static function nothingToCheck(HealthRunner $runner, array $servers, array $categories, array $only, array $groups): ?string
     {
         $here = array_merge(...array_values(array_map(fn (Server $server) => $runner->checksFor($server), $servers)));
         $names = array_values(array_unique(array_map(fn (Check $check) => $check->name(), $here)));
@@ -119,17 +130,17 @@ class HealthCommand extends Command
                 return (in_array($name, $all, true) ? "The check {$name} doesn't run on {$on}." : "There is no check called {$name}.").' The checks: '.implode(', ', $names).'.';
             }
         }
-        $known = array_values(array_unique(array_map(fn (Check $check) => $check->category(), $here)));
-        if (($wrong = array_values(array_diff($categories, $known, ['security', 'patches']))) !== []) {
-            return "There are no checks in a category {$wrong[0]}. The categories: ".implode(', ', $known).'.';
+        $known = array_values(array_intersect(Check::GROUPS, array_map(fn (Check $check) => $check->group(), $here)));
+        if (($wrong = array_values(array_diff($groups, $known))) !== []) {
+            return (in_array($wrong[0], Check::GROUPS, true) ? "No checks of the group {$wrong[0]} run on {$on}." : "There is no group called {$wrong[0]}.").' The groups: '.implode(', ', $known).'.';
         }
         foreach ($servers as $server) {
-            if ($runner->checksFor($server, $categories, $only) !== []) {
+            if ($runner->checksFor($server, $categories, $only, $groups) !== []) {
                 return null;
             }
         }
 
-        return 'None of the checks you name is in the category you ask for'.($only === [] ? '' : ': '.implode(', ', $only)).'. Leave one of the two out.';
+        return 'None of the checks you name is in the part you ask for'.($only === [] ? '' : ': '.implode(', ', $only)).'. Leave one of the two out.';
     }
 
     /**
@@ -247,8 +258,11 @@ class HealthCommand extends Command
      *
      * @return array<string, Result>
      */
-    private static function withWhich(ServerReport $report): array
+    private function withWhich(ServerReport $report): array
     {
+        if (($groups = $this->listOption('group')) !== [] && ! in_array('system', $groups, true)) {
+            return $report->results;
+        }
         $in = fn (string $group) => array_filter($report->results, fn ($check) => ($report->groups[$check] ?? '') === $group, ARRAY_FILTER_USE_KEY);
         $system = ['alias' => Result::ok($report->server->name), 'type' => Result::ok($report->server->type)] + $in('system');
         ksort($system, SORT_STRING);
@@ -271,10 +285,13 @@ class HealthCommand extends Command
     private function render(array $reports, float $seconds): void
     {
         $this->newLine();
+        // Said at the top: a part of the checks must not pass for a healthy server.
+        $groups = array_intersect(Check::GROUPS, $this->listOption('group'));
+        $part = $groups === [] ? null : implode(', ', $groups).' only';
         if ($this->option('list')) {
             // A table has no place for the time by each server.
             $servers = count($reports) === 1 ? '1 server' : count($reports).' servers';
-            $this->line(sprintf('<options=bold>%s</> of %s, at %s, in %.1fs', $this->title, $servers, LocalTime::now()->format(self::DATE), $seconds));
+            $this->line(sprintf('<options=bold>%s</>%s of %s, at %s, in %.1fs', $this->title, $part === null ? '' : " ({$part})", $servers, LocalTime::now()->format(self::DATE), $seconds));
             $this->renderList($reports, max(array_map(fn ($r) => mb_strlen($r->server->name), $reports)) + 2);
 
             return;
@@ -293,6 +310,7 @@ class HealthCommand extends Command
             }
 
             $counts = array_filter([
+                $part,
                 $report->count(Status::Ok) ? "<fg=green>{$report->count(Status::Ok)} ok</>" : null,
                 $report->count(Status::Warn) ? "<fg=yellow>{$report->count(Status::Warn)} warning".($report->count(Status::Warn) > 1 ? 's' : '').'</>' : null,
                 $report->count(Status::Fail) ? "<fg=red>{$report->count(Status::Fail)} failed</>" : null,
@@ -309,7 +327,7 @@ class HealthCommand extends Command
 
             $shown = $this->option('warn') ? null : 'check';   // the group whose name is out
             $indent = str_repeat(' ', 30);
-            foreach ($this->option('warn') ? $report->results : self::withWhich($report) as $check => $result) {
+            foreach ($this->option('warn') ? $report->results : $this->withWhich($report) as $check => $result) {
                 if ($this->option('warn') && ! in_array($result->status, [Status::Fail, Status::Warn, Status::Excused], true)) {
                     continue;
                 }

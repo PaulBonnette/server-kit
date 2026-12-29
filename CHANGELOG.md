@@ -4,6 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- **`health --group=NAME`** checks one group, by the name `health` shows: `system`, `updates`, `access`, `software`, `app` or `website`. It replaces `--category`, which used other names and now tells you what to type.
 - **Swap:** setup's base makes a swap file when the server has none (1 to 2 GB, `standards.resources.swap` for another size or `false` for none), and the new check `swap` warns when there is none, when it won't last, or when the server is short of memory: now, or since the last reboot. Existing servers get it with `composer server setup --server=NAME --only=base --no-upgrade`.
 - **`health` lists the checks by name within each group.** The groups keep their order: system, updates, access, software, app, website.
 - **New check `contact-test`:** when did a test message to the contact in your `security.txt` last arrive? `composer server security-txt --server=NAME --test` asks you and saves the answer. `health` warns when that is over 30 days ago (`SERVER_KIT_CONTACT_TEST_DAYS`) or never, so every site with a `security.txt` starts with a warning, and fails when the message didn't arrive.

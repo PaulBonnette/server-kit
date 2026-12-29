@@ -32,13 +32,14 @@ final class HealthRunner
      * @param  array<string, Server>  $servers
      * @param  list<string>  $categories  only checks in these categories (empty = all)
      * @param  list<string>  $only  only checks with these names (empty = all)
+     * @param  list<string>  $groups  only checks health shows under these (Check::GROUPS; empty = all)
      * @return array<string, ServerReport>
      */
-    public function run(array $servers, array $categories = [], array $only = []): array
+    public function run(array $servers, array $categories = [], array $only = [], array $groups = []): array
     {
         $jobs = [];
         foreach ($servers as $name => $server) {
-            $checks = $this->checksFor($server, $categories, $only);
+            $checks = $this->checksFor($server, $categories, $only, $groups);
             $commands = [];
             $local = [];
             foreach ($checks as $check) {
@@ -50,7 +51,7 @@ final class HealthRunner
                 }
             }
             $jobs[$name] = [
-                'server' => $server, 'checks' => $checks, 'everything' => $categories === [] && $only === [], 'commands' => $commands, 'local' => $local,
+                'server' => $server, 'checks' => $checks, 'everything' => $categories === [] && $only === [] && $groups === [], 'commands' => $commands, 'local' => $local,
                 'process' => null, 'error' => null, 'started' => microtime(true), 'seconds' => null, 'localResults' => null,
             ];
         }
@@ -214,11 +215,14 @@ final class HealthRunner
     }
 
     /** @return list<Check> */
-    public function checksFor(Server $server, array $categories = [], array $only = []): array
+    public function checksFor(Server $server, array $categories = [], array $only = [], array $groups = []): array
     {
         $checks = [];
         foreach ($this->named($server)[0] as $check) {
             if ($categories !== [] && ! in_array($check->category(), $categories, true)) {
+                continue;
+            }
+            if ($groups !== [] && ! in_array($check->group(), $groups, true)) {
                 continue;
             }
             if ($only !== [] && ! in_array($check->name(), $only, true)) {

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use PaulBonnette\ServerKit\Console\SelftestCommand;
 use PaulBonnette\ServerKit\Console\StatsCommand;
+use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\Access;
 use PaulBonnette\ServerKit\Ssh\Ssh;
@@ -160,6 +161,20 @@ class CommandsTest extends TestCase
         $this->artisan('server:audit', ['servers' => ['web'], '--list' => true])
             ->expectsOutputToContain('audit is now: composer server health --security');
         $this->assertTrue($this->app->make(Kernel::class)->all()['server:audit']->isHidden());
+    }
+
+    public function test_a_group_is_checked_by_the_name_health_shows(): void
+    {
+        $groups = function (string $asked, array $more = []) {
+            Artisan::call('server:health', ['servers' => ['web'], '--json' => true, '--group' => [$asked], ...$more]);
+
+            return array_values(array_unique(array_column(json_decode(Artisan::output(), true)[0]['checks'], 'group')));
+        };
+        foreach (Check::GROUPS as $group) {
+            $this->assertSame([$group], $groups($group));
+        }
+        $this->assertSame(['system', 'website'], $groups('website,system'));
+        $this->assertSame(['access'], $groups('access', ['--security' => true]), 'both count');
     }
 
     public function test_run_by_tag(): void

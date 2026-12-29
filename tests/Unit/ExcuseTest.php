@@ -352,7 +352,10 @@ class ExcuseTest extends TestCase
             [['--check' => ['leaks']], 'There is no check called leaks. The checks: fails, leaked-secrets, passes-now2, warns.'],
             [['--check' => ['passes-now2,fials']], 'There is no check called fials.'],
             [['--check' => ['leaks'], '--json' => true], 'There is no check called leaks.'],
-            [['--category' => ['nothing']], 'There are no checks in a category nothing. The categories: '],
+            [['--group' => ['nothing']], 'There is no group called nothing. The groups: '],
+            [['--group' => ['software']], 'No checks of the group software run on web.'],
+            [['--category' => ['patches', 'web']], '--category is now --group: --group=updates,website.'],
+            [['--category' => ['nothing']], '--category is now --group, with the names health shows: system, updates, '],
             [['--check' => ['away']], "The check away doesn't run on web."],
         ] as [$options, $message]) {
             config(['server-kit.checks.add' => [ExcuseAway::class]]);

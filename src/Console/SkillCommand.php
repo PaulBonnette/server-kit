@@ -22,7 +22,7 @@ class SkillCommand extends Command
     private const OBSERVER = [
         'list' => 'the servers this project knows (add --ping to see which answer)',
         'info NAME' => 'what a server is: site, code and commit, services, firewall',
-        'health [NAME…] [--warn] [--list] [--security] [--details] [--json]' => 'every check on a server, in groups from the machine up to the website',
+        'health [NAME…] [--group=system|updates|access|software|app|website] [--warn] [--list] [--security] [--details] [--json]' => 'every check on a server, in groups from the machine up to the website',
         'audit [NAME…]' => 'only the security checks',
         'access' => 'tests a fresh login to each server (changes nothing)',
         'links NAME' => 'visits the site and reports broken links',

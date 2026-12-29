@@ -91,7 +91,7 @@ class HealthSummaryTest extends TestCase
             $out = new BufferedOutput;
             $command->setLaravel($this->app);
             $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
-            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('warn'), new InputOption('details'), new InputOption('list')])));
+            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('warn'), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
             (new \ReflectionMethod($command, 'render'))->invoke($command, $reports, 0.1);
 
             return explode("\n", trim($out->fetch()));
@@ -121,6 +121,24 @@ class HealthSummaryTest extends TestCase
         $this->assertSame('1 failure.', end($refused));
     }
 
+    public function test_one_group_says_so_at_the_top(): void
+    {
+        $show = function (string $group): string {
+            $command = new HealthCommand;
+            $command->setLaravel($this->app);
+            $command->setOutput(new OutputStyle(new ArrayInput([]), $out = new BufferedOutput));
+            $command->setInput(new ArrayInput(['--group' => [$group]], new InputDefinition([new InputOption('warn'), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
+            $report = new ServerReport($this->server([]), true, null, ['x' => Result::ok('x')], [], 0.1, ['x' => explode(',', $group)[0]]);
+            (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 0.1);
+
+            return $out->fetch();
+        };
+        $this->assertMatchesRegularExpression('/^✓ Healthy Server .* · website only · 1 ok$/mu', $show('website'));
+        $this->assertStringNotContainsString('alias', $show('website'), 'a line of system');
+        $this->assertStringContainsString(' · system, website only · 1 ok', $show('website,system'));
+        $this->assertStringContainsString('alias', $show('system'));
+    }
+
     public function test_a_group_is_named_once(): void
     {
         $groups = function (array $results, array $groups, array $options = []): array {
@@ -128,7 +146,7 @@ class HealthSummaryTest extends TestCase
             $out = new BufferedOutput;
             $command->setLaravel($this->app);
             $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
-            $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('warn'), new InputOption('details'), new InputOption('list')])));
+            $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('warn'), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
             $report = new ServerReport($this->server([]), true, null, $results, [], 0.1, $groups);
             (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 0.1);
             preg_match_all('/^  ([a-z]+)$/m', $out->fetch(), $m);
@@ -148,7 +166,7 @@ class HealthSummaryTest extends TestCase
             $command = new HealthCommand;
             $command->setLaravel($this->app);
             $command->setOutput(new OutputStyle(new ArrayInput([]), $out = new BufferedOutput));
-            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('warn'), new InputOption('details'), new InputOption('list')])));
+            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('warn'), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
             (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => new ServerReport($this->server(), true, null, [$check => $result])], 0.1);
             preg_match_all('/^ {14}→ (.+?) *$/mu', $out->fetch(), $m);
 
@@ -183,7 +201,7 @@ class HealthSummaryTest extends TestCase
         $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
         $command->setLaravel($this->app);
         $command->setInput(new ArrayInput([], new InputDefinition([
-            new InputOption('warn'), new InputOption('details'), new InputOption('list'),
+            new InputOption('warn'), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY),
         ])));
         $report = new ServerReport(
             $this->server(['url' => 'shop.example.com', 'source' => 'git@github.com:you/shop.git']), true, null,
