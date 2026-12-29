@@ -7,6 +7,7 @@ use PaulBonnette\ServerKit\Console\AuditCommand;
 use PaulBonnette\ServerKit\Console\HealthCommand;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\ServerReport;
+use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\LocalTime;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Ssh\SshError;
@@ -21,7 +22,7 @@ class HealthSummaryTest extends TestCase
     private function said(array $reports, array $options = []): string
     {
         $command = new HealthCommand;
-        $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('warn')])));
+        $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('warn'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
 
         return strip_tags((string) (new \ReflectionMethod($command, 'lastLine'))->invoke($command, $reports));
     }
@@ -34,18 +35,32 @@ class HealthSummaryTest extends TestCase
     public function test_the_last_line_counts_and_points_at_the_advice(): void
     {
         $says = $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]);
-        $this->assertSame('1 failure, 2 warnings.  → Follow the advice above  (--warn shows only these)', $says);
+        $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above  (--warn shows only these)', $says);
 
-        $this->assertSame('3 warnings.  → Follow the advice above  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
-        $this->assertSame('1 warning.  → Follow the advice above  (--warn shows only this)', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
-        $this->assertSame('2 failures.  → Follow the advice above  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::fail('y')])]));
+        $this->assertSame('! 3 warnings.  → Follow the advice above  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
+        $this->assertSame('! 1 warning.  → Follow the advice above  (--warn shows only this)', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
+        $this->assertSame('✗ 2 failures.  → Follow the advice above  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::fail('y')])]));
         $this->assertSame('1 failure.', $this->said(['web' => $this->report([], reachable: false)]), 'a server that does not answer');
 
         // More than one server: how many of them.
-        $this->assertSame('1 server with failures. 2 warnings on 1 server.  → Follow the advice above  (--warn shows only these)', $this->said([
+        $this->assertSame('✗ 1 check passed on 2 servers. 1 server with failures. 2 warnings on 1 server.  → Follow the advice above  (--warn shows only these)', $this->said([
             'web' => $this->report(['a' => Result::fail('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')]),
             'shop' => $this->report(['a' => Result::ok('fine')]),
         ]));
+    }
+
+    public function test_the_last_line_says_how_many_checks_passed(): void
+    {
+        [$ok, $excused] = [Result::ok('fine'), new Result(Status::Excused, 'x')];
+        $this->assertSame('✓ 2 checks passed. No failures. No warnings.', $this->said(['web' => $this->report(['a' => $ok, 'b' => $ok, 'c' => Result::skip('x')])]), 'a skipped one did not pass');
+        $this->assertSame('✓ 1 check passed. 1 excused. No failures. No warnings.', $this->said(['web' => $this->report(['a' => $ok, 'b' => $excused])], ['--warn' => true]));
+        $this->assertSame('✓ 2 system checks passed. No failures. No warnings.', $this->said(['web' => $this->report(['a' => $ok, 'b' => $ok])], ['--group' => ['system']]));
+        $this->assertSame('✓ 2 checks passed. No failures. No warnings.', $this->said(['web' => $this->report(['a' => $ok, 'b' => $ok])], ['--group' => ['system,app']]));
+        $this->assertSame('! 1 check passed. 1 excused. 1 warning.  → Follow the advice above  (--warn shows only this)', $this->said(['web' => $this->report(['a' => $ok, 'b' => $excused, 'c' => Result::warn('x')])]));
+
+        $web = $this->report(['a' => $ok, 'b' => $ok]);
+        $this->assertSame('✓ 4 checks passed on 2 servers. No failures. No warnings.', $this->said(['web' => $web, 'shop' => $web]));
+        $this->assertSame('✗ 2 checks passed on 1 server. 1 server with failures.', $this->said(['web' => $web, 'pi' => $this->report([], reachable: false)]), 'one that does not answer');
     }
 
     public function test_a_report_names_the_server_and_its_site_with_a_port_that_is_not_80_or_443(): void
@@ -190,8 +205,8 @@ class HealthSummaryTest extends TestCase
 
     public function test_a_healthy_report_and_warn(): void
     {
-        $this->assertSame('1 failure.  → Follow the advice above', $this->said(['web' => $this->report(['a' => Result::fail('x')])], ['--warn' => true]));
-        $this->assertSame('No failures, no warnings.', $this->said(['web' => $this->report(['a' => Result::ok('fine')])]));
+        $this->assertSame('✗ 1 failure.  → Follow the advice above', $this->said(['web' => $this->report(['a' => Result::fail('x')])], ['--warn' => true]));
+        $this->assertSame('✓ 1 check passed. No failures. No warnings.', $this->said(['web' => $this->report(['a' => Result::ok('fine')])]));
     }
 
     public function test_a_problem_shows_its_fix_as_an_arrow_row_under_the_check_name(): void

@@ -151,17 +151,32 @@ class HealthCommand extends Command
     private function lastLine(array $reports): string
     {
         [$failed, $warned] = self::totals($reports);
+        $seen = array_filter($reports, fn (ServerReport $r) => $r->reachable);
+        $count = fn (Status $status) => array_sum(array_map(fn (ServerReport $r) => $r->count($status), $seen));
+        $passed = $this->passed($count(Status::Ok), count($reports) === 1 ? null : count($seen));
+        $excused = $count(Status::Excused) === 0 ? '' : '<fg='.Status::Excused->color().">{$count(Status::Excused)} excused.</>";
         if ($failed === '' && $warned === '') {
-            return '<fg=green>No failures, no warnings.</>';
+            return implode(' ', array_filter(['<fg=green>✓</>', $passed, $excused, '<fg=green>No failures. No warnings.</>']));
         }
+        $worst = $failed === '' ? Status::Warn : Status::Fail;
+        $start = $seen === [] ? [] : ["<fg={$worst->color()}>{$worst->symbol()}</>", $passed, $excused];   // nothing was checked on a server that doesn't answer
         if ($warned === '' && array_filter($reports, fn (ServerReport $r) => $r->reachable && $r->worst() === Status::Fail) === []) {
-            return "<fg=red>{$failed}</>";   // only servers that don't answer: what to try is right there
+            return implode(' ', array_filter([...$start, "<fg=red>{$failed}</>"]));   // only servers that don't answer: what to try is right there
         }
         $one = in_array($failed.$warned, ['1 failure.', '1 warning.'], true);
         $tip = $this->option('warn') ? '' : '  <fg=gray>(--warn shows only '.($one ? 'this' : 'these').')</>';
-        $said = array_filter([$failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
+        $said = array_filter([...$start, $failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
 
         return implode(' ', $said).'  <fg=cyan>→ Follow the advice above</>'.$tip;
+    }
+
+    /** "37 checks passed.", "6 system checks passed.", "74 checks passed on 2 servers."; '' when none did. */
+    private function passed(int $count, ?int $servers): string
+    {
+        $groups = $this->listOption('group');
+
+        return $count === 0 ? '' : "<fg=green>{$count} ".(count($groups) === 1 ? "{$groups[0]} " : '').($count === 1 ? 'check' : 'checks').' passed'
+            .($servers === null ? '' : " on {$servers} ".($servers === 1 ? 'server' : 'servers')).'.</>';
     }
 
     /**
@@ -180,7 +195,7 @@ class HealthCommand extends Command
     }
 
     /**
-     * What failed and what warned, each '' when nothing did. One server: "1 failure, 2 warnings." (everyone
+     * What failed and what warned, each '' when nothing did. One server: "1 failure. 2 warnings." (everyone
      * knows which one); more: "2 servers with failures. 3 warnings on 1 server."
      *
      * @param  array<string, ServerReport>  $reports
@@ -196,7 +211,7 @@ class HealthCommand extends Command
             $failures = $failing === [] ? 0 : max(1, reset($failing)->count(Status::Fail));
 
             return [
-                $failures === 0 ? '' : $n($failures, 'failure').($warnings === 0 ? '.' : ','),
+                $failures === 0 ? '' : $n($failures, 'failure').'.',
                 $warnings === 0 ? '' : $n($warnings, 'warning').'.',
             ];
         }
