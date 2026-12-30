@@ -4,6 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- **No `INFO` and `WARN` labels any more:** every server-kit command shows a green `✓` or a yellow `!` instead. Your project's other artisan commands look as before.
 - **`setup` ends shorter:** its checks look like those of `health`, with the same line that sums them up, and what to remember for the day SSH doesn't let you in is on a line of its own. It mentions a backup key only when a single key gets in. `user` ends the same way.
 - **`hardening` covers the kernel too:** random places in memory, hidden kernel addresses, no reading of other programs' memory, protected links, SYN cookies, and no routes from others. `setup --only=base` sets the ones that are too loose and leaves stricter ones alone.
 - **New check `package-sources`:** is every place the server gets software from (apt) signed, and one you meant to add? Your own go in `security.package_sources`.

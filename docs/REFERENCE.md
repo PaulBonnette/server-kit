@@ -861,7 +861,7 @@ Every command prints in sections: a bold heading with `▸` in front, and under 
 | `i` | cyan | something to remember, after `setup` and `user` |
 | `…` | gray | in progress |
 
-The command that fixes a `!` or `✗` is on the line under it, indented one level more. There are no `INFO` or `ERROR` badges. The `health` table keeps its own layout, also at the end of `setup`: each group's name is on a line above its checks.
+The command that fixes a `!` or `✗` is on the line under it, indented one level more. There are no `INFO`, `WARN` or `ERROR` badges. The `health` table keeps its own layout, also at the end of `setup`: each group's name is on a line above its checks.
 
 A server `health` can't reach has one line that says what is wrong, and under it what may be the case. Which one it is, only you can tell:
 

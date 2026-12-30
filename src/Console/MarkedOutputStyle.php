@@ -28,9 +28,17 @@ class MarkedOutputStyle extends OutputStyle
         $this->in = $input;
     }
 
+    /** Is this one of server-kit's commands? One that another command calls has its name last, so not as the first argument. */
+    public function ours(): bool
+    {
+        $name = $this->in->hasArgument('command') ? $this->in->getArgument('command') : null;
+
+        return str_starts_with((string) ($name ?? $this->in->getFirstArgument()), 'server:');
+    }
+
     public function askQuestion(Question $question): mixed
     {
-        if (str_starts_with((string) $this->in->getFirstArgument(), 'server:')) {
+        if ($this->ours()) {
             $text = self::marked($question->getQuestion());
             if ($text !== $question->getQuestion()) {
                 (new ReflectionProperty(Question::class, 'question'))->setValue($question, $text);

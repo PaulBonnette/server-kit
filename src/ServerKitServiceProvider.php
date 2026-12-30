@@ -27,7 +27,7 @@ class ServerKitServiceProvider extends ServiceProvider
             ));
         }
 
-        // A failure is shown as a red ✗ and what to do, never as an "ERROR" badge.
+        // A failure is shown as a red ✗ and what to do, never as an "ERROR" badge. In server-kit's commands, "INFO" and "WARN" are ✓ and !.
         $this->app->bind(Factory::class, Components::class);
 
         $this->app->bind(ServerRepository::class, fn ($app) => new ServerRepository($app['config']->get('server-kit', [])));

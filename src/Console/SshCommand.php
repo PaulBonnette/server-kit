@@ -42,7 +42,7 @@ class SshCommand extends Command
         }
 
         $server = $servers->find($name);
-        $this->components->info("Connecting to {$server->name} ({$server->destination()})");
+        $this->line("  <fg=gray>…</> Connecting to {$server->name} ({$server->destination()})");
 
         // The project's folder: the folder deploy gives it (from its source).
         $folder = $server->path ?: ($server->app === 'python' ? PythonDeploy::path($server) : null);
