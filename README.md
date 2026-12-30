@@ -164,6 +164,7 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 | Listening | a program others can reach that your firewall settings don't mention, another program than expected on a web or SSH port, or a Docker port that goes around the firewall |
 | Accounts | a second root, an empty password, or another login than server-kit's own, such as the `ubuntu` a cloud server comes with |
 | AppArmor | off, or a running program that doesn't follow the rules it has |
+| Package sources | software from a source that isn't signed, or that server-kit doesn't know; a list of sources others can change |
 | Root programs | a program that runs as root for everyone and is from no package, or was changed |
 | Permissions | password hashes or SSH keys others can read, login settings others can change, files anyone may change |
 | Hardening | small settings from the CIS list for Ubuntu that are missing: SSH, network, crash dumps, unused kernel modules, cron files |

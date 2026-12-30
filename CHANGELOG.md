@@ -4,6 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- **New check `package-sources`:** is every place the server gets software from (apt) signed, and one you meant to add? Your own go in `security.package_sources`.
 - **New check `root-programs`:** programs that run as root for everyone and are from no package, were changed, or shouldn't have such rights. Your own go in `security.root_programs`.
 - **New check `permissions`:** password hashes and SSH keys others can read, login settings others can change, files anyone may change, and files nobody owns.
 - **New check `apparmor`:** is Ubuntu's AppArmor on, and do the running programs that have rules follow them?

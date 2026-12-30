@@ -701,6 +701,14 @@ A login that should be there goes in `config/server-kit.php`:
 
 **`permissions`** fails when others can read the password hashes or the server's own SSH keys, or can change user lists, `sudo` rules, SSH settings or login keys. It warns about files and folders everyone may change, and files no user owns. The two checks share one search of the disks.
 
+**`package-sources`** looks at where the server gets its software. A package's scripts run as root, and updates install by themselves, so whoever controls a source can become root. It fails for a source whose signature isn't checked, for `apt` set to accept unsigned packages, and when others can change the list of sources or the keys. It warns about a source server-kit doesn't know, and about a vendor's key that is trusted for every source. Known are Ubuntu, Debian, Raspberry Pi, DigitalOcean's own, and those of the software in `SERVER_KIT_n_SOFTWARE`. Your own go in `config/server-kit.php`:
+
+```php
+'security' => ['package_sources' => ['packages.example.com']],
+```
+
+An `http://` address is fine by itself: the signature shows that a package wasn't changed on the way. Packages installed by hand from a file, and software from Composer, npm, pip or snap, are not looked at.
+
 Someone who is root on your server can hide from these checks. They show what was left open, they don't prove that nobody got in.
 
 ## Swap

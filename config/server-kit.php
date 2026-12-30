@@ -207,6 +207,11 @@ return [
         // user, for everyone), e.g. ['/usr/local/bin/backup']. The root-programs check fails for any other.
         'root_programs' => [],
 
+        // Where the server may get software from (apt), besides Ubuntu, Debian, Raspberry Pi, DigitalOcean's own
+        // and the software server-kit installs, e.g. ['packages.example.com', 'ppa.launchpadcontent.net/anna/tools'].
+        // The package-sources check warns about any other: whoever controls a source can become root.
+        'package_sources' => [],
+
         // Private key files on this computer that `composer server access` tests,
         // besides your usual login, e.g. ['~/.ssh/backup_ed25519'].
         'backup_keys' => [],
@@ -795,6 +800,7 @@ return [
         'vault' => [
             Checks\OperatingSystem::class,
             Checks\PendingUpdates::class,
+            Checks\PackageSources::class,
             Checks\RebootRequired::class,
             Checks\DiskSpace::class,
             Checks\Memory::class,
@@ -821,6 +827,7 @@ return [
         'laravel' => [
             Checks\OperatingSystem::class,
             Checks\PendingUpdates::class,
+            Checks\PackageSources::class,
             Checks\RebootRequired::class,
             Checks\DiskSpace::class,
             Checks\Memory::class,
@@ -877,6 +884,7 @@ return [
         'python' => [
             Checks\OperatingSystem::class,
             Checks\PendingUpdates::class,
+            Checks\PackageSources::class,
             Checks\RebootRequired::class,
             Checks\DiskSpace::class,
             Checks\Memory::class,
