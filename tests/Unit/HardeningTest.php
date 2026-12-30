@@ -27,11 +27,17 @@ class HardeningTest extends TestCase
         mkdir("{$this->dir}/bin", 0755, true);
         mkdir("{$this->dir}/etc/ssh/sshd_config.d", 0755, true);
         mkdir("{$this->dir}/etc/cron.d", 0755, true);
+        mkdir("{$this->dir}/etc/sysctl.d");
         mkdir("{$this->dir}/proc");
         file_put_contents("{$this->dir}/etc/ssh/sshd_config", "Include /etc/ssh/sshd_config.d/*.conf\n");
         file_put_contents("{$this->dir}/etc/crontab", "# x\n");
         chmod("{$this->dir}/etc/crontab", 0644);
         file_put_contents("{$this->dir}/proc/modules", "sctp 400000 4 - Live 0x0\nhfs 60000 0 - Live 0x0\n");
+        foreach (Hardening::KERNEL as $path => [, , $value]) {
+            foreach (str_contains($path, '*') ? ['all', 'default', 'eth0', 'lo'] : [''] as $card) {
+                $this->kernel(str_replace('*', $card, $path), $card === 'lo' ? 1 - min(1, $value) : $value);   // lo is never right
+            }
+        }
         $this->stub('sudo', 'shift; exec "$@"');
         foreach (['systemctl', 'service', 'sysctl', 'sshd'] as $name) {
             $this->stub($name, "echo {$name} \"\$@\" >> {$this->dir}/ran");
@@ -50,9 +56,27 @@ class HardeningTest extends TestCase
         chmod("{$this->dir}/bin/{$name}", 0755);
     }
 
+    private function kernel(string $path, int $value): void
+    {
+        @mkdir(dirname("{$this->dir}/proc/sys/{$path}"), 0755, true);
+        file_put_contents("{$this->dir}/proc/sys/{$path}", "{$value}\n");
+    }
+
+    /** What health says after reading the pretended server. */
+    private function health(): Result
+    {
+        $script = str_replace('/proc/sys/$1', "{$this->dir}/proc/sys/\$1", 'asroot() { "$@"; }; '.Hardening::read());
+        $process = new Process(['bash', '-c', $script], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
+        $process->mustRun();
+        preg_match_all('~^(?:kernel|fs|net)/.*$~m', $process->getOutput(), $m);
+        $this->assertCount(count(Hardening::KERNEL), $m[0]);
+
+        return $this->check(self::GOOD.implode("\n", $m[0]));
+    }
+
     private function setUpServer(): string
     {
-        $script = str_replace([' /etc/', '"/etc/', '/proc/modules', '/usr/lib/systemd/systemd-sysctl'], [" {$this->dir}/etc/", "\"{$this->dir}/etc/", "{$this->dir}/proc/modules", 'sysctl systemd'], Hardening::apply());
+        $script = str_replace([' /etc/', '"/etc/', '/proc/modules', '/proc/sys/$1', '/usr/lib/systemd/systemd-sysctl'], [" {$this->dir}/etc/", "\"{$this->dir}/etc/", "{$this->dir}/proc/modules", "{$this->dir}/proc/sys/\$1", 'sysctl systemd'], Hardening::apply());
         $script = str_replace("[[:space:]]+{$this->dir}", '[[:space:]]+', $script);
         $process = new Process(['bash', '-c', $script], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
         $process->mustRun();
@@ -93,6 +117,48 @@ class HardeningTest extends TestCase
         unlink("{$this->dir}/ran");
         $this->assertStringNotContainsString('ssh_changed', $this->setUpServer());
         $this->assertStringNotContainsString('reload ssh', $this->etc('/ran'), 'nothing new for SSH');
+    }
+
+    public function test_setup_writes_the_kernel_settings_that_are_too_loose_and_no_other(): void
+    {
+        $this->assertSame(Status::Ok, $this->health()->status);
+        $this->kernel('kernel/randomize_va_space', 0);
+        $this->kernel('kernel/kptr_restrict', 2);   // stricter
+        $this->kernel('net/ipv6/conf/eth0/accept_redirects', 1);
+        $result = $this->health();
+        $this->assertSame('not as safe as it can be: network, kernel', $result->message);
+        $this->assertSame(['network: it takes IPv6 routes from others (accept_redirects)', 'kernel: programs are always at the same place in memory (randomize_va_space)'], $result->details);
+
+        file_put_contents("{$this->dir}/etc/sysctl.d/99-mine.conf", "net/ipv6/conf/eth0/accept_redirects=1\nkernel.kptr_restrict = 2\n");
+        file_put_contents("{$this->dir}/etc/sysctl.d/10-first.conf", "kernel.randomize_va_space = 0\n");
+        $said = $this->setUpServer();
+        $wanted = Hardening::sysctlSettings()."kernel.randomize_va_space = 2\n"
+            ."net.ipv6.conf.all.accept_redirects = 0\nnet.ipv6.conf.default.accept_redirects = 0\n-net.ipv6.conf.*.accept_redirects = 0\n";
+        $this->assertSame($wanted, $this->etc(Hardening::SYSCTL_FILE));
+        $this->assertStringContainsString('99-mine.conf sets net.ipv6.conf.*.accept_redirects too, and is read later', $said);
+        $this->assertSame(1, substr_count($said, 'is read later'), 'not for a file that is read before, nor a setting that is all right');
+
+        // In force now: the next setup keeps them.
+        $this->kernel('kernel/randomize_va_space', 2);
+        $this->kernel('net/ipv6/conf/eth0/accept_redirects', 0);
+        $this->assertStringNotContainsString('is read later', $this->setUpServer());
+        $this->assertSame($wanted, $this->etc(Hardening::SYSCTL_FILE));
+        $this->assertSame(Status::Ok, $this->health()->status);
+    }
+
+    public function test_where_traffic_comes_from_counts_for_every_card(): void
+    {
+        $this->kernel('net/ipv4/conf/eth0/rp_filter', 0);
+        $this->assertSame(Status::Ok, $this->health()->status, '"all" covers it');
+        $this->kernel('net/ipv4/conf/all/rp_filter', 0);
+        $this->assertSame(Status::Warn, $this->health()->status);
+        $this->kernel('net/ipv4/conf/eth0/rp_filter', 1);
+        $this->assertSame(Status::Ok, $this->health()->status, 'each card has its own');
+
+        (new Process(['rm', '-rf', "{$this->dir}/proc/sys/net/ipv6", "{$this->dir}/proc/sys/kernel/yama"]))->mustRun();
+        $this->assertSame(Status::Ok, $this->health()->status, 'a kernel without IPv6 has nothing to set there');
+        $this->setUpServer();
+        $this->assertSame(Hardening::sysctlSettings(), $this->etc(Hardening::SYSCTL_FILE));
     }
 
     public function test_ssh_settings_that_are_rejected_are_taken_back_and_the_rest_goes_on(): void
@@ -161,8 +227,9 @@ class HardeningTest extends TestCase
         ] as [$good, $bad, $group, $why]) {
             $result = $this->check(str_replace($good, $bad, self::GOOD));
             $this->assertSame(Status::Warn, $result->status, $bad);
-            $this->assertSame("not as safe as it can be: {$group}", $result->message);
-            $this->assertStringContainsString($why, implode("\n", $result->details));
+            $this->assertStringStartsWith('not as safe as it can be: ', $result->message);
+            $this->assertStringContainsString($why, $result->message, 'one problem is named');
+            $this->assertStringStartsWith("{$group}: ", $result->details[0]);
         }
         $this->assertSame('Run: composer server setup --server=web --only=base --no-upgrade', (new HardeningCheck)->advice($this->server()));
         $this->assertSame(Status::Skip, $this->check('sudo: a password is required')->status);

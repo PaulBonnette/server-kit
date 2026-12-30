@@ -29,6 +29,43 @@ final class Hardening
     /** Where a crash dump goes: to a program that throws it away. */
     public const NO_DUMPS = '|/bin/false';
 
+    /**
+     * What the kernel protects programs and the network with, under /proc/sys; a * is every network card.
+     * [min or max, the loosest value that is all right, what setup writes, group, what is wrong otherwise].
+     * Most are Ubuntu's own defaults. Not here, because servers do need them: passing traffic on (Docker, VPNs), and
+     * programs making sandboxes of their own (Chrome).
+     */
+    public const KERNEL = [
+        'kernel/randomize_va_space' => ['min', 2, 2, 'kernel', 'programs are always at the same place in memory'],
+        'kernel/kptr_restrict' => ['min', 1, 1, 'kernel', 'programs can see addresses of the kernel'],
+        'kernel/dmesg_restrict' => ['min', 1, 1, 'kernel', "every program can read the kernel's messages"],
+        'kernel/yama/ptrace_scope' => ['min', 1, 1, 'kernel', "a program can read another one's memory"],
+        'kernel/unprivileged_bpf_disabled' => ['min', 1, 2, 'kernel', 'every program can load small programs into the kernel (BPF)'],
+        'fs/protected_symlinks' => ['min', 1, 1, 'kernel', "links in shared folders aren't protected"],
+        'fs/protected_hardlinks' => ['min', 1, 1, 'kernel', "links to others' files aren't protected"],
+        'fs/protected_fifos' => ['min', 1, 1, 'kernel', "pipes in shared folders aren't protected"],
+        'fs/protected_regular' => ['min', 1, 2, 'kernel', "files in shared folders aren't protected"],
+        'net/ipv4/tcp_syncookies' => ['min', 1, 1, 'network', 'a flood of half-open connections can lock visitors out'],
+        'net/ipv4/conf/*/rp_filter' => ['min', 1, 2, 'network', "it doesn't check where traffic comes from"],
+        'net/ipv4/conf/*/accept_source_route' => ['max', 0, 0, 'network', 'a sender may choose the route'],
+        'net/ipv6/conf/*/accept_source_route' => ['max', 0, 0, 'network', 'a sender may choose the IPv6 route'],
+        'net/ipv4/conf/*/accept_redirects' => ['max', 0, 0, 'network', 'it takes routes from others'],
+        'net/ipv6/conf/*/accept_redirects' => ['max', 0, 0, 'network', 'it takes IPv6 routes from others'],
+    ];
+
+    /**
+     * loosest PATH min|max: the loosest value in force, or nothing when this kernel doesn't have it. The server's own card (lo)
+     * doesn't count. For rp_filter the higher one of "all" and the card's own counts; a new card gets the default.
+     */
+    private const LOOSEST = <<<'SH'
+        loosest() {
+          for f in /proc/sys/$1; do
+            case "$f" in */conf/lo/*) continue;; */conf/all/rp_filter) a=$(cat "$f"); if [ "$a" -gt 0 ]; then echo "all $a"; else continue; fi;; esac
+            v=$(cat "$f" 2>/dev/null) && echo "one $v"
+          done | sort -n -k2 | awk -v w="$2" '$1 == "all" {all = $2} NR == 1 {low = $2} {high = $2} END {if (NR) print all != "" ? all : (w == "min" ? low : high)}'
+        }
+        SH;
+
     public static function sshSettings(): string
     {
         return "# Written by server-kit (setup): changes here are replaced.\nX11Forwarding no\nLoginGraceTime ".self::LOGIN_TIME."\nMACs -".implode(',', self::OLD_MACS)."\n";
@@ -52,6 +89,11 @@ final class Hardening
         $sysctl = escapeshellarg(self::sysctlSettings());
         $modules = implode(' ', self::MODULES);
         $cron = implode(' ', self::CRON);
+        $loosest = self::LOOSEST;
+        $kernel = '';
+        foreach (self::KERNEL as $path => [$worst, $limit, $value]) {
+            $kernel .= "want '{$path}' {$worst} {$limit} {$value}\n";
+        }
 
         return <<<SH
         set -e
@@ -76,7 +118,36 @@ final class Hardening
 
         # apport (Ubuntu's crash reports) switches dumps on when it starts.
         if systemctl is-enabled -q apport 2>/dev/null; then asroot systemctl disable --now apport >/dev/null 2>&1 || true; fi
-        put {$sysctlFile} {$sysctl} || true
+        {$loosest}
+        settings={$sysctl}
+        # want PATH min|max LIMIT VALUE: a setting goes in the file when it is too loose now, and stays there. One that is
+        # all right, or stricter, is left to whoever made it.
+        want() {
+          name=\$(printf %s "\$1" | tr / .); had=no; bad=no
+          if asroot grep -qxF -e "\$name = \$4" -e "-\$name = \$4" {$sysctlFile} 2>/dev/null; then had=yes; fi
+          v=\$(loosest "\$1" "\$2")
+          if [ -n "\$v" ]; then
+            if [ "\$2" = min ] && [ "\$v" -lt "\$3" ]; then bad=yes; fi
+            if [ "\$2" = max ] && [ "\$v" -gt "\$3" ]; then bad=yes; fi
+          fi
+          if [ \$had = no ] && [ \$bad = no ]; then return 0; fi
+          case "\$name" in
+            *'*'*) settings="\$settings\$(printf '%s' "\$name" | sed 's/[*]/all/') = \$4
+        \$(printf '%s' "\$name" | sed 's/[*]/default/') = \$4
+        -\$name = \$4
+        ";;
+            *) settings="\$settings\$name = \$4
+        ";;
+          esac
+          # A file that is read after ours has the last word at every start.
+          for f in /etc/sysctl.d/*.conf; do
+            if [ \$bad = yes ] && [ "\${f##*/}" \> "90-server-kit.conf" ] && grep -qE "^[[:space:]]*-?\$(printf '%s' "\$name" | sed 's/[.]/[.\/]/g; s/[*]/[^.\/]+/')[[:space:]]*=" "\$f" 2>/dev/null; then
+              echo "step=! \$f sets \$name too, and is read later: take it out there, or it is back at the next start"
+            fi
+          done
+        }
+        {$kernel}
+        put {$sysctlFile} "\$settings" || true
         if ! asroot /usr/lib/systemd/systemd-sysctl {$sysctlFile} >/dev/null 2>&1 && ! asroot sysctl -q -e -p {$sysctlFile} >/dev/null 2>&1; then
           echo "step=! some network or crash dump settings couldn't be set now: they are read at the next start"
         fi
@@ -92,7 +163,7 @@ final class Hardening
         " || true
 
         for f in {$cron}; do if [ -e "\$f" ]; then asroot chmod go-rwx "\$f"; fi; done
-        echo "step=hardened: SSH, network, crash dumps off, unused kernel modules, cron files"
+        echo "step=hardened: SSH, network, kernel, crash dumps off, unused kernel modules, cron files"
         SH;
     }
 
@@ -112,8 +183,15 @@ final class Hardening
     {
         $modules = implode(' ', self::MODULES);
         $cron = implode(' ', self::CRON);
+        $loosest = self::LOOSEST;
+        $kernel = '';
+        foreach (self::KERNEL as $path => [$worst]) {
+            $kernel .= "echo \"{$path}=\$(loosest '{$path}' {$worst})\"\n";
+        }
 
         return <<<SH
+        {$loosest}
+        {$kernel}
         asroot sshd -T 2>&1 | grep -iE '^(x11forwarding|logingracetime|macs) |sudo:' | sed 's/^\\([a-z0-9]*\\) /\\1=/'
         for k in send_redirects secure_redirects; do echo "\$k=\$(cat /proc/sys/net/ipv4/conf/*/\$k 2>/dev/null | sort -rn | head -1)"; done
         echo "core=\$(cat /proc/sys/kernel/core_pattern 2>/dev/null)"

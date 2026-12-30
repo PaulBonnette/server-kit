@@ -42,6 +42,13 @@ class HardeningCheck extends Check
         }
         $listed = fn (string $key) => array_map(fn ($l) => substr($l, strlen($key) + 1), array_values(array_filter($output->lines(), fn ($l) => str_starts_with($l, "{$key}="))));
         $time = (int) ($p['logingracetime'] ?? Hardening::LOGIN_TIME);
+        $kernel = ['kernel' => [], 'network' => []];
+        foreach (Hardening::KERNEL as $path => [$worst, $limit, , $group, $why]) {
+            $value = $p[$path] ?? '';   // empty: this kernel doesn't have it
+            if ($value !== '' && ($worst === 'min' ? (int) $value < $limit : (int) $value > $limit)) {
+                $kernel[$group][] = "{$why} (".basename($path).')';
+            }
+        }
         $missing = array_filter([
             'SSH' => array_filter([
                 strtolower($p['x11forwarding']) === 'yes' ? 'graphical forwarding (X11) is on' : null,
@@ -51,7 +58,9 @@ class HardeningCheck extends Check
             'network' => array_filter([
                 (int) ($p['send_redirects'] ?? 0) !== 0 ? 'it tells others about routes, like a router (send_redirects)' : null,
                 (int) ($p['secure_redirects'] ?? 0) !== 0 ? 'it takes routes from its gateways (secure_redirects)' : null,
+                ...$kernel['network'],
             ]),
+            'kernel' => $kernel['kernel'],
             'crash dumps' => array_filter([
                 ($p['core'] ?? '') !== '' && $p['core'] !== Hardening::NO_DUMPS ? 'what a crashed program had in memory can end up in a file' : null,
                 (int) ($p['suid_dumpable'] ?? 0) !== 0 ? 'also of programs that run as root (suid_dumpable)' : null,
@@ -60,13 +69,15 @@ class HardeningCheck extends Check
             'cron files' => ($open = $listed('cron')) === [] ? [] : ['others can read '.implode(', ', $open)],
         ]);
         if ($missing === []) {
-            return Result::ok('SSH, network, crash dumps, kernel modules, cron files');
+            return Result::ok('SSH, network, kernel, crash dumps, kernel modules, cron files');
         }
         $details = [];
         foreach ($missing as $group => $why) {
             $details[] = "{$group}: ".implode('; ', $why);
         }
 
-        return Result::warn('not as safe as it can be: '.implode(', ', array_keys($missing)), $details);
+        $all = array_merge(...array_values($missing));
+
+        return Result::warn('not as safe as it can be: '.(count($all) === 1 ? $all[0] : implode(', ', array_keys($missing))), $details);
     }
 }
