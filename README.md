@@ -49,7 +49,7 @@ At a glance you know the shop is fine, staging needs work and the Pi in the work
 Only the servers that need you:
 
 ```bash
-composer server health --list --warn
+composer server health --list --status=warn,fail
 ```
 
 ```
@@ -82,7 +82,7 @@ The details, and how to fix each problem: composer server health --server=worksh
 Every warning and error says what is wrong and gives you the command that fixes it.
 
 ```bash
-composer server health --warn
+composer server health --status=warn,fail
 ```
 
 Only what needs your attention, on every server.
@@ -390,7 +390,7 @@ composer server health --list
 
 | Command | What it does |
 |---|---|
-| `health` | checks everything; `--list`, `--warn`, `--show=warn,fail` (only these results), `--security`, `--group=system` (one group, by the name it shows); shows the command that fixes each problem; exits 1 on a failure, so cron or CI can run it |
+| `health` | checks everything; `--list`, `--status=warn,fail` (only these results), `--security`, `--group=system` (one group, by the name it shows); shows the command that fixes each problem; exits 1 on a failure, so cron or CI can run it |
 | `excuse` | say why a check may fail on a server: it no longer counts, and `health` keeps showing the reason; `--remove` takes it out |
 | `list`, `info` | your servers; what's on each one |
 | `deploy`, `branch` | put the project on a server; choose its branch |

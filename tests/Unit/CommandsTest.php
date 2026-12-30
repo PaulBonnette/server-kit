@@ -92,13 +92,13 @@ class CommandsTest extends TestCase
                 $this->assertMatchesRegularExpression('/^  .{9} \S '.preg_quote($check['check'], '/').'\s/mu', $all, $check['check']);
             }
         }
-        $this->assertStringContainsString('--warn shows only th', $all);
+        $this->assertStringContainsString('--status=warn,fail shows only th', $all);
         $warnings = count(array_filter($checks, fn ($c) => $c['status'] === 'warn'));
         if ($warnings > 0) {
             $this->assertMatchesRegularExpression('/^[✗!] (\d+ checks? passed\. )?(\d+ failures?\. )?'.$warnings.' warnings?\./mu', $all, 'the last line counts warnings too');
         }
 
-        Artisan::call('server:health', ['servers' => ['web'], '--warn' => true]);
+        Artisan::call('server:health', ['servers' => ['web'], '--status' => ['warn,fail']]);
         $warn = Artisan::output();
         $this->assertStringContainsString('web', $warn);
 
@@ -133,28 +133,34 @@ class CommandsTest extends TestCase
         $this->assertStringEndsWith('✗ Connection refused', $lines[2]);
         $this->assertStringContainsString('composer server health --server=', $output, 'says how to see the details');
 
-        Artisan::call('server:health', ['servers' => ['web', 'pi', 'gone'], '--list' => true, '--warn' => true]);
+        Artisan::call('server:health', ['servers' => ['web', 'pi', 'gone'], '--list' => true, '--status' => ['warn,fail']]);
         $this->assertStringContainsString('failing', Artisan::output());
     }
 
-    public function test_show_refuses_what_it_does_not_know(): void
+    public function test_every_command_with_status_refuses_a_value_that_is_not_valid(): void
     {
-        foreach ([
-            [['--show' => ['failed']], '--show doesn\'t know "failed"'],
-            [['--show' => ['']], '--show needs a result to show'],
-            [['--show' => ['fail'], '--warn' => true], 'Leave one of the two out'],
-        ] as [$options, $says]) {
-            $this->assertSame(1, Artisan::call('server:health', ['servers' => ['web']] + $options));
-            $this->assertStringContainsString($says, (string) preg_replace('/\s+/', ' ', Artisan::output()));
+        $said = fn () => trim((string) preg_replace('/\s+/', ' ', Artisan::output()));
+        $commands = array_keys(array_filter(Artisan::all(), fn ($command, $name) => str_starts_with($name, 'server:') && $command->getDefinition()->hasOption('status'), ARRAY_FILTER_USE_BOTH));
+        sort($commands);
+        $this->assertSame(['server:audit', 'server:health', 'server:list'], $commands);
+        foreach ($commands as $command) {
+            foreach (['error' => 'error', 'warn,failed' => 'failed', 'WARN' => 'WARN', '' => ''] as $given => $wrong) {
+                $this->assertSame(1, Artisan::call($command, ['--status' => [$given]]), $command);
+                $output = $said();
+                $this->assertStringContainsString("--status={$wrong} is not valid. Valid values: ok, warn, fail, skip, excused, not-ok", $output);
+                $this->assertStringNotContainsString('localhost', $output, 'nothing was checked or listed');
+            }
         }
 
-        $this->assertSame(1, Artisan::call('server:list', ['--show' => ['warn,error']]));
-        $this->assertStringContainsString('composer server health --list --show=warn,error', (string) preg_replace('/\s+/', ' ', Artisan::output()));
+        $this->assertSame(1, Artisan::call('server:list', ['--status' => ['warn,fail']]));
+        $this->assertStringContainsString('composer server health --list --status=warn,fail', $said());
+        $this->assertSame(1, Artisan::call('server:health', ['--warn' => true]));
+        $this->assertStringContainsString('--warn is now --status=warn,fail', $said());
     }
 
-    public function test_show_filters_the_json_too(): void
+    public function test_status_filters_the_json_too(): void
     {
-        Artisan::call('server:health', ['servers' => ['web'], '--json' => true, '--show' => ['ok']]);
+        Artisan::call('server:health', ['servers' => ['web'], '--json' => true, '--status' => ['ok']]);
         $report = json_decode(Artisan::output(), true)[0];
         $this->assertSame(['ok'], array_values(array_unique(array_column($report['checks'], 'status'))));
         $this->assertNotSame('ok', $report['status'], 'the status is still that of all its checks');

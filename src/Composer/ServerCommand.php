@@ -44,7 +44,7 @@ class ServerCommand extends BaseCommand
         }
 
         if (in_array('server:fix', $command, true)) {
-            $output->writeln("<error>The fix command is gone.</error>\nHealth shows the exact command for each problem: composer server health --warn");
+            $output->writeln("<error>The fix command is gone.</error>\nHealth shows the exact command for each problem: composer server health --status=warn,fail");
 
             return 1;
         }

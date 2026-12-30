@@ -12,11 +12,12 @@ use Symfony\Component\Process\Process;
 
 class ListCommand extends Command
 {
+    use ByStatus;
     use FirstServer;
 
     protected $signature = 'server:list
         {--ping : Also check that each server answers over SSH}
-        {--show=* : (for health --list: this command runs no checks)}';
+        {--status=* : (for health --list: this command runs no checks)}';
 
     protected $description = 'List the servers this project knows about';
 
@@ -24,10 +25,9 @@ class ListCommand extends Command
     {
         Warning::show($this);
 
-        if ((array) $this->option('show') !== []) {
-            $show = implode(',', (array) $this->option('show'));
-            $show = preg_match('/^[a-z,-]+$/', $show) === 1 ? $show : 'warn,fail';
-            $this->components->error("This list runs no checks, so it has no results to choose from. Run: composer server health --list --show={$show}");
+        if ((array) $this->option('status') !== []) {
+            $this->components->error($this->wrongStatus()
+                ?? 'This list runs no checks, so it has no results to choose from. Run: composer server health --list --status='.implode(',', $this->statusValues()));
 
             return self::FAILURE;
         }

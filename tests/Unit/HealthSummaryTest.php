@@ -22,7 +22,7 @@ class HealthSummaryTest extends TestCase
     private function said(array $reports, array $options = []): string
     {
         $command = new HealthCommand;
-        $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('warn'), new InputOption('show', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
+        $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
 
         return strip_tags((string) (new \ReflectionMethod($command, 'lastLine'))->invoke($command, $reports));
     }
@@ -35,15 +35,15 @@ class HealthSummaryTest extends TestCase
     public function test_the_last_line_counts_and_points_at_the_advice(): void
     {
         $says = $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]);
-        $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above  (--warn shows only these)', $says);
+        $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above  (--status=warn,fail shows only these)', $says);
 
-        $this->assertSame('! 3 warnings.  → Follow the advice above  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
-        $this->assertSame('! 1 warning.  → Follow the advice above  (--warn shows only this)', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
-        $this->assertSame('✗ 2 failures.  → Follow the advice above  (--warn shows only these)', $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::fail('y')])]));
+        $this->assertSame('! 3 warnings.  → Follow the advice above  (--status=warn,fail shows only these)', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
+        $this->assertSame('! 1 warning.  → Follow the advice above  (--status=warn,fail shows only this)', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
+        $this->assertSame('✗ 2 failures.  → Follow the advice above  (--status=warn,fail shows only these)', $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::fail('y')])]));
         $this->assertSame('1 failure.', $this->said(['web' => $this->report([], reachable: false)]), 'a server that does not answer');
 
         // More than one server: how many of them.
-        $this->assertSame('✗ 1 check passed on 2 servers. 1 server with failures. 2 warnings on 1 server.  → Follow the advice above  (--warn shows only these)', $this->said([
+        $this->assertSame('✗ 1 check passed on 2 servers. 1 server with failures. 2 warnings on 1 server.  → Follow the advice above  (--status=warn,fail shows only these)', $this->said([
             'web' => $this->report(['a' => Result::fail('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')]),
             'shop' => $this->report(['a' => Result::ok('fine')]),
         ]));
@@ -53,10 +53,10 @@ class HealthSummaryTest extends TestCase
     {
         [$ok, $excused] = [Result::ok('fine'), new Result(Status::Excused, 'x')];
         $this->assertSame('✓ 2 checks passed. No failures. No warnings.', $this->said(['web' => $this->report(['a' => $ok, 'b' => $ok, 'c' => Result::skip('x')])]), 'a skipped one did not pass');
-        $this->assertSame('✓ 1 check passed. 1 excused. No failures. No warnings.', $this->said(['web' => $this->report(['a' => $ok, 'b' => $excused])], ['--warn' => true]));
+        $this->assertSame('✓ 1 check passed. 1 excused. No failures. No warnings.', $this->said(['web' => $this->report(['a' => $ok, 'b' => $excused])], ['--status' => ['warn,fail']]));
         $this->assertSame('✓ 2 system checks passed. No failures. No warnings.', $this->said(['web' => $this->report(['a' => $ok, 'b' => $ok])], ['--group' => ['system']]));
         $this->assertSame('✓ 2 checks passed. No failures. No warnings.', $this->said(['web' => $this->report(['a' => $ok, 'b' => $ok])], ['--group' => ['system,app']]));
-        $this->assertSame('! 1 check passed. 1 excused. 1 warning.  → Follow the advice above  (--warn shows only this)', $this->said(['web' => $this->report(['a' => $ok, 'b' => $excused, 'c' => Result::warn('x')])]));
+        $this->assertSame('! 1 check passed. 1 excused. 1 warning.  → Follow the advice above  (--status=warn,fail shows only this)', $this->said(['web' => $this->report(['a' => $ok, 'b' => $excused, 'c' => Result::warn('x')])]));
 
         $web = $this->report(['a' => $ok, 'b' => $ok]);
         $this->assertSame('✓ 4 checks passed on 2 servers. No failures. No warnings.', $this->said(['web' => $web, 'shop' => $web]));
@@ -72,8 +72,8 @@ class HealthSummaryTest extends TestCase
             'https://example.com:443' => 'example.com',
             'https://example.com:4443' => 'example.com:4443',
             'example.com:4443' => 'example.com:4443',
-        ] as $url => $shown) {
-            $this->assertSame("\"web\" {$shown}", $this->subject(['url' => $url]), $url);
+        ] as $url => $statusn) {
+            $this->assertSame("\"web\" {$statusn}", $this->subject(['url' => $url]), $url);
         }
         $this->assertSame('"web"', $this->subject([]), 'no site: only the name');
     }
@@ -96,7 +96,7 @@ class HealthSummaryTest extends TestCase
 
     public function test_a_server_that_does_not_answer_says_what_may_be_the_case(): void
     {
-        $show = function (array $said): array {
+        $status = function (array $said): array {
             $reports = [];
             foreach ($said as $name => [$host, $stderr]) {
                 $server = new Server($name, $host, 'admin');
@@ -106,7 +106,7 @@ class HealthSummaryTest extends TestCase
             $out = new BufferedOutput;
             $command->setLaravel($this->app);
             $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
-            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('warn'), new InputOption('show', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
+            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
             (new \ReflectionMethod($command, 'render'))->invoke($command, $reports, 0.1);
 
             return explode("\n", trim($out->fetch()));
@@ -127,31 +127,31 @@ class HealthSummaryTest extends TestCase
             "              ? Not rebuilt   don't connect: another machine may be answering",
             '',
             '2 servers with failures.',
-        ], $show([
+        ], $status([
             'pi' => ['192.168.1.136', 'ssh: connect to host 192.168.1.136 port 22: No route to host'],
             'test' => ['203.0.113.9', 'Host key verification failed.'],
         ]));
-        $refused = $show(['web' => ['203.0.113.9', 'admin@203.0.113.9: Permission denied (publickey).']]);
+        $refused = $status(['web' => ['203.0.113.9', 'admin@203.0.113.9: Permission denied (publickey).']]);
         $this->assertContains('              ? New cloud server   composer server edit web --user=root  (it logs in as root at first)', $refused);
         $this->assertSame('1 failure.', end($refused));
     }
 
     public function test_one_group_says_so_at_the_top(): void
     {
-        $show = function (string $group): string {
+        $status = function (string $group): string {
             $command = new HealthCommand;
             $command->setLaravel($this->app);
             $command->setOutput(new OutputStyle(new ArrayInput([]), $out = new BufferedOutput));
-            $command->setInput(new ArrayInput(['--group' => [$group]], new InputDefinition([new InputOption('warn'), new InputOption('show', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
+            $command->setInput(new ArrayInput(['--group' => [$group]], new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
             $report = new ServerReport($this->server([]), true, null, ['x' => Result::ok('x')], [], 0.1, ['x' => explode(',', $group)[0]]);
             (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 0.1);
 
             return $out->fetch();
         };
-        $this->assertMatchesRegularExpression('/^✓ Healthy Server .* · website only · 1 ok$/mu', $show('website'));
-        $this->assertStringNotContainsString('alias', $show('website'), 'a line of system');
-        $this->assertStringContainsString(' · system, website only · 1 ok', $show('website,system'));
-        $this->assertStringContainsString('alias', $show('system'));
+        $this->assertMatchesRegularExpression('/^✓ Healthy Server .* · website only · 1 ok$/mu', $status('website'));
+        $this->assertStringNotContainsString('alias', $status('website'), 'a line of system');
+        $this->assertStringContainsString(' · system, website only · 1 ok', $status('website,system'));
+        $this->assertStringContainsString('alias', $status('system'));
     }
 
     public function test_a_group_is_named_once(): void
@@ -161,7 +161,7 @@ class HealthSummaryTest extends TestCase
             $out = new BufferedOutput;
             $command->setLaravel($this->app);
             $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
-            $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('warn'), new InputOption('show', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
+            $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
             $report = new ServerReport($this->server([]), true, null, $results, [], 0.1, $groups);
             (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 0.1);
             preg_match_all('/^  ([a-z]+)$/m', $out->fetch(), $m);
@@ -171,17 +171,17 @@ class HealthSummaryTest extends TestCase
         $ok = Result::ok('x');
         $this->assertSame(['check', 'system', 'app'], $groups(['names' => Result::fail('x'), 'os' => $ok, 'disk' => $ok, 'env' => $ok], ['names' => 'check', 'os' => 'system', 'disk' => 'system', 'env' => 'app']));
         $this->assertSame(['check', 'system'], $groups(['names' => Result::fail('x')], ['names' => 'check']));
-        $this->assertSame(['app'], $groups(['os' => $ok, 'env' => Result::warn('x')], ['os' => 'system', 'env' => 'app'], ['--warn' => true]));
+        $this->assertSame(['app'], $groups(['os' => $ok, 'env' => Result::warn('x')], ['os' => 'system', 'env' => 'app'], ['--status' => ['warn,fail']]));
     }
 
     /** Under every Fix, last, with nothing to fill in. */
     public function test_every_fix_has_an_excuse_below_it(): void
     {
-        $show = function (string $check, Result $result): array {
+        $status = function (string $check, Result $result): array {
             $command = new HealthCommand;
             $command->setLaravel($this->app);
             $command->setOutput(new OutputStyle(new ArrayInput([]), $out = new BufferedOutput));
-            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('warn'), new InputOption('show', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
+            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
             (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => new ServerReport($this->server(), true, null, [$check => $result])], 0.1);
             preg_match_all('/^ {14}→ (.+?) *$/mu', $out->fetch(), $m);
 
@@ -191,16 +191,16 @@ class HealthSummaryTest extends TestCase
         $excuse = 'Excuse composer server excuse --server=web --check=';
         $hint = 'Run: composer server mend';
         foreach (['a', 'leaked-secrets', 'dns', 'sitemap-job'] as $check) {
-            $this->assertSame([$fix, $excuse.$check], $show($check, Result::warn('x')->withHint($hint)));
-            $this->assertSame([$fix, $excuse.$check], $show($check, Result::fail('x')->withHint($hint)));
+            $this->assertSame([$fix, $excuse.$check], $status($check, Result::warn('x')->withHint($hint)));
+            $this->assertSame([$fix, $excuse.$check], $status($check, Result::fail('x')->withHint($hint)));
         }
-        $this->assertSame([$excuse.'a'], $show('a', Result::fail('x')), 'a check of their own without advice');
+        $this->assertSame([$excuse.'a'], $status('a', Result::fail('x')), 'a check of their own without advice');
 
-        $this->assertSame([], $show('a', Result::ok('x')->withHint($hint)));
-        $this->assertSame([], $show('a', Result::skip('x')->withHint($hint)), 'skipped is no problem: no Fix either');
-        $this->assertSame([$fix], $show('names', Result::fail('x')->withHint($hint)), 'only the code can put that right');
+        $this->assertSame([], $status('a', Result::ok('x')->withHint($hint)));
+        $this->assertSame([], $status('a', Result::skip('x')->withHint($hint)), 'skipped is no problem: no Fix either');
+        $this->assertSame([$fix], $status('names', Result::fail('x')->withHint($hint)), 'only the code can put that right');
         $own = 'composer server excuse --server=web --check=a';
-        $this->assertSame(["Excuse {$own} (it is meant to be so)"], $show('a', Result::fail('x')->withHint("It is meant to be so: {$own}")), 'said once');
+        $this->assertSame(["Excuse {$own} (it is meant to be so)"], $status('a', Result::fail('x')->withHint("It is meant to be so: {$own}")), 'said once');
     }
 
     /** What health prints for these reports, without colours. */
@@ -210,7 +210,7 @@ class HealthSummaryTest extends TestCase
         $command = new HealthCommand;
         $command->setLaravel($this->app);
         $command->setOutput(new OutputStyle(new ArrayInput([]), $out = new BufferedOutput));
-        $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('warn'), new InputOption('details'), new InputOption('list'), new InputOption('group', null, $many), new InputOption('show', null, $many)])));
+        $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('details'), new InputOption('list'), new InputOption('group', null, $many), new InputOption('status', null, $many)])));
         (new \ReflectionMethod($command, 'render'))->invoke($command, $reports, 0.1);
 
         return $out->fetch();
@@ -221,34 +221,33 @@ class HealthSummaryTest extends TestCase
         return $this->report(['good' => Result::ok('x'), 'meh' => Result::warn('x'), 'bad' => Result::fail('x'), 'left' => Result::skip('x'), 'known' => new Result(Status::Excused, 'x')]);
     }
 
-    public function test_show_shows_only_checks_with_these_results(): void
+    public function test_status_shows_only_checks_with_these_results(): void
     {
         foreach ([
             'ok' => ['good'],
             'warn' => ['meh'],
             'fail' => ['bad'],
-            'error' => ['bad'],
             'skip' => ['left'],
             'excused' => ['known'],
-            'warn,error' => ['meh', 'bad'],
+            'warn,fail' => ['meh', 'bad'],
             'not-ok' => ['meh', 'bad', 'left', 'known'],
             'ok,not-ok' => ['good', 'meh', 'bad', 'left', 'known'],
-        ] as $show => $names) {
-            $out = $this->rendered(['web' => $this->oneOfEach()], ['--show' => [$show]]);
+        ] as $status => $names) {
+            $out = $this->rendered(['web' => $this->oneOfEach()], ['--status' => [$status]]);
             preg_match_all('/^ {12}\S (\S+)/mu', $out, $m);
-            $this->assertSame($names, $m[1], $show);
+            $this->assertSame($names, $m[1], $status);
             $this->assertStringContainsString('1 ok · 1 warning · 1 failed · 1 excused · 1 skipped', $out, 'the summary counts all of them');
         }
-        $this->assertStringContainsString('No check has this result: skip', $this->rendered(['web' => $this->report(['a' => Result::ok('x')])], ['--show' => ['skip']]));
+        $this->assertStringContainsString('No check has this result: skip', $this->rendered(['web' => $this->report(['a' => Result::ok('x')])], ['--status' => ['skip']]));
     }
 
-    public function test_the_last_line_says_which_problems_show_left_out(): void
+    public function test_the_last_line_says_which_problems_status_left_out(): void
     {
         $web = ['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])];
-        $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above', $this->said($web, ['--show' => ['warn,fail']]));
-        $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above  (1 is hidden: --warn shows it)', $this->said($web, ['--show' => ['warn']]));
-        $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above  (2 are hidden: --warn shows them)', $this->said($web, ['--show' => ['error']]));
-        $this->assertSame('✗ 1 failure. 2 warnings.  (3 are hidden: --warn shows them)', $this->said($web, ['--show' => ['skip']]), 'no advice above');
+        $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above', $this->said($web, ['--status' => ['warn,fail']]));
+        $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above  (1 is hidden: --status=warn,fail shows it)', $this->said($web, ['--status' => ['warn']]));
+        $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above  (2 are hidden: --status=warn,fail shows them)', $this->said($web, ['--status' => ['fail']]));
+        $this->assertSame('✗ 1 failure. 2 warnings.  (3 are hidden: --status=warn,fail shows them)', $this->said($web, ['--status' => ['skip']]), 'no advice above');
     }
 
     public function test_the_list_shows_only_servers_with_these_results(): void
@@ -265,21 +264,20 @@ class HealthSummaryTest extends TestCase
             return $m[1];
         };
         $this->assertSame(['one', 'two', 'three', 'gone'], $listed([]));
-        $this->assertSame(['two', 'gone'], $listed(['--warn' => true]));
-        $this->assertSame(['two', 'gone'], $listed(['--show' => ['warn,error']]));
-        $this->assertSame(['one', 'gone'], $listed(['--show' => ['skip']]));
-        $this->assertSame(['one', 'two', 'three', 'gone'], $listed(['--show' => ['not-ok']]));
+        $this->assertSame(['two', 'gone'], $listed(['--status' => ['warn,fail']]));
+        $this->assertSame(['one', 'gone'], $listed(['--status' => ['skip']]));
+        $this->assertSame(['one', 'two', 'three', 'gone'], $listed(['--status' => ['not-ok']]));
 
         $this->assertStringNotContainsString('Skipped', $this->rendered($reports, ['--list' => true]));
-        $out = $this->rendered($reports, ['--list' => true, '--show' => ['skip']]);
+        $out = $this->rendered($reports, ['--list' => true, '--status' => ['skip']]);
         $this->assertMatchesRegularExpression('/Pass  Warn  Fail  Excused  Skipped$/m', $out);
         $this->assertMatchesRegularExpression('/^web +one\.example.* 1 {26}1$/m', $out, 'under its heading');
-        $this->assertStringContainsString('No server has a check with this result: skip.', $this->rendered(['two' => $reports['two']], ['--list' => true, '--show' => ['skip']]));
+        $this->assertStringContainsString('No server has a check with this result: skip.', $this->rendered(['two' => $reports['two']], ['--list' => true, '--status' => ['skip']]));
     }
 
-    public function test_a_healthy_report_and_warn(): void
+    public function test_a_healthy_report_and_status(): void
     {
-        $this->assertSame('✗ 1 failure.  → Follow the advice above', $this->said(['web' => $this->report(['a' => Result::fail('x')])], ['--warn' => true]));
+        $this->assertSame('✗ 1 failure.  → Follow the advice above', $this->said(['web' => $this->report(['a' => Result::fail('x')])], ['--status' => ['warn,fail']]));
         $this->assertSame('✓ 1 check passed. No failures. No warnings.', $this->said(['web' => $this->report(['a' => Result::ok('fine')])]));
     }
 
@@ -290,7 +288,7 @@ class HealthSummaryTest extends TestCase
         $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
         $command->setLaravel($this->app);
         $command->setInput(new ArrayInput([], new InputDefinition([
-            new InputOption('warn'), new InputOption('show', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY),
+            new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY),
         ])));
         $report = new ServerReport(
             $this->server(['url' => 'shop.example.com', 'source' => 'git@github.com:you/shop.git']), true, null,

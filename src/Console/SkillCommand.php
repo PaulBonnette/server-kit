@@ -22,7 +22,7 @@ class SkillCommand extends Command
     private const OBSERVER = [
         'list' => 'the servers this project knows (add --ping to see which answer)',
         'info NAME' => 'what a server is: site, code and commit, services, firewall',
-        'health [NAME…] [--group=system|updates|access|software|app|website] [--warn] [--show=ok|warn|fail|skip|excused|not-ok] [--list] [--security] [--details] [--json]' => 'every check on a server, in groups from the machine up to the website',
+        'health [NAME…] [--group=system|updates|access|software|app|website] [--status=ok|warn|fail|skip|excused|not-ok] [--list] [--security] [--details] [--json]' => 'every check on a server, in groups from the machine up to the website',
         'audit [NAME…]' => 'only the security checks',
         'access' => 'tests a fresh login to each server (changes nothing)',
         'links NAME' => 'visits the site and reports broken links',
@@ -233,7 +233,7 @@ class SkillCommand extends Command
 
         1. `composer server list` shows the servers and their names. Don't guess names, hosts or addresses, and don't write them into files: they are private.
         2. `composer server health --list` is one line a server: how many checks passed, warned and failed.
-        3. `composer server health NAME --warn` shows only what is wrong, in plain words, with the command that fixes it. Checks come in groups from the machine up to the website; **the first ✗ is usually the cause of the ones after it**, so start with it.
+        3. `composer server health NAME --status=warn,fail` shows only what is wrong, in plain words, with the command that fixes it. Checks come in groups from the machine up to the website; **the first ✗ is usually the cause of the ones after it**, so start with it.
 
         ## What you may run
 

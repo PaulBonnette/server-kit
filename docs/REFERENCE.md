@@ -548,18 +548,18 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 
 `--group=system` checks one group, or several: `--group=system,updates`. It is faster, and the first line says `system only`. `--security` shows only **updates** and **access**, plus the private-file checks. A failed check says how to fix it.
 
-**Show only some results** with `--show`. All checks still run, the summary still counts all of them, and `health` still exits 1 on a failure it doesn't show:
+**Show only some results** with `--status`. All checks still run, the summary still counts all of them, and `health` still exits 1 on a failure it doesn't show:
 
-| `--show=` | Shows |
+| `--status=` | Shows |
 |---|---|
-| `fail` (or `error`) | failures |
+| `fail` | failures |
 | `warn` | warnings |
 | `skip` | skipped checks, with the reason |
 | `excused` | excused checks |
 | `ok` | checks that passed |
 | `not-ok` | everything that didn't pass: `warn`, `fail`, `excused` and `skip` |
 
-Name more than one with commas: `composer server health --show=warn,fail`. `--warn` is short for `--show=warn,fail,excused`. With `--list`, `--show` lists only the servers that have such a check (and any that can't be reached), with a `Skipped` column when you ask for those; there `--warn` leaves out servers with only excused checks. With `--json` it leaves out the other checks.
+Name more than one with commas: `composer server health --status=warn,fail`. Any other value is refused, with the list of valid ones. With `--list` it lists only the servers that have such a check (and any that can't be reached), with a `Skipped` column when you ask for those. With `--json` it leaves out the other checks.
 
 ## Excuse a check, and say why
 
@@ -593,7 +593,7 @@ Without a terminal nothing is asked: a missing check or reason is refused, with 
 ```
 
 - **No reason, no excuse.** A line in `.env` without one is ignored: the ✗ stays and `health` says the reason is missing.
-- **It never goes quiet.** The check still runs, and `health` shows your reason every time, also with `--warn`. `--details` adds what the check found: look now and then, since a reason can stop being true. `--list` has an `Excused` column.
+- **It never goes quiet.** The check still runs, and `health` counts it and shows your reason every time, unless you ask for other results only (`--status=warn,fail`). `--details` adds what the check found: look now and then, since a reason can stop being true. `--list` has an `Excused` column.
 - **After its last day**, on your computer's clock, the failure is back, with your old reason and the command to excuse it again, so you decide again.
 - When the check passes, `health` says the excuse isn't needed.
 - `leaked-secrets` can only become a warning: it looks for several kinds of leak, and a new one must not go unnoticed.

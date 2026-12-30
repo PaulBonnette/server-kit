@@ -83,7 +83,7 @@ class ExcuseTest extends TestCase
         $this->assertStringNotContainsString('EXCUSE_FAILS_AS', $env, 'only written for a warning');
         $this->load();   // what a new run reads from .env
 
-        foreach ([[], ['--warn' => true]] as $options) {
+        foreach ([[], ['--status' => ['not-ok']]] as $options) {
             [$code, $said] = $this->run_('server:health', $options);
             $this->assertSame(0, $code, $said);
             $this->assertStringContainsString("✓ fails           Excused: {$reason}  (until {$month})\n", $said);

@@ -17,8 +17,8 @@ class AuditCommand extends HealthCommand
         {--check=* : Only these checks, by name}
         {--security : (always on)}
         {--list : One line per server}
-        {--warn : Only warnings and failures}
-        {--show=* : Only checks with these results}
+        {--status=* : Only checks with these results}
+        {--warn : (now --status=warn,fail)}
         {--details : Detail lines for every check}
         {--json : Print the results as JSON}';
 
