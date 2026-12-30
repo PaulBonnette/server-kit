@@ -548,6 +548,8 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 
 `--group=system` checks one group, or several: `--group=system,updates`. It is faster, and the first line says `system only`. `--security` shows only **updates** and **access**, plus the private-file checks. A failed check says how to fix it.
 
+**Every result is fresh.** `health` keeps nothing for a next run: a saved "all fine" is what someone who broke in would want you to see. To be quick it runs four checks at a time on each server, with a low priority so your site goes first. Checks on a server ask the server itself, so someone who is root there can make it lie: `health` finds what was left open or changed, it can't prove that nobody got in.
+
 **Show only some results** with `--status`. All checks still run, the summary still counts all of them, and `health` still exits 1 on a failure it doesn't show:
 
 | `--status=` | Shows |

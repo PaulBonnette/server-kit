@@ -50,6 +50,12 @@ abstract class Check
 
     abstract public function evaluate(Server $server, ?Output $output): Result;
 
+    /** true: evaluate() itself asks a site, GitHub or git, so it runs next to the others instead of after them. */
+    public function asksAround(): bool
+    {
+        return false;
+    }
+
     /** false = not relevant for this server (not run, not shown). */
     public function applies(Server $server): bool
     {

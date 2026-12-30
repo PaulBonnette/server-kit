@@ -64,6 +64,11 @@ class LeakedSecrets extends Check
         return $script === '' ? null : $script;
     }
 
+    public function asksAround(): bool
+    {
+        return true;
+    }
+
     public function evaluate(Server $server, ?Output $output): Result
     {
         $texts = [];

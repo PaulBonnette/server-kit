@@ -9,7 +9,15 @@ final class RemoteScript
 {
     public const MARK = '@@SERVER-KIT@@';
 
-    /** @param  array<string, string>  $commands  check name => command */
+    /** Checks that run at the same time on a server: most of their time is waiting, and a small server must keep up. */
+    public const AT_ONCE = 4;
+
+    /**
+     * A few commands run at the same time, and what each says is printed whole, in the order given. It waits in a pipe,
+     * not in a file: a full disk must not stop the check that says so. The site goes first (nice).
+     *
+     * @param  array<string, string>  $commands  check name => command
+     */
     public static function build(array $commands): string
     {
         $mark = self::MARK;
@@ -19,14 +27,25 @@ final class RemoteScript
         asroot() { if [ "\$(id -u)" = 0 ]; then "\$@"; else sudo -n "\$@"; fi; }
         # Run a systemd tool; if it can't reach the system bus as this user (no D-Bus), ask as root.
         bus() { _o=\$("\$@" 2>&1); _r=\$?; case "\$_o" in *"Failed to connect to"*bus*) asroot "\$@" 2>/dev/null; return \$?;; esac; [ -n "\$_o" ] && printf '%s\\n' "\$_o"; return \$_r; }
+        renice -n 10 \$\$ >/dev/null 2>&1
         echo "{$mark} META now=\$(date +%s)"
 
         BASH;
 
+        $print = fn (int $i) => "cat <&\${c{$i}}; exec {c{$i}}<&-\n";
+        $i = 0;
         foreach ($commands as $name => $command) {
-            $script .= "echo '{$mark} BEGIN {$name}'\n";
+            if ($i >= self::AT_ONCE) {
+                $script .= $print($i - self::AT_ONCE);   // the oldest one ends before the next one starts
+            }
+            $script .= "check{$i}() {\necho '{$mark} BEGIN {$name}'\n";
             $script .= "( {$command}\n) </dev/null 2>&1\n";
-            $script .= "echo \"{$mark} END {$name} \$?\"\n";
+            $script .= "_r=\$?; echo; echo \"{$mark} END {$name} \$_r\"\n}\n";
+            $script .= "exec {c{$i}}< <(check{$i})\n";
+            $i++;
+        }
+        for ($left = max(0, $i - self::AT_ONCE); $left < $i; $left++) {
+            $script .= $print($left);
         }
 
         return $script;

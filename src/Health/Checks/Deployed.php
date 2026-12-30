@@ -60,6 +60,11 @@ class Deployed extends Check
         SH;
     }
 
+    public function asksAround(): bool
+    {
+        return true;
+    }
+
     public function evaluate(Server $server, ?Output $output): Result
     {
         if (Source::of($server)->isFolder()) {

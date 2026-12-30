@@ -4,6 +4,7 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 
 use PaulBonnette\ServerKit\Health\RemoteScript;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 
 class RemoteScriptTest extends TestCase
 {
@@ -32,5 +33,46 @@ class RemoteScriptTest extends TestCase
         $parsed = RemoteScript::parse((string) shell_exec('bash -s <<\'__SK__\''."\n".$script.'__SK__'."\n"));
 
         $this->assertSame('still-here', $parsed['outputs']['b']->text);
+    }
+
+    /** @param  array<string, string>  $commands */
+    private function outputs(array $commands): array
+    {
+        $process = new Process(['bash', '-s'], input: RemoteScript::build($commands), timeout: 30);
+        $process->run();
+
+        return RemoteScript::parse($process->getOutput())['outputs'];
+    }
+
+    public function test_a_few_commands_run_at_the_same_time_and_each_output_stays_whole(): void
+    {
+        $dir = sys_get_temp_dir().'/sk-at-once-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        $commands = [];
+        for ($i = 0; $i < 12; $i++) {
+            // Notes how many run while it does; more text than a pipe holds (64 KB).
+            $commands["c{$i}"] = "touch {$dir}/{$i}; sleep 0.2; ls {$dir} | wc -l; rm {$dir}/{$i}; for n in \$(seq 9000); do echo \"c{$i} line \$n\"; done; exit {$i}";
+        }
+        $outputs = $this->outputs($commands);
+        rmdir($dir);
+
+        $this->assertSame(array_keys($commands), array_keys($outputs));
+        $most = 0;
+        for ($i = 0; $i < 12; $i++) {
+            $lines = explode("\n", $outputs["c{$i}"]->text);
+            $most = max($most, (int) array_shift($lines));
+            $this->assertCount(9000, $lines);
+            $this->assertSame([], preg_grep("/^c{$i} line \\d+$/", $lines, PREG_GREP_INVERT), 'nothing of another check');
+            $this->assertSame($i, $outputs["c{$i}"]->exitCode);
+        }
+        $this->assertGreaterThan(1, $most, 'at the same time');
+        $this->assertLessThanOrEqual(RemoteScript::AT_ONCE, $most, 'but a few');
+    }
+
+    public function test_output_without_a_new_line_at_the_end_is_read(): void
+    {
+        $outputs = $this->outputs(['a' => 'printf half', 'b' => 'case x in x) echo "a) b";; esac', 'c' => "cat <<'X'\n(\nX"]);
+        $this->assertSame(['half', 'a) b', '('], array_map(fn ($o) => $o->text, array_values($outputs)));
+        $this->assertSame([], $this->outputs([]));
     }
 }
