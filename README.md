@@ -106,6 +106,33 @@ For example:
 
 `setup` and `deploy` do the work that usually takes a long evening and a dozen guides. A server on your own network gets it too: a single infected laptop or gadget beside it is enough.
 
+### A fresh server, before and after
+
+The same cloud server with Ubuntu 26.04, first as it comes and then after `composer server setup`, measured with [Lynis](https://cisofy.com/lynis/) 3.1.6 in December 2026:
+
+| | Fresh Ubuntu | After `setup` |
+|---|---|---|
+| **Lynis score** (of 100) | **57** | **72** |
+| Lynis warnings | 1 | 0 |
+| Lynis suggestions | 47 | 35 |
+| Kernel settings Lynis wants different | 15 | 5 |
+
+| What changed | Fresh Ubuntu | After `setup` |
+|---|---|---|
+| Security updates | some waiting | installed |
+| Firewall | none active | on: SSH from your addresses, and HTTPS |
+| Guessing a login | nothing stops it | fail2ban blocks the address |
+| SSH as `root` | allowed | off: you log in as `admin`, with a key |
+| SSH extras (graphical and agent forwarding) | on | off |
+| Dead SSH connections | can stay open for hours | closed after about 2 minutes |
+| SSH settings and cron files | everyone on the server can read them | only root |
+| Programs in shared memory (`/dev/shm`) | can be started | blocked |
+| Crash dumps | can put passwords from memory in a file | off |
+| Drivers a server doesn't need (USB storage, rare protocols) | can be loaded | blocked |
+| Packets with impossible addresses | not logged | logged |
+
+Your server's score can differ. 100 isn't the goal: most of what is left costs more than it gives on a web server, such as separate partitions, password rules for people who log in with keys, and login banners.
+
 ### Logins and users
 
 - **SSH keys:** your key is put on the server and tested, then password logins and root logins are turned off.
