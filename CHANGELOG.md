@@ -16,7 +16,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 - **`composer server user --server=NAME --disable=ubuntu`** turns off a login you don't use, such as the one a cloud server comes with; `--enable` turns it on again. It says what the account can do, tests your own login first, asks, and deletes nothing. It refuses the accounts you, your app or the system need.
 - **`health --status=warn,fail`** shows only the checks with these results: `ok`, `warn`, `fail`, `skip` or `excused`. **`--not-status=ok`** does the opposite: everything but these. With `--list` it shows only the servers that have such a check. It replaces `--warn`, which now tells you what to type; `--warn` also showed excused checks, as `--not-status=ok,skip` does. Change it in your cron jobs and scripts.
 - **Two checks for a way in nobody meant to leave open:** `listening` (programs others can reach that your firewall settings don't mention) and `accounts` (a second root, an empty password, or another login, such as a cloud server's `ubuntu`; `security.logins` for the ones that belong there).
-- **`health` ends with how many checks passed:** `✓ 37 checks passed. No failures. No warnings.` Excused ones are counted by themselves.
+- **`health` ends with how many checks passed:** `✓ 37 checks passed. No failures. No warnings. 7.5s. Dec 30, 2026`, with how long it took and the date. Excused ones are counted by themselves.
 - **`health --group=NAME`** checks one group, by the name `health` shows: `system`, `updates`, `access`, `software`, `app` or `website`. It replaces `--category`, which used other names and now tells you what to type.
 - **Swap:** setup's base makes a swap file when the server has none (1 to 2 GB, `standards.resources.swap` for another size or `false` for none), and the new check `swap` warns when there is none, when it won't last, or when the server is short of memory: now, or since the last reboot. Existing servers get it with `composer server setup --server=NAME --only=base --no-upgrade`.
 - **`health` lists the checks by name within each group.** The groups keep their order: system, updates, access, software, app, website.
@@ -39,7 +39,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 - The notice now says that server-kit is in beta. The comment in `.env` changes with it, the next time server-kit writes there.
 - `health` ends with the command that excuses a problem, and `backups` and `sitemap` offer "Excuse the error" as a choice.
 - `composer server excuse` asks until when, and says less. No end date is now `--until=forever`; `never` still works.
-- `health` puts each group's name on a line of its own, with `at` and `duration` under `check`, and `alias` and `type` under `system`.
+- `health` puts each group's name on a line of its own, with `alias` and `type` under `system`.
 - `composer server version` says which server-kit is installed, and `composer server` alone starts with it. (`composer server --version` can't: Composer answers that itself.)
 - An excused check takes one line in `health`: `✓ backups  Excused: your reason  (until 2027-01-26)`, in magenta, a colour used only for excuses. What the check found is in `--details`.
 - A project that schedules its own backup is told that server-kit can't check it, instead of "there are no backups".

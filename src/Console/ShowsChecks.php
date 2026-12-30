@@ -7,6 +7,7 @@ use PaulBonnette\ServerKit\Health\HintLine;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\Health\Status;
+use PaulBonnette\ServerKit\LocalTime;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /** A server's checks by group, each problem with its way out, and one line that sums them up: the same after setup as in health. */
@@ -17,11 +18,11 @@ trait ShowsChecks
     /**
      * @param  array<string, Result>  $results
      * @param  list<Status>|null  $only  the only results to show, or null for all
-     * @param  string|null  $shown  the group whose name is out already
      * @return string|null the last group shown
      */
-    private function checks(ServerReport $report, array $results, ?array $only = null, bool $details = false, ?string $shown = null): ?string
+    private function checks(ServerReport $report, array $results, ?array $only = null, bool $details = false): ?string
     {
+        $shown = null;
         $indent = str_repeat(' ', 30);
         foreach ($results as $check => $result) {
             if ($only !== null && ! in_array($result->status, $only, true)) {
@@ -55,27 +56,29 @@ trait ShowsChecks
     }
 
     /**
-     * The end of the report: how many problems, that what to do is above, and how to see only those.
+     * The end of the report: how many problems, how long it took and the date, that what to do is above, and how to see only those.
      *
      * @param  array<string, ServerReport>  $reports
      * @param  list<Status>|null  $only  the only results that were shown, or null for all
      * @param  list<string>  $groups  the only groups that were checked
      * @param  bool  $tip  false for a command without --status
+     * @param  float|null  $seconds  how long the checks took, or null to leave out the time and the date
      */
-    private function summary(array $reports, ?array $only = null, array $groups = [], bool $tip = true): string
+    private function summary(array $reports, ?array $only = null, array $groups = [], bool $tip = true, ?float $seconds = null): string
     {
         [$failed, $warned] = self::totals($reports);
+        $when = $seconds === null ? '' : sprintf('<fg=gray>%.1fs. %s</>', $seconds, LocalTime::now()->format('M j, Y'));
         $seen = array_filter($reports, fn (ServerReport $r) => $r->reachable);
         $count = fn (Status $status) => array_sum(array_map(fn (ServerReport $r) => $r->count($status), $seen));
         $passed = self::passed($count(Status::Ok), count($reports) === 1 ? null : count($seen), $groups);
         $excused = $count(Status::Excused) === 0 ? '' : '<fg='.Status::Excused->color().">{$count(Status::Excused)} excused.</>";
         if ($failed === '' && $warned === '') {
-            return implode(' ', array_filter(['<fg=green>✓</>', $passed, $excused, '<fg=green>No failures. No warnings.</>']));
+            return implode(' ', array_filter(['<fg=green>✓</>', $passed, $excused, '<fg=green>No failures. No warnings.</>', $when]));
         }
         $worst = $failed === '' ? Status::Warn : Status::Fail;
-        $start = $seen === [] ? [] : ["<fg={$worst->color()}>{$worst->symbol()}</>", $passed, $excused];   // nothing was checked on a server that doesn't answer
+        $start = ["<fg={$worst->color()}>{$worst->symbol()}</>", $passed, $excused];
         if ($warned === '' && array_filter($reports, fn (ServerReport $r) => $r->reachable && $r->worst() === Status::Fail) === []) {
-            return implode(' ', array_filter([...$start, "<fg=red>{$failed}</>"]));   // only servers that don't answer: what to try is right there
+            return implode(' ', array_filter([...$start, "<fg=red>{$failed}</>", $when]));   // only servers that don't answer: what to try is right there
         }
         $one = in_array($failed.$warned, ['1 failure.', '1 warning.'], true);
         $tip = ! $tip ? '' : '  <fg=gray>(--status=warn,fail shows only '.($one ? 'this' : 'these').')</>';
@@ -87,7 +90,7 @@ trait ShowsChecks
             $tip = $hidden === 0 ? '' : '  <fg=gray>('.($hidden === 1 ? '1 is hidden: --status=warn,fail shows it' : "{$hidden} are hidden: --status=warn,fail shows them").')</>';
             $hidden === $count(Status::Warn) + $count(Status::Fail) && $advice = '';
         }
-        $said = array_filter([...$start, $failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
+        $said = array_filter([...$start, $failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>", $when]);
 
         return implode(' ', $said).$advice.$tip;
     }

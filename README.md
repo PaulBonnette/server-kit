@@ -260,9 +260,6 @@ workshop    no domain         admin@192.168.1.51  sensors          22 80      pi
 
 ```
 ✗ Unhealthy Server "staging" test.example.com · 27 ok · 2 warnings · 2 failed
-  check
-            ✓ at              Dec 26, 2026
-            ✓ duration        9.8s
   system
             ✓ alias           staging
   ...
@@ -280,6 +277,8 @@ workshop    no domain         admin@192.168.1.51  sensors          22 80      pi
               → Fix           composer server deploy staging
               → Excuse        composer server excuse --server=staging --check=deployed
   ...
+
+✗ 27 checks passed. 2 failures. 2 warnings. 9.8s. Dec 26, 2026  → Follow the advice above  (--status=warn,fail shows only these)
 ```
 
 ## Features

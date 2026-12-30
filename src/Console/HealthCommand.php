@@ -181,9 +181,9 @@ class HealthCommand extends Command
     }
 
     /** @param  array<string, ServerReport>  $reports */
-    private function lastLine(array $reports): string
+    private function lastLine(array $reports, ?float $seconds = null): string
     {
-        return $this->summary($reports, $this->only(), $this->listOption('group'));
+        return $this->summary($reports, $this->only(), $this->listOption('group'), seconds: $seconds);
     }
 
     /** What the report comes to, before the server's name: Healthy Server, Unhealthy Server, ... */
@@ -269,21 +269,14 @@ class HealthCommand extends Command
                 $report->count(Status::Skip) ? "<fg=gray>{$report->count(Status::Skip)} skipped</>" : null,
             ]);
             $this->line(implode(' · ', [$head, ...$counts]));
-            if ($only === null) {
-                $took = count($reports) === 1 ? $seconds : $report->seconds;
-                $this->group('check');
-                $this->row(Status::Ok, 'at', LocalTime::now()->format(self::DATE));
-                $this->row(Status::Ok, 'duration', sprintf('%.1fs', $took));
-            }
-
-            $shown = $this->checks($report, $only === null ? $this->withWhich($report) : $report->results, $only, (bool) $this->option('details'), $only === null ? 'check' : null);
+            $shown = $this->checks($report, $only === null ? $this->withWhich($report) : $report->results, $only, (bool) $this->option('details'));
             if ($only !== null && $shown === null) {
                 $this->line("  <fg=gray>No check to show for {$this->statusOption()}</>");
             }
         }
 
         $this->newLine();
-        $this->line($this->lastLine($reports));
+        $this->line($this->lastLine($reports, $seconds));
     }
 
     /**

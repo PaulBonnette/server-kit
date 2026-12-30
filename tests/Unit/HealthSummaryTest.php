@@ -40,7 +40,7 @@ class HealthSummaryTest extends TestCase
         $this->assertSame('! 3 warnings.  → Follow the advice above  (--status=warn,fail shows only these)', $this->said(['web' => $this->report(['a' => Result::warn('x'), 'b' => Result::warn('y'), 'c' => Result::warn('z')])]));
         $this->assertSame('! 1 warning.  → Follow the advice above  (--status=warn,fail shows only this)', $this->said(['web' => $this->report(['a' => Result::warn('x')])]));
         $this->assertSame('✗ 2 failures.  → Follow the advice above  (--status=warn,fail shows only these)', $this->said(['web' => $this->report(['a' => Result::fail('x'), 'b' => Result::fail('y')])]));
-        $this->assertSame('1 failure.', $this->said(['web' => $this->report([], reachable: false)]), 'a server that does not answer');
+        $this->assertSame('✗ 1 failure.', $this->said(['web' => $this->report([], reachable: false)]), 'a server that does not answer');
 
         // More than one server: how many of them.
         $this->assertSame('✗ 1 check passed on 2 servers. 1 server with failures. 2 warnings on 1 server.  → Follow the advice above  (--status=warn,fail shows only these)', $this->said([
@@ -61,6 +61,21 @@ class HealthSummaryTest extends TestCase
         $web = $this->report(['a' => $ok, 'b' => $ok]);
         $this->assertSame('✓ 4 checks passed on 2 servers. No failures. No warnings.', $this->said(['web' => $web, 'shop' => $web]));
         $this->assertSame('✗ 2 checks passed on 1 server. 1 server with failures.', $this->said(['web' => $web, 'pi' => $this->report([], reachable: false)]), 'one that does not answer');
+    }
+
+    public function test_the_last_line_ends_with_the_time_and_the_date(): void
+    {
+        $when = '7.5s. '.LocalTime::now()->format('M j, Y');
+        $ends = function (array $reports, array $options = []): string {
+            $lines = explode("\n", trim($this->rendered($reports, $options, 7.51)));
+
+            return end($lines);
+        };
+        $web = ['web' => $this->report(['a' => Result::ok('x'), 'b' => Result::warn('y')])];
+        $this->assertSame("✓ 1 check passed. No failures. No warnings. {$when}", $ends(['web' => $this->report(['a' => Result::ok('x')])]));
+        $this->assertSame("! 1 check passed. 1 warning. {$when}  → Follow the advice above  (--status=warn,fail shows only this)", $ends($web), 'the advice stays last');
+        $this->assertSame("! 1 check passed. 1 warning. {$when}  → Follow the advice above", $ends($web, ['--status' => ['warn,fail']]));
+        $this->assertSame("✗ 1 failure. {$when}", $ends(['web' => new ServerReport($this->server([]), false, 'no answer')]));
     }
 
     public function test_a_report_names_the_server_and_its_site_with_a_port_that_is_not_80_or_443(): void
@@ -126,14 +141,14 @@ class HealthSummaryTest extends TestCase
             '              ? Rebuilt it    composer server edit test --forget-key --user=root',
             "              ? Not rebuilt   don't connect: another machine may be answering",
             '',
-            '2 servers with failures.',
+            '✗ 2 servers with failures. 0.1s. '.LocalTime::now()->format('M j, Y'),
         ], $status([
             'pi' => ['192.168.1.136', 'ssh: connect to host 192.168.1.136 port 22: No route to host'],
             'test' => ['203.0.113.9', 'Host key verification failed.'],
         ]));
         $refused = $status(['web' => ['203.0.113.9', 'admin@203.0.113.9: Permission denied (publickey).']]);
         $this->assertContains('              ? New cloud server   composer server edit web --user=root  (it logs in as root at first)', $refused);
-        $this->assertSame('1 failure.', end($refused));
+        $this->assertSame('✗ 1 failure. 0.1s. '.LocalTime::now()->format('M j, Y'), end($refused));
     }
 
     public function test_one_group_says_so_at_the_top(): void
@@ -169,6 +184,7 @@ class HealthSummaryTest extends TestCase
             return $m[1];
         };
         $ok = Result::ok('x');
+        $this->assertSame(['system', 'app'], $groups(['os' => $ok, 'env' => $ok], ['os' => 'system', 'env' => 'app']));
         $this->assertSame(['check', 'system', 'app'], $groups(['names' => Result::fail('x'), 'os' => $ok, 'disk' => $ok, 'env' => $ok], ['names' => 'check', 'os' => 'system', 'disk' => 'system', 'env' => 'app']));
         $this->assertSame(['check', 'system'], $groups(['names' => Result::fail('x')], ['names' => 'check']));
         $this->assertSame(['app'], $groups(['os' => $ok, 'env' => Result::warn('x')], ['os' => 'system', 'env' => 'app'], ['--status' => ['warn,fail']]));
@@ -204,14 +220,14 @@ class HealthSummaryTest extends TestCase
     }
 
     /** What health prints for these reports, without colours. */
-    private function rendered(array $reports, array $options): string
+    private function rendered(array $reports, array $options, float $seconds = 0.1): string
     {
         $many = InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY;
         $command = new HealthCommand;
         $command->setLaravel($this->app);
         $command->setOutput(new OutputStyle(new ArrayInput([]), $out = new BufferedOutput));
         $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('details'), new InputOption('list'), new InputOption('group', null, $many), new InputOption('status', null, $many), new InputOption('not-status', null, $many)])));
-        (new \ReflectionMethod($command, 'render'))->invoke($command, $reports, 0.1);
+        (new \ReflectionMethod($command, 'render'))->invoke($command, $reports, $seconds);
 
         return $out->fetch();
     }
@@ -301,7 +317,7 @@ class HealthSummaryTest extends TestCase
         (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report, 'shop' => $report], 9.24);
         $two = $out->fetch();
         $this->assertSame(2, substr_count($two, 'Unhealthy Server "web" shop.example.com · 1 failed'));
-        $this->assertSame(2, substr_count($two, '✓ duration        0.1s'), 'each server its own time');
+        $this->assertSame(1, substr_count($two, '9.2s. '.LocalTime::now()->format('M j, Y')), 'the time of all of them, once');
 
         (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 9.24);
         $lines = preg_split('/\R/', $out->fetch());
@@ -310,21 +326,18 @@ class HealthSummaryTest extends TestCase
         $this->assertSame('', $lines[0]);
         $this->assertStringStartsWith('✗ Unhealthy', $lines[1], 'no heading above it');
         $this->assertSame([
-            '  check',
-            '            ✓ at              '.LocalTime::now()->format('M j, Y'),
-            '            ✓ duration        9.2s',
             '  system',
             '            ✓ alias           web',
             '            ✓ type            laravel-caddy',
             '  access',
             '            ✗ firewall        SSH (22/tcp) is open to everyone',
-        ], array_slice($lines, 2, 8));
+        ], array_slice($lines, 2, 5));
 
         // Which server it is stands among the checks of system, by name too.
         $report = new ServerReport($report->server, true, null, ['names' => Result::fail('x'), 'disk' => Result::ok('x'), 'time' => Result::ok('x'), 'ssh' => Result::ok('x')], [], 0.1, ['names' => 'check', 'disk' => 'system', 'time' => 'system', 'ssh' => 'access']);
         (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 1.0);
         preg_match_all('/^(?: {12}[✓✗] | {2})([a-z]+)(?= |$)/mu', $out->fetch(), $m);
-        $this->assertSame(['check', 'at', 'duration', 'names', 'system', 'alias', 'disk', 'time', 'type', 'access', 'ssh'], $m[1]);
+        $this->assertSame(['check', 'names', 'system', 'alias', 'disk', 'time', 'type', 'access', 'ssh'], $m[1]);
 
         $row = array_values(array_filter($lines, fn ($l) => str_contains($l, 'firewall')))[0];
         $fix = array_values(array_filter($lines, fn ($l) => str_contains($l, 'composer server setup web')))[0];
