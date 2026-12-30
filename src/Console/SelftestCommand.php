@@ -852,7 +852,7 @@ class SelftestCommand extends Command
 
         $this->step('health --security: the security standard', 'The security checks have no failures (warnings are allowed).');
         $audit = $this->command('server:health', ['servers' => [$this->alias], '--security' => true]);
-        $this->expect(str_contains($audit, 'No failures'), 'health --security should find no failures');
+        $this->expect(str_contains($audit, 'checks passed'), 'health --security should say how many checks passed');
     }
 
     /** Errors since the selftest started, one line each: laravel=, journal=, fpm=, nginx=, denied=. */

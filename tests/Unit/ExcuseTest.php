@@ -362,9 +362,11 @@ class ExcuseTest extends TestCase
             [$code, $said] = $this->run_('server:health', $options);
             $this->assertSame(1, $code, $message);
             $this->assertStringContainsString($message, $said);
-            $this->assertStringNotContainsString('No failures', $said);
+            $this->assertStringNotContainsString(' passed', $said);
         }
-        $this->assertSame(0, $this->run_('server:health', ['--check' => ['passes-now2']])[0]);
+        [$code, $said] = $this->run_('server:health', ['--check' => ['passes-now2']]);
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('1 check passed', $said);
     }
 
     public function test_no_setting_skips_a_check(): void

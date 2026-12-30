@@ -65,7 +65,7 @@ class SourceTest extends TestCase
 
     public function test_the_upload_runs_rsync_as_the_app_user_and_leaves_the_servers_own_files(): void
     {
-        $server = $this->server(['type' => 'pi-python', 'source' => '~/pi-sensor', 'user' => 'admin', 'host' => '192.168.1.136']);
+        $server = $this->server(['type' => 'pi-python', 'source' => '~/pi-sensor', 'user' => 'admin', 'host' => '192.168.1.50']);
         $command = Upload::command(new Ssh(['BatchMode' => 'yes']), $server, '/home/you/pi-sensor', '/srv/apps/pi-sensor', 'pi');
 
         $this->assertSame('rsync', $command[0]);
@@ -76,7 +76,7 @@ class SourceTest extends TestCase
         $this->assertContains('--exclude=/.venv/', $command);
         $this->assertContains('--exclude=.git/', $command);
         $this->assertSame('/home/you/pi-sensor/', $command[count($command) - 2]);
-        $this->assertSame('admin@192.168.1.136:/srv/apps/pi-sensor/', $command[count($command) - 1]);
+        $this->assertSame('admin@192.168.1.50:/srv/apps/pi-sensor/', $command[count($command) - 1]);
         $e = $command[array_search('-e', $command, true) + 1];
         $this->assertStringContainsString('BatchMode=yes', $e);
         $this->assertStringNotContainsString('admin@', $e, 'the destination is left to rsync');

@@ -41,7 +41,7 @@ class SetupEndingTest extends TestCase
             '  access',
             '            ✓ access          2 keys',
             '',
-            '✓ 2 checks passed. No failures. No warnings.',
+            '✓ 2 checks passed.',
             '✓ web is set up.',
             self::LOCKED_OUT,
         ], $this->ending(['disk' => Result::ok('fine'), 'access' => Result::ok('2 keys')]));
@@ -62,7 +62,7 @@ class SetupEndingTest extends TestCase
     public function test_a_failure_is_said_at_the_end(): void
     {
         $said = $this->ending(['disk' => Result::ok('fine'), 'dns' => Result::fail('no address')]);
-        $this->assertSame(['✗ 1 check passed. 1 failure.  → Follow the advice above', '! web is set up, but some checks fail', self::LOCKED_OUT], array_slice($said, -3));
+        $this->assertSame(['✗ 1 check passed, 1 failure.  → Follow the advice above', '! web is set up, but some checks fail', self::LOCKED_OUT], array_slice($said, -3));
         $this->assertContains('! web is set up, but some checks fail  (app-env and http only pass after the first deploy)', $this->ending(['http' => Result::fail('502')]));
     }
 

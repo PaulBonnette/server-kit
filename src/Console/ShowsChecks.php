@@ -67,20 +67,22 @@ trait ShowsChecks
     private function summary(array $reports, ?array $only = null, array $groups = [], bool $tip = true, ?float $seconds = null): string
     {
         [$failed, $warned] = self::totals($reports);
-        $when = $seconds === null ? '' : sprintf('<fg=gray>%.1fs. %s</>', $seconds, LocalTime::now()->format('M j, Y'));
+        $when = $seconds === null ? '' : sprintf(' <fg=gray>in %.1fs on %s</>', $seconds, LocalTime::now()->format('M j, Y'));
         $seen = array_filter($reports, fn (ServerReport $r) => $r->reachable);
         $count = fn (Status $status) => array_sum(array_map(fn (ServerReport $r) => $r->count($status), $seen));
         $passed = self::passed($count(Status::Ok), count($reports) === 1 ? null : count($seen), $groups);
-        $excused = $count(Status::Excused) === 0 ? '' : '<fg='.Status::Excused->color().">{$count(Status::Excused)} excused.</>";
+        $excused = $count(Status::Excused) === 0 ? '' : '<fg='.Status::Excused->color().">{$count(Status::Excused)} excused</>";
         if ($failed === '' && $warned === '') {
-            return implode(' ', array_filter(['<fg=green>✓</>', $passed, $excused, '<fg=green>No failures. No warnings.</>', $when]));
+            return '<fg=green>✓</> '.(implode(', ', array_filter([$passed, $excused])) ?: '<fg=green>no problems</>').$when.'.';
         }
         $worst = $failed === '' ? Status::Warn : Status::Fail;
-        $start = ["<fg={$worst->color()}>{$worst->symbol()}</>", $passed, $excused];
+        $said = "<fg={$worst->color()}>{$worst->symbol()}</> ".implode(', ', array_filter([
+            $passed, $excused, $failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>",
+        ])).$when.'.';
         if ($warned === '' && array_filter($reports, fn (ServerReport $r) => $r->reachable && $r->worst() === Status::Fail) === []) {
-            return implode(' ', array_filter([...$start, "<fg=red>{$failed}</>", $when]));   // only servers that don't answer: what to try is right there
+            return $said;   // only servers that don't answer: what to try is right there
         }
-        $one = in_array($failed.$warned, ['1 failure.', '1 warning.'], true);
+        $one = in_array($failed.$warned, ['1 failure', '1 warning'], true);
         $tip = ! $tip ? '' : '  <fg=gray>(--status=warn,fail shows only '.($one ? 'this' : 'these').')</>';
         $advice = '  <fg=cyan>→ Follow the advice above</>';
         if ($only !== null) {
@@ -90,20 +92,19 @@ trait ShowsChecks
             $tip = $hidden === 0 ? '' : '  <fg=gray>('.($hidden === 1 ? '1 is hidden: --status=warn,fail shows it' : "{$hidden} are hidden: --status=warn,fail shows them").')</>';
             $hidden === $count(Status::Warn) + $count(Status::Fail) && $advice = '';
         }
-        $said = array_filter([...$start, $failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>", $when]);
 
-        return implode(' ', $said).$advice.$tip;
+        return $said.$advice.$tip;
     }
 
     /**
-     * "37 checks passed.", "6 system checks passed.", "74 checks passed on 2 servers."; '' when none did.
+     * "37 checks passed", "6 system checks passed", "74 checks passed on 2 servers"; '' when none did.
      *
      * @param  list<string>  $groups
      */
     private static function passed(int $count, ?int $servers, array $groups): string
     {
         return $count === 0 ? '' : "<fg=green>{$count} ".(count($groups) === 1 ? "{$groups[0]} " : '').($count === 1 ? 'check' : 'checks').' passed'
-            .($servers === null ? '' : " on {$servers} ".($servers === 1 ? 'server' : 'servers')).'.</>';
+            .($servers === null ? '' : " on {$servers} ".($servers === 1 ? 'server' : 'servers')).'</>';
     }
 
     /**
@@ -122,8 +123,8 @@ trait ShowsChecks
     }
 
     /**
-     * What failed and what warned, each '' when nothing did. One server: "1 failure. 2 warnings." (everyone
-     * knows which one); more: "2 servers with failures. 3 warnings on 1 server."
+     * What failed and what warned, each '' when nothing did. One server: "1 failure", "2 warnings" (everyone
+     * knows which one); more: "2 servers with failures", "3 warnings on 1 server"
      *
      * @param  array<string, ServerReport>  $reports
      * @return array{0: string, 1: string}
@@ -138,15 +139,15 @@ trait ShowsChecks
             $failures = $failing === [] ? 0 : max(1, reset($failing)->count(Status::Fail));
 
             return [
-                $failures === 0 ? '' : $n($failures, 'failure').'.',
-                $warnings === 0 ? '' : $n($warnings, 'warning').'.',
+                $failures === 0 ? '' : $n($failures, 'failure'),
+                $warnings === 0 ? '' : $n($warnings, 'warning'),
             ];
         }
         $warned = count(array_filter($reports, fn (ServerReport $r) => $r->count(Status::Warn) > 0));
 
         return [
-            $failing === [] ? '' : $n(count($failing), 'server').' with failures.',
-            $warnings === 0 ? '' : $n($warnings, 'warning').' on '.$n($warned, 'server').'.',
+            $failing === [] ? '' : $n(count($failing), 'server').' with failures',
+            $warnings === 0 ? '' : $n($warnings, 'warning').' on '.$n($warned, 'server'),
         ];
     }
 

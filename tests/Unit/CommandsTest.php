@@ -95,7 +95,7 @@ class CommandsTest extends TestCase
         $this->assertStringContainsString('--status=warn,fail shows only th', $all);
         $warnings = count(array_filter($checks, fn ($c) => $c['status'] === 'warn'));
         if ($warnings > 0) {
-            $this->assertMatchesRegularExpression('/^[✗!] (\d+ checks? passed\. )?(\d+ failures?\. )?'.$warnings.' warnings?\./mu', $all, 'the last line counts warnings too');
+            $this->assertMatchesRegularExpression('/^[✗!] (\d+ checks? passed, )?(\d+ failures?, )?'.$warnings.' warnings? in \d+\.\ds on /mu', $all, 'the last line counts warnings too');
         }
 
         Artisan::call('server:health', ['servers' => ['web'], '--status' => ['warn,fail']]);
