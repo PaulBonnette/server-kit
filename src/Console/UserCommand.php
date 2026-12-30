@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Access;
+use PaulBonnette\ServerKit\Setup\Account;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Setup\SupportedOs;
 use PaulBonnette\ServerKit\Setup\UserSetup;
@@ -27,6 +28,7 @@ class UserCommand extends Command
 {
     use FirstServer;
     use RemoteSteps;
+    use SwitchesAccount;
     use Targets;
 
     protected $signature = 'server:user
@@ -34,12 +36,14 @@ class UserCommand extends Command
         {--server= : Server name}
         {--name= : User to create or fix (default: security.user, normally "admin")}
         {--key= : Also install this public key file for the user}
+        {--disable= : Turn off another login, such as ubuntu: nobody can log in as it, nothing is deleted}
+        {--enable= : Turn a login on again}
         {--no-lockdown : Only set up the user; leave SSH settings alone}
         {--wait=300 : Seconds to wait for you to confirm your own login before undoing the SSH change}
         {--yes : Don\'t ask before each step}
         {--agreed : (used by setup) The plan was shown and agreed to: start}';
 
-    protected $description = 'Set up a non-root user with sudo and your SSH key, then turn off password and root login';
+    protected $description = 'Set up a non-root user with sudo and your SSH key, then turn off password and root login; or turn another login off';
 
     private Ssh $master;
 
@@ -54,9 +58,30 @@ class UserCommand extends Command
             Warning::show($this);   // setup showed it
         }
 
+        if (($problem = $this->wrongSwitch()) !== null) {
+            $this->components->error($problem);
+
+            return self::FAILURE;
+        }
+        $switch = (string) ($this->option('disable') ?: $this->option('enable'));
+        $switch === '' || Account::validateName($switch);
+
         $server = $this->oneServer($servers, 'server-name');
         if ($server === null) {
             return self::FAILURE;
+        }
+        $this->controlPath = sys_get_temp_dir().'/server-kit-'.substr(sha1($server->destination().getmypid()), 0, 12);
+        $this->master = $ssh->withOptions([
+            'ControlMaster' => 'auto',
+            'ControlPath' => $this->controlPath,
+            'ControlPersist' => '900',
+        ]);
+        if ($switch !== '') {
+            try {
+                return $this->switchAccount($server, $switch, $this->option('disable') !== null);
+            } finally {
+                self::close($this->master, $server);
+            }
         }
         $name = UserSetup::validateName((string) ($this->option('name') ?: $server->setting('security.user', 'admin')));
         if ($server->app === 'laravel' && $name === Provision::appUser($server)) {
@@ -66,12 +91,6 @@ class UserCommand extends Command
         }
         $key = $this->readKey();
 
-        $this->controlPath = sys_get_temp_dir().'/server-kit-'.substr(sha1($server->destination().getmypid()), 0, 12);
-        $this->master = $ssh->withOptions([
-            'ControlMaster' => 'auto',
-            'ControlPath' => $this->controlPath,
-            'ControlPersist' => '900',
-        ]);
         $this->adminMaster = $ssh->withOptions([
             'ControlMaster' => 'auto',
             'ControlPath' => sys_get_temp_dir().'/server-kit-admin-'.substr(sha1($server->destination().getmypid()), 0, 12),
@@ -88,14 +107,17 @@ class UserCommand extends Command
         try {
             return $this->setUp($server, $name, $key, $fresh);
         } finally {
-            // Close the kept-open connection.
-            $close = $this->master->command($server);
-            array_splice($close, -1, 0, ['-O', 'exit']);
-            (new Process($close))->run();
-            $closeAdmin = $this->adminMaster->command($server->withUser($name));
-            array_splice($closeAdmin, -1, 0, ['-O', 'exit']);
-            (new Process($closeAdmin))->run();
+            self::close($this->master, $server);
+            self::close($this->adminMaster, $server->withUser($name));
         }
+    }
+
+    /** Close a kept-open connection. */
+    private static function close(Ssh $master, Server $server): void
+    {
+        $close = $master->command($server);
+        array_splice($close, -1, 0, ['-O', 'exit']);
+        (new Process($close))->run();
     }
 
     private function plan(string $user, string $name, ?string $key, bool $retire = false): void

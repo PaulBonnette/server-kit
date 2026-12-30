@@ -669,15 +669,19 @@ Two checks look for a way in that nobody meant to leave open.
 
 **`listening`** reads which programs wait for connections from outside, and compares them with the ports your firewall settings open. It warns about a program that only the firewall keeps private (a database on all addresses, say), and fails for another program than expected on the SSH or web ports, and for a port Docker opened around the firewall. What listens on the server itself only (`127.0.0.1`) is fine.
 
-**`accounts`** reads who can log in. It fails for a second root or an empty password, and warns about any login besides server-kit's own user. Cloud servers often come with one (`ubuntu`, `debian`) that has your first key and may become root: a key you remove from the admin user would still work there. To close it, and to open it again:
+**`accounts`** reads who can log in. It fails for a second root or an empty password, and warns about any login besides server-kit's own user. Cloud servers often come with one (`ubuntu`, `debian`) that has your first key and may become root: a key you remove from the admin user would still work there. To turn it off:
 
 ```bash
-composer server run --server=website -- sudo usermod --expiredate 1 --shell /usr/sbin/nologin ubuntu
+composer server user --server=website --disable=ubuntu
 ```
 
+It says how that account can log in, when it was made, its last login, and what it runs, tests a new login as your admin user, and asks. Nothing is deleted: the account expires and gets no shell, so neither its key nor a password lets anyone in. Its cron jobs stop, programs it runs keep running. To turn it on again, as it was:
+
 ```bash
-composer server run --server=website -- sudo usermod --expiredate '' --shell /bin/bash ubuntu
+composer server user --server=website --enable=ubuntu
 ```
+
+It refuses accounts you need: the user server-kit logs in as, the admin user, the one your app runs as, `root`, accounts of the system or a program, and logins in `security.logins`. Deleting an account is left to you, because that can't be undone.
 
 A login that should be there goes in `config/server-kit.php`:
 

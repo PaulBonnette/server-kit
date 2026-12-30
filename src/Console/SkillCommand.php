@@ -58,7 +58,7 @@ class SkillCommand extends Command
         'probes NAME [--json] [--evil=/PATH] [--harmless=/PATH]' => 'attack attempts on the site, and missing addresses to judge (ask the user which are evil)',
         'alerts [--test|--off]' => 'login alerts to the phone',
         'key NAME --add=FILE' => 'adds an SSH key for the login user',
-        'user' => 'makes the non-root user and turns off root and password login (only on a new server)',
+        'user [--disable=NAME] [--enable=NAME]' => 'makes the non-root user and turns off root and password login (only on a new server); `--disable=ubuntu` turns another login off, `--enable=ubuntu` on again',
     ];
 
     protected $signature = 'server:skill

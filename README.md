@@ -401,7 +401,7 @@ composer server health --list
 | `security-txt` | says on your site where people can report a security problem |
 | `backups` | set up nightly backups, keep a copy offsite, test a restore |
 | `vault` | what a backup vault holds; let a source in or lock it out; restore-check it |
-| `add`, `edit`, `rename`, `user`, `setup` | add, change or rename a server and prepare it |
+| `add`, `edit`, `rename`, `user`, `setup` | add, change or rename a server and prepare it; `user --disable=ubuntu` turns off a login you don't use |
 | `key`, `access`, `alerts` | backup keys; test that you can log in; phone alerts |
 | `config`, `selftest` | change a standard; test server-kit on a brand-new server |
 | `version` | which server-kit is installed here (`composer server --version` shows Composer's own) |

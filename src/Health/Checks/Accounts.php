@@ -39,7 +39,7 @@ class Accounts extends Check
           awk -F: "\$3 == 0 && \$1 != \"root\" {print \"root=\" \$1}" /etc/passwd
           awk -F: "\$2 == \"\" {print \"empty=\" \$1}" /etc/shadow
           today=$(( $(date +%s) / 86400 ))
-          awk -F: "\$7 !~ /(nologin|false|sync)\$/ && \$3 != 0 {print \$1 \":\" \$6}" /etc/passwd | while IFS=: read -r u home; do
+          awk -F: "\$7 !~ /(nologin|false|sync)\$/ && \$3 != 0 {print \$1 \":\" \$3 \":\" \$6}" /etc/passwd | while IFS=: read -r u uid home; do
             expire=$(awk -F: -v u="$u" "\$1 == u {print \$8}" /etc/shadow)
             if [ -n "$expire" ] && [ "$expire" -le "$today" ]; then continue; fi
             keys=$(cat "$home/.ssh/authorized_keys" "$home/.ssh/authorized_keys2" 2>/dev/null | grep -cE "(^|[[:space:]])(ssh-(rsa|ed25519|dss)|ecdsa-sha2-|sk-)")
@@ -48,7 +48,7 @@ class Accounts extends Check
             sudo=no
             if id -nG "$u" | tr " " "\n" | grep -qxE "sudo|admin|wheel|docker|lxd"; then sudo=yes; else
               case "$(sudo -l -U "$u" 2>/dev/null)" in *"may run the following"*) sudo=yes;; esac; fi
-            echo "login=$u $keys ${pw:-no} $sudo"
+            echo "login=$u $keys ${pw:-no} $sudo $uid"
           done'
         SH;
     }
@@ -80,7 +80,7 @@ class Accounts extends Check
         }
         $can = [$p['me']];
         foreach ($listed('login') as $login) {
-            [$user, $keys, $password, $sudo] = array_pad(explode(' ', $login), 4, 'no');
+            [$user, $keys, $password, $sudo, $uid] = explode(' ', $login) + [1 => '0', 'no', 'no', '1000'];
             if (in_array($user, $known, true)) {
                 $can[] = $user;
 
@@ -88,7 +88,9 @@ class Accounts extends Check
             }
             $results[] = Result::warn("{$user} can also log in"
                 .((int) $keys > 0 ? '' : ' with a password').($sudo === 'yes' ? ' and become root' : ''))
-                ->withHint("Run: {$run} usermod --expiredate 1 --shell /usr/sbin/nologin {$user}  (needed? Add it to security.logins instead)");
+                ->withHint(((int) $uid >= 1000 ? "Run: composer server user --server={$server->name} --disable={$user}"
+                    : "Run: {$run} usermod --expiredate 1 --shell /usr/sbin/nologin {$user}")   // a program's account: `user` leaves those alone
+                    .'  (needed? Add it to security.logins instead)');
         }
 
         return Result::worst($results, 'only '.implode(', ', array_unique($can)).' can log in');

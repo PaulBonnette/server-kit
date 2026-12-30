@@ -131,7 +131,7 @@ class ListeningAndAccountsTest extends TestCase
 
         $this->assertSame([
             'me=admin', 'read=yes', 'root=toor', 'empty=open',
-            'login=admin 1 no yes', 'login=ubuntu 1 no yes', 'login=later 1 no no', 'login=anna 0 yes no',
+            'login=admin 1 no yes 1001', 'login=ubuntu 1 no yes 1000', 'login=later 1 no no 1006', 'login=anna 0 yes no 1004',
         ], explode("\n", trim($this->bash((string) (new Accounts)->command($this->web())))));
     }
 
@@ -140,9 +140,10 @@ class ListeningAndAccountsTest extends TestCase
         $this->assertSame([Status::Ok, 'only admin can log in'], [$this->accounts("login=admin 2 no yes\n")->status, $this->accounts("login=admin 2 no yes\n")->message]);
         $this->assertSame(Status::Ok, $this->accounts("login=deploy 1 no no\n")->status, 'app-user says that');
 
-        $result = $this->accounts("login=admin 2 no yes\nlogin=ubuntu 1 no yes\n");
+        $result = $this->accounts("login=admin 2 no yes 1001\nlogin=ubuntu 1 no yes 1000\n");
         $this->assertSame([Status::Warn, 'ubuntu can also log in and become root'], [$result->status, $result->message]);
-        $this->assertStringContainsString('usermod --expiredate 1 --shell /usr/sbin/nologin ubuntu', (string) $result->hint);
+        $this->assertStringContainsString('composer server user --server=web --disable=ubuntu', (string) $result->hint);
+        $this->assertStringContainsString('usermod --expiredate 1 --shell /usr/sbin/nologin git', (string) $this->accounts("login=git 1 no no 110\n")->hint, 'user --disable refuses a program\'s account');
         $this->assertSame('anna can also log in with a password', $this->accounts("login=anna 0 yes no\n")->message);
         $this->assertSame('only admin, anna can log in', $this->accounts("login=anna 1 no no\n", ['anna'])->message);
 
