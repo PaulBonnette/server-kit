@@ -548,6 +548,19 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 
 `--group=system` checks one group, or several: `--group=system,updates`. It is faster, and the first line says `system only`. `--security` shows only **updates** and **access**, plus the private-file checks. A failed check says how to fix it.
 
+**Show only some results** with `--show`. All checks still run, the summary still counts all of them, and `health` still exits 1 on a failure it doesn't show:
+
+| `--show=` | Shows |
+|---|---|
+| `fail` (or `error`) | failures |
+| `warn` | warnings |
+| `skip` | skipped checks, with the reason |
+| `excused` | excused checks |
+| `ok` | checks that passed |
+| `not-ok` | everything that didn't pass: `warn`, `fail`, `excused` and `skip` |
+
+Name more than one with commas: `composer server health --show=warn,fail`. `--warn` is short for `--show=warn,fail,excused`. With `--list`, `--show` lists only the servers that have such a check (and any that can't be reached), with a `Skipped` column when you ask for those; there `--warn` leaves out servers with only excused checks. With `--json` it leaves out the other checks.
+
 ## Excuse a check, and say why
 
 Sometimes a failure is all right on one server. Say why, and it no longer counts (`health` shows the command under each problem, after `→ Excuse`):

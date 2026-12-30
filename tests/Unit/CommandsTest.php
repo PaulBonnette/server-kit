@@ -137,6 +137,29 @@ class CommandsTest extends TestCase
         $this->assertStringContainsString('failing', Artisan::output());
     }
 
+    public function test_show_refuses_what_it_does_not_know(): void
+    {
+        foreach ([
+            [['--show' => ['failed']], '--show doesn\'t know "failed"'],
+            [['--show' => ['']], '--show needs a result to show'],
+            [['--show' => ['fail'], '--warn' => true], 'Leave one of the two out'],
+        ] as [$options, $says]) {
+            $this->assertSame(1, Artisan::call('server:health', ['servers' => ['web']] + $options));
+            $this->assertStringContainsString($says, (string) preg_replace('/\s+/', ' ', Artisan::output()));
+        }
+
+        $this->assertSame(1, Artisan::call('server:list', ['--show' => ['warn,error']]));
+        $this->assertStringContainsString('composer server health --list --show=warn,error', (string) preg_replace('/\s+/', ' ', Artisan::output()));
+    }
+
+    public function test_show_filters_the_json_too(): void
+    {
+        Artisan::call('server:health', ['servers' => ['web'], '--json' => true, '--show' => ['ok']]);
+        $report = json_decode(Artisan::output(), true)[0];
+        $this->assertSame(['ok'], array_values(array_unique(array_column($report['checks'], 'status'))));
+        $this->assertNotSame('ok', $report['status'], 'the status is still that of all its checks');
+    }
+
     public function test_local_checks_come_back_from_their_worker_processes(): void
     {
         Artisan::call('server:health', ['servers' => ['web', 'pi'], '--json' => true]);

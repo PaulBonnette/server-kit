@@ -36,6 +36,7 @@ class HealthCommand extends Command
         {--security : Only the security and patch checks: firewall, SSH, users and keys, fail2ban, updates, private files}
         {--list : One line per server: how many checks passed, warned and failed (with --warn: only servers with problems)}
         {--warn : Only warnings, failures and excused checks (every server still gets its summary line)}
+        {--show=* : Only checks with these results: ok, warn, fail (or error), skip, excused, or not-ok for all but ok, comma-separated (with --list: only servers that have one)}
         {--details : Detail lines for every check, not only for failures}
         {--json : Print the results as JSON}';
 
@@ -52,6 +53,11 @@ class HealthCommand extends Command
     public function handle(ServerRepository $repository, HealthRunner $runner): int
     {
         Warning::show($this);
+        if (($problem = $this->wrongShow()) !== null) {
+            $this->components->error($problem);
+
+            return self::FAILURE;
+        }
         $path = $this->laravel->configPath('server-kit.php');
         if (! $this->option('json') && ($notice = ConfigFile::notice(is_file($path) ? (array) require $path : null)) !== null) {
             $this->line("<fg=yellow>{$notice}</>");
@@ -93,7 +99,7 @@ class HealthCommand extends Command
         $seconds = microtime(true) - $started;
 
         if ($this->option('json')) {
-            $this->output->writeln((string) json_encode(array_values(array_map(fn ($r) => $r->toArray(), $reports)), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), OutputInterface::OUTPUT_RAW);   // <...> in a message is text, not a colour
+            $this->output->writeln((string) json_encode(array_values(array_map(fn ($r) => $this->asArray($r), $reports)), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), OutputInterface::OUTPUT_RAW);   // <...> in a message is text, not a colour
         } else {
             if ($this->title === 'Health' && $this->listOption('check') !== []) {
                 $this->title = 'Some checks';
@@ -108,6 +114,66 @@ class HealthCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** What is wrong with --show, or null: a word it doesn't know must not look like "nothing found". */
+    private function wrongShow(): ?string
+    {
+        if ((array) $this->option('show') === []) {
+            return null;
+        }
+        $words = $this->listOption('show');
+        $known = 'It takes: ok, warn, fail (or error), skip, excused, not-ok. For example: --show=warn,fail';
+        $wrong = array_values(array_filter($words, fn (string $word) => self::statuses($word) === []));
+
+        return match (true) {
+            $words === [] => "--show needs a result to show. {$known}",
+            $wrong !== [] => "--show doesn't know \"{$wrong[0]}\". {$known}",
+            (bool) $this->option('warn') => '--warn and --show both say what to show. Leave one of the two out (--warn is the same as --show=warn,fail,excused).',
+            default => null,
+        };
+    }
+
+    /**
+     * The results one word of --show stands for; none for a word it doesn't know.
+     *
+     * @return list<Status>
+     */
+    private static function statuses(string $word): array
+    {
+        return match ($word) {
+            'not-ok' => [Status::Warn, Status::Fail, Status::Excused, Status::Skip],
+            'error' => [Status::Fail],
+            default => ($status = Status::tryFrom($word)) === null ? [] : [$status],
+        };
+    }
+
+    /**
+     * The only results to show (--warn, --show), or null for all of them.
+     *
+     * @return list<Status>|null
+     */
+    private function only(): ?array
+    {
+        if ($this->option('warn')) {
+            return [Status::Warn, Status::Fail, Status::Excused];
+        }
+        $words = $this->listOption('show');
+
+        return $words === [] ? null : array_merge(...array_map(self::statuses(...), $words));
+    }
+
+    /** A report for --json: with --show only those checks. Its status is still that of all of them. */
+    private function asArray(ServerReport $report): array
+    {
+        $array = $report->toArray();
+        $only = $this->option('warn') ? null : $this->only();   // --warn never changed the JSON
+        if ($only !== null) {
+            $words = array_map(fn (Status $status) => $status->value, $only);
+            $array['checks'] = array_values(array_filter($array['checks'], fn (array $check) => in_array($check['status'], $words, true)));
+        }
+
+        return $array;
     }
 
     /**
@@ -164,10 +230,18 @@ class HealthCommand extends Command
             return implode(' ', array_filter([...$start, "<fg=red>{$failed}</>"]));   // only servers that don't answer: what to try is right there
         }
         $one = in_array($failed.$warned, ['1 failure.', '1 warning.'], true);
-        $tip = $this->option('warn') ? '' : '  <fg=gray>(--warn shows only '.($one ? 'this' : 'these').')</>';
+        $tip = '  <fg=gray>(--warn shows only '.($one ? 'this' : 'these').')</>';
+        $advice = '  <fg=cyan>→ Follow the advice above</>';
+        if (($only = $this->only()) !== null) {
+            // A problem --show leaves out has no advice above: say it is there.
+            $problems = [Status::Warn, Status::Fail];
+            $hidden = array_sum(array_map(fn (Status $status) => in_array($status, $only, true) ? 0 : $count($status), $problems));
+            $tip = $hidden === 0 ? '' : '  <fg=gray>('.($hidden === 1 ? '1 is hidden: --warn shows it' : "{$hidden} are hidden: --warn shows them").')</>';
+            $hidden === $count(Status::Warn) + $count(Status::Fail) && $advice = '';
+        }
         $said = array_filter([...$start, $failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>"]);
 
-        return implode(' ', $said).'  <fg=cyan>→ Follow the advice above</>'.$tip;
+        return implode(' ', $said).$advice.$tip;
     }
 
     /** "37 checks passed.", "6 system checks passed.", "74 checks passed on 2 servers."; '' when none did. */
@@ -312,6 +386,7 @@ class HealthCommand extends Command
             return;
         }
 
+        $only = $this->only();
         foreach (array_values($reports) as $i => $report) {
             $i === 0 || $this->newLine();
             $worst = $report->worst();
@@ -333,17 +408,17 @@ class HealthCommand extends Command
                 $report->count(Status::Skip) ? "<fg=gray>{$report->count(Status::Skip)} skipped</>" : null,
             ]);
             $this->line(implode(' · ', [$head, ...$counts]));
-            if (! $this->option('warn')) {   // which shows only problems
+            if ($only === null) {
                 $took = count($reports) === 1 ? $seconds : $report->seconds;
                 $this->group('check');
                 $this->row(Status::Ok, 'at', LocalTime::now()->format(self::DATE));
                 $this->row(Status::Ok, 'duration', sprintf('%.1fs', $took));
             }
 
-            $shown = $this->option('warn') ? null : 'check';   // the group whose name is out
+            $shown = $only === null ? 'check' : null;   // the group whose name is out
             $indent = str_repeat(' ', 30);
-            foreach ($this->option('warn') ? $report->results : $this->withWhich($report) as $check => $result) {
-                if ($this->option('warn') && ! in_array($result->status, [Status::Fail, Status::Warn, Status::Excused], true)) {
+            foreach ($only === null ? $this->withWhich($report) : $report->results as $check => $result) {
+                if ($only !== null && ! in_array($result->status, $only, true)) {
                     continue;
                 }
                 $group = $report->groups[$check] ?? (in_array($check, HealthRunner::OWN_ROWS, true) ? 'system' : '');
@@ -369,6 +444,9 @@ class HealthCommand extends Command
                     $this->arrow('cyan', 'Excuse', $or);
                 }
             }
+            if ($only !== null && $shown === null && ! $this->option('warn')) {
+                $this->line('  <fg=gray>No check has this result: '.implode(', ', $this->listOption('show')).'</>');
+            }
         }
 
         $this->newLine();
@@ -384,7 +462,9 @@ class HealthCommand extends Command
      */
     private function renderList(array $reports, int $width): void
     {
-        $shown = array_filter($reports, fn (ServerReport $r) => ! $this->option('warn') || in_array($r->worst(), [Status::Fail, Status::Warn], true));
+        $only = $this->option('warn') ? [Status::Warn, Status::Fail] : $this->only();   // --warn: an excuse alone is no reason to list a server
+        // A server that can't be reached stays: none of its checks could run.
+        $shown = array_filter($reports, fn (ServerReport $r) => $only === null || ! $r->reachable || array_filter($only, fn (Status $status) => $r->count($status) > 0) !== []);
         $domain = fn (ServerReport $r) => $r->server->url === null ? 'no domain' : (string) parse_url($r->server->url, PHP_URL_HOST);
         // Each column is as wide as its longest value or its heading.
         $width = max($width, mb_strlen('Server') + 2);
@@ -402,12 +482,18 @@ class HealthCommand extends Command
         $openWidth = array_filter($reports, fn ($r) => $open($r) !== '') === [] ? 0
             : max(mb_strlen('Open ports'), ...array_values(array_map($shownWidth, $reports))) + 2;
 
-        $hasExcused = array_filter($reports, fn (ServerReport $r) => $r->count(Status::Excused) > 0) !== [];
+        $columns = ['Pass' => Status::Ok, 'Warn' => Status::Warn, 'Fail' => Status::Fail];
+        if (array_filter($reports, fn (ServerReport $r) => $r->count(Status::Excused) > 0) !== []) {
+            $columns['Excused'] = Status::Excused;
+        }
+        if (in_array(Status::Skip, $only ?? [], true)) {
+            $columns['Skipped'] = Status::Skip;   // only when asked for: a skipped check is no news
+        }
 
         $this->newLine();
         if ($shown !== []) {
             $this->line('<fg=gray>'.mb_str_pad('Server', $width).mb_str_pad('Domain', $domainWidth).mb_str_pad('Address', $hostWidth).($tagsWidth === 0 ? '' : mb_str_pad('Tags', $tagsWidth))
-                .($openWidth === 0 ? '' : mb_str_pad('Open ports', $openWidth)).'Pass  Warn  Fail'.($hasExcused ? '  Excused' : '').'</>');
+                .($openWidth === 0 ? '' : mb_str_pad('Open ports', $openWidth)).implode('  ', array_keys($columns)).'</>');
         }
         foreach ($shown as $report) {
             $name = str_pad($report->server->name, $width);
@@ -422,9 +508,9 @@ class HealthCommand extends Command
             }
             // One column each, as wide as its heading; a zero is left blank.
             $counts = '';
-            foreach ([[Status::Ok, 'green'], [Status::Warn, 'yellow'], [Status::Fail, 'red'], ...($hasExcused ? [[Status::Excused, Status::Excused->color()]] : [])] as [$status, $color]) {
+            foreach ($columns as $heading => $status) {
                 $n = $report->count($status);
-                $counts .= ($n ? "<fg={$color}>{$n}</>" : '').str_repeat(' ', 6 - ($n ? strlen((string) $n) : 0));
+                $counts .= ($n ? "<fg={$status->color()}>{$n}</>" : '').str_repeat(' ', strlen($heading) + 2 - ($n ? strlen((string) $n) : 0));
             }
             $ports = $openWidth === 0 ? '' : $open($report).str_repeat(' ', $openWidth - $shownWidth($report));
             $this->line(rtrim("<options=bold>{$name}</>{$where}{$ports}{$counts}"));
@@ -435,7 +521,8 @@ class HealthCommand extends Command
         $ok = count($reports) - count($failing) - count($warning);
         $this->newLine();
         if ($shown === []) {
-            $this->line('<fg=green>No server has a warning or failure.</>');
+            $this->line($this->option('warn') ? '<fg=green>No server has a warning or failure.</>'
+                : '<fg=gray>No server has a check with this result: '.implode(', ', $this->listOption('show')).'.</>');
         }
         $this->line(implode(' · ', array_filter([
             "<fg=green>{$ok} healthy</>",
