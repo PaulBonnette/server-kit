@@ -163,6 +163,7 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 | SSH settings | password logins allowed, or root can log in |
 | Listening | a program others can reach that your firewall settings don't mention, another program than expected on a web or SSH port, or a Docker port that goes around the firewall |
 | Accounts | a second root, an empty password, or another login than server-kit's own, such as the `ubuntu` a cloud server comes with |
+| AppArmor | off, or a running program that doesn't follow the rules it has |
 | Hardening | small settings from the CIS list for Ubuntu that are missing: SSH, network, crash dumps, unused kernel modules, cron files |
 | Admin user | logging in as root, or as the user that runs the app |
 | App user (Laravel) | it can use sudo, can log in over SSH, or doesn't own the app |

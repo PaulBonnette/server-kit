@@ -691,7 +691,9 @@ A login that should be there goes in `config/server-kit.php`:
 'security' => ['logins' => ['anna']],
 ```
 
-Someone who is root on your server can hide from both. They show what was left open, they don't prove that nobody got in.
+**`apparmor`** reads whether Ubuntu's AppArmor is on. It limits what a program may do, even as root, so a break-in into that program gets no further than its rules. The check fails when it is off, and warns about a running program that has rules but doesn't follow them: they were switched off, only report, or were loaded after it started. **Most programs have no rules, also Caddy, PHP and SSH.** That is how Ubuntu comes, so it is no warning. A Raspberry Pi with AppArmor off is skipped: Raspberry Pi OS comes that way.
+
+Someone who is root on your server can hide from these checks. They show what was left open, they don't prove that nobody got in.
 
 ## Swap
 
