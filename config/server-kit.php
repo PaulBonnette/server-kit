@@ -204,7 +204,7 @@ return [
         'logins' => [],
 
         // Programs of your own that have extra rights (setuid or setgid: they run as root, or another
-        // user, for everyone), e.g. ['/usr/local/bin/backup']. The system-files check fails for any other.
+        // user, for everyone), e.g. ['/usr/local/bin/backup']. The root-programs check fails for any other.
         'root_programs' => [],
 
         // Private key files on this computer that `composer server access` tests,
@@ -808,7 +808,8 @@ return [
             Checks\AdminUser::class,
             Checks\Accounts::class,
             Checks\AppArmor::class,
-            Checks\SystemFiles::class,
+            Checks\RootPrograms::class,
+            Checks\Permissions::class,
             Checks\Access::class,
             Checks\Fail2ban::class,
             Checks\LoginAlerts::class,
@@ -833,7 +834,8 @@ return [
             Checks\AdminUser::class,
             Checks\Accounts::class,
             Checks\AppArmor::class,
-            Checks\SystemFiles::class,
+            Checks\RootPrograms::class,
+            Checks\Permissions::class,
             Checks\AppUser::class,
             Checks\Access::class,
             Checks\Fail2ban::class,
@@ -888,7 +890,8 @@ return [
             Checks\AdminUser::class,
             Checks\Accounts::class,
             Checks\AppArmor::class,
-            Checks\SystemFiles::class,
+            Checks\RootPrograms::class,
+            Checks\Permissions::class,
             Checks\Access::class,
             Checks\Fail2ban::class,
             Checks\LoginAlerts::class,

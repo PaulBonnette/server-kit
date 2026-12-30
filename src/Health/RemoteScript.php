@@ -16,6 +16,8 @@ final class RemoteScript
      * A few commands run at the same time, and what each says is printed whole, in the order given. It waits in a pipe,
      * not in a file: a full disk must not stop the check that says so. The site goes first (nice).
      *
+     * Checks with the same command share it: it runs once.
+     *
      * @param  array<string, string>  $commands  check name => command
      * @param  list<string>  $slow  the names of slow ones: they start first and are printed last, so no other waits for them
      */
@@ -34,7 +36,19 @@ final class RemoteScript
         BASH;
 
         $print = fn (int $i) => "cat <&\${c{$i}}; exec {c{$i}}<&-\n";
-        $first = array_slice(array_intersect_key($commands, array_flip($slow)), 0, self::AT_ONCE - 1, true);
+        $shared = [];   // command => the checks that want it
+        foreach ($commands as $name => $command) {
+            $shared[$command][] = $name;
+        }
+        $commands = $starts = [];
+        foreach ($shared as $command => $names) {
+            $commands[implode(',', $names)] = (string) $command;
+            if (array_intersect($names, $slow) !== []) {
+                $starts[] = implode(',', $names);
+            }
+        }
+
+        $first = array_slice(array_intersect_key($commands, array_flip($starts)), 0, self::AT_ONCE - 1, true);
         $apart = count($first);
         $i = 0;
         foreach ($first + $commands as $name => $command) {
@@ -87,7 +101,9 @@ final class RemoteScript
                     break;
                 case 'END':
                     if ($current !== null && ($parts[1] ?? null) === $current) {
-                        $outputs[$current] = new Output(trim(implode("\n", $buffer)), (int) ($parts[2] ?? 0));
+                        foreach (explode(',', $current) as $name) {
+                            $outputs[$name] = new Output(trim(implode("\n", $buffer)), (int) ($parts[2] ?? 0));
+                        }
                     }
                     $current = null;
                     $buffer = [];

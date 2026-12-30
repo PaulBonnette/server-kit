@@ -105,4 +105,12 @@ class RemoteScriptTest extends TestCase
             }
         }
     }
+
+    public function test_checks_with_the_same_command_share_it(): void
+    {
+        $outputs = $this->outputs(['a' => 'echo $RANDOM$RANDOM', 'b' => 'echo b', 'c' => 'echo $RANDOM$RANDOM'], ['c']);
+        $this->assertEqualsCanonicalizing(['a', 'b', 'c'], array_keys($outputs));
+        $this->assertSame($outputs['a']->text, $outputs['c']->text);
+        $this->assertSame('b', $outputs['b']->text);
+    }
 }

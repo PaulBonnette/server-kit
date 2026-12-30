@@ -6,5 +6,5 @@ for a in "$@"; do
 done
 # The last argument(s) after the destination are the remote command.
 last="${@: -1}"
-if [[ "$last" == "-s" ]]; then exec bash -s < <(sed 's#^places=.*#places=/etc/ssh#'); fi   # system-files: not all of this computer, for every test
+if [[ "$last" == "-s" ]]; then exec bash -s < <(sed 's#^places=.*#places=/etc/ssh#'); fi   # root-programs and permissions: not all of this computer, for every test
 exec bash -c "$last"
