@@ -22,7 +22,7 @@ class HealthSummaryTest extends TestCase
     private function said(array $reports, array $options = []): string
     {
         $command = new HealthCommand;
-        $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
+        $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('not-status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
 
         return strip_tags((string) (new \ReflectionMethod($command, 'lastLine'))->invoke($command, $reports));
     }
@@ -106,7 +106,7 @@ class HealthSummaryTest extends TestCase
             $out = new BufferedOutput;
             $command->setLaravel($this->app);
             $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
-            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
+            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('not-status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
             (new \ReflectionMethod($command, 'render'))->invoke($command, $reports, 0.1);
 
             return explode("\n", trim($out->fetch()));
@@ -142,7 +142,7 @@ class HealthSummaryTest extends TestCase
             $command = new HealthCommand;
             $command->setLaravel($this->app);
             $command->setOutput(new OutputStyle(new ArrayInput([]), $out = new BufferedOutput));
-            $command->setInput(new ArrayInput(['--group' => [$group]], new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
+            $command->setInput(new ArrayInput(['--group' => [$group]], new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('not-status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
             $report = new ServerReport($this->server([]), true, null, ['x' => Result::ok('x')], [], 0.1, ['x' => explode(',', $group)[0]]);
             (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 0.1);
 
@@ -161,7 +161,7 @@ class HealthSummaryTest extends TestCase
             $out = new BufferedOutput;
             $command->setLaravel($this->app);
             $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
-            $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
+            $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('not-status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
             $report = new ServerReport($this->server([]), true, null, $results, [], 0.1, $groups);
             (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => $report], 0.1);
             preg_match_all('/^  ([a-z]+)$/m', $out->fetch(), $m);
@@ -181,7 +181,7 @@ class HealthSummaryTest extends TestCase
             $command = new HealthCommand;
             $command->setLaravel($this->app);
             $command->setOutput(new OutputStyle(new ArrayInput([]), $out = new BufferedOutput));
-            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
+            $command->setInput(new ArrayInput([], new InputDefinition([new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('not-status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY)])));
             (new \ReflectionMethod($command, 'render'))->invoke($command, ['web' => new ServerReport($this->server(), true, null, [$check => $result])], 0.1);
             preg_match_all('/^ {14}→ (.+?) *$/mu', $out->fetch(), $m);
 
@@ -210,7 +210,7 @@ class HealthSummaryTest extends TestCase
         $command = new HealthCommand;
         $command->setLaravel($this->app);
         $command->setOutput(new OutputStyle(new ArrayInput([]), $out = new BufferedOutput));
-        $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('details'), new InputOption('list'), new InputOption('group', null, $many), new InputOption('status', null, $many)])));
+        $command->setInput(new ArrayInput($options, new InputDefinition([new InputOption('details'), new InputOption('list'), new InputOption('group', null, $many), new InputOption('status', null, $many), new InputOption('not-status', null, $many)])));
         (new \ReflectionMethod($command, 'render'))->invoke($command, $reports, 0.1);
 
         return $out->fetch();
@@ -230,15 +230,17 @@ class HealthSummaryTest extends TestCase
             'skip' => ['left'],
             'excused' => ['known'],
             'warn,fail' => ['meh', 'bad'],
-            'not-ok' => ['meh', 'bad', 'left', 'known'],
-            'ok,not-ok' => ['good', 'meh', 'bad', 'left', 'known'],
+            '!ok' => ['meh', 'bad', 'left', 'known'],
+            '!ok,skip' => ['meh', 'bad', 'known'],
+            '!skip' => ['good', 'meh', 'bad', 'known'],
         ] as $status => $names) {
-            $out = $this->rendered(['web' => $this->oneOfEach()], ['--status' => [$status]]);
+            $option = str_starts_with($status, '!') ? '--not-status' : '--status';
+            $out = $this->rendered(['web' => $this->oneOfEach()], [$option => [ltrim($status, '!')]]);
             preg_match_all('/^ {12}\S (\S+)/mu', $out, $m);
             $this->assertSame($names, $m[1], $status);
             $this->assertStringContainsString('1 ok · 1 warning · 1 failed · 1 excused · 1 skipped', $out, 'the summary counts all of them');
         }
-        $this->assertStringContainsString('No check has this result: skip', $this->rendered(['web' => $this->report(['a' => Result::ok('x')])], ['--status' => ['skip']]));
+        $this->assertStringContainsString('No check to show for --status=skip', $this->rendered(['web' => $this->report(['a' => Result::ok('x')])], ['--status' => ['skip']]));
     }
 
     public function test_the_last_line_says_which_problems_status_left_out(): void
@@ -248,6 +250,7 @@ class HealthSummaryTest extends TestCase
         $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above  (1 is hidden: --status=warn,fail shows it)', $this->said($web, ['--status' => ['warn']]));
         $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above  (2 are hidden: --status=warn,fail shows them)', $this->said($web, ['--status' => ['fail']]));
         $this->assertSame('✗ 1 failure. 2 warnings.  (3 are hidden: --status=warn,fail shows them)', $this->said($web, ['--status' => ['skip']]), 'no advice above');
+        $this->assertSame('✗ 1 failure. 2 warnings.  → Follow the advice above  (1 is hidden: --status=warn,fail shows it)', $this->said($web, ['--not-status' => ['fail']]));
     }
 
     public function test_the_list_shows_only_servers_with_these_results(): void
@@ -266,13 +269,13 @@ class HealthSummaryTest extends TestCase
         $this->assertSame(['one', 'two', 'three', 'gone'], $listed([]));
         $this->assertSame(['two', 'gone'], $listed(['--status' => ['warn,fail']]));
         $this->assertSame(['one', 'gone'], $listed(['--status' => ['skip']]));
-        $this->assertSame(['one', 'two', 'three', 'gone'], $listed(['--status' => ['not-ok']]));
+        $this->assertSame(['one', 'two', 'three', 'gone'], $listed(['--not-status' => ['ok']]));
 
         $this->assertStringNotContainsString('Skipped', $this->rendered($reports, ['--list' => true]));
         $out = $this->rendered($reports, ['--list' => true, '--status' => ['skip']]);
         $this->assertMatchesRegularExpression('/Pass  Warn  Fail  Excused  Skipped$/m', $out);
         $this->assertMatchesRegularExpression('/^web +one\.example.* 1 {26}1$/m', $out, 'under its heading');
-        $this->assertStringContainsString('No server has a check with this result: skip.', $this->rendered(['two' => $reports['two']], ['--list' => true, '--status' => ['skip']]));
+        $this->assertStringContainsString('No server to show for --status=skip', $this->rendered(['two' => $reports['two']], ['--list' => true, '--status' => ['skip']]));
     }
 
     public function test_a_healthy_report_and_status(): void
@@ -288,7 +291,7 @@ class HealthSummaryTest extends TestCase
         $command->setOutput(new OutputStyle(new ArrayInput([]), $out));
         $command->setLaravel($this->app);
         $command->setInput(new ArrayInput([], new InputDefinition([
-            new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY),
+            new InputOption('status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('not-status', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), new InputOption('details'), new InputOption('list'), new InputOption('group', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY),
         ])));
         $report = new ServerReport(
             $this->server(['url' => 'shop.example.com', 'source' => 'git@github.com:you/shop.git']), true, null,

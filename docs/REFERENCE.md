@@ -557,9 +557,12 @@ Checks are shown in groups, from the machine up to the website. Within a group t
 | `skip` | skipped checks, with the reason |
 | `excused` | excused checks |
 | `ok` | checks that passed |
-| `not-ok` | everything that didn't pass: `warn`, `fail`, `excused` and `skip` |
 
-Name more than one with commas: `composer server health --status=warn,fail`. Any other value is refused, with the list of valid ones. With `--list` it lists only the servers that have such a check (and any that can't be reached), with a `Skipped` column when you ask for those. With `--json` it leaves out the other checks.
+Name more than one with commas: `composer server health --status=warn,fail`.
+
+`--not-status` takes the same values and does the opposite: it leaves those out. `--not-status=ok` shows everything that didn't pass, and `--not-status=ok,skip` the warnings, failures and excused checks. Use one of the two options, not both.
+
+Any other value is refused, with the list of valid ones. With `--list` it lists only the servers that have such a check (and any that can't be reached), with a `Skipped` column when you ask for those. With `--json` it leaves out the other checks.
 
 ## Excuse a check, and say why
 

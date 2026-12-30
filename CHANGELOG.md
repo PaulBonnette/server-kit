@@ -4,7 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
-- **`health --status=warn,fail`** shows only the checks with these results: `ok`, `warn`, `fail`, `skip`, `excused`, or `not-ok` for everything that didn't pass. With `--list` it shows only the servers that have such a check. It replaces `--warn`, which now tells you what to type; `--warn` also showed excused checks: add `excused` for those. Change it in your cron jobs and scripts.
+- **`health --status=warn,fail`** shows only the checks with these results: `ok`, `warn`, `fail`, `skip` or `excused`. **`--not-status=ok`** does the opposite: everything but these. With `--list` it shows only the servers that have such a check. It replaces `--warn`, which now tells you what to type; `--warn` also showed excused checks, as `--not-status=ok,skip` does. Change it in your cron jobs and scripts.
 - **Two checks for a way in nobody meant to leave open:** `listening` (programs others can reach that your firewall settings don't mention) and `accounts` (a second root, an empty password, or another login, such as a cloud server's `ubuntu`; `security.logins` for the ones that belong there).
 - **`health` ends with how many checks passed:** `✓ 37 checks passed. No failures. No warnings.` Excused ones are counted by themselves.
 - **`health --group=NAME`** checks one group, by the name `health` shows: `system`, `updates`, `access`, `software`, `app` or `website`. It replaces `--category`, which used other names and now tells you what to type.

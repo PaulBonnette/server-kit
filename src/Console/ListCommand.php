@@ -17,7 +17,8 @@ class ListCommand extends Command
 
     protected $signature = 'server:list
         {--ping : Also check that each server answers over SSH}
-        {--status=* : (for health --list: this command runs no checks)}';
+        {--status=* : (for health --list: this command runs no checks)}
+        {--not-status=* : (for health --list, too)}';
 
     protected $description = 'List the servers this project knows about';
 
@@ -25,9 +26,9 @@ class ListCommand extends Command
     {
         Warning::show($this);
 
-        if ((array) $this->option('status') !== []) {
+        if ((array) $this->option('status') !== [] || (array) $this->option('not-status') !== []) {
             $this->components->error($this->wrongStatus()
-                ?? 'This list runs no checks, so it has no results to choose from. Run: composer server health --list --status='.implode(',', $this->statusValues()));
+                ?? 'This list runs no checks, so it has no results to choose from. Run: composer server health --list '.$this->statusOption());
 
             return self::FAILURE;
         }

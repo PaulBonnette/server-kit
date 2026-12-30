@@ -143,19 +143,28 @@ class CommandsTest extends TestCase
         $commands = array_keys(array_filter(Artisan::all(), fn ($command, $name) => str_starts_with($name, 'server:') && $command->getDefinition()->hasOption('status'), ARRAY_FILTER_USE_BOTH));
         sort($commands);
         $this->assertSame(['server:audit', 'server:health', 'server:list'], $commands);
+        $valid = 'Valid values: ok, warn, fail, skip, excused';
         foreach ($commands as $command) {
-            foreach (['', null] as $nothing) {   // --status= and --status
-                $this->assertSame(1, Artisan::call($command, ['--status' => [$nothing]]), $command);
-                $this->assertStringContainsString('--status needs a value. Valid values: ok, warn, fail, skip, excused, not-ok', $said());
+            foreach (['--status', '--not-status'] as $option) {
+                foreach (['', null] as $nothing) {   // --status= and --status
+                    $this->assertSame(1, Artisan::call($command, [$option => [$nothing]]), $command);
+                    $this->assertStringEndsWith("{$option} needs a value. {$valid}", $said());
+                }
+                foreach (['error' => 'error', 'warn,failed' => 'failed', 'WARN' => 'WARN', 'not-ok' => 'not-ok'] as $given => $wrong) {
+                    $this->assertSame(1, Artisan::call($command, [$option => [$given]]), $command);
+                    $output = $said();
+                    $this->assertStringEndsWith("{$option}={$wrong} is not valid. {$valid}", $output);
+                    $this->assertStringNotContainsString('localhost', $output, 'nothing was checked or listed');
+                }
             }
-            foreach (['error' => 'error', 'warn,failed' => 'failed', 'WARN' => 'WARN'] as $given => $wrong) {
-                $this->assertSame(1, Artisan::call($command, ['--status' => [$given]]), $command);
-                $output = $said();
-                $this->assertStringContainsString("--status={$wrong} is not valid. Valid values: ok, warn, fail, skip, excused, not-ok", $output);
-                $this->assertStringNotContainsString('localhost', $output, 'nothing was checked or listed');
-            }
+            $this->assertSame(1, Artisan::call($command, ['--status' => ['warn'], '--not-status' => ['ok']]));
+            $this->assertStringContainsString("--status and --not-status don't go together", $said());
+            $this->assertSame(1, Artisan::call($command, ['--not-status' => ['ok,warn,fail', 'skip,excused']]));
+            $this->assertStringContainsString('--not-status with every value leaves nothing to show', $said());
         }
 
+        $this->assertSame(1, Artisan::call('server:list', ['--not-status' => ['ok']]));
+        $this->assertStringContainsString('composer server health --list --not-status=ok', $said());
         $this->assertSame(1, Artisan::call('server:list', ['--status' => ['warn,fail']]));
         $this->assertStringContainsString('composer server health --list --status=warn,fail', $said());
         $this->assertSame(1, Artisan::call('server:health', ['--warn' => true]));
@@ -168,6 +177,11 @@ class CommandsTest extends TestCase
         $report = json_decode(Artisan::output(), true)[0];
         $this->assertSame(['ok'], array_values(array_unique(array_column($report['checks'], 'status'))));
         $this->assertNotSame('ok', $report['status'], 'the status is still that of all its checks');
+
+        Artisan::call('server:health', ['servers' => ['web'], '--json' => true, '--not-status' => ['ok']]);
+        $statuses = array_column(json_decode(Artisan::output(), true)[0]['checks'], 'status');
+        $this->assertNotEmpty($statuses);
+        $this->assertNotContains('ok', $statuses);
     }
 
     public function test_local_checks_come_back_from_their_worker_processes(): void

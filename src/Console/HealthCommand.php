@@ -35,8 +35,9 @@ class HealthCommand extends Command
         {--category=* : (now --group)}
         {--check=* : Only these checks, by name}
         {--security : Only the security and patch checks: firewall, SSH, users and keys, fail2ban, updates, private files}
-        {--list : One line per server: how many checks passed, warned and failed (with --status: only servers that have such a check)}
-        {--status=* : Only checks with these results: ok, warn, fail, skip, excused, or not-ok for all but ok, comma-separated}
+        {--list : One line per server: how many checks passed, warned and failed (with --status or --not-status: only servers that have such a check)}
+        {--status=* : Only checks with these results: ok, warn, fail, skip, excused, comma-separated}
+        {--not-status=* : All checks but those with these results: --not-status=ok shows everything that did not pass}
         {--warn : (now --status=warn,fail)}
         {--details : Detail lines for every check, not only for failures}
         {--json : Print the results as JSON}';
@@ -117,7 +118,7 @@ class HealthCommand extends Command
         return self::SUCCESS;
     }
 
-    /** A report for --json: with --status only those checks. Its status is still that of all of them. */
+    /** A report for --json: with --status or --not-status only those checks. Its status is still that of all of them. */
     private function asArray(ServerReport $report): array
     {
         $array = $report->toArray();
@@ -187,7 +188,7 @@ class HealthCommand extends Command
         $tip = '  <fg=gray>(--status=warn,fail shows only '.($one ? 'this' : 'these').')</>';
         $advice = '  <fg=cyan>→ Follow the advice above</>';
         if (($only = $this->only()) !== null) {
-            // A problem --status leaves out has no advice above: say it is there.
+            // A problem that is left out has no advice above: say it is there.
             $problems = [Status::Warn, Status::Fail];
             $hidden = array_sum(array_map(fn (Status $status) => in_array($status, $only, true) ? 0 : $count($status), $problems));
             $tip = $hidden === 0 ? '' : '  <fg=gray>('.($hidden === 1 ? '1 is hidden: --status=warn,fail shows it' : "{$hidden} are hidden: --status=warn,fail shows them").')</>';
@@ -399,7 +400,7 @@ class HealthCommand extends Command
                 }
             }
             if ($only !== null && $shown === null) {
-                $this->line('  <fg=gray>No check has this result: '.implode(', ', $this->statusValues()).'</>');
+                $this->line("  <fg=gray>No check to show for {$this->statusOption()}</>");
             }
         }
 
@@ -475,7 +476,7 @@ class HealthCommand extends Command
         $ok = count($reports) - count($failing) - count($warning);
         $this->newLine();
         if ($shown === []) {
-            $this->line('<fg=gray>No server has a check with this result: '.implode(', ', $this->statusValues()).'.</>');
+            $this->line("<fg=gray>No server to show for {$this->statusOption()}</>");
         }
         $this->line(implode(' · ', array_filter([
             "<fg=green>{$ok} healthy</>",
