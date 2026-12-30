@@ -278,7 +278,7 @@ workshop    no domain         admin@192.168.1.51  sensors          22 80      pi
               → Excuse        composer server excuse --server=staging --check=deployed
   ...
 
-✗ 27 checks passed, 2 failures, 2 warnings in 9.8s on Dec 26, 2026.  → Follow the advice above  (--status=warn,fail shows only these)
+✗ 27 checks passed, 2 failures, 2 warnings in 9.8s on Dec 26, 2026  → Follow the advice above  (--status=warn,fail shows only these)
 ```
 
 ## Features

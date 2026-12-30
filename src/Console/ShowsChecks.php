@@ -73,12 +73,12 @@ trait ShowsChecks
         $passed = self::passed($count(Status::Ok), count($reports) === 1 ? null : count($seen), $groups);
         $excused = $count(Status::Excused) === 0 ? '' : '<fg='.Status::Excused->color().">{$count(Status::Excused)} excused</>";
         if ($failed === '' && $warned === '') {
-            return '<fg=green>✓</> '.(implode(', ', array_filter([$passed, $excused])) ?: '<fg=green>no problems</>').$when.'.';
+            return '<fg=green>✓</> '.(implode(', ', array_filter([$passed, $excused])) ?: '<fg=green>no problems</>').$when;
         }
         $worst = $failed === '' ? Status::Warn : Status::Fail;
         $said = "<fg={$worst->color()}>{$worst->symbol()}</> ".implode(', ', array_filter([
             $passed, $excused, $failed === '' ? '' : "<fg=red>{$failed}</>", $warned === '' ? '' : "<fg=yellow>{$warned}</>",
-        ])).$when.'.';
+        ])).$when;
         if ($warned === '' && array_filter($reports, fn (ServerReport $r) => $r->reachable && $r->worst() === Status::Fail) === []) {
             return $said;   // only servers that don't answer: what to try is right there
         }
