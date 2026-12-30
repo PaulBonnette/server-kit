@@ -8,10 +8,12 @@ use PaulBonnette\ServerKit\Firewall\UfwStatus;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
 
 /**
- * Compares `ufw status verbose` with the 'firewall' config, rule by rule.
+ * Compares `ufw status verbose` with the 'firewall' config, rule by rule. On a server with a public IPv6 address
+ * the firewall must cover IPv6 too: its rules say nothing about that.
  */
 class Firewall extends Check
 {
@@ -32,7 +34,8 @@ class Firewall extends Check
 
     public function command(Server $server): ?string
     {
-        return 'if ! command -v ufw >/dev/null; then echo "NO-UFW"; exit 0; fi; asroot ufw status verbose';
+        return 'if ! command -v ufw >/dev/null; then echo "NO-UFW"; exit 0; fi; asroot ufw status verbose; '
+            .Dns::own6Script()."; echo \"policy6=\$(asroot ip6tables -S INPUT 2>/dev/null | sed -n 's/^-P INPUT //p')\"";
     }
 
     public function evaluate(Server $server, ?Output $output): Result
@@ -50,7 +53,7 @@ class Firewall extends Check
             return Result::fail('firewall (ufw) is not active')->withOpen('firewall off');
         }
 
-        return $this->compare($server, $status)->withOpen(self::openPorts($status->rules));
+        return $this->compare($server, $status, $this->ipv6($server, $status, $output))->withOpen(self::openPorts($status->rules));
     }
 
     /**
@@ -72,11 +75,29 @@ class Firewall extends Check
         )) ?: '<fg=gray>nothing open</>';
     }
 
-    private function compare(Server $server, UfwStatus $status): Result
+    /** ufw drops what no rule allows; for IPv6 only when it is told to look after that too (IPV6=yes). */
+    private function ipv6(Server $server, UfwStatus $status, Output $output): ?Result
+    {
+        $own = Dns::own6($output->text);
+        $policy = $output->pairs()['policy6'] ?? '';
+        if ($own === [] || $policy === 'DROP' || $status->defaultIncoming === 'allow') {
+            return null;
+        }
+        if ($policy === '') {
+            return Result::warn("the server has a public IPv6 address ({$own[0]}), and whether the firewall covers it could not be read")
+                ->withHint("See: composer server run --server={$server->name} -- sudo ip6tables -S INPUT");
+        }
+
+        return Result::fail("the firewall doesn't cover IPv6: everything that listens is open at {$own[0]}")
+            ->withHint("Run: composer server run --server={$server->name} -- ".escapeshellarg("sudo sed -i 's/^#*IPV6=.*/IPV6=yes/' /etc/default/ufw && sudo ufw reload")
+                .'  (closes IPv6, except for what ufw has a rule for)');
+    }
+
+    private function compare(Server $server, UfwStatus $status, ?Result $ipv6): Result
     {
         $policy = FirewallPolicy::fromConfig((array) $server->setting('firewall', []));
         $diff = $policy->compare($status);
-        $problems = [];
+        $problems = $ipv6 === null ? [] : [$ipv6];
         $details = [];
 
         if ($status->defaultIncoming !== $policy->defaultIncoming) {

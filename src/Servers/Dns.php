@@ -65,13 +65,32 @@ final class Dns
         return [self::any($found, self::CLOUDFLARE) ? self::PROXIED : self::ELSEWHERE, $found];
     }
 
-    /** One line for people, e.g. "example.com points to 198.51.100.4, not test (203.0.113.9)". */
-    public static function describe(string $status, string $domain, array $found, Server $server): string
+    /** Prints the server's own public IPv6 addresses, one line each: own6=2001:db8::9 */
+    public static function own6Script(): string
+    {
+        return "ip -6 -o addr show scope global 2>/dev/null | awk '{sub(/\\/.*/, \"\", \$4); print \"own6=\" \$4}'";
+    }
+
+    /** @return list<string> what own6Script printed, without the ones for a LAN or VPN */
+    public static function own6(string $output): array
+    {
+        preg_match_all('/^own6=(\S+)$/m', $output, $m);
+
+        return array_values(array_filter($m[1], fn (string $ip) => FirewallPolicy::validAddress($ip) && ! self::any([$ip], self::PRIVATE)));
+    }
+
+    /**
+     * One line for people, e.g. "example.com points to 198.51.100.4, not test (203.0.113.9)".
+     *
+     * @param  list<string>  $own  other addresses that are known to be this server's (its IPv6 ones)
+     */
+    public static function describe(string $status, string $domain, array $found, Server $server, array $own = []): string
     {
         $at = implode(', ', $found);
+        $own = array_map(inet_pton(...), $own);   // one address can be written in several ways
 
         // Other addresses next to the server's (often an old AAAA record): Let's Encrypt may try those first.
-        $others = array_values(array_diff($found, [$server->host]));
+        $others = array_values(array_filter(array_diff($found, [$server->host]), fn (string $ip) => ! in_array(@inet_pton($ip), $own, true)));
         $also = $status === self::HERE && $others !== [] && FirewallPolicy::validAddress($server->host)
             ? ' (also '.implode(', ', $others).": if that isn't this server too, remove it: Let's Encrypt tries IPv6 first)"
             : '';

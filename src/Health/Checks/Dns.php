@@ -11,8 +11,9 @@ use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\Provision;
 
 /**
- * Local check: the site's domain (SERVER_KIT_n_URL) points at this server in
- * public DNS, and its www. counterpart too if it has a record. Catches a
+ * The site's domain (SERVER_KIT_n_URL) points at this server in public DNS (asked
+ * from this computer), and its www. counterpart too if it has a record. An IPv6
+ * record must be one of the server's own addresses, which only the server knows. Catches a
  * rebuilt server with a new address, an A record never updated, or
  * Cloudflare's proxy switched on, before certificates start failing.
  */
@@ -40,18 +41,24 @@ class Dns extends Check
 
     public function command(Server $server): ?string
     {
-        return null;
+        return Lookup::own6Script();
+    }
+
+    public function asksAround(): bool
+    {
+        return true;
     }
 
     public function evaluate(Server $server, ?Output $output): Result
     {
         $host = Provision::siteHost($server);
-        $results = [self::point($host, $server)];
+        $own = Lookup::own6($output->text ?? '');
+        $results = [self::point($host, $server, $own)];
 
         // www. only matters once it has a record: then it must point here too.
         $alias = Provision::alias($host);
         if ($alias !== null && (Lookup::resolve($alias) ?? []) !== []) {
-            $results[] = self::point($alias, $server);
+            $results[] = self::point($alias, $server, $own);
         }
 
         $ok = implode(', ', array_map(fn (Result $r) => $r->message, array_filter($results, fn (Result $r) => $r->status === Status::Ok)));
@@ -59,10 +66,11 @@ class Dns extends Check
         return Result::worst($results, $ok);
     }
 
-    private static function point(string $name, Server $server): Result
+    /** @param  list<string>  $own */
+    private static function point(string $name, Server $server, array $own): Result
     {
         [$status, $found] = Lookup::check($name, $server);
-        $text = Lookup::describe($status, $name, $found, $server);
+        $text = Lookup::describe($status, $name, $found, $server, $own);
 
         return match ($status) {
             Lookup::HERE => str_contains($text, '(also ') ? Result::warn($text) : Result::ok($text),

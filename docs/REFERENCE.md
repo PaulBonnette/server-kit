@@ -675,6 +675,8 @@ Two checks look for a way in that nobody meant to leave open.
 
 **`listening`** reads which programs wait for connections from outside, and compares them with the ports your firewall settings open. It warns about a program that only the firewall keeps private (a database on all addresses, say), and fails for another program than expected on the SSH or web ports, and for a port Docker opened around the firewall. What listens on the server itself only (`127.0.0.1`) is fine.
 
+**IPv6:** many cloud servers have a public IPv6 address, whether you use it or not. `firewall` fails when the server has one and the firewall doesn't cover it, because everything that listens would be open there. Your site doesn't need IPv6: with only an A record for your domain, all visitors come over IPv4, and there is one way in to look after. An IPv6 record (AAAA) is fine when it is one of the server's own addresses. `dns` warns about any other. server-kit doesn't test whether your site answers over IPv6.
+
 **`accounts`** reads who can log in. It fails for a second root or an empty password, and warns about any login besides server-kit's own user. Cloud servers often come with one (`ubuntu`, `debian`) that has your first key and may become root: a key you remove from the admin user would still work there. To turn it off:
 
 ```bash
