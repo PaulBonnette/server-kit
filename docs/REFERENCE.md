@@ -693,6 +693,18 @@ A login that should be there goes in `config/server-kit.php`:
 
 **`apparmor`** reads whether Ubuntu's AppArmor is on. It limits what a program may do, even as root, so a break-in into that program gets no further than its rules. The check fails when it is off, and warns about a running program that has rules but doesn't follow them: they were switched off, only report, or were loaded after it started. **Most programs have no rules, also Caddy, PHP and SSH.** That is how Ubuntu comes, so it is no warning. A Raspberry Pi with AppArmor off is skipped: Raspberry Pi OS comes that way.
 
+**`system-files`** looks at every disk of the server, and fails for:
+
+- **a program with extra rights** (it runs as root, or another user, for everyone, as `sudo` does) that no package installed, that differs from what its package installed, or that packages don't give such rights (`bash`, say). It is what someone who broke in often leaves behind to become root again.
+- user lists, `sudo` rules, SSH settings and login keys that others can change
+- password hashes, and the server's own SSH keys, that others can read
+
+It warns about files and folders everyone may change, and files no user owns. Container images are left out. Rights given another way (Linux capabilities) are not looked at. A program of your own that needs extra rights goes in `config/server-kit.php`:
+
+```php
+'security' => ['root_programs' => ['/usr/local/bin/backup']],
+```
+
 Someone who is root on your server can hide from these checks. They show what was left open, they don't prove that nobody got in.
 
 ## Swap

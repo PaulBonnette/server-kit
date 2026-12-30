@@ -4,6 +4,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 ## Not released yet
 
+- **New check `system-files`:** programs that run as root for everyone and are from no package or were changed, password hashes and SSH keys others can read, settings others can change, and files anyone may change. Your own such programs go in `security.root_programs`.
 - **New check `apparmor`:** is Ubuntu's AppArmor on, and do the running programs that have rules follow them?
 - **`health` is about a third faster for one server:** four checks run at the same time on the server, with a low priority so your site goes first, and the checks from your computer run next to them. Nothing is cached: every result is fresh.
 - **`composer server user --server=NAME --disable=ubuntu`** turns off a login you don't use, such as the one a cloud server comes with; `--enable` turns it on again. It says what the account can do, tests your own login first, asks, and deletes nothing. It refuses the accounts you, your app or the system need.

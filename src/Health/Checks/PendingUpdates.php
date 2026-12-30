@@ -37,6 +37,11 @@ class PendingUpdates extends Check
         return "See why: composer server run --server={$server->name} -- 'apt-get -s dist-upgrade | tail -20'";
     }
 
+    public function slow(): bool
+    {
+        return true;
+    }
+
     public function command(Server $server): ?string
     {
         return <<<'SH'

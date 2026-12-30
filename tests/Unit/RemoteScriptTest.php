@@ -35,10 +35,13 @@ class RemoteScriptTest extends TestCase
         $this->assertSame('still-here', $parsed['outputs']['b']->text);
     }
 
-    /** @param  array<string, string>  $commands */
-    private function outputs(array $commands): array
+    /**
+     * @param  array<string, string>  $commands
+     * @param  list<string>  $slow
+     */
+    private function outputs(array $commands, array $slow = []): array
     {
-        $process = new Process(['bash', '-s'], input: RemoteScript::build($commands), timeout: 30);
+        $process = new Process(['bash', '-s'], input: RemoteScript::build($commands, $slow), timeout: 30);
         $process->run();
 
         return RemoteScript::parse($process->getOutput())['outputs'];
@@ -74,5 +77,32 @@ class RemoteScriptTest extends TestCase
         $outputs = $this->outputs(['a' => 'printf half', 'b' => 'case x in x) echo "a) b";; esac', 'c' => "cat <<'X'\n(\nX"]);
         $this->assertSame(['half', 'a) b', '('], array_map(fn ($o) => $o->text, array_values($outputs)));
         $this->assertSame([], $this->outputs([]));
+    }
+
+    public function test_no_check_waits_for_a_slow_one(): void
+    {
+        $dir = sys_get_temp_dir().'/sk-slow-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        // Ends when all the others have: it would never, if one of them waited for it.
+        $commands = ['a' => 'echo a'];
+        $commands['long'] = "for _ in \$(seq 100); do [ \$(ls {$dir} | wc -l) = 9 ] && break; sleep 0.05; done; ls {$dir} | wc -l";
+        for ($i = 1; $i <= 9; $i++) {
+            $commands["c{$i}"] = "touch {$dir}/{$i}; echo {$i}";
+        }
+        $outputs = $this->outputs($commands, ['long', 'not-here']);
+        (new Process(['rm', '-rf', $dir]))->run();
+        $this->assertSame('9', $outputs['long']->text);
+        $this->assertEqualsCanonicalizing(array_keys($commands), array_keys($outputs));
+
+        foreach ([1, 2, 3, 4, 5, 9] as $count) {   // every one is printed once, however many are slow
+            $commands = array_combine(array_map(fn ($i) => "c{$i}", range(1, $count)), array_map(fn ($i) => "echo {$i}", range(1, $count)));
+            foreach ([0, 1, 2, $count] as $slow) {
+                $script = RemoteScript::build($commands, array_slice(array_keys($commands), 0, $slow));
+                $this->assertSame($count, substr_count($script, 'cat <&'));
+                $texts = array_map(fn ($output) => $output->text, $this->outputs($commands, array_slice(array_keys($commands), 0, $slow)));
+                ksort($texts);
+                $this->assertSame(array_map(strval(...), range(1, $count)), array_values($texts), "{$slow} of {$count}");
+            }
+        }
     }
 }

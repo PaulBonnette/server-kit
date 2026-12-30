@@ -53,6 +53,7 @@ final class HealthRunner
             }
             $jobs[$name] = [
                 'server' => $server, 'checks' => $checks, 'everything' => $categories === [] && $only === [] && $groups === [], 'commands' => $commands, 'local' => $local,
+                'slow' => array_values(array_map(fn (Check $check) => $check->name(), array_filter($checks, fn (Check $check) => $check->slow()))),
                 'process' => null, 'error' => null, 'started' => microtime(true), 'seconds' => null, 'outputs' => [], 'results' => [],
             ];
         }
@@ -77,7 +78,7 @@ final class HealthRunner
             while ($sshQueue !== [] && count($running) < self::SSH_AT_ONCE) {
                 $name = array_shift($sshQueue);
                 $server = $jobs[$name]['server'];
-                $process = $this->ssh->script($server, RemoteScript::build($jobs[$name]['commands']), (int) $server->setting('ssh.timeout', 90));
+                $process = $this->ssh->script($server, RemoteScript::build($jobs[$name]['commands'], $jobs[$name]['slow']), (int) $server->setting('ssh.timeout', 90));
                 $jobs[$name]['started'] = microtime(true);
                 $process->start();
                 $jobs[$name]['process'] = $running[$name] = $process;

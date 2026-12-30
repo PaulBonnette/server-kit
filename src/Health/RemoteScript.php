@@ -17,8 +17,9 @@ final class RemoteScript
      * not in a file: a full disk must not stop the check that says so. The site goes first (nice).
      *
      * @param  array<string, string>  $commands  check name => command
+     * @param  list<string>  $slow  the names of slow ones: they start first and are printed last, so no other waits for them
      */
-    public static function build(array $commands): string
+    public static function build(array $commands, array $slow = []): string
     {
         $mark = self::MARK;
         $script = <<<BASH
@@ -33,10 +34,12 @@ final class RemoteScript
         BASH;
 
         $print = fn (int $i) => "cat <&\${c{$i}}; exec {c{$i}}<&-\n";
+        $first = array_slice(array_intersect_key($commands, array_flip($slow)), 0, self::AT_ONCE - 1, true);
+        $apart = count($first);
         $i = 0;
-        foreach ($commands as $name => $command) {
+        foreach ($first + $commands as $name => $command) {
             if ($i >= self::AT_ONCE) {
-                $script .= $print($i - self::AT_ONCE);   // the oldest one ends before the next one starts
+                $script .= $print($i - self::AT_ONCE + $apart);   // the oldest one ends before the next one starts
             }
             $script .= "check{$i}() {\necho '{$mark} BEGIN {$name}'\n";
             $script .= "( {$command}\n) </dev/null 2>&1\n";
@@ -44,7 +47,8 @@ final class RemoteScript
             $script .= "exec {c{$i}}< <(check{$i})\n";
             $i++;
         }
-        for ($left = max(0, $i - self::AT_ONCE); $left < $i; $left++) {
+        $printed = max(0, $i - self::AT_ONCE);
+        foreach ([...array_slice(range(0, $i), $apart + $printed, $i - $apart - $printed), ...array_slice(range(0, $i), 0, $apart)] as $left) {
             $script .= $print($left);
         }
 

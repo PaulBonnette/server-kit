@@ -203,6 +203,10 @@ return [
         // The accounts check warns about every login that is not here (the admin and app user needn't be).
         'logins' => [],
 
+        // Programs of your own that have extra rights (setuid or setgid: they run as root, or another
+        // user, for everyone), e.g. ['/usr/local/bin/backup']. The system-files check fails for any other.
+        'root_programs' => [],
+
         // Private key files on this computer that `composer server access` tests,
         // besides your usual login, e.g. ['~/.ssh/backup_ed25519'].
         'backup_keys' => [],
@@ -804,6 +808,7 @@ return [
             Checks\AdminUser::class,
             Checks\Accounts::class,
             Checks\AppArmor::class,
+            Checks\SystemFiles::class,
             Checks\Access::class,
             Checks\Fail2ban::class,
             Checks\LoginAlerts::class,
@@ -828,6 +833,7 @@ return [
             Checks\AdminUser::class,
             Checks\Accounts::class,
             Checks\AppArmor::class,
+            Checks\SystemFiles::class,
             Checks\AppUser::class,
             Checks\Access::class,
             Checks\Fail2ban::class,
@@ -882,6 +888,7 @@ return [
             Checks\AdminUser::class,
             Checks\Accounts::class,
             Checks\AppArmor::class,
+            Checks\SystemFiles::class,
             Checks\Access::class,
             Checks\Fail2ban::class,
             Checks\LoginAlerts::class,

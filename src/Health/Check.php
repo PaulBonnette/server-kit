@@ -56,6 +56,12 @@ abstract class Check
         return false;
     }
 
+    /** true: its command takes seconds on the server, so it starts before the others. */
+    public function slow(): bool
+    {
+        return false;
+    }
+
     /** false = not relevant for this server (not run, not shown). */
     public function applies(Server $server): bool
     {
