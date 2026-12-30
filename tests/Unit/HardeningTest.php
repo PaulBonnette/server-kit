@@ -18,6 +18,8 @@ class HardeningTest extends TestCase
 {
     private const GOOD = "x11forwarding=no\nlogingracetime=60\nmacs=umac-128-etm@openssh.com,hmac-sha2-256\nsend_redirects=0\nsecure_redirects=0\ncore=|/bin/false\nsuid_dumpable=0\n";
 
+    private const FSTAB = "LABEL=root / ext4 defaults 0 1\n#tmpfs /dev/shm tmpfs defaults 0 0\n";
+
     private string $dir;
 
     protected function setUp(): void
@@ -38,7 +40,11 @@ class HardeningTest extends TestCase
                 $this->kernel(str_replace('*', $card, $path), $card === 'lo' ? 1 - min(1, $value) : $value);   // lo is never right
             }
         }
+        $this->mounted('rw,nosuid,nodev,noexec');
+        file_put_contents("{$this->dir}/etc/fstab", self::FSTAB);
         $this->stub('sudo', 'shift; exec "$@"');
+        $this->stub('findmnt', "echo findmnt \"\$@\" >> {$this->dir}/ran");
+        $this->stub('mount', "echo mount \"\$@\" >> {$this->dir}/ran");
         foreach (['systemctl', 'service', 'sysctl', 'sshd'] as $name) {
             $this->stub($name, "echo {$name} \"\$@\" >> {$this->dir}/ran");
         }
@@ -56,6 +62,11 @@ class HardeningTest extends TestCase
         chmod("{$this->dir}/bin/{$name}", 0755);
     }
 
+    private function mounted(string $options): void
+    {
+        file_put_contents("{$this->dir}/proc/mounts", "/dev/vda1 / ext4 rw 0 0\ntmpfs /dev/shm tmpfs {$options} 0 0\n");
+    }
+
     private function kernel(string $path, int $value): void
     {
         @mkdir(dirname("{$this->dir}/proc/sys/{$path}"), 0755, true);
@@ -65,18 +76,18 @@ class HardeningTest extends TestCase
     /** What health says after reading the pretended server. */
     private function health(): Result
     {
-        $script = str_replace('/proc/sys/$1', "{$this->dir}/proc/sys/\$1", 'asroot() { "$@"; }; '.Hardening::read());
+        $script = str_replace(['/proc/sys/$1', '/proc/self/mounts'], ["{$this->dir}/proc/sys/\$1", "{$this->dir}/proc/mounts"], 'asroot() { "$@"; }; '.Hardening::read());
         $process = new Process(['bash', '-c', $script], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
         $process->mustRun();
-        preg_match_all('~^(?:kernel|fs|net)/.*$~m', $process->getOutput(), $m);
-        $this->assertCount(count(Hardening::KERNEL), $m[0]);
+        preg_match_all('~^(?:(?:kernel|fs|net)/|shm=).*$~m', $process->getOutput(), $m);
+        $this->assertCount(count(Hardening::KERNEL) + 1, $m[0]);
 
         return $this->check(self::GOOD.implode("\n", $m[0]));
     }
 
     private function setUpServer(): string
     {
-        $script = str_replace([' /etc/', '"/etc/', '/proc/modules', '/proc/sys/$1', '/usr/lib/systemd/systemd-sysctl'], [" {$this->dir}/etc/", "\"{$this->dir}/etc/", "{$this->dir}/proc/modules", "{$this->dir}/proc/sys/\$1", 'sysctl systemd'], Hardening::apply());
+        $script = str_replace([' /etc/', '=/etc/fstab', '"/etc/', '/proc/self/mounts', '/proc/modules', '/proc/sys/$1', '/usr/lib/systemd/systemd-sysctl'], [" {$this->dir}/etc/", "={$this->dir}/etc/fstab", "\"{$this->dir}/etc/", "{$this->dir}/proc/mounts", "{$this->dir}/proc/modules", "{$this->dir}/proc/sys/\$1", 'sysctl systemd'], Hardening::apply());
         $script = str_replace("[[:space:]]+{$this->dir}", '[[:space:]]+', $script);
         $process = new Process(['bash', '-c', $script], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
         $process->mustRun();
@@ -144,6 +155,49 @@ class HardeningTest extends TestCase
         $this->assertStringNotContainsString('is read later', $this->setUpServer());
         $this->assertSame($wanted, $this->etc(Hardening::SYSCTL_FILE));
         $this->assertSame(Status::Ok, $this->health()->status);
+    }
+
+    public function test_no_programs_from_shared_memory_now_and_after_a_restart(): void
+    {
+        $this->mounted('rw,nosuid,nodev,inode64');
+        $this->assertSame('not as safe as it can be: programs can be started from shared memory (/dev/shm)', $this->health()->message);
+        $wanted = self::FSTAB."# Written by server-kit (setup): no programs from shared memory.\n".Hardening::SHM."\n";
+        foreach ([self::FSTAB, rtrim(self::FSTAB)] as $before) {   // also without a line end at the end
+            file_put_contents("{$this->dir}/etc/fstab", $before);
+            $this->assertStringNotContainsString('shared memory:', $this->setUpServer());
+            $this->assertSame($wanted, $this->etc('/etc/fstab'));
+            $this->assertStringContainsString('mount -o remount,bind,nosuid,nodev,noexec /dev/shm', $this->etc('/ran'));
+            $this->assertStringContainsString("findmnt --verify --tab-file {$this->dir}/etc/fstab.server-kit", $this->etc('/ran'), 'checked before it is put in place');
+            $this->assertFileDoesNotExist("{$this->dir}/etc/fstab.server-kit");
+        }
+        $this->mounted('rw,nosuid,nodev,noexec,inode64');
+        unlink("{$this->dir}/ran");
+        $this->setUpServer();
+        $this->assertSame($wanted, $this->etc('/etc/fstab'), 'once');
+        $this->assertStringNotContainsString('mount -o', $this->etc('/ran'));
+        $this->assertSame(Status::Ok, $this->health()->status);
+    }
+
+    public function test_fstab_is_left_alone_when_the_line_cant_or_shouldnt_go_in(): void
+    {
+        $this->mounted('rw,nosuid,nodev');
+        $own = self::FSTAB."tmpfs /dev/shm tmpfs defaults,size=2g 0 0\n";
+        file_put_contents("{$this->dir}/etc/fstab", $own);
+        $this->assertStringContainsString('/etc/fstab has a line of its own for it, so add noexec to its options there', $this->setUpServer());
+        $this->assertSame($own, $this->etc('/etc/fstab'));
+        $this->assertStringNotContainsString('mount -o', $this->etc('/ran'));
+
+        file_put_contents("{$this->dir}/etc/fstab", self::FSTAB);
+        $this->stub('findmnt', 'exit 1');
+        $said = $this->setUpServer();
+        $this->assertStringContainsString('step=! no programs from shared memory only until the next restart', $said);
+        $this->assertStringContainsString('step=hardened: ', $said);
+        $this->assertSame(self::FSTAB, $this->etc('/etc/fstab'));
+        $this->assertFileDoesNotExist("{$this->dir}/etc/fstab.server-kit");
+
+        $this->stub('mount', 'exit 32');
+        $this->assertStringContainsString("this server doesn't let /dev/shm be changed", $this->setUpServer());
+        $this->assertSame(self::FSTAB, $this->etc('/etc/fstab'));
     }
 
     public function test_where_traffic_comes_from_counts_for_every_card(): void
@@ -224,6 +278,7 @@ class HardeningTest extends TestCase
             ['suid_dumpable=0', 'suid_dumpable=2', 'crash dumps', 'run as root'],
             ['suid_dumpable=0', "suid_dumpable=0\nmodule=cramfs\nmodule=rds", 'kernel modules', 'cramfs, rds'],
             ['suid_dumpable=0', "suid_dumpable=0\ncron=/etc/crontab", 'cron files', '/etc/crontab'],
+            ['suid_dumpable=0', "suid_dumpable=0\nshm=rw,nosuid,nodev,inode64", 'shared memory', 'programs can be started from shared memory (/dev/shm)'],
         ] as [$good, $bad, $group, $why]) {
             $result = $this->check(str_replace($good, $bad, self::GOOD));
             $this->assertSame(Status::Warn, $result->status, $bad);

@@ -656,6 +656,7 @@ A site behind a password (`BASIC_AUTH`) isn't asked for the package: search engi
 | Crash dumps | off, with Ubuntu's crash reports (`apport`): a dump can hold passwords from memory | the same file |
 | Kernel modules | file systems and protocols a server doesn't use can't be loaded. One that is in use is left alone | `/etc/modprobe.d/server-kit.conf` |
 | Cron files | only root can read `/etc/crontab` and `/etc/cron.*` | |
+| Shared memory | no programs can be started from `/dev/shm`, where programs share data and everyone may write | `/etc/fstab` |
 
 Ubuntu already has most of the kernel's and the second row's settings. `setup` writes only those that are too loose, so stricter ones of your own stay. When a file that is read later sets one too, `setup` names it. Two things are left alone because servers need them: passing traffic on between networks (Docker, VPNs), and programs making their own sandboxes (Chrome).
 
@@ -665,7 +666,7 @@ An existing server gets them the next time you run setup. Only this, without upd
 composer server setup --server=website --only=base --no-upgrade
 ```
 
-The SSH settings are tested before they take effect. Then a new login is tried, and they are taken back if it fails.
+The SSH settings are tested before they take effect. Then a new login is tried, and they are taken back if it fails. `/etc/fstab` is only replaced when the new one passes its check (`findmnt --verify`), and a line of your own for `/dev/shm` is left alone. Services that were running already with a private view of the disks may follow at their next restart.
 
 **This doesn't make a server CIS compliant.** Left out on purpose: a password for sudo (server-kit needs sudo without one), SSH tunnels switched off (people use them for the database), at most 4 login attempts (fail2ban does that), separate partitions, `auditd` and AIDE.
 

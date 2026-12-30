@@ -67,9 +67,10 @@ class HardeningCheck extends Check
             ]),
             'kernel modules' => ($open = $listed('module')) === [] ? [] : ['unused ones can be loaded: '.implode(', ', $open)],
             'cron files' => ($open = $listed('cron')) === [] ? [] : ['others can read '.implode(', ', $open)],
+            'shared memory' => ($p['shm'] ?? '') === '' || in_array('noexec', explode(',', $p['shm']), true) ? [] : ['programs can be started from shared memory (/dev/shm)'],
         ]);
         if ($missing === []) {
-            return Result::ok('SSH, network, kernel, crash dumps, kernel modules, cron files');
+            return Result::ok('SSH, network, kernel, crash dumps, kernel modules, cron files, shared memory');
         }
         $details = [];
         foreach ($missing as $group => $why) {

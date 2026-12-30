@@ -26,6 +26,12 @@ final class Hardening
 
     public const CRON = ['/etc/crontab', '/etc/cron.d', '/etc/cron.hourly', '/etc/cron.daily', '/etc/cron.weekly', '/etc/cron.monthly', '/etc/cron.yearly'];
 
+    /** The memory programs share is a folder where everyone may write: nobody may start a program from it. */
+    public const SHM = 'tmpfs /dev/shm tmpfs defaults,nosuid,nodev,noexec 0 0';
+
+    /** Prints how /dev/shm is mounted (rw,nosuid,nodev,...), or nothing when it isn't a mount of its own. */
+    private const SHM_NOW = "awk '\$2 == \"/dev/shm\" {o = \$4} END {print o}' /proc/self/mounts";
+
     /** Where a crash dump goes: to a program that throws it away. */
     public const NO_DUMPS = '|/bin/false';
 
@@ -90,6 +96,7 @@ final class Hardening
         $modules = implode(' ', self::MODULES);
         $cron = implode(' ', self::CRON);
         $loosest = self::LOOSEST;
+        [$shm, $shmNow] = [self::SHM, self::SHM_NOW];
         $kernel = '';
         foreach (self::KERNEL as $path => [$worst, $limit, $value]) {
             $kernel .= "want '{$path}' {$worst} {$limit} {$value}\n";
@@ -163,7 +170,32 @@ final class Hardening
         " || true
 
         for f in {$cron}; do if [ -e "\$f" ]; then asroot chmod go-rwx "\$f"; fi; done
-        echo "step=hardened: SSH, network, kernel, crash dumps off, unused kernel modules, cron files"
+
+        # Now with a remount, at the next start with a line in fstab. That file decides whether the server starts, so the new
+        # one is checked first and put in place in one move; a line that is there already is its owner's.
+        line=\$(awk '\$1 !~ /^#/ && (\$2 == "/dev/shm" || \$2 == "/run/shm")' /etc/fstab 2>/dev/null || true)
+        shm=\$({$shmNow})
+        if [ -n "\$line" ] && ! printf '%s' "\$line" | grep -qw noexec; then
+          echo "step=! programs can be started from shared memory: /etc/fstab has a line of its own for it, so add noexec to its options there and restart"
+        elif [ -n "\$shm" ]; then
+          case ",\$shm," in *,noexec,*) on=yes;; *) on=no; if asroot mount -o remount,bind,nosuid,nodev,noexec /dev/shm 2>/dev/null; then on=yes; fi;; esac
+          if [ \$on = no ]; then
+            echo "step=! programs can be started from shared memory: this server doesn't let /dev/shm be changed (a container?)"
+          elif [ -z "\$line" ] && [ -f /etc/fstab ] && [ ! -L /etc/fstab ]; then
+            new=/etc/fstab.server-kit
+            asroot cp -p /etc/fstab \$new
+            if [ -n "\$(tail -c 1 /etc/fstab)" ]; then echo | asroot tee -a \$new >/dev/null; fi
+            printf '%s\\n' '# Written by server-kit (setup): no programs from shared memory.' '{$shm}' | asroot tee -a \$new >/dev/null
+            if asroot findmnt --verify --tab-file \$new >/dev/null 2>&1; then
+              asroot mv \$new /etc/fstab
+              asroot systemctl daemon-reload 2>/dev/null || true
+            else
+              asroot rm -f \$new
+              echo "step=! no programs from shared memory only until the next restart: /etc/fstab was left as it is, because it wouldn't pass its check. See: sudo findmnt --verify"
+            fi
+          fi
+        fi
+        echo "step=hardened: SSH, network, kernel, crash dumps off, unused kernel modules, cron files, shared memory"
         SH;
     }
 
@@ -184,6 +216,7 @@ final class Hardening
         $modules = implode(' ', self::MODULES);
         $cron = implode(' ', self::CRON);
         $loosest = self::LOOSEST;
+        $shmNow = self::SHM_NOW;
         $kernel = '';
         foreach (self::KERNEL as $path => [$worst]) {
             $kernel .= "echo \"{$path}=\$(loosest '{$path}' {$worst})\"\n";
@@ -199,6 +232,7 @@ final class Hardening
         # It would load what a module needs first (insmod ...), also when the module itself is blocked (install /bin/false).
         for m in {$modules}; do w=\$(asroot modprobe -n -v "\$m" 2>/dev/null || true); case "\$w" in *'install /bin/false'*) ;; *insmod*) echo "module=\$m";; esac; done
         for f in {$cron}; do [ -e "\$f" ] && [ -n "\$(find "\$f" -maxdepth 0 -perm /077 2>/dev/null)" ] && echo "cron=\$f"; done
+        echo "shm=\$({$shmNow})"
         true
         SH;
     }

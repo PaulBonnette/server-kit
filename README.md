@@ -167,7 +167,7 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 | Package sources | software from a source that isn't signed, or that server-kit doesn't know; a list of sources others can change |
 | Root programs | a program that runs as root for everyone and is from no package, or was changed |
 | Permissions | password hashes or SSH keys others can read, login settings others can change, files anyone may change |
-| Hardening | small settings from the CIS list for Ubuntu that are missing: SSH, network, kernel, crash dumps, unused kernel modules, cron files |
+| Hardening | small settings from the CIS list for Ubuntu that are missing: SSH, network, kernel, crash dumps, unused kernel modules, cron files, shared memory |
 | Admin user | logging in as root, or as the user that runs the app |
 | App user (Laravel) | it can use sudo, can log in over SSH, or doesn't own the app |
 | Backup key | only one key: lose it and you lose the server |
