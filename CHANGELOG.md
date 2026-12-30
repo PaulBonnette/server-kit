@@ -5,6 +5,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 ## Not released yet
 
 - **IPv6 isn't left open by accident:** `firewall` fails when a server has a public IPv6 address that the firewall doesn't cover. `dns` no longer warns about an IPv6 record that is the server's own.
+- For another project's server, where server-kit isn't installed in that project: `setup`, `deploy`, `sitemap` and `backups` only say so when the project has a `config/server-kit.php` that is left out now.
 - **No `INFO` and `WARN` labels any more:** every server-kit command shows a green `✓` or a yellow `!` instead. Your project's other artisan commands look as before.
 - **`setup` ends shorter:** its checks look like those of `health`, with the same line that sums them up, and what to remember for the day SSH doesn't let you in is on a line of its own. It mentions a backup key only when a single key gets in. `user` ends the same way.
 - **`hardening` covers shared memory:** no programs can be started from `/dev/shm`. Every server gets a warning until `composer server setup --server=NAME --only=base --no-upgrade` has run once.

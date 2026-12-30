@@ -22,8 +22,12 @@ trait InItsProject
         $there = 'cd '.Folder::path($folder).' && ';
 
         if (! Folder::hasServerKit($folder)) {
-            $this->components->warn("{$server->name} is {$project}'s server, but server-kit isn't installed in {$folder}, so this runs here: "
-                ."{$project}'s config/server-kit.php is not used. To use it: {$there}composer require --dev paulbonnette/server-kit");
+            // Without settings of its own nothing is missed by running here.
+            $config = "{$folder}/config/server-kit.php";
+            if (is_file($config)) {
+                $this->components->warn("{$project}'s own settings (".Folder::path($config).") won't be used, because server-kit isn't installed there.");
+                $this->line("    <fg=cyan>→ Fix</>    {$there}composer require --dev paulbonnette/server-kit");
+            }
 
             return null;
         }

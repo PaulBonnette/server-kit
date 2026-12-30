@@ -56,15 +56,17 @@ class InItsProjectTest extends TestCase
         $this->assertStringContainsString('cd '.realpath($folder).' && composer server deploy website --yes', $printed);
     }
 
-    public function test_without_server_kit_there_it_runs_here_and_warns(): void
+    public function test_without_server_kit_there_it_runs_here_and_says_which_settings_are_left_out(): void
     {
-        $folder = $this->project(['artisan' => '']);
+        $this->assertSame([null, ''], $this->handOver($this->project(['artisan' => ''])), 'no settings there: nothing to say');
 
+        $folder = $this->project(['artisan' => '', 'config/server-kit.php' => '<?php return [];']);
         [$code, $printed] = $this->handOver($folder);
 
         $this->assertNull($code);
-        $this->assertStringContainsString("server-kit isn't installed", $printed);
-        $this->assertStringContainsString('composer require', $printed);
+        $said = (string) preg_replace('/\s+/', ' ', $printed);   // a long line may be broken off
+        $this->assertStringContainsString(basename($folder)."'s own settings (".realpath($folder)."/config/server-kit.php) won't be used, because server-kit isn't installed there.", $said);
+        $this->assertStringContainsString('→ Fix cd '.realpath($folder).' && composer require --dev paulbonnette/server-kit', $said);
     }
 
     public function test_a_fix_line_names_the_folder_only_for_a_command_that_refuses_here(): void
