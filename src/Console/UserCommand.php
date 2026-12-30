@@ -3,6 +3,10 @@
 namespace PaulBonnette\ServerKit\Console;
 
 use Illuminate\Console\Command;
+use PaulBonnette\ServerKit\Health\Checks\Access as AccessCheck;
+use PaulBonnette\ServerKit\Health\HintLine;
+use PaulBonnette\ServerKit\Health\Output;
+use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerRepository;
 use PaulBonnette\ServerKit\Setup\Access;
@@ -27,6 +31,7 @@ use Symfony\Component\Process\Process;
 class UserCommand extends Command
 {
     use FirstServer;
+    use Remembers;
     use RemoteSteps;
     use SwitchesAccount;
     use Targets;
@@ -242,12 +247,11 @@ class UserCommand extends Command
         }
 
         $this->offerEnvUpdate($server, $name);
+        $keys = new AccessCheck;
+        $read = $this->remote($fresh, $asUser, (string) $keys->command($asUser), quiet: true);
         $this->newLine();
-        foreach (Access::recoveryShort($asUser) as $line) {
-            $this->line($line);
-        }
-        $this->newLine();
-        $this->components->info("Done. Check it with: composer server health --server={$server->name}");
+        $this->line('<fg=green>✓</> Done. Check it: '.HintLine::show("composer server health --server={$server->name}", ''));
+        $this->remember($asUser, oneKey: $read !== null && $keys->evaluate($asUser, new Output($read))->status === Status::Warn);
 
         return self::SUCCESS;
     }

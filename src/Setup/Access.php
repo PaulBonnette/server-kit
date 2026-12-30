@@ -120,12 +120,11 @@ final class Access
     /** Where the README says what to do when SSH won't let you in. */
     public const LOCKED_OUT = 'https://github.com/PaulBonnette/server-kit#if-you-are-locked-out';
 
-    /** @return list<string> the short version shown after setup and user: the one thing to do now, and where the rest is */
-    public static function recoveryShort(Server $server): array
+    /** @return array<string, string> the short version shown after setup and user: an address or command => what it is for */
+    public static function remember(Server $server, bool $oneKey): array
     {
-        return [
-            'If SSH ever stops letting you in: '.self::LOCKED_OUT.' (a backup key now makes it easy: composer server key --server='.$server->name.' --add=~/.ssh/backup_ed25519.pub)',
-        ];
+        return [self::LOCKED_OUT => 'if SSH ever stops letting you in']
+            + ($oneKey ? ["composer server key --server={$server->name} --add=~/.ssh/backup_ed25519.pub" => 'a second way in'] : []);
     }
 
     /** @return list<string> what to do if SSH doesn't let you in at all */

@@ -7,6 +7,8 @@ use PaulBonnette\ServerKit\Firewall\FirewallPlan;
 use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
 use PaulBonnette\ServerKit\Firewall\UfwStatus;
 use PaulBonnette\ServerKit\Health\HealthRunner;
+use PaulBonnette\ServerKit\Health\Result;
+use PaulBonnette\ServerKit\Health\ServerReport;
 use PaulBonnette\ServerKit\Health\Status;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
@@ -47,8 +49,9 @@ class SetupCommand extends Command
     use InstallsKey;
     use NtfyTopic;
     use PicksFromLists;
+    use Remembers;
     use RemoteSteps;
-    use ShowsExcuses;
+    use ShowsChecks;
     use Targets;
 
     protected $signature = 'server:setup
@@ -649,30 +652,27 @@ class SetupCommand extends Command
     {
         $this->newLine();
         $this->line('<options=bold>▸ Health check</>');
-        $report = $runner->run([$server->name => $server])[$server->name];
 
+        return $this->ending($server, $runner->run([$server->name => $server])[$server->name]);
+    }
+
+    /** The checks as health shows them, how setup went, and what to remember. */
+    private function ending(Server $server, ServerReport $report): int
+    {
         if (! $report->reachable) {
             $this->components->error("Can't reach {$server->destination()}: {$report->error}");
 
             return self::FAILURE;
         }
 
-        foreach ($report->results as $check => $result) {
-            $this->line(sprintf('  <fg=%s>%s</> %-15s %s', $result->status->color(), $result->status->symbol(), $check, $this->said($result)));
-            $this->excuseLine($server, $check, $result);
-        }
-
+        $this->checks($report, $report->results);
         $this->newLine();
-        foreach (Access::recoveryShort($server) as $line) {
-            $this->line($line);
-        }
-
-        $this->newLine();
-        if ($report->worst() === Status::Fail) {
-            $this->components->warn('Set up, but some checks fail (see above). Some only pass after the app is deployed (app-env, http).');
-        } else {
-            $this->components->info("{$server->name} is set up.");
-        }
+        $this->line($this->summary([$server->name => $report], tip: false));
+        $failing = array_keys(array_filter($report->results, fn (Result $r) => $r->status === Status::Fail));
+        $this->line($failing === []
+            ? "<fg=green>✓</> {$server->name} is set up."
+            : "<fg=yellow>!</> {$server->name} is set up, but some checks fail".(array_intersect($failing, ['app-env', 'http']) === [] ? '' : '  <fg=gray>(app-env and http only pass after the first deploy)</>'));
+        $this->remember($server, oneKey: ($report->results['access']->status ?? Status::Ok) === Status::Warn);
 
         return self::SUCCESS;
     }
