@@ -14,7 +14,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 /** How setup ends: the checks as health shows them, how it went, and what to remember. */
 class SetupEndingTest extends TestCase
 {
-    private const LOCKED_OUT = 'i Remember    https://github.com/PaulBonnette/server-kit#if-you-are-locked-out  (if SSH ever stops letting you in)';
+    private const LOCKED_OUT = '☞ Remember    https://github.com/PaulBonnette/server-kit#if-you-are-locked-out  (if SSH ever stops letting you in)';
 
     /**
      * @param  array<string, Result>  $results
@@ -43,7 +43,6 @@ class SetupEndingTest extends TestCase
             '',
             '✓ 2 checks passed. No failures. No warnings.',
             '✓ web is set up.',
-            '',
             self::LOCKED_OUT,
         ], $this->ending(['disk' => Result::ok('fine'), 'access' => Result::ok('2 keys')]));
     }
@@ -55,16 +54,15 @@ class SetupEndingTest extends TestCase
         $this->assertSame([
             '! 1 warning.  → Follow the advice above',
             '✓ web is set up.',
-            '',
             self::LOCKED_OUT,
-            'i Remember    composer server key --server=web --add=~/.ssh/backup_ed25519.pub  (a second way in)',
-        ], array_slice($said, -5));
+            '☞ Remember    composer server key --server=web --add=~/.ssh/backup_ed25519.pub  (a second way in)',
+        ], array_slice($said, -4));
     }
 
     public function test_a_failure_is_said_at_the_end(): void
     {
         $said = $this->ending(['disk' => Result::ok('fine'), 'dns' => Result::fail('no address')]);
-        $this->assertSame(['✗ 1 check passed. 1 failure.  → Follow the advice above', '! web is set up, but some checks fail', '', self::LOCKED_OUT], array_slice($said, -4));
+        $this->assertSame(['✗ 1 check passed. 1 failure.  → Follow the advice above', '! web is set up, but some checks fail', self::LOCKED_OUT], array_slice($said, -3));
         $this->assertContains('! web is set up, but some checks fail  (app-env and http only pass after the first deploy)', $this->ending(['http' => Result::fail('502')]));
     }
 

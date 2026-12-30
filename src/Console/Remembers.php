@@ -12,9 +12,8 @@ trait Remembers
     /** @param  bool  $oneKey  only one key gets in: say how to add a second one */
     private function remember(Server $server, bool $oneKey): void
     {
-        $this->newLine();
         foreach (Access::remember($server, $oneKey) as $what => $why) {
-            $this->line('<fg=cyan>i Remember</>    '.HintLine::show($what, $why));
+            $this->line('<fg=cyan>☞ Remember</>    '.HintLine::show($what, $why));
         }
     }
 }

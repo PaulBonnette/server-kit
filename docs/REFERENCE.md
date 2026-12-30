@@ -858,7 +858,7 @@ Every command prints in sections: a bold heading with `▸` in front, and under 
 | `✓` | magenta | excused: a health check that doesn't pass, and you said why that is all right ([excuses](#excuse-a-check-and-say-why)) |
 | `?` | yellow | a question: it waits for your answer |
 | `?` | cyan | in `health`, under a server it can't reach: what may be the case, and what to do then |
-| `i` | cyan | something to remember, after `setup` and `user` |
+| `☞` | cyan | something to remember, after `setup` and `user` |
 | `…` | gray | in progress |
 
 The command that fixes a `!` or `✗` is on the line under it, indented one level more. There are no `INFO`, `WARN` or `ERROR` badges. The `health` table keeps its own layout, also at the end of `setup`: each group's name is on a line above its checks.
