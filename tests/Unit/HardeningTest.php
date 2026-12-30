@@ -79,13 +79,14 @@ class HardeningTest extends TestCase
     /** What health says after reading the pretended server. */
     private function health(): Result
     {
-        $script = str_replace(['/proc/sys/$1', '/proc/self/mounts'], ["{$this->dir}/proc/sys/\$1", "{$this->dir}/proc/mounts"], "asroot() { {$this->kernelAsRoot}; }; ".Hardening::read());
+        $script = str_replace(['/proc/sys/$1', '/proc/self/mounts', Hardening::UFW_FILE], ["{$this->dir}/proc/sys/\$1", "{$this->dir}/proc/mounts", $this->dir.Hardening::UFW_FILE], "asroot() { {$this->kernelAsRoot}; }; ".Hardening::read());
         $process = new Process(['bash', '-c', $script], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
         $process->mustRun();
         preg_match_all('~^(?:(?:kernel|fs|net)/|shm=).*$~m', $process->getOutput(), $m);
         $this->assertCount(count(Hardening::KERNEL) + 1, $m[0]);
+        $ufw = str_contains($process->getOutput(), 'ufw_martians=off') ? "\nufw_martians=off" : '';
 
-        return $this->check(self::GOOD.implode("\n", $m[0]));
+        return $this->check(self::GOOD.implode("\n", $m[0]).$ufw);
     }
 
     private function setUpServer(): string
@@ -243,6 +244,31 @@ class HardeningTest extends TestCase
         $this->assertSame(Status::Ok, $this->health()->status, '"all" covers it');
         $this->kernel('net/ipv4/conf/all/log_martians', 0);
         $this->assertStringContainsString("traffic from impossible addresses isn't logged", $this->health()->message);
+    }
+
+    /** Found by the selftest: setup switches the firewall on after it hardened a new server, and that undid one setting. */
+    public function test_the_firewall_doesnt_switch_the_log_for_impossible_addresses_off_again(): void
+    {
+        $this->assertSame(Status::Ok, $this->health()->status, 'no firewall file');
+        mkdir("{$this->dir}/etc/ufw");
+        $ubuntus = "# Log Martian Packets\nnet/ipv4/icmp_echo_ignore_all=0\nnet/ipv4/conf/all/log_martians=0\nnet/ipv4/conf/default/log_martians=0\n#net/ipv4/ip_forward=1\n";
+        file_put_contents($this->dir.Hardening::UFW_FILE, $ubuntus);
+        $this->assertSame("not as safe as it can be: traffic from impossible addresses won't be logged after a restart (log_martians in /etc/ufw/sysctl.conf)", $this->health()->message);
+        $this->kernel('net/ipv4/conf/all/log_martians', 0);
+        $this->kernel('net/ipv4/conf/default/log_martians', 0);
+        $this->assertStringContainsString("isn't logged", $this->health()->message, 'said once');
+        $this->kernel('net/ipv4/conf/all/log_martians', 1);
+
+        $wanted = str_replace('log_martians=0', 'log_martians=1', $ubuntus);
+        foreach (['the first time', 'again'] as $time) {
+            $this->setUpServer();
+            $this->assertSame($wanted, $this->etc(Hardening::UFW_FILE), "{$time}: only those two lines");
+        }
+        $this->assertSame(Status::Ok, $this->health()->status);
+
+        file_put_contents($this->dir.Hardening::UFW_FILE, "net.ipv4.conf.all.log_martians = 0\n");
+        $this->setUpServer();
+        $this->assertSame("net.ipv4.conf.all.log_martians = 1\n", $this->etc(Hardening::UFW_FILE), 'with dots too');
     }
 
     public function test_where_traffic_comes_from_counts_for_every_card(): void

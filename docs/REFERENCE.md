@@ -651,7 +651,7 @@ A site behind a password (`BASIC_AUTH`) isn't asked for the package: search engi
 |---|---|---|
 | SSH | no graphical forwarding (X11) or agent forwarding, 60 seconds to log in, dead connections closed after about 2 minutes, only root can read `sshd_config`, no checksums with SHA-1 or 64 bits | `/etc/ssh/sshd_config.d/01-server-kit-hardening.conf` |
 | Network | the server doesn't send redirects, nor takes them from its gateways: only routers need that | `/etc/sysctl.d/90-server-kit.conf` |
-| Network | SYN cookies, no routes from others or chosen by the sender, a check on where traffic comes from, and a line in the log for impossible addresses | the same file |
+| Network | SYN cookies, no routes from others or chosen by the sender, a check on where traffic comes from, and a line in the log for impossible addresses | the same file; for the log also `/etc/ufw/sysctl.conf`, where Ubuntu's firewall switches it off when it starts |
 | Kernel | programs get random places in memory, can't see the kernel's addresses and messages or read each other's memory, and only root loads programs into the kernel (BPF), which are protected against abuse. Links and files in shared folders are protected | the same file |
 | Crash dumps | off, with Ubuntu's crash reports (`apport`): a dump can hold passwords from memory | the same file |
 | Kernel modules | file systems and protocols a server doesn't use can't be loaded. On a virtual server also USB storage and FireWire. One that is in use is left alone | `/etc/modprobe.d/server-kit.conf` |

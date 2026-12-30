@@ -49,6 +49,10 @@ class HardeningCheck extends Check
                 $kernel[$group][] = "{$why} (".basename($path).')';
             }
         }
+        // On now, but the firewall's own file switches it off when the server starts (not said twice when it is off already).
+        if (isset($p['ufw_martians']) && (int) ($p['net/ipv4/conf/*/log_martians'] ?? 1) > 0) {
+            $kernel['network'][] = "traffic from impossible addresses won't be logged after a restart (log_martians in ".Hardening::UFW_FILE.')';
+        }
         $missing = array_filter([
             'SSH' => array_filter([
                 strtolower($p['x11forwarding']) === 'yes' ? 'graphical forwarding (X11) is on' : null,

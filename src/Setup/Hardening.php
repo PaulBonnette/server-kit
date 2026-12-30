@@ -13,6 +13,9 @@ final class Hardening
 
     public const SYSCTL_FILE = '/etc/sysctl.d/90-server-kit.conf';
 
+    /** The firewall's own kernel settings: it sets them every time it starts, after everyone else's. */
+    public const UFW_FILE = '/etc/ufw/sysctl.conf';
+
     public const MODULES_FILE = '/etc/modprobe.d/server-kit.conf';
 
     /** Seconds to log in. */
@@ -99,7 +102,7 @@ final class Hardening
     /** Prints ssh_changed=yes when SSH got new settings: a new login is tried then, and undoSsh() takes them back. */
     public static function apply(): string
     {
-        [$sshFile, $sysctlFile, $modulesFile] = [self::SSH_FILE, self::SYSCTL_FILE, self::MODULES_FILE];
+        [$sshFile, $sysctlFile, $modulesFile, $ufwFile] = [self::SSH_FILE, self::SYSCTL_FILE, self::MODULES_FILE, self::UFW_FILE];
         $ssh = escapeshellarg(self::sshSettings());
         $sysctl = escapeshellarg(self::sysctlSettings());
         [$modules, $plugged] = [implode(' ', self::MODULES), implode(' ', self::PLUGGED)];
@@ -164,6 +167,10 @@ final class Hardening
         }
         {$kernel}
         put {$sysctlFile} "\$settings" || true
+        # Ubuntu's firewall switches the log for impossible addresses off when it starts: only that is changed in its file.
+        if asroot test -f {$ufwFile}; then
+          asroot sed -i -E 's#^([[:space:]]*net[./]ipv4[./]conf[./][^./[:space:]=]+[./]log_martians[[:space:]]*=[[:space:]]*)0[[:space:]]*\$#\\11#' {$ufwFile}
+        fi
         if ! asroot /usr/lib/systemd/systemd-sysctl {$sysctlFile} >/dev/null 2>&1 && ! asroot sysctl -q -e -p {$sysctlFile} >/dev/null 2>&1; then
           echo "step=! some network or crash dump settings couldn't be set now: they are read at the next start"
         fi
@@ -228,7 +235,7 @@ final class Hardening
         [$modules, $plugged] = [implode(' ', self::MODULES), implode(' ', self::PLUGGED)];
         $cron = implode(' ', self::CRON);
         $loosest = self::LOOSEST;
-        $shmNow = self::SHM_NOW;
+        [$shmNow, $ufwFile] = [self::SHM_NOW, self::UFW_FILE];
         $kernel = '';
         foreach (self::KERNEL as $path => [$worst]) {
             $kernel .= "echo \"{$path}=\$(loosest '{$path}' {$worst})\"\n";
@@ -247,6 +254,7 @@ final class Hardening
         for f in {$cron}; do [ -e "\$f" ] && [ -n "\$(find "\$f" -maxdepth 0 -perm /077 2>/dev/null)" ] && echo "cron=\$f"; done
         [ -n "\$(find /etc/ssh/sshd_config -maxdepth 0 -perm /077 2>/dev/null)" ] && echo "sshd_config=open"
         echo "shm=\$({$shmNow})"
+        asroot grep -qsE '^[[:space:]]*net[./]ipv4[./]conf[./]all[./]log_martians[[:space:]]*=[[:space:]]*0' {$ufwFile} && echo "ufw_martians=off"
         true
         SH;
     }

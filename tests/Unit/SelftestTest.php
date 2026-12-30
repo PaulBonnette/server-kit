@@ -7,6 +7,12 @@ use Illuminate\Console\OutputStyle;
 use Illuminate\Support\Facades\Artisan;
 use PaulBonnette\ServerKit\Console\EnvFile;
 use PaulBonnette\ServerKit\Console\SelftestCommand;
+use PaulBonnette\ServerKit\Health\Check;
+use PaulBonnette\ServerKit\Health\Checks\BackupAge;
+use PaulBonnette\ServerKit\Health\Checks\OffsiteAge;
+use PaulBonnette\ServerKit\Health\Checks\Preflight;
+use PaulBonnette\ServerKit\Health\Checks\RestoreTest;
+use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
@@ -241,5 +247,23 @@ class SelftestTest extends TestCase
         $this->artisan('server:selftest', ['server-name' => 'pi'])
             ->expectsOutputToContain("selftest doesn't test pi-python servers yet")
             ->assertFailed();
+    }
+
+    /** What the checks say of a server without an app, and of the test app, which makes no backups. */
+    public function test_health_may_say_what_a_server_without_backups_or_an_app_gets(): void
+    {
+        $server = $this->server(['path' => '/var/www/server-kit-testapp']);
+        $says = fn (Check $check, string $output) => $check->evaluate($server, new Output($output))->status->value;
+        $before = SelftestCommand::EXPECTED_AFTER_SETUP;
+        $after = SelftestCommand::EXPECTED_AFTER_DEPLOY;
+
+        foreach ([new BackupAge, new OffsiteAge, new RestoreTest] as $check) {
+            $this->assertSame([$says($check, '')], $before[$check->name()], $check->name());
+            $this->assertSame($before[$check->name()], $after[$check->name()], 'a deploy makes no backups');
+        }
+        $this->assertSame([$says(new Preflight, 'NO-ENV=1')], $before['preflight']);
+        $this->assertContains($says(new Preflight, "v_APP_ENV=production\nv_MAIL_MAILER=log\nmigrations=0"), $after['preflight']);
+        $this->assertNotContains('fail', $after['preflight']);
+        $this->assertArrayNotHasKey('hardening', $before, 'setup must get this right on a new server');
     }
 }
