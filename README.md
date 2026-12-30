@@ -1,6 +1,6 @@
 # server-kit
 
-**Turn a fresh Ubuntu server into a locked-down home for your Laravel projects, without being a server expert.** One command sets up the firewall, SSH keys, HTTPS and automatic security updates, with settings from the CIS security list that you don't have to look up. One command deploys your project, or several projects to the same server. And one command checks the health and security of all your servers, and says in plain words what's wrong and what to type to fix it. It works on cloud servers such as DigitalOcean droplets, on Ubuntu servers in your own network, and for Python projects on a Raspberry Pi.
+**Turn a fresh Ubuntu server into a locked-down home for your Laravel projects, without being a server expert.** One command sets up the firewall, SSH keys, HTTPS and automatic security updates, with settings from the CIS security list that you don't have to look up. One command deploys your project, or several projects to the same server. And one command checks the health and security of all your servers, and says what's wrong and what to type to fix it, in plain words and without clutter. It works on cloud servers such as DigitalOcean droplets, on Ubuntu servers in your own network, and for Python projects on a Raspberry Pi.
 
 ```bash
 composer server setup     # lock the server down and install what your project needs
@@ -42,6 +42,7 @@ composer server health    # see what's wrong, and the command that fixes it
 
 - **One forgotten setting is enough.** Bots try every server on the internet, all day, for a password login, a readable `.env` or a missed update. server-kit does every step the same way every time, then checks the server itself.
 - **Mistakes are quiet.** The site loads, and nobody notices that updates stopped. `health` does.
+- **Easy to read.** One line for each check, and one line that sums it all up. `--status=warn,fail` shows only what needs you, and `--list` gives each server a single line.
 - **You can't easily lock yourself out.** A new login or firewall rule is tested first, and undone if it fails.
 - **Nothing extra to trust.** It works over plain SSH with your own keys: no agent on your servers, no account, and your list of servers stays in `.env` on your computer.
 - **Your AI can use it too.** `--json` lets an assistant read the results, and `composer server skill` tells it what it may do. The AI helps, server-kit checks, you decide.
