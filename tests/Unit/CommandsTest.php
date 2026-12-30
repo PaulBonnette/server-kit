@@ -144,7 +144,11 @@ class CommandsTest extends TestCase
         sort($commands);
         $this->assertSame(['server:audit', 'server:health', 'server:list'], $commands);
         foreach ($commands as $command) {
-            foreach (['error' => 'error', 'warn,failed' => 'failed', 'WARN' => 'WARN', '' => ''] as $given => $wrong) {
+            foreach (['', null] as $nothing) {   // --status= and --status
+                $this->assertSame(1, Artisan::call($command, ['--status' => [$nothing]]), $command);
+                $this->assertStringContainsString('--status needs a value. Valid values: ok, warn, fail, skip, excused, not-ok', $said());
+            }
+            foreach (['error' => 'error', 'warn,failed' => 'failed', 'WARN' => 'WARN'] as $given => $wrong) {
                 $this->assertSame(1, Artisan::call($command, ['--status' => [$given]]), $command);
                 $output = $said();
                 $this->assertStringContainsString("--status={$wrong} is not valid. Valid values: ok, warn, fail, skip, excused, not-ok", $output);

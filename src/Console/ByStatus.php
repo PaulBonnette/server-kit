@@ -16,8 +16,13 @@ trait ByStatus
         $given = $this->statusValues();
         $wrong = array_values(array_filter($given, fn (string $value) => self::statuses($value) === []));
 
-        return $given !== [] && $wrong === [] ? null
-            : '--status='.($wrong[0] ?? '').' is not valid. Valid values: '.implode(', ', array_column(Status::cases(), 'value')).', not-ok';
+        $valid = 'Valid values: '.implode(', ', array_column(Status::cases(), 'value')).', not-ok';
+
+        return match (true) {
+            $given === [] => "--status needs a value. {$valid}",
+            $wrong !== [] => "--status={$wrong[0]} is not valid. {$valid}",
+            default => null,
+        };
     }
 
     /**
