@@ -20,6 +20,24 @@ composer server health    # see what's wrong, and the command that fixes it
 | **Raspberry Pi** (64-bit Raspberry Pi OS) | runs Python projects that read sensors, with or without a web page |
 | **Backup server** (Ubuntu 26.04) | keeps your other servers' backups, where a hacked server can't delete them |
 
+## Hard jobs it makes easy
+
+| The job | How |
+|---|---|
+| Lock down SSH: keys only, no root login, without locking yourself out | `composer server setup` |
+| Open only the ports your site needs, and SSH only to you | `composer server setup` |
+| Get an HTTPS certificate and keep it renewed | `composer server setup`, `deploy` |
+| Install security updates every day, and know when a restart is due | `composer server setup`, `health` |
+| Apply dozens of small security settings from the CIS list | `composer server setup` |
+| Give files the right owner and permissions, so a hacked site can't change its own code | `composer server deploy` |
+| Run several projects on one server, each with its own site, queue workers and scheduler | `composer server setup`, `deploy` |
+| Go back to the version that worked | `composer server rollback` |
+| Find a leaked `.env`, an open port or a program that shouldn't be there | `composer server health` |
+| Make backups, and prove that they can be restored | `composer server backups` |
+| Know at once when someone logs in | `composer server alerts` |
+| Make sure every key still gets in, and add a spare one | `composer server access`, `key` |
+| Look after ten servers as easily as one | `composer server health --list` |
+
 ## Why not do it by hand, or ask an AI?
 
 - **One forgotten setting is enough.** Bots try every server on the internet, all day, for a password login, a readable `.env` or a missed update. server-kit does every step the same way every time, then checks the server itself.
