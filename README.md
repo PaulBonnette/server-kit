@@ -1,28 +1,32 @@
 # server-kit
 
-**AI can pierce a hole in your website's security in seconds. You need the tools to know your site is locked down AI-tight.**
+**Turn a fresh Ubuntu server into a locked-down home for your Laravel projects, without being a server expert.** One command sets up the firewall, SSH keys, HTTPS and automatic security updates, with settings from the CIS security list that you don't have to look up. One command deploys your project, or several projects to the same server. And one command checks the health and security of all your servers, and says in plain words what's wrong and what to type to fix it. It works on cloud servers such as DigitalOcean droplets, on Ubuntu servers in your own network, and for Python projects on a Raspberry Pi.
 
-**server-kit locks down your servers, wherever they are:** cloud droplets, servers on your own network, and Raspberry Pis collecting data. It puts your Laravel or Python project on them, and tells you in plain words what's wrong and the command that fixes it. It shows you security warnings and errors, and makes maintenance as easy as possible.
+```bash
+composer server setup     # lock the server down and install what your project needs
+composer server deploy    # put your project on it, or update it
+composer server health    # see what's wrong, and the command that fixes it
+```
+
+**The difference it makes:** a fresh Ubuntu 26.04 server scored 57 of 100 in a security scan with Lynis. After `setup` it scored 72. [See what changed](#a-fresh-server-before-and-after), or [install it](#install).
 
 > [!WARNING]
 > **Beta. Not yet recommended for production.** Commands, config and behaviour will change without notice. Don't rely on it to tell you a server is secure. [MIT license](LICENSE): **no warranty of any kind**.
 
-## Why it matters
+| Your server | What server-kit does with it |
+|---|---|
+| **Cloud server** (Ubuntu 26.04), such as a droplet | runs one or more Laravel projects, with Caddy or nginx, PHP, a database and HTTPS |
+| **Server in your own network** (Ubuntu 26.04) | the same, and no port has to be open to the internet |
+| **Raspberry Pi** (64-bit Raspberry Pi OS) | runs Python projects that read sensors, with or without a web page |
+| **Backup server** (Ubuntu 26.04) | keeps your other servers' backups, where a hacked server can't delete them |
 
-**In the age of AI, you can't afford a mistake.** Every server has to be patched, locked and set up with the right permissions, and stay that way.
+## Why not do it by hand, or ask an AI?
 
-server-kit sets these up and checks them. AI can set up a server too, but one mistake and your server is hacked.
-
-An AI answers from scratch every time. It can give you a command that works and still leaves a door open, and you only find out if you know what to look for. server-kit does it the same way every time, then checks the server itself instead of trusting that it went well.
-
-- **Bots never stop.** They try every server on the internet for every mistake, all day: a password login, a readable `.env`, a debug page, a missed update.
-- **Mistakes are quiet.** The site loads, the sensor reads, and nobody notices that updates stopped or data isn't arriving.
-- **You can't check what you don't know.** More people ship apps than ever, many without ever having run a server. server-kit knows the list, and checks it whenever you ask.
+- **One forgotten setting is enough.** Bots try every server on the internet, all day, for a password login, a readable `.env` or a missed update. server-kit does every step the same way every time, then checks the server itself.
+- **Mistakes are quiet.** The site loads, and nobody notices that updates stopped. `health` does.
 - **You can't easily lock yourself out.** A new login or firewall rule is tested first, and undone if it fails.
-
-**Use your AI with it.** Every problem comes with plain words and the command that fixes it, and `--json` lets an assistant read the results. The AI helps, server-kit checks, you decide.
-
-It works over plain SSH with your own keys. No server-kit agent runs on your servers, there is no account to sign up for, and your list of servers stays in `.env` on your computer.
+- **Nothing extra to trust.** It works over plain SSH with your own keys: no agent on your servers, no account, and your list of servers stays in `.env` on your computer.
+- **Your AI can use it too.** `--json` lets an assistant read the results, and `composer server skill` tells it what it may do. The AI helps, server-kit checks, you decide.
 
 ## Every server at a glance
 
