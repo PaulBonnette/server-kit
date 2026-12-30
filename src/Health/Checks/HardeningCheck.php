@@ -52,6 +52,9 @@ class HardeningCheck extends Check
         $missing = array_filter([
             'SSH' => array_filter([
                 strtolower($p['x11forwarding']) === 'yes' ? 'graphical forwarding (X11) is on' : null,
+                strtolower($p['allowagentforwarding'] ?? '') === 'yes' ? "a login can bring its owner's other keys along (agent forwarding)" : null,
+                in_array('0', [$p['clientaliveinterval'] ?? '', $p['clientalivecountmax'] ?? ''], true) ? 'dead connections stay open' : null,
+                ($p['sshd_config'] ?? '') === 'open' ? 'others can read /etc/ssh/sshd_config' : null,
                 $time === 0 || $time > Hardening::LOGIN_TIME ? 'a login may take '.($time === 0 ? 'forever' : "{$time} seconds") : null,
                 array_intersect(Hardening::OLD_MACS, explode(',', strtolower($p['macs']))) !== [] ? 'old checksums are allowed (SHA-1 or 64 bits)' : null,
             ]),

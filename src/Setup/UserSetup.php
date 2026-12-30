@@ -144,7 +144,7 @@ final class UserSetup
 
         return self::PRELUDE.<<<SH
         f={$file}
-        if ! grep -qiE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\\.d/\\*\\.conf' /etc/ssh/sshd_config; then
+        if ! asroot grep -qiE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\\.d/\\*\\.conf' /etc/ssh/sshd_config; then
           echo "error=/etc/ssh/sshd_config does not read sshd_config.d/*.conf, so a drop-in file would be ignored"; exit 1
         fi
         if [ -f "\$f" ]; then asroot cp -p "\$f" "\$f.server-kit-backup"; fi

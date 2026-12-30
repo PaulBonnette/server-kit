@@ -16,11 +16,13 @@ use Symfony\Component\Process\Process;
 /** The settings from the CIS list: setup's script on a pretended /etc, and what health makes of a server. */
 class HardeningTest extends TestCase
 {
-    private const GOOD = "x11forwarding=no\nlogingracetime=60\nmacs=umac-128-etm@openssh.com,hmac-sha2-256\nsend_redirects=0\nsecure_redirects=0\ncore=|/bin/false\nsuid_dumpable=0\n";
+    private const GOOD = "x11forwarding=no\nlogingracetime=60\nallowagentforwarding=no\nclientaliveinterval=60\nclientalivecountmax=2\nmacs=umac-128-etm@openssh.com,hmac-sha2-256\nsend_redirects=0\nsecure_redirects=0\ncore=|/bin/false\nsuid_dumpable=0\n";
 
     private const FSTAB = "LABEL=root / ext4 defaults 0 1\n#tmpfs /dev/shm tmpfs defaults 0 0\n";
 
     private string $dir;
+
+    private string $kernelAsRoot = '"$@"';
 
     protected function setUp(): void
     {
@@ -44,6 +46,7 @@ class HardeningTest extends TestCase
         file_put_contents("{$this->dir}/etc/fstab", self::FSTAB);
         $this->stub('sudo', 'shift; exec "$@"');
         $this->stub('findmnt', "echo findmnt \"\$@\" >> {$this->dir}/ran");
+        $this->stub('systemd-detect-virt', 'exit 1');
         $this->stub('mount', "echo mount \"\$@\" >> {$this->dir}/ran");
         foreach (['systemctl', 'service', 'sysctl', 'sshd'] as $name) {
             $this->stub($name, "echo {$name} \"\$@\" >> {$this->dir}/ran");
@@ -76,7 +79,7 @@ class HardeningTest extends TestCase
     /** What health says after reading the pretended server. */
     private function health(): Result
     {
-        $script = str_replace(['/proc/sys/$1', '/proc/self/mounts'], ["{$this->dir}/proc/sys/\$1", "{$this->dir}/proc/mounts"], 'asroot() { "$@"; }; '.Hardening::read());
+        $script = str_replace(['/proc/sys/$1', '/proc/self/mounts'], ["{$this->dir}/proc/sys/\$1", "{$this->dir}/proc/mounts"], "asroot() { {$this->kernelAsRoot}; }; ".Hardening::read());
         $process = new Process(['bash', '-c', $script], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
         $process->mustRun();
         preg_match_all('~^(?:(?:kernel|fs|net)/|shm=).*$~m', $process->getOutput(), $m);
@@ -121,6 +124,8 @@ class HardeningTest extends TestCase
 
         $this->assertSame('0600', substr(sprintf('%o', fileperms("{$this->dir}/etc/crontab")), -4));
         $this->assertSame('0700', substr(sprintf('%o', fileperms("{$this->dir}/etc/cron.d")), -4));
+        $this->assertSame('0600', substr(sprintf('%o', fileperms("{$this->dir}/etc/ssh/sshd_config")), -4));
+        $this->assertStringNotContainsString('usb-storage', $modules, 'a real machine may start from a USB disk');
         $ran = $this->etc('/ran');
         $this->assertLessThan(strpos($ran, 'systemctl reload ssh'), strpos($ran, 'sshd -t'), 'tested before it takes effect');
         $this->assertLessThan(strpos($ran, 'sysctl systemd'), strpos($ran, 'systemctl disable --now apport'), 'apport switches dumps on when it starts or stops');
@@ -200,6 +205,46 @@ class HardeningTest extends TestCase
         $this->assertSame(self::FSTAB, $this->etc('/etc/fstab'));
     }
 
+    public function test_a_virtual_server_cant_load_drivers_for_disks_one_plugs_in(): void
+    {
+        $this->stub('systemd-detect-virt', '[ "$*" = "-q --vm" ]');
+        file_put_contents("{$this->dir}/proc/modules", "usb_storage 80000 1 uas, Live 0x0\n");
+        $said = $this->setUpServer();
+        $modules = $this->etc(Hardening::MODULES_FILE);
+        $this->assertStringContainsString("\ninstall firewire-core /bin/false\nblacklist firewire-core\n", $modules);
+        $this->assertStringContainsString("\ninstall sctp /bin/false\n", $modules);
+        $this->assertStringContainsString('step=! kernel module usb-storage is in use', $said, 'the kernel writes it with _');
+        $this->assertStringNotContainsString('usb-storage', $modules);
+
+        $this->stub('modprobe', 'echo "insmod /lib/$3.ko.zst"');
+        foreach (['exit 0' => true, 'exit 1' => false] as $virtual => $looked) {
+            $this->stub('systemd-detect-virt', $virtual);
+            $process = new Process(['bash', '-c', 'asroot() { "$@"; }; '.Hardening::read()], null, ['PATH' => "{$this->dir}/bin:".getenv('PATH')]);
+            $process->mustRun();
+            $this->assertStringContainsString("module=cramfs\n", $process->getOutput());
+            $this->assertSame($looked, str_contains($process->getOutput(), "module=usb-storage\n"));
+        }
+    }
+
+    public function test_a_setting_only_root_can_read_is_read_as_root(): void
+    {
+        chmod("{$this->dir}/proc/sys/net/core/bpf_jit_harden", 0);
+        $this->kernelAsRoot = 'if [ "$1" = cat ]; then chmod 600 "$2"; cat "$2"; chmod 0 "$2"; else "$@"; fi';
+        $this->assertSame(Status::Ok, $this->health()->status);
+        chmod("{$this->dir}/proc/sys/net/core/bpf_jit_harden", 0600);
+        $this->kernel('net/core/bpf_jit_harden', 0);
+        chmod("{$this->dir}/proc/sys/net/core/bpf_jit_harden", 0);
+        $this->assertStringContainsString('bpf_jit_harden', $this->health()->message);
+    }
+
+    public function test_impossible_addresses_are_logged_when_all_or_every_card_does(): void
+    {
+        $this->kernel('net/ipv4/conf/eth0/log_martians', 0);
+        $this->assertSame(Status::Ok, $this->health()->status, '"all" covers it');
+        $this->kernel('net/ipv4/conf/all/log_martians', 0);
+        $this->assertStringContainsString("traffic from impossible addresses isn't logged", $this->health()->message);
+    }
+
     public function test_where_traffic_comes_from_counts_for_every_card(): void
     {
         $this->kernel('net/ipv4/conf/eth0/rp_filter', 0);
@@ -273,6 +318,10 @@ class HardeningTest extends TestCase
             ['logingracetime=60', 'logingracetime=120', 'SSH', '120 seconds'],
             ['logingracetime=60', 'logingracetime=0', 'SSH', 'forever'],
             ['hmac-sha2-256', 'hmac-sha1', 'SSH', 'SHA-1'],
+            ['allowagentforwarding=no', 'allowagentforwarding=yes', 'SSH', 'agent forwarding'],
+            ['clientaliveinterval=60', 'clientaliveinterval=0', 'SSH', 'dead connections stay open'],
+            ['clientalivecountmax=2', 'clientalivecountmax=0', 'SSH', 'dead connections stay open'],
+            ['suid_dumpable=0', "suid_dumpable=0\nsshd_config=open", 'SSH', 'others can read /etc/ssh/sshd_config'],
             ['send_redirects=0', 'send_redirects=1', 'network', 'like a router'],
             ['core=|/bin/false', 'core=|/usr/share/apport/apport -p%p', 'crash dumps', 'in memory'],
             ['suid_dumpable=0', 'suid_dumpable=2', 'crash dumps', 'run as root'],

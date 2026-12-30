@@ -649,16 +649,16 @@ A site behind a password (`BASIC_AUTH`) isn't asked for the package: search engi
 
 | | What | Where |
 |---|---|---|
-| SSH | no graphical forwarding (X11), 60 seconds to log in, no checksums with SHA-1 or 64 bits | `/etc/ssh/sshd_config.d/01-server-kit-hardening.conf` |
+| SSH | no graphical forwarding (X11) or agent forwarding, 60 seconds to log in, dead connections closed after about 2 minutes, only root can read `sshd_config`, no checksums with SHA-1 or 64 bits | `/etc/ssh/sshd_config.d/01-server-kit-hardening.conf` |
 | Network | the server doesn't send redirects, nor takes them from its gateways: only routers need that | `/etc/sysctl.d/90-server-kit.conf` |
-| Network | SYN cookies, no routes from others or chosen by the sender, and a check on where traffic comes from | the same file |
-| Kernel | programs get random places in memory, can't see the kernel's addresses and messages or read each other's memory, and only root loads programs into the kernel (BPF). Links and files in shared folders are protected | the same file |
+| Network | SYN cookies, no routes from others or chosen by the sender, a check on where traffic comes from, and a line in the log for impossible addresses | the same file |
+| Kernel | programs get random places in memory, can't see the kernel's addresses and messages or read each other's memory, and only root loads programs into the kernel (BPF), which are protected against abuse. Links and files in shared folders are protected | the same file |
 | Crash dumps | off, with Ubuntu's crash reports (`apport`): a dump can hold passwords from memory | the same file |
-| Kernel modules | file systems and protocols a server doesn't use can't be loaded. One that is in use is left alone | `/etc/modprobe.d/server-kit.conf` |
+| Kernel modules | file systems and protocols a server doesn't use can't be loaded. On a virtual server also USB storage and FireWire. One that is in use is left alone | `/etc/modprobe.d/server-kit.conf` |
 | Cron files | only root can read `/etc/crontab` and `/etc/cron.*` | |
 | Shared memory | no programs can be started from `/dev/shm`, where programs share data and everyone may write | `/etc/fstab` |
 
-Ubuntu already has most of the kernel's and the second row's settings. `setup` writes only those that are too loose, so stricter ones of your own stay. When a file that is read later sets one too, `setup` names it. Two things are left alone because servers need them: passing traffic on between networks (Docker, VPNs), and programs making their own sandboxes (Chrome).
+Ubuntu already has most of the kernel's and the second row's settings. `setup` writes only those that are too loose, so stricter ones of your own stay. When a file that is read later sets one too, `setup` names it. Without agent forwarding, `ssh -A` no longer lends your keys to the server: `git pull` there needs a key of its own, as `deploy` makes. Two things are left alone because servers need them: passing traffic on between networks (Docker, VPNs), and programs making their own sandboxes (Chrome).
 
 An existing server gets them the next time you run setup. Only this, without updates:
 

@@ -18,11 +18,17 @@ final class Hardening
     /** Seconds to log in. */
     public const LOGIN_TIME = 60;
 
+    /** A connection that doesn't answer is asked again after this many seconds, and closed when it misses two. */
+    public const ALIVE = 60;
+
     /** Checksums with SHA-1 or only 64 bits. OpenSSH has had better ones since 2013. */
     public const OLD_MACS = ['hmac-sha1', 'hmac-sha1-etm@openssh.com', 'umac-64@openssh.com', 'umac-64-etm@openssh.com'];
 
     /** File systems and network protocols a server has no use for, and that any program could make the kernel load. */
     public const MODULES = ['cramfs', 'freevxfs', 'hfs', 'hfsplus', 'jffs2', 'dccp', 'tipc', 'rds', 'sctp'];
+
+    /** Disks one plugs in: no use on a virtual server. Not blocked on a real machine, which may start from one (a Pi). */
+    public const PLUGGED = ['usb-storage', 'uas', 'firewire-core', 'firewire-ohci'];
 
     public const CRON = ['/etc/crontab', '/etc/cron.d', '/etc/cron.hourly', '/etc/cron.daily', '/etc/cron.weekly', '/etc/cron.monthly', '/etc/cron.yearly'];
 
@@ -43,16 +49,18 @@ final class Hardening
      */
     public const KERNEL = [
         'kernel/randomize_va_space' => ['min', 2, 2, 'kernel', 'programs are always at the same place in memory'],
-        'kernel/kptr_restrict' => ['min', 1, 1, 'kernel', 'programs can see addresses of the kernel'],
+        'kernel/kptr_restrict' => ['min', 2, 2, 'kernel', 'programs can see addresses of the kernel'],
         'kernel/dmesg_restrict' => ['min', 1, 1, 'kernel', "every program can read the kernel's messages"],
         'kernel/yama/ptrace_scope' => ['min', 1, 1, 'kernel', "a program can read another one's memory"],
         'kernel/unprivileged_bpf_disabled' => ['min', 1, 2, 'kernel', 'every program can load small programs into the kernel (BPF)'],
+        'net/core/bpf_jit_harden' => ['min', 2, 2, 'kernel', "small programs in the kernel (BPF) aren't protected against abuse"],
         'fs/protected_symlinks' => ['min', 1, 1, 'kernel', "links in shared folders aren't protected"],
         'fs/protected_hardlinks' => ['min', 1, 1, 'kernel', "links to others' files aren't protected"],
         'fs/protected_fifos' => ['min', 1, 1, 'kernel', "pipes in shared folders aren't protected"],
         'fs/protected_regular' => ['min', 1, 2, 'kernel', "files in shared folders aren't protected"],
         'net/ipv4/tcp_syncookies' => ['min', 1, 1, 'network', 'a flood of half-open connections can lock visitors out'],
         'net/ipv4/conf/*/rp_filter' => ['min', 1, 2, 'network', "it doesn't check where traffic comes from"],
+        'net/ipv4/conf/*/log_martians' => ['min', 1, 1, 'network', "traffic from impossible addresses isn't logged"],
         'net/ipv4/conf/*/accept_source_route' => ['max', 0, 0, 'network', 'a sender may choose the route'],
         'net/ipv6/conf/*/accept_source_route' => ['max', 0, 0, 'network', 'a sender may choose the IPv6 route'],
         'net/ipv4/conf/*/accept_redirects' => ['max', 0, 0, 'network', 'it takes routes from others'],
@@ -61,20 +69,21 @@ final class Hardening
 
     /**
      * loosest PATH min|max: the loosest value in force, or nothing when this kernel doesn't have it. The server's own card (lo)
-     * doesn't count. For rp_filter the higher one of "all" and the card's own counts; a new card gets the default.
+     * doesn't count. For rp_filter and log_martians the higher one of "all" and the card's own counts; a new card gets the
+     * default. Some can only be read as root.
      */
     private const LOOSEST = <<<'SH'
         loosest() {
           for f in /proc/sys/$1; do
-            case "$f" in */conf/lo/*) continue;; */conf/all/rp_filter) a=$(cat "$f"); if [ "$a" -gt 0 ]; then echo "all $a"; else continue; fi;; esac
-            v=$(cat "$f" 2>/dev/null) && echo "one $v"
+            case "$f" in */conf/lo/*) continue;; */conf/all/rp_filter|*/conf/all/log_martians) a=$(cat "$f"); if [ "$a" -gt 0 ]; then echo "all $a"; else continue; fi;; esac
+            v=$(cat "$f" 2>/dev/null || { [ -e "$f" ] && asroot cat "$f" 2>/dev/null; }) && echo "one $v"
           done | sort -n -k2 | awk -v w="$2" '$1 == "all" {all = $2} NR == 1 {low = $2} {high = $2} END {if (NR) print all != "" ? all : (w == "min" ? low : high)}'
         }
         SH;
 
     public static function sshSettings(): string
     {
-        return "# Written by server-kit (setup): changes here are replaced.\nX11Forwarding no\nLoginGraceTime ".self::LOGIN_TIME."\nMACs -".implode(',', self::OLD_MACS)."\n";
+        return "# Written by server-kit (setup): changes here are replaced.\nX11Forwarding no\nAllowAgentForwarding no\nLoginGraceTime ".self::LOGIN_TIME."\nClientAliveInterval ".self::ALIVE."\nClientAliveCountMax 2\nMACs -".implode(',', self::OLD_MACS)."\n";
     }
 
     public static function sysctlSettings(): string
@@ -93,7 +102,7 @@ final class Hardening
         [$sshFile, $sysctlFile, $modulesFile] = [self::SSH_FILE, self::SYSCTL_FILE, self::MODULES_FILE];
         $ssh = escapeshellarg(self::sshSettings());
         $sysctl = escapeshellarg(self::sysctlSettings());
-        $modules = implode(' ', self::MODULES);
+        [$modules, $plugged] = [implode(' ', self::MODULES), implode(' ', self::PLUGGED)];
         $cron = implode(' ', self::CRON);
         $loosest = self::LOOSEST;
         [$shm, $shmNow] = [self::SHM, self::SHM_NOW];
@@ -111,7 +120,7 @@ final class Hardening
           asroot mkdir -p "\$(dirname "\$1")"; printf '%s' "\$2" | asroot tee "\$1" >/dev/null; asroot chmod 644 "\$1"
         }
 
-        if ! grep -qiE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\\.d/\\*\\.conf' /etc/ssh/sshd_config; then
+        if ! asroot grep -qiE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\\.d/\\*\\.conf' /etc/ssh/sshd_config; then
           echo "step=! SSH hardening left out: /etc/ssh/sshd_config does not read sshd_config.d/*.conf"
         elif put {$sshFile} {$ssh}; then
           if out=\$(asroot sshd -t 2>&1); then
@@ -160,8 +169,10 @@ final class Hardening
         fi
 
         text="# Written by server-kit (setup): changes here are replaced."
-        for m in {$modules}; do
-          if [ "\$(awk -v m="\$m" '\$1 == m {print \$3}' /proc/modules 2>/dev/null)" -gt 0 ] 2>/dev/null; then echo "step=! kernel module \$m is in use: not blocked"; continue; fi
+        modules='{$modules}'
+        if systemd-detect-virt -q --vm 2>/dev/null; then modules="\$modules {$plugged}"; fi
+        for m in \$modules; do
+          if [ "\$(awk -v m="\$(printf %s "\$m" | tr - _)" '\$1 == m {print \$3}' /proc/modules 2>/dev/null)" -gt 0 ] 2>/dev/null; then echo "step=! kernel module \$m is in use: not blocked"; continue; fi
           text="\$text
         install \$m /bin/false
         blacklist \$m"
@@ -170,6 +181,7 @@ final class Hardening
         " || true
 
         for f in {$cron}; do if [ -e "\$f" ]; then asroot chmod go-rwx "\$f"; fi; done
+        asroot chmod go-rwx /etc/ssh/sshd_config
 
         # Now with a remount, at the next start with a line in fstab. That file decides whether the server starts, so the new
         # one is checked first and put in place in one move; a line that is there already is its owner's.
@@ -213,7 +225,7 @@ final class Hardening
     /** What is in force now, for the health check (asroot is there already). */
     public static function read(): string
     {
-        $modules = implode(' ', self::MODULES);
+        [$modules, $plugged] = [implode(' ', self::MODULES), implode(' ', self::PLUGGED)];
         $cron = implode(' ', self::CRON);
         $loosest = self::LOOSEST;
         $shmNow = self::SHM_NOW;
@@ -225,13 +237,15 @@ final class Hardening
         return <<<SH
         {$loosest}
         {$kernel}
-        asroot sshd -T 2>&1 | grep -iE '^(x11forwarding|logingracetime|macs) |sudo:' | sed 's/^\\([a-z0-9]*\\) /\\1=/'
+        asroot sshd -T 2>&1 | grep -iE '^(x11forwarding|allowagentforwarding|logingracetime|clientaliveinterval|clientalivecountmax|macs) |sudo:' | sed 's/^\\([a-z0-9]*\\) /\\1=/'
         for k in send_redirects secure_redirects; do echo "\$k=\$(cat /proc/sys/net/ipv4/conf/*/\$k 2>/dev/null | sort -rn | head -1)"; done
         echo "core=\$(cat /proc/sys/kernel/core_pattern 2>/dev/null)"
         echo "suid_dumpable=\$(cat /proc/sys/fs/suid_dumpable 2>/dev/null)"
         # It would load what a module needs first (insmod ...), also when the module itself is blocked (install /bin/false).
-        for m in {$modules}; do w=\$(asroot modprobe -n -v "\$m" 2>/dev/null || true); case "\$w" in *'install /bin/false'*) ;; *insmod*) echo "module=\$m";; esac; done
+        modules='{$modules}'; if systemd-detect-virt -q --vm 2>/dev/null; then modules="\$modules {$plugged}"; fi
+        for m in \$modules; do w=\$(asroot modprobe -n -v "\$m" 2>/dev/null || true); case "\$w" in *'install /bin/false'*) ;; *insmod*) echo "module=\$m";; esac; done
         for f in {$cron}; do [ -e "\$f" ] && [ -n "\$(find "\$f" -maxdepth 0 -perm /077 2>/dev/null)" ] && echo "cron=\$f"; done
+        [ -n "\$(find /etc/ssh/sshd_config -maxdepth 0 -perm /077 2>/dev/null)" ] && echo "sshd_config=open"
         echo "shm=\$({$shmNow})"
         true
         SH;
