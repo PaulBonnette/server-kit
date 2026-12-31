@@ -15,10 +15,12 @@ composer server health    # see what's wrong, and the command that fixes it
 
 | Your server | What server-kit does with it |
 |---|---|
-| **Cloud server** (Ubuntu 26.04), such as a droplet | runs one or more Laravel projects, with Caddy or nginx, PHP, a database and HTTPS |
-| **Server in your own network** (Ubuntu 26.04) | the same, and no port has to be open to the internet |
+| **Cloud server** (Ubuntu 26.04 or later), such as a droplet | runs one or more Laravel projects, with Caddy or nginx, PHP, a database and HTTPS |
+| **Server in your own network** (Ubuntu 26.04 or later) | the same, and no port has to be open to the internet |
 | **Raspberry Pi** (64-bit Raspberry Pi OS) | runs Python projects that read sensors, with or without a web page |
-| **Backup server** (Ubuntu 26.04) | keeps your other servers' backups, where a hacked server can't delete them |
+| **Backup server** (Ubuntu 26.04 or later) | keeps your other servers' backups, where a hacked server can't delete them |
+
+**Ubuntu 26.04 is the minimum.** On an older version `setup` stops before it changes anything, and says why.
 
 ## Hard jobs it makes easy
 
@@ -409,7 +411,7 @@ Each server stays listed in its own project's `.env`, so nothing is written twic
 
 ## A new server, start to finish
 
-Make an **Ubuntu 26.04** cloud server that root logs in to with your SSH key, then:
+Make a cloud server with **Ubuntu 26.04 or later** that root logs in to with your SSH key, then:
 
 ```bash
 composer server add
