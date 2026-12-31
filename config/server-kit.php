@@ -314,7 +314,7 @@ return [
         // before the app sees anything, and only a hash is on the server. Paths here stay open without it: exact ('/up') or
         // a folder ('/webhooks/*'), for a payment webhook or the app's own health route that other services call.
         'basic_auth_open' => [],
-        // Queue workers setup runs as the app user (systemd server-kit-queue@1..n); health
+        // Queue workers setup runs as the app user (systemd server-kit-queue-<alias>@1..n); health
         // checks this many run. 0 = none from setup (stops any it started). 'horizon' with 1
         // worker for Horizon. Your own workers (supervisor...) need UMask 0007 too.
         'queue_workers' => 0,
@@ -323,6 +323,8 @@ return [
         // or a list. Every worker serves all of them. null = the connection's default queue.
         // Per server: SERVER_KIT_n_QUEUE_WORKERS=2 and SERVER_KIT_n_QUEUES=high,default in .env.
         'queues' => null,
+        // health warns (queue-wait) when a job in the database's queues has waited longer than this.
+        'queue_max_wait' => '10 minutes',
         'http_path' => '/up',           // the page that must answer 200
         // 'composer server sitemap NAME' has spatie/laravel-sitemap make the sitemap every night. A sitemap older than
         // this many days fails the check sitemap-job: the job doesn't run.
@@ -863,6 +865,7 @@ return [
             Checks\Storage::class,
             Checks\Scheduler::class,
             Checks\QueueWorkers::class,
+            Checks\QueueWait::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
             Checks\OffsiteAge::class,

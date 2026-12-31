@@ -262,7 +262,7 @@ class ProvisionTest extends TestCase
         $this->assertStringContainsString('exec php artisan queue:work --sleep=3 --tries=3 --max-time=3600', $setup);
         $this->assertStringContainsString('cd /var/www/app/current 2>/dev/null || cd /var/www/app;', $setup);
         $this->assertStringContainsString('n=2', $setup);
-        $this->assertContains('2 queue workers as deploy: php artisan queue:work --sleep=3 --tries=3 --max-time=3600 (systemd server-kit-queue@N, restarted at each deploy)', Provision::summary($server));
+        $this->assertContains('2 queue workers as deploy: php artisan queue:work --sleep=3 --tries=3 --max-time=3600 (systemd server-kit-queue-web@N, restarted at each deploy)', Provision::summary($server));
 
         $file = tempnam(sys_get_temp_dir(), 'sk');
         file_put_contents($file, $setup);

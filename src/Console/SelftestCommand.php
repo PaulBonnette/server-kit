@@ -53,7 +53,7 @@ use Throwable;
  *     is there, server-kit has set it up, or an app or its .env is there;
  *   - a domain that doesn't point at the server.
  * Then you type the server's name. It keeps its own .env, known_hosts and
- * copy of the test app, and gives the server no scheduler or queue workers.
+ * copy of the test app, and the scheduler and a queue worker run its own small jobs only.
  * At the end it writes the server's new login user back to your .env and the
  * server's new host key to your known_hosts, and removes the deploy key from
  * GitHub. Your project and its own settings aren't used or changed.
@@ -82,6 +82,7 @@ class SelftestCommand extends Command
         'Setup' => 'admin user, key-only SSH, open ports, health; running it twice',
         'Deploy' => 'HTTPS with a valid certificate, plain HTTP only redirects, the app can write; deploying twice',
         'App' => 'login, uploads up to 60 MB, private files, a reboot, deleting',
+        'Jobs' => 'the scheduler and two queues really run, on every site and after a reboot; a job that nobody takes is found',
         'Commands' => 'list, info, run, branch, edit, key, access, links, alerts, stats',
         'Security' => 'uploaded PHP, private files over the web, logs, file permissions',
         'Databases' => 'two more sites on the same server, with MySQL and PostgreSQL, on ports 4430 and 4431; their data stays apart; a reboot',
@@ -90,9 +91,24 @@ class SelftestCommand extends Command
     /** The sites beside the first one (which has SQLite), each a copy of the test app: what goes after the alias => database, port. */
     public const SITES = ['mysql' => ['mysql', 4430], 'postgres' => ['postgresql', 4431]];
 
-    private const NO_SCHEDULER = 'SERVER_KIT_1_EXCUSE_SCHEDULER="the selftest runs no jobs"';
+    /** The queues the test's worker serves, and one that nobody does. */
+    public const QUEUES = ['default', 'emails'];
 
-    private const NOT_CHECKED = 'PHPStan, Pint, tests and the pre-push hook (switched off here); the scheduler and queue workers; '
+    public const NOBODYS_QUEUE = 'nobody';
+
+    /** What a test site doesn't need: these checks must find it missing, and say that it is excused. */
+    public const EXCUSED = [
+        'backups' => 'a test server has nothing to keep',
+        'sitemap' => "a test site isn't for search engines",
+        'sitemap-job' => 'it has no sitemap',
+        'security-txt' => 'nobody reports problems about a test site',
+        'preflight' => 'the test app sends no real email',
+    ];
+
+    /** Logins a cloud image comes with, turned off with `user --disable`. */
+    private const CLOUD_LOGINS = ['ubuntu', 'debian'];
+
+    private const NOT_CHECKED = 'PHPStan, Pint, tests and the pre-push hook (switched off here); '
         .'the add, env, cache, config and ssh commands; MariaDB.';
 
     /** On the server: set by a selftest, so --resume only carries on there. */
@@ -105,22 +121,22 @@ class SelftestCommand extends Command
     public const EXPECTED_AFTER_SETUP = [
         'firewall' => ['ok', 'warn'],   // warn: SSH from one address only, a lockout risk
         'swap' => ['ok', 'warn'],       // warn: a small test server that was short of memory during setup
-        'accounts' => ['ok', 'warn'],   // warn: the cloud's own login (ubuntu)
         'access' => ['ok', 'warn'],     // warn: one key only
         'app-env' => ['fail'],          // no app deployed yet
         'deployed' => ['skip'],         // nothing deployed yet
         'storage' => ['skip'],          // nothing deployed yet
         'preflight' => ['skip'],        // no .env yet
-        'backups' => ['fail'],          // the test app makes none
+        'queue-wait' => ['skip'],       // no app to ask
+        'backups' => ['excused'],       // the test app makes none
         'offsite' => ['skip'],          // so there is nothing to copy
         'restore-test' => ['skip'],     // or to restore
         // Nothing to serve yet: the web checks may say anything but crash.
         'http' => ['ok', 'warn', 'fail', 'skip'],
         'leaked-secrets' => ['ok', 'warn', 'fail', 'skip'],
-        'sitemap-job' => ['ok', 'warn', 'fail', 'skip'],
-        'sitemap' => ['ok', 'warn', 'fail', 'skip'],
+        'sitemap-job' => ['ok', 'warn', 'fail', 'skip', 'excused'],
+        'sitemap' => ['ok', 'warn', 'fail', 'skip', 'excused'],
         'broken-links' => ['ok', 'warn', 'fail', 'skip'],
-        'security-txt' => ['ok', 'warn', 'fail', 'skip'],
+        'security-txt' => ['ok', 'warn', 'fail', 'skip', 'excused'],
         'contact-test' => ['ok', 'warn', 'fail', 'skip'],
         'certificate' => ['ok', 'warn', 'fail', 'skip'],
     ];
@@ -129,22 +145,21 @@ class SelftestCommand extends Command
     private const AS_BROWSER = ['allow_redirects' => false, 'headers' => ['Accept' => 'text/html']];
 
     /** The checks that look at the deployed app, not the server. */
-    public const APP_CHECKS = ['app-env', 'deployed', 'storage', 'preflight', 'http', 'sitemap-job', 'sitemap', 'broken-links', 'security-txt', 'contact-test', 'leaked-secrets', 'certificate'];
+    public const APP_CHECKS = ['app-env', 'deployed', 'storage', 'preflight', 'queue-wait', 'http', 'sitemap-job', 'sitemap', 'broken-links', 'security-txt', 'contact-test', 'leaked-secrets', 'certificate'];
 
     /** After a deploy: the site is there, so the web checks pass too. */
     public const EXPECTED_AFTER_DEPLOY = [
         'leaked-secrets' => ['ok', 'warn'],   // the test project's git
         'firewall' => ['ok', 'warn'],
         'swap' => ['ok', 'warn'],       // warn: a small test server that was short of memory during setup
-        'accounts' => ['ok', 'warn'],   // warn: the cloud's own login (ubuntu)
         'access' => ['ok', 'warn'],
-        'sitemap-job' => ['ok', 'warn', 'fail'],
-        'sitemap' => ['ok', 'warn', 'fail'],    // the test app has no sitemap
+        'sitemap-job' => ['excused'],
+        'sitemap' => ['excused'],       // the test app has no sitemap
         'broken-links' => ['ok', 'skip'],
-        'security-txt' => ['ok', 'warn'],   // the test app has none
+        'security-txt' => ['excused'],  // the test app has none
         'contact-test' => ['warn', 'skip'],   // nobody sends the test app a message
-        'preflight' => ['ok', 'warn'],  // warn: the test app sends no real email
-        'backups' => ['fail'],          // the test app makes none
+        'preflight' => ['excused'],     // the test app sends no real email
+        'backups' => ['excused'],       // the test app makes none
         'offsite' => ['skip'],
         'restore-test' => ['skip'],
     ];
@@ -211,9 +226,9 @@ class SelftestCommand extends Command
         $this->appRepo = (string) $this->option('app');
         $this->started = time();
         $resume = (bool) $this->option('resume');
-        // The app's jobs never run on a test server: no scheduler, no queue workers.
+        // The test app's own worker, whatever your project runs.
         // No checks before deploy: the selftest tests server-kit, not the test app.
-        config(['server-kit.selftest' => true, 'server-kit.app.queue_workers' => 0, 'server-kit.app.before_deploy' => null,
+        config(['server-kit.app.queue_command' => 'queue:work --sleep=1 --tries=3 --max-time=3600', 'server-kit.app.before_deploy' => null,
             'server-kit.app.phpstan' => false, 'server-kit.app.pint' => false, 'server-kit.app.tests' => false]);
 
         if ($resume && ! is_file("{$this->dir}/.env")) {
@@ -285,7 +300,7 @@ class SelftestCommand extends Command
         // 4. You say so, by name.
         $this->newLine();
         $this->line("  The selftest sets up {$server->name} ({$server->host}) as a {$server->type} server, deploys the test app to");
-        $this->line("  https://{$this->domain} (without the scheduler or queue workers), logs in, uploads files, reboots it,");
+        $this->line("  https://{$this->domain}, logs in, uploads files, reboots it,");
         $this->line('  adds two more sites on ports 4430 (MySQL) and 4431 (PostgreSQL), and leaves it all set up.');
         $this->line('  Your project and its .env are only used for your settings and the server\'s new login.');
         $this->newLine();
@@ -310,9 +325,6 @@ class SelftestCommand extends Command
             file_put_contents("{$this->dir}/.env", self::testEnv($server, $mine, $this->domain, $source));
         } elseif (! isset(self::readEnv("{$this->dir}/.env")['SERVER_KIT_1_SOURCE'])) {
             file_put_contents("{$this->dir}/.env", "\nSERVER_KIT_1_SOURCE={$source}\n", FILE_APPEND);   // written by an earlier version
-        }
-        if (! str_contains((string) file_get_contents("{$this->dir}/.env"), self::NO_SCHEDULER)) {
-            file_put_contents("{$this->dir}/.env", "\n".self::NO_SCHEDULER."\n", FILE_APPEND);
         }
 
         $this->laravel->useEnvironmentPath($this->dir);
@@ -376,11 +388,19 @@ class SelftestCommand extends Command
             "SERVER_KIT_1_URL=https://{$domain}",
             "SERVER_KIT_1_SOURCE={$source}",
             'SERVER_KIT_1_BRANCH=main',
-            self::NO_SCHEDULER,
+            ...self::queueLines(1),
+            '# What a test site doesn\'t need.',
+            ...array_map(fn (string $check, string $why) => 'SERVER_KIT_ALL_EXCUSE_'.strtoupper(str_replace('-', '_', $check))."=\"{$why}\"", array_keys(self::EXCUSED), self::EXCUSED),
             ...(($db = Database::of($server)) !== null ? ["SERVER_KIT_1_DATABASE={$db}"] : []),
             ...($server->port !== 22 ? ["SERVER_KIT_1_PORT={$server->port}"] : []),
             '',
         ]);
+    }
+
+    /** @return list<string> the .env lines that give a site its queue worker */
+    private static function queueLines(int $n): array
+    {
+        return ["SERVER_KIT_{$n}_QUEUE_WORKERS=1", "SERVER_KIT_{$n}_QUEUES=".implode(',', self::QUEUES)];
     }
 
     /** What `health --list` prints for one server: name, domain, address, (tags, ports,) counts. */
@@ -548,6 +568,17 @@ class SelftestCommand extends Command
         }
         $this->pass('sshd: root login, passwords and keyboard-interactive are off');
 
+        foreach (self::CLOUD_LOGINS as $login) {
+            if ($login === $this->admin || trim($this->remote("id -u {$login} >/dev/null 2>&1 && echo there")) !== 'there') {
+                continue;
+            }
+            $this->step("user --disable={$login}: the cloud's own login", "Nobody can log in as {$login} any more, and {$this->admin} still can.");
+            $this->command('server:user', ['server-name' => $this->alias, '--disable' => $login, '--yes' => true]);
+            $this->expect(! $this->sshAs($login, 'true')->isSuccessful(), "{$login} can still log in");
+            $this->expect($this->sshAs($this->admin, 'true')->isSuccessful(), "{$this->admin} can't log in any more");
+            $this->pass("{$login} is off; {$this->admin} logs in");
+        }
+
         $this->step('open ports, from this computer: only what the type needs', 'Of the ports tried from here, only the ones this server type needs answer.');
         $expected = self::expectedPorts($this->server());
         // Resumed: an earlier run may have added its other sites already.
@@ -584,6 +615,12 @@ class SelftestCommand extends Command
         $this->expectSite('after deploy');
         $this->expectHealthy($this->health(), 'after deploy', deployed: true);
 
+        $this->step('the scheduler and the queues: what runs by itself', 'A task runs every minute, and a job in each queue is done by the worker, all as the app\'s own user.');
+        $this->expectRuns('after deploy');
+
+        $this->step('a job that nobody takes', 'health says that it waits, and in which queue.');
+        $this->expectWaitFound();
+
         $this->step('server deploy again: nothing breaks', 'Deploying the same code again leaves the site and health good.');
         $this->command('server:deploy', ['server-name' => $this->alias, '--yes' => true, '--no-interaction' => true]);
         $this->expectSite('after deploying again');
@@ -619,6 +656,98 @@ class SelftestCommand extends Command
             "{$when}: http://{$this->domain}/selfcheck should only redirect to https, but answered {$plain->getStatusCode()} {$to}");
         $this->expect(str_contains($home->getHeaderLine('Strict-Transport-Security'), 'max-age='), "{$when}: https://{$this->domain}/ sends no Strict-Transport-Security header");
         $this->pass("http://{$this->domain} only redirects to https, and browsers are told to stay there");
+    }
+
+    /**
+     * The scheduler's task and a job in every queue ran, as the app's user: the test app writes down when.
+     *
+     * @param  int|null  $since  the task must have run after this time (default: now, so it is waited for)
+     */
+    private function expectRuns(string $when, ?int $since = null): void
+    {
+        $since ??= time();
+        [$client, $token] = $this->login();
+        $jobs = [];
+        foreach (self::QUEUES as $queue) {
+            $jobs[$queue] = bin2hex(random_bytes(6));
+            $this->giveJob($client, $token, $queue, $jobs[$queue]);
+        }
+        $until = time() + 100;   // the task runs at the start of a minute
+        do {
+            sleep(5);
+            $now = time();
+            $runs = (array) json_decode((string) $client->get('/exercise/runs')->getBody(), true);
+            $left = [];
+            foreach ($jobs as $queue => $job) {
+                if (($runs["queue:{$queue}"]['token'] ?? null) !== $job) {
+                    $left[] = "the job in the queue {$queue}";
+                }
+            }
+            if (! isset($runs['scheduler']['ago']) || $now - (int) $runs['scheduler']['ago'] < $since) {
+                $left[] = 'the scheduled task';
+            }
+        } while ($left !== [] && time() < $until);
+        $this->expect($left === [], "{$when}: not run after 100 seconds: ".implode(', ', $left));
+        $users = array_values(array_unique(array_column($runs, 'user')));
+        $this->expect($users === [$this->appUser()], "{$when}: the task and the jobs should run as {$this->appUser()}, not ".implode(', ', $users));
+        $this->pass('the scheduled task ran, and a job in each queue ('.implode(', ', self::QUEUES)."), as {$this->appUser()}");
+    }
+
+    private function giveJob(Client $client, string $token, string $queue, string $job): void
+    {
+        $answer = $client->post('/exercise/jobs', ['headers' => ['X-CSRF-TOKEN' => $token], 'json' => ['queue' => $queue, 'token' => $job]]);
+        $this->expect($answer->getStatusCode() === 202, "putting a job in the queue {$queue} answered {$answer->getStatusCode()}: ".substr((string) $answer->getBody(), 0, 200));
+    }
+
+    /** A job in a queue the worker doesn't serve: queue-wait names it, and is content once it is gone. */
+    private function expectWaitFound(): void
+    {
+        [$client, $token] = $this->login();
+        $this->giveJob($client, $token, self::NOBODYS_QUEUE, 'waits');
+        sleep(5);
+        $limit = config('server-kit.app.queue_max_wait');
+        config(['server-kit.app.queue_max_wait' => '1 second']);
+        try {
+            $this->reloadEnv();
+            $found = $this->oneCheck($this->alias, 'queue-wait');
+            $this->expect($found['status'] === 'warn' && str_starts_with($found['message'], self::NOBODYS_QUEUE.': 1 job waiting'), "queue-wait should warn about the queue nobody serves, but said {$found['status']}: {$found['message']}");
+            $cleared = $this->remote($this->inApp('sudo -n -u '.escapeshellarg($this->appUser()).' php artisan queue:clear --queue='.self::NOBODYS_QUEUE.' --force'));
+            $after = $this->oneCheck($this->alias, 'queue-wait');
+            $this->expect($after['status'] === 'ok', "queue-wait should pass once the job is gone, but said {$after['status']}: {$after['message']}\n".trim($cleared));
+        } finally {
+            config(['server-kit.app.queue_max_wait' => $limit]);
+            $this->reloadEnv();
+        }
+        $this->pass("found: {$found['message']}");
+    }
+
+    /** With the worker of one site stopped, its check fails and the other's doesn't. */
+    private function expectOwnWorkers(string $stopped, string $other): void
+    {
+        $unit = escapeshellarg("server-kit-queue-{$stopped}@1.service");
+        $this->remote("sudo -n systemctl stop {$unit}");
+        $one = $this->oneCheck($stopped, 'queue');
+        $two = $this->oneCheck($other, 'queue');
+        $this->remote("sudo -n systemctl start {$unit}");
+        $this->expect($one['status'] === 'fail', "with its worker stopped, queue should fail for {$stopped}, but said {$one['status']}: {$one['message']}");
+        $this->expect($two['status'] === 'ok', "the worker of {$other} still runs, but queue said {$two['status']}: {$two['message']}");
+        sleep(2);
+        $again = $this->oneCheck($stopped, 'queue');
+        $this->expect($again['status'] === 'ok', "started again, queue should pass for {$stopped}, but said {$again['status']}: {$again['message']}");
+        $this->pass("{$stopped}: {$one['message']}; {$other}: {$two['message']}");
+    }
+
+    /** @return array{status: string, message: string} */
+    private function oneCheck(string $alias, string $check): array
+    {
+        $buffer = new BufferedOutput;
+        Artisan::call('server:health', ['servers' => [$alias], '--check' => [$check], '--json' => true], $buffer);
+        foreach (json_decode($buffer->fetch(), true)[0]['checks'] ?? [] as $result) {
+            if ($result['check'] === $check) {
+                return ['status' => (string) $result['status'], 'message' => (string) $result['message']];
+            }
+        }
+        throw new SelftestFailed("health --check={$check} gave no result for {$alias}");
     }
 
     // ── Part 3: the app ─────────────────────────────────────────────────────
@@ -680,8 +809,9 @@ class SelftestCommand extends Command
         $this->upload($client, $token, 'after-deploy', $this->file('100k', 100 * 1024), both: true);
 
         $this->step('reboot: everything comes back by itself', 'The server is back within 4 minutes and the site, login, uploads and health work without help.');
-        $this->reboot();
+        $back = $this->reboot();
         $this->expectSite('after the reboot');
+        $this->expectRuns('after the reboot', $back);
         [$client, $token] = $this->login();
         $this->expectUploads($client, 'after the reboot');
         $this->upload($client, $token, 'after-reboot', $this->file('100k', 100 * 1024), both: true);
@@ -929,6 +1059,7 @@ class SelftestCommand extends Command
                 [$client, $token] = $this->login();
                 $this->upload($client, $token, "{$service}-100k", $this->file('100k', 100 * 1024), both: true);
                 $this->expectInDatabase($service);
+                $this->expectRuns('after deploy');
                 $this->expectHealthy($this->health(), 'after deploy', deployed: true, may: ['deployed']);   // a folder has no commit
 
                 $this->step("{$label}: server deploy again", 'The login and the upload from before are still there.');
@@ -944,6 +1075,9 @@ class SelftestCommand extends Command
         $this->step('the sites stay apart', 'Every site still works, and a login made for one is refused by the others.');
         $this->expectApart($everyone);
 
+        $this->step('one site\'s worker stops', 'health says so for that site only, though the workers of the others still run.');
+        $this->expectOwnWorkers($first.array_key_first($sites), $first);
+
         $this->step('open ports, from this computer: the sites, and no database', 'Only SSH, the web ports and the ports of the sites answer.');
         $expected = [...self::expectedPorts($this->server()), ...array_column($all, 1)];
         sort($expected);
@@ -952,11 +1086,12 @@ class SelftestCommand extends Command
         $this->pass('open: '.implode(', ', $open).'; closed: '.implode(', ', array_diff(self::PORTS, $open)));
 
         $this->step('reboot: every site and database comes back by itself', 'After a reboot all sites work, with their logins and uploads, and health is good.');
-        $this->reboot();
+        $back = $this->reboot();
         $this->expectApart($everyone);
         foreach ($sites as &$site) {
-            $this->onSite($site, function () use ($site) {
+            $this->onSite($site, function () use ($site, $back) {
                 $this->expectInDatabase($site['service']);
+                $this->expectRuns("of {$this->alias} after the reboot", $back);
                 $this->expectHealthy($this->health(), "of {$this->alias} after the reboot", deployed: true, may: ['deployed']);
             });
         }
@@ -1006,7 +1141,8 @@ class SelftestCommand extends Command
             'URL' => "https://{$host}:{$port}",
             'SOURCE' => $folder,   // its name is the app's folder on the server
             'DATABASE' => $service,
-            'EXCUSE_SCHEDULER' => '"the selftest runs no jobs"',
+            'QUEUE_WORKERS' => '1',
+            'QUEUES' => implode(',', self::QUEUES),
             ...(isset($env['SERVER_KIT_1_PORT']) ? ['PORT' => $env['SERVER_KIT_1_PORT']] : []),
         ];
 
@@ -1267,7 +1403,8 @@ class SelftestCommand extends Command
         return $process->getOutput().$process->getErrorOutput();
     }
 
-    private function reboot(): void
+    /** @return int when the server was back */
+    private function reboot(): int
     {
         $this->sshAs($this->admin, 'sudo -n systemctl reboot');
         sleep(15);
@@ -1276,8 +1413,11 @@ class SelftestCommand extends Command
             $this->expect(time() < $deadline, 'the server did not come back within 4 minutes of the reboot');
             sleep(5);
         }
+        $back = time();
         sleep(20);   // let services finish starting
         $this->pass('back in '.(time() - $deadline + 240).'s');
+
+        return $back;
     }
 
     private function server(): Server
@@ -1350,14 +1490,14 @@ class SelftestCommand extends Command
         // Resumed: the earlier run's app is still there until this run deploys again, out of
         // date and with whatever it left: its checks may say anything but crash.
         if (! $deployed && $this->option('resume')) {
-            $any = ['ok', 'warn', 'fail', 'skip'];
+            $any = ['ok', 'warn', 'fail', 'skip', 'excused'];
             $expected = array_merge($expected, array_fill_keys(self::APP_CHECKS, $any));
         }
-        $expected = array_merge($expected, array_fill_keys($may, ['ok', 'warn', 'fail', 'skip']));
+        $expected = array_merge($expected, array_fill_keys($may, ['ok', 'warn', 'fail', 'skip', 'excused']));
         $yours = array_map(fn ($class) => $this->laravel->make($class)->name(), (array) config('server-kit.checks.add', []));
         $wrong = [];
         foreach ($results as $check => $result) {
-            $allowed = $check === 'scheduler' ? ['excused'] : ($expected[$check] ?? ['ok']);
+            $allowed = $expected[$check] ?? ['ok'];
             if (! in_array($result['status'], $allowed, true)) {
                 $wrong[] = "{$check}: {$result['status']} (expected ".implode(' or ', $allowed)."): {$result['message']}"
                     .(in_array($check, $yours, true) ? ' (your project\'s own check)' : '');

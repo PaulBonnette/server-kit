@@ -234,19 +234,17 @@ final class Provision
             echo "step=app folder \$app (owner \$a, group www-data)"
             SH;
             $app .= "\n".self::permissionsScript($server);
-            if (! $server->setting('selftest', false)) {   // the selftest's app runs no jobs
-                $app .= "\n".<<<SH
-                line="* * * * * umask 007; cd {$path}/current 2>/dev/null || cd {$path}; [ -f artisan ] && php artisan schedule:run >> /dev/null 2>&1"
-                # Only this app's line is replaced: other apps on this server keep theirs.
-                { asroot crontab -u "\$a" -l 2>/dev/null | grep -vF "cd {$path}/current 2>/dev/null || cd {$path};" || true; echo "\$line"; } | asroot crontab -u "\$a" -
-                # Not as the login user any more: it has sudo.
-                if crontab -l 2>/dev/null | grep -q 'artisan schedule:run'; then
-                  { crontab -l 2>/dev/null | grep -v 'artisan schedule:run' || true; } | crontab -
-                  echo "step=scheduler removed from \$(id -un)'s crontab"
-                fi
-                echo "step=Laravel scheduler runs every minute as \$a"
-                SH;
-            }
+            $app .= "\n".<<<SH
+            line="* * * * * umask 007; cd {$path}/current 2>/dev/null || cd {$path}; [ -f artisan ] && php artisan schedule:run >> /dev/null 2>&1"
+            # Only this app's line is replaced: other apps on this server keep theirs.
+            { asroot crontab -u "\$a" -l 2>/dev/null | grep -vF "cd {$path}/current 2>/dev/null || cd {$path};" || true; echo "\$line"; } | asroot crontab -u "\$a" -
+            # Not as the login user any more: it has sudo.
+            if crontab -l 2>/dev/null | grep -q 'artisan schedule:run'; then
+              { crontab -l 2>/dev/null | grep -v 'artisan schedule:run' || true; } | crontab -
+              echo "step=scheduler removed from \$(id -un)'s crontab"
+            fi
+            echo "step=Laravel scheduler runs every minute as \$a"
+            SH;
             $app .= "\n".self::queueWorkersScript($server);
         }
 
@@ -450,10 +448,10 @@ final class Provision
             'Composer'.($node !== null ? ', Node and npm' : ''),
             'app user '.self::appUser($server).': runs the app, no sudo (taken away if it has any)',
             $server->path !== null
-                ? "app folder {$server->path}, owned by ".self::appUser($server).(! $server->setting('selftest', false) ? ', with the Laravel scheduler in its crontab' : '')
+                ? "app folder {$server->path}, owned by ".self::appUser($server).', with the Laravel scheduler in its crontab'
                 : 'no app folder yet',
             self::queueWorkers($server) > 0 && $server->path !== null
-                ? self::queueWorkers($server).' queue worker'.(self::queueWorkers($server) === 1 ? '' : 's').' as '.self::appUser($server).': php artisan '.self::queueCommand($server).' (systemd server-kit-queue@N, restarted at each deploy)'
+                ? self::queueWorkers($server).' queue worker'.(self::queueWorkers($server) === 1 ? '' : 's').' as '.self::appUser($server).': php artisan '.self::queueCommand($server).' (systemd server-kit-queue-'.$server->name.'@N, restarted at each deploy)'
                 : null,
             self::hasStats($server) ? 'access log for composer server stats (GoAccess), kept '.self::accessLogDays($server).' days, and daily visitor numbers kept for trends (no addresses)' : null,
             $yours,

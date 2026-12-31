@@ -70,7 +70,25 @@ final class ServerRepository
 
         self::sameMachine($servers);
 
-        return self::withBackupSources(self::withSharedPorts(self::withOneHostname($servers)));
+        return self::withBackupSources(self::withSharedPorts(self::withSharedServer(self::withOneHostname($servers))));
+    }
+
+    /**
+     * Several Laravel apps on one machine: the checks then count only an app's own queue workers and scheduler.
+     *
+     * @param  array<string, Server>  $servers
+     * @return array<string, Server>
+     */
+    private static function withSharedServer(array $servers): array
+    {
+        $apps = array_count_values(array_map(fn (Server $s) => strtolower($s->host).':'.$s->port, array_filter($servers, fn (Server $s) => $s->app === 'laravel')));
+        foreach ($servers as $name => $server) {
+            if ($server->app === 'laravel' && $apps[strtolower($server->host).':'.$server->port] > 1) {
+                $servers[$name] = $server->withConfig(['shares_server' => true] + $server->config);
+            }
+        }
+
+        return $servers;
     }
 
     /**

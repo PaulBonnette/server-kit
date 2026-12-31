@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Health\Checks;
 
+use PaulBonnette\ServerKit\Health\AppProcesses;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
@@ -48,7 +49,7 @@ class Preflight extends Check
             SH : '';
         $migrations = str_replace('USER', $user, $migrations);
 
-        return <<<SH
+        return AppProcesses::script($server).<<<SH
         base={$path}; d="\$base"; [ -d "\$d/current" ] && d="\$d/current"
         if [ ! -d "\$d" ]; then echo "NO-DIR=yes"; exit 0; fi
         if ! asroot test -r "\$d/.env"; then echo "NO-ENV=yes"; exit 0; fi
@@ -79,7 +80,7 @@ class Preflight extends Check
         # Queue workers started before the config was last cached may run old code and old settings.
         c="\$d/bootstrap/cache/config.php"
         oldest=0
-        for pid in \$(pgrep -f '[a]rtisan (queue:work|horizon)' 2>/dev/null); do
+        for pid in \$(ours '[a]rtisan (queue:work|horizon)'); do
           t=\$(stat -c %Y /proc/\$pid 2>/dev/null) && { [ "\$oldest" -eq 0 ] || [ "\$t" -lt "\$oldest" ]; } && oldest=\$t
         done
         echo "workers_oldest=\$oldest"

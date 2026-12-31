@@ -12,6 +12,7 @@ use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Checks\BackupAge;
 use PaulBonnette\ServerKit\Health\Checks\OffsiteAge;
 use PaulBonnette\ServerKit\Health\Checks\Preflight;
+use PaulBonnette\ServerKit\Health\Checks\QueueWait;
 use PaulBonnette\ServerKit\Health\Checks\RestoreTest;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Servers\Dns;
@@ -261,13 +262,18 @@ class SelftestTest extends TestCase
         $before = SelftestCommand::EXPECTED_AFTER_SETUP;
         $after = SelftestCommand::EXPECTED_AFTER_DEPLOY;
 
+        // What fails or warns and is excused comes back as excused; a check that passes would not.
+        $shown = fn (Check $check, string $output) => isset(SelftestCommand::EXCUSED[$check->name()]) && in_array($says($check, $output), ['fail', 'warn'], true) ? 'excused' : $says($check, $output);
         foreach ([new BackupAge, new OffsiteAge, new RestoreTest] as $check) {
-            $this->assertSame([$says($check, '')], $before[$check->name()], $check->name());
+            $this->assertSame([$shown($check, '')], $before[$check->name()], $check->name());
             $this->assertSame($before[$check->name()], $after[$check->name()], 'a deploy makes no backups');
         }
         $this->assertSame([$says(new Preflight, 'NO-ENV=1')], $before['preflight']);
-        $this->assertContains($says(new Preflight, "v_APP_ENV=production\nv_MAIL_MAILER=log\nmigrations=0"), $after['preflight']);
-        $this->assertNotContains('fail', $after['preflight']);
+        $this->assertSame([$shown(new Preflight, "v_APP_ENV=production\nv_MAIL_MAILER=log\nmigrations=0")], $after['preflight']);
+        $this->assertSame([$says(new QueueWait, 'NO-APP=yes')], $before['queue-wait']);
+        foreach (['scheduler', 'queue', 'queue-wait', 'accounts'] as $check) {
+            $this->assertArrayNotHasKey($check, $after, 'must simply pass');
+        }
         $this->assertArrayNotHasKey('hardening', $before, 'setup must get this right on a new server');
     }
 
@@ -312,7 +318,8 @@ class SelftestTest extends TestCase
         foreach (SelftestCommand::SITES as $suffix => [$service, $port]) {
             $env .= SelftestCommand::siteEnv(++$n, $suffix, $service, $port, "/tmp/x/server-kit-testapp-{$suffix}", Dotenv::parse($env));
         }
-        $this->assertNull(EnvFile::keyProblems($env, fn () => ['scheduler']));
+        $this->assertNull(EnvFile::keyProblems($env, fn () => array_keys(SelftestCommand::EXCUSED)));
+        $this->assertSame(count(SelftestCommand::EXCUSED), substr_count($env, 'SERVER_KIT_ALL_EXCUSE_'), 'once, for every site');
 
         return (new ServerRepository(['servers' => ServerList::fromEnv(Dotenv::parse($env))] + ConfigFile::standard()))->all();
     }
@@ -328,6 +335,7 @@ class SelftestTest extends TestCase
         foreach ($sites as $site) {
             $this->assertNull(Provision::hostProblem($site, $sites));
             $this->assertSame([2200, 'admin', '203.0.113.3'], [$site->port, $site->user, $site->host]);
+            $this->assertSame([1, 'queue:work --queue=default,emails --sleep=3 --tries=3 --max-time=3600'], [Provision::queueWorkers($site), Provision::queueCommand($site)]);
             $this->assertContains((int) Provision::sitePort($site), SelftestCommand::PORTS, 'looked at from outside');
         }
         foreach ([3306, 5432, 33060] as $port) {

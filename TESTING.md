@@ -40,13 +40,15 @@ Run it from **any** project with server-kit installed. It doesn't deploy your pr
    Never tag it `production`, or call it `production` or `prod`: the selftest refuses those.
 4. **On this computer:** `ssh`, `git`, `npm` (the test app's front end is built here) and, to remove the deploy key afterwards, `gh` logged in to GitHub.
 
+5. **A fresh name each time you rebuild.** Let's Encrypt gives one name 5 certificates in 7 days, and every rebuild asks for a new one. A DNS record for `*.example.com` that points to the server lets every run use another name: `t1.example.com`, then `t2.example.com`.
+
 ### Run it
 
 ```bash
 composer server selftest test --domain=test.example.com
 ```
 
-It checks the server is new and the domain points at it, gets the test app, and asks you to type the server's name. From there it runs on its own (20 to 30 minutes, mostly uploads and apt), printing ✓ for each check and stopping at the first ✗ with the reason.
+It checks the server is new and the domain points at it, gets the test app, and asks you to type the server's name. From there it runs on its own (about half an hour, mostly uploads and apt), printing ✓ for each check and stopping at the first ✗ with the reason.
 
 ### What it checks
 
@@ -55,6 +57,7 @@ It checks the server is new and the domain points at it, gets the test app, and 
 - `user`: the admin user with sudo; root can't log in
 - `setup`: base, app, firewall, login alerts
 - sshd: root login, passwords, keyboard-interactive and empty passwords all off
+- `user --disable`: the cloud's own login (`ubuntu`) can't log in any more
 - open ports, scanned from this computer: only SSH and the web ports (22, 80 and 443); **port 80 only redirects to https**
 - health after setup, `health --list`
 - `setup` again: nothing to change, no reboot, PHP's upload limits left alone
@@ -63,7 +66,10 @@ It checks the server is new and the domain points at it, gets the test app, and 
 - `deploy` of the test app to the domain, front end built here
 - HTTPS answers 200 with a valid certificate; `http://` doesn't answer
 - `/selfcheck`: PHP, running as `www-data`, writes the database, session, cache, log, both disks, Livewire's upload folder and compiled views (a file ownership mistake fails here)
+- the scheduler: a task that runs every minute really ran; a job in each of two queues is done by the worker, all as the app's own user
+- a job in a queue that no worker serves: health (`queue-wait`) finds it
 - health after deploy; `deploy` again, health again
+- what a test site doesn't need (backups, a sitemap, a `security.txt`, real email) is excused, so health must say `excused` there: the check still finds it missing
 
 **3. The app**
 - a login made on the server; the Filament panel asks for it
@@ -72,7 +78,7 @@ It checks the server is new and the domain points at it, gets the test app, and 
 - a 70 MB upload is refused (422 or 413), not an error
 - logged out: public files open, private ones go to the login
 - `deploy` again: every upload is still there, and a new one works
-- reboot: everything comes back by itself, uploads still there, a new one works, health
+- reboot: everything comes back by itself, the scheduler and the queues too, uploads still there, a new one works, health
 - deleting a document deletes both its files from the server
 
 **4. Every other command**
@@ -100,10 +106,12 @@ The first site has SQLite. Two more copies of the test app go on the same server
 
 - `setup` and `deploy` of each, with a certificate that is valid on its port
 - a login and an upload on each; the database server itself is asked whether they are in it, and not in SQLite
+- the scheduler and both queues run on each site, with a worker of its own
 - `deploy` again: they are still there
 - the sites stay apart: each refuses the logins of the others, and all keep working when another one is deployed
+- one site's worker is stopped: health says so for that site, not for the others
 - open ports from this computer: only the sites, never a database (3306, 33060, 5432)
-- a reboot: every site and database comes back by itself; health of all three
+- a reboot: every site, database, scheduler and worker comes back by itself; health of all three
 
 **MariaDB isn't tested on a real server.** Ubuntu can't have it beside MySQL, so it would need a run of its own.
 

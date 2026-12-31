@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Health\Checks;
 
+use PaulBonnette\ServerKit\Health\AppProcesses;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
@@ -27,10 +28,12 @@ class Scheduler extends Check
 
     public function command(Server $server): ?string
     {
-        return <<<'SH'
-        { crontab -l 2>/dev/null; asroot sh -c 'cat /etc/crontab /etc/cron.d/* /var/spool/cron/crontabs/* 2>/dev/null'; } | grep -v '^\s*#' | grep -c 'schedule:run' | sed 's/^/cron=/'
-        grep -rls 'schedule:run' /etc/systemd/system 2>/dev/null | head -3 | sed 's/^/unit=/'
-        echo "worker=$(pgrep -fc '[a]rtisan schedule:work')"
+        $mine = AppProcesses::lines($server);
+
+        return AppProcesses::script($server).<<<SH
+        { crontab -l 2>/dev/null; asroot sh -c 'cat /etc/crontab /etc/cron.d/* /var/spool/cron/crontabs/* 2>/dev/null'; } | grep -v '^\s*#' | grep 'schedule:run' | {$mine} | grep -c . | sed 's/^/cron=/'
+        for f in \$(grep -rls 'schedule:run' /etc/systemd/system 2>/dev/null); do if {$mine} "\$f" >/dev/null 2>&1; then echo "\$f"; fi; done | head -3 | sed 's/^/unit=/'
+        echo "worker=\$(ours '[a]rtisan schedule:work' | grep -c .)"
         SH;
     }
 
