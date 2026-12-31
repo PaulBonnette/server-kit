@@ -1,9 +1,9 @@
 {
     "name": "paulbonnette/server-kit",
-    "description": "Set up, deploy to and check the servers that Laravel and Python projects run on. In beta: not yet recommended for production.",
+    "description": "Lock down, deploy to and monitor your own Ubuntu servers from Laravel, without being a server expert: firewall, SSH, HTTPS, updates, backups, and health checks that tell you how to fix what's wrong. Also for Python on a Raspberry Pi. Beta.",
     "type": "composer-plugin",
     "license": "MIT",
-    "keywords": ["laravel", "python", "server", "health", "ssh", "deploy", "ufw", "raspberry-pi"],
+    "keywords": ["laravel", "python", "ubuntu", "server", "security", "hardening", "firewall", "ssh", "deploy", "deployment", "health", "backup", "caddy", "ufw", "digitalocean", "raspberry-pi"],
     "authors": [
         {
             "name": "Paul Bonnette",
