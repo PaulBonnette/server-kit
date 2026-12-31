@@ -37,7 +37,7 @@ Run it from **any** project with server-kit installed. It doesn't deploy your pr
    composer server edit test --user=root --forget-key
    ```
 
-   Other sites on that server change along, so they can stay in your `.env`.
+   It asks whether to change the other sites on that server too: say yes, and they can stay in your `.env`.
 
    Never tag it `production`, or call it `production` or `prod`: the selftest refuses those.
 4. **On this computer:** `ssh`, `git`, `npm` (the test app's front end is built here) and, to remove the deploy key afterwards, `gh` logged in to GitHub.

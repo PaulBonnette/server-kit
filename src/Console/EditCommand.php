@@ -133,6 +133,23 @@ class EditCommand extends Command
             return self::SUCCESS;
         }
 
+        // Who logs in belongs to the machine: its other sites must change along, or their entries would disagree
+        // and every command would stop. So "no" changes nothing. Without a terminal they change, and it says so.
+        if (isset($new['user']) && ! isset($new['host']) && ! isset($new['port'])) {
+            $others = array_map(fn (Server $s) => $s->name, array_filter(
+                $servers->onSameMachine($server),
+                fn (Server $s) => $s->name !== $server->name && $s->user !== $new['user'],
+            ));
+            if ($others !== [] && $this->input->isInteractive()) {
+                $this->line("{$server->name} shares its server with ".self::names($others).'.');
+                if (! $this->confirm('Log in as '.$new['user'].' for '.(count($others) === 1 ? 'that site' : 'those sites').' too?', true)) {
+                    $this->line('Nothing changed: sites on one server must log in as the same user.');
+
+                    return self::SUCCESS;
+                }
+            }
+        }
+
         // A name is also on the server: rename does both, and leaves .env alone when the server says no.
         if (isset($new['alias'])) {
             if ($this->call('server:rename', array_filter(['--old' => $server->name, '--new' => $new['alias'], '--yes' => ! $this->input->isInteractive()])) !== self::SUCCESS) {
@@ -151,8 +168,7 @@ class EditCommand extends Command
             $saved = $field === 'url' && $value !== '' ? "https://{$value}" : $value;   // as deploy saves it
             $content = EnvFile::setServerValue($content, $name, self::FIELDS[$field][0], $saved) ?? $content;
         }
-        // Who logs in belongs to the machine: every site on it changes along, or their entries would disagree.
-        // With a new address too, only this entry moves.
+        // The sites that change along, as asked above. With a new address too, only this entry moves.
         $together = isset($new['user']) && ! isset($new['host']) && ! isset($new['port'])
             ? $this->laravel->make(ServerRepository::class)->withoutUserCheck()->onSameMachine($server)
             : [];
@@ -178,9 +194,7 @@ class EditCommand extends Command
                 continue;
             }
             if ($field === 'user' && count($together) > 1) {
-                $names = array_map(fn (Server $s) => $s->name, $together);
-                $last = array_pop($names);
-                $this->line('  <fg=green>✓</> .env: '.implode(', ', $names)." and {$last} log in as {$value} (one server)");
+                $this->line('  <fg=green>✓</> .env: '.self::names(array_map(fn (Server $s) => $s->name, $together))." log in as {$value} (one server)");
 
                 continue;
             }
@@ -216,6 +230,14 @@ class EditCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** @param  array<string>  $names  "blog", "blog and shop", "web, blog and shop" */
+    private static function names(array $names): string
+    {
+        $last = (string) array_pop($names);
+
+        return $names === [] ? $last : implode(', ', $names)." and {$last}";
     }
 
     /** @return array<string, string> the server's settings as they appear in .env ('' = none) */

@@ -6,7 +6,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 - **New check `queue-wait`:** warns when jobs have waited over 10 minutes, and names the queue. It finds a queue that no worker serves, workers that can't keep up, and a site that has jobs but no worker. Queues in the database only. The limit is `'queue_max_wait'` under `app`.
 - **Several apps on one server:** `queue`, `scheduler` and `preflight` look at this app's own workers and scheduler only. Another site's workers could hide that this one's had stopped. **You may see a new failure** when that was so.
-- **`edit --user` with several sites on one server** changes the login of all of them, so after a rebuild one command puts them back to root. Before, the others kept the old user and server-kit stopped, because the entries disagreed. `selftest` saves the new login for all of them too.
+- **`edit --user` with several sites on one server** names the other sites and asks to change their login too, so after a rebuild one command puts them all back to root. Before, the others kept the old user and server-kit stopped, because the entries disagreed. `selftest` saves the new login for all of them too.
 - `selftest` checks that the scheduler and two queues really run, on every site and after a reboot. It turns off the cloud's own login, and excuses what a test site doesn't need.
 
 ## 0.2.1 - 2026-12-31

@@ -421,7 +421,15 @@ class SelftestTest extends TestCase
         };
         try {
             $load();
+            // No: nothing changes, because entries that disagree would stop every command.
             $this->artisan('server:edit', ['--server' => 'web', '--user' => 'root'])
+                ->expectsOutputToContain('web shares its server with blog and shop.')
+                ->expectsConfirmation('Log in as root for those sites too?', 'no')
+                ->expectsOutputToContain('Nothing changed')->assertSuccessful();
+            $this->assertSame(['admin', 'admin', 'admin', 'admin'], $users());
+
+            $this->artisan('server:edit', ['--server' => 'web', '--user' => 'root'])
+                ->expectsConfirmation('Log in as root for those sites too?', 'yes')
                 ->expectsOutputToContain('.env: web, blog and shop log in as root (one server)')->assertSuccessful();
             $this->assertSame(['root', 'root', 'admin', 'root'], $users(), 'also the one in another folder; not another server');
             $this->assertSame('root', $this->app->make(ServerRepository::class)->find('shop')?->user, 'known at once');
@@ -435,7 +443,7 @@ class SelftestTest extends TestCase
 
             chmod("{$dir}/shop/.env", 0400);
             if (! is_writable("{$dir}/shop/.env")) {   // root may write anything
-                $this->artisan('server:edit', ['--server' => 'blog', '--user' => 'admin'])->expectsOutputToContain('nothing was changed')->assertFailed();
+                $this->artisan('server:edit', ['--server' => 'blog', '--user' => 'admin', '--no-interaction' => true])->expectsOutputToContain('nothing was changed')->assertFailed();
                 $this->assertSame(['admin', 'root', 'root', 'root'], $users());
             }
         } finally {
