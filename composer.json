@@ -1,6 +1,6 @@
 {
     "name": "paulbonnette/server-kit",
-    "description": "Lock down, deploy to and monitor your own Ubuntu servers from Laravel, without being a server expert: hardening from the CIS list, firewall, SSH keys, HTTPS, updates and backups. Health checks find open ports, leaked secrets and weak settings, and give you the command that fixes them. Also for Python on a Raspberry Pi. Beta.",
+    "description": "Lock down, deploy to and monitor your own Ubuntu servers from Laravel. Hardening from the CIS list, firewall, SSH keys, HTTPS, updates and backups. Health checks find open ports, leaked secrets and weak settings, and give you the command that fixes them. Also for Python on a Raspberry Pi. Beta.",
     "type": "composer-plugin",
     "license": "MIT",
     "keywords": ["laravel", "python", "ubuntu", "server", "security", "security-audit", "security-txt", "hardening", "cis", "firewall", "ssh", "deploy", "deployment", "health", "backup", "caddy", "ufw", "digitalocean", "raspberry-pi"],
