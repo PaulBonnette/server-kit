@@ -68,14 +68,14 @@ It checks the server is new and the domain points at it, gets the test app, and 
 - `deploy` of the test app to the domain, front end built here
 - HTTPS answers 200 with a valid certificate; `http://` doesn't answer
 - `/selfcheck`: PHP, running as `www-data`, writes the database, session, cache, log, both disks, Livewire's upload folder and compiled views (a file ownership mistake fails here)
-- the scheduler: a task that runs every minute really ran; a job in each of two queues is done by the worker, all as the app's own user
-- a job in a queue that no worker serves: health (`queue-wait`) finds it
 - health after deploy; `deploy` again, health again
 - what a test site doesn't need (backups, a sitemap, a `security.txt`, real email) is excused, so health must say `excused` there: the check still finds it missing
 
 **3. The app**
 - a login made on the server; the Filament panel asks for it
 - a wrong password is refused, the right one logs in
+- the scheduler: a task that runs every minute really ran; a job in each of two queues is done by the worker, all as the app's own user
+- a job in a queue that no worker serves: health (`queue-wait`) finds it
 - uploads of 100 KB, 10 MB and 60 MB to the public and private disks, each fetched back and compared byte for byte
 - a 70 MB upload is refused (422 or 413), not an error
 - logged out: public files open, private ones go to the login

@@ -619,12 +619,6 @@ class SelftestCommand extends Command
         $this->expectSite('after deploy');
         $this->expectHealthy($this->health(), 'after deploy', deployed: true);
 
-        $this->step('the scheduler and the queues: what runs by itself', 'A task runs every minute, and a job in each queue is done by the worker, all as the app\'s own user.');
-        $this->expectRuns('after deploy');
-
-        $this->step('a job that nobody takes', 'health says that it waits, and in which queue.');
-        $this->expectWaitFound();
-
         $this->step('server deploy again: nothing breaks', 'Deploying the same code again leaves the site and health good.');
         $this->command('server:deploy', ['server-name' => $this->alias, '--yes' => true, '--no-interaction' => true]);
         $this->expectSite('after deploying again');
@@ -758,7 +752,7 @@ class SelftestCommand extends Command
 
     private function theApp(): void
     {
-        $this->part('3. the app: login and uploads');
+        $this->part('3. the app: login, jobs and uploads');
 
         $this->step('a login for the test app', 'A user with a new random password can be made on the server.');
         $this->password = bin2hex(random_bytes(12));
@@ -777,6 +771,12 @@ class SelftestCommand extends Command
         $this->pass('a wrong password is refused');
         [$client, $token] = $this->login();
         $this->pass('the right password logs in');
+
+        $this->step('the scheduler and the queues: what runs by itself', 'A task runs every minute, and a job in each queue is done by the worker, all as the app\'s own user.');
+        $this->expectRuns('after deploy');
+
+        $this->step('a job that nobody takes', 'health says that it waits, and in which queue.');
+        $this->expectWaitFound();
 
         $this->step('uploads: public and private files of 100 KB, 10 MB and 60 MB', 'Each file is accepted and downloads again byte for byte.');
         foreach (['100k' => 100 * 1024, '10m' => 10 * 1024 * 1024] as $name => $bytes) {
