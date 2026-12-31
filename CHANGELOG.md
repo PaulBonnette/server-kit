@@ -2,7 +2,9 @@
 
 What changed in each version, and what to do about it. Versions follow [Semantic Versioning](https://semver.org): below 1.0, a new middle number (0.1 to 0.2) can rename or remove things, and a new last number (0.1.0 to 0.1.1) can't. `composer update` stays within the middle number.
 
-## Not released yet
+## 0.2.2 - 2026-12-31
+
+Nothing to do when you update: `composer update paulbonnette/server-kit`.
 
 - **New check `queue-wait`:** warns when jobs have waited over 10 minutes, and names the queue. It finds a queue that no worker serves, workers that can't keep up, and a site that has jobs but no worker. Queues in the database only. The limit is `'queue_max_wait'` under `app`.
 - **Several apps on one server:** `queue`, `scheduler` and `preflight` look at this app's own workers and scheduler only. Another site's workers could hide that this one's had stopped. **You may see a new failure** when that was so.
