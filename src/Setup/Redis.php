@@ -252,7 +252,8 @@ final class Redis
 
         # 2. Does the app work with the new settings? Tried on the side: the site doesn't notice.
         out=\$(for i in "\${!names[@]}"; do if [ -n "\${values[\$i]}" ]; then export "\${names[\$i]}=\${values[\$i]}"; fi; done
-          export APP_CONFIG_CACHE=bootstrap/cache/server-kit-none.php SK_WANT="\$q|\$c|\$s"; laravel try 2>&1) || true
+          export APP_CONFIG_CACHE=bootstrap/cache/server-kit-none.php SK_WANT="\$q|\$c|\$s"
+          if [ "\$(get "\$cachekey")" != "\$c" ]; then export SK_EMPTY=yes; fi; laravel try 2>&1) || true
         if [ "\$(value "\$out" works)" != yes ]; then
           why=\$(value "\$out" error); echo "error=the app doesn't work with the new settings, so nothing was changed: \${why:-\$(printf '%s' "\$out" | grep -v '^\$' | tail -1 | cut -c1-200)}"; exit 1
         fi
@@ -341,7 +342,7 @@ final class Redis
 
     /**
      * Asked of the app itself, so its own settings count. SK_DO=ask: how many jobs wait (SK_QUEUE: in that connection).
-     * SK_DO=try: is everything set as wanted, and does writing and reading work?
+     * SK_DO=try: is everything set as wanted, and does writing and reading work? Then SK_EMPTY=yes empties the cache it moves to.
      */
     private const PHP = <<<'PHP'
         <?php
@@ -408,6 +409,11 @@ final class Redis
             } elseif ($s === 'database') {
                 Illuminate\Support\Facades\DB::connection(config('session.connection'))->table(config('session.table', 'sessions'))->limit(1)->get();
             }
+            // The cache it moves to may hold what it knew the last time it was used: old by now. Only one that is this
+            // app's alone: emptying Memcached, for example, would empty it for every site.
+            if (getenv('SK_EMPTY') === 'yes' && in_array(config("cache.stores.{$c}.driver"), ['database', 'file', 'redis'], true)) {
+                Illuminate\Support\Facades\Cache::store()->flush();
+            }
             $line('works', 'yes');
         } catch (Throwable $e) {
             $line('error', substr($e->getMessage(), 0, 200));
@@ -417,7 +423,11 @@ final class Redis
     /** Only what the command needs when setup has run before: the program, PHP's extension for it, and PHP-FPM told of it. */
     public static function installAlone(Server $server): string
     {
-        return Provision::prelude()."apt_get update >/dev/null\n".self::install($server)."\n".<<<'SH'
+        $package = self::PROGRAMS[self::of($server) ?? 'valkey']['package'];
+        // Only when something is missing: Ubuntu's own updates may be busy with the list of packages.
+        $update = "if ! command -v {$package} >/dev/null || ! php -m | grep -qx redis; then apt_get update >/dev/null; fi\n";
+
+        return Provision::prelude().$update.self::install($server)."\n".<<<'SH'
         if ! php -m | grep -qx redis; then
           apt_get install --no-install-recommends php-redis >/dev/null
           echo "step=PHP's redis extension installed"

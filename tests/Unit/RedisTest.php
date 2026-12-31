@@ -146,6 +146,53 @@ class RedisTest extends TestCase
         $this->assertSame(0640, fileperms($f) & 0777);
     }
 
+    /** The program that tries the app, with a stand-in for Laravel: which caches it empties, and when. */
+    public function test_the_cache_it_moves_to_is_emptied_once_all_else_works(): void
+    {
+        preg_match("/<<'PHP'\n(.*?)\nPHP\$/sm", Redis::switch($this->site(['redis' => 'valkey']), []), $program);
+        mkdir("{$this->dir}/vendor");
+        mkdir("{$this->dir}/bootstrap");
+        file_put_contents("{$this->dir}/bootstrap/app.php", '<?php return new class { public function make($x) { return $this; } public function bootstrap() {} };');
+        file_put_contents("{$this->dir}/vendor/autoload.php", <<<'PHP'
+            <?php
+            namespace Illuminate\Support\Facades {
+                class Queue { public static function connection() { return new self; } public function size() { if (getenv('BROKEN')) { throw new \RuntimeException('no table'); } return 0; } }
+                class Cache {
+                    private static array $kept = [];
+                    public static function store() { return new self; }
+                    public function put($k, $v, $s) { self::$kept[$k] = $v; }
+                    public function get($k) { return self::$kept[$k] ?? null; }
+                    public function forget($k) { unset(self::$kept[$k]); }
+                    public function flush() { echo "\nemptied=yes\n"; }
+                }
+            }
+            namespace {
+                function config($key) {
+                    [$q, $c, $s] = explode('|', getenv('SK_WANT'));
+                    return ['queue.default' => $q, 'cache.default' => $c, 'session.driver' => $s, "cache.stores.{$c}.driver" => $c][$key] ?? null;
+                }
+            }
+            PHP);
+        $try = function (string $cache, array $env) use ($program) {
+            $php = new Process(['php'], $this->dir, ['SK_DO' => 'try', 'SK_WANT' => "database|{$cache}|file"] + $env, $program[1]);
+            $php->run();
+
+            return $php->getOutput();
+        };
+        foreach (['database', 'file'] as $cache) {
+            $out = $try($cache, ['SK_EMPTY' => 'yes']);
+            $this->assertStringContainsString('emptied=yes', $out, $cache);
+            $this->assertStringContainsString('works=yes', $out);
+        }
+        $this->assertStringNotContainsString('emptied', $try('database', []), 'the cache stays where it is');
+        $shared = $try('memcached', ['SK_EMPTY' => 'yes']);
+        $this->assertStringNotContainsString('emptied', $shared, 'other sites may use it');
+        $this->assertStringContainsString('works=yes', $shared);
+        $broken = $try('database', ['SK_EMPTY' => 'yes', 'BROKEN' => '1']);
+        $this->assertStringNotContainsString('emptied', $broken, 'nothing is switched, so nothing is emptied');
+        $this->assertStringContainsString('error=no table', $broken);
+    }
+
     public function test_it_asks_installs_switches_and_saves_the_choice(): void
     {
         $this->answers('env=yes\nqueue=database\ncache=database\nsessions=database\nours=no\n');

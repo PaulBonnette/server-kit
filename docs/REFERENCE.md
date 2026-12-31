@@ -451,7 +451,7 @@ It asks what should handle them, installs what is needed and switches the app ov
 
 **What is Valkey?** Redis as it was before its license changed in 2024, continued by the Linux Foundation. To Laravel it is Redis: the same driver (`redis`) and the same `REDIS_` lines in `.env`. Ubuntu's own team keeps it up to date, and its fixes come with the nightly updates. server-kit doesn't install Redis itself.
 
-**Switching is safe to try.** Nothing changes while jobs still wait in the old queue: it says how many. The app must read and write with the new settings before its `.env` changes, only the lines that matter change, and when the site stops answering, the old `.env` comes back by itself.
+**Switching is safe to try.** Nothing changes while jobs still wait in the old queue: it says how many. The app must read and write with the new settings before its `.env` changes, only the lines that matter change, and when the site stops answering, the old `.env` comes back by itself. The cache it moves to is emptied first, so nothing old from an earlier time shows up; your app fills it again by itself.
 
 **On the server:** it answers on the server itself only, with a password that server-kit makes. It may use 10% of the RAM, at least 64 MB (`'redis_memory_share'`, or `'redis_max_memory'` in MB, under `app`). When that is full, cached items and sessions go first, and a job is never dropped. Every change is on the disk within a second, so waiting jobs are still there after a restart. Several sites share one Valkey, up to 32, each with databases of its own: clearing the cache of one leaves the others alone.
 

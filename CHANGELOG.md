@@ -6,7 +6,7 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 Nothing to do when you update, and nothing changes for your sites.
 
-- **New command `composer server redis`:** moves a Laravel site's queues, cache and sessions from its database to Valkey (which works like Redis), and back. It installs Valkey from Ubuntu, closed to everyone outside the server and with a password, tries the app with the new settings before it changes anything, and goes back by itself when the site stops answering. In `.env`: `SERVER_KIT_n_REDIS=valkey` and `SERVER_KIT_n_REDIS_FOR=queue,cache`.
+- **New command `composer server redis`:** moves a Laravel site's queues, cache and sessions from its database to Valkey (which works like Redis), and back. It installs Valkey from Ubuntu, closed to everyone outside the server and with a password, tries the app with the new settings before it changes anything, and goes back by itself when the site stops answering. The cache it moves to starts empty. In `.env`: `SERVER_KIT_n_REDIS=valkey` and `SERVER_KIT_n_REDIS_FOR=queue,cache`.
 - **New check `redis`,** for sites that use Valkey: it runs, takes the app's password, answers nobody outside, and isn't full.
 - **`queue-wait` reads queues in Valkey and Redis too.**
 - `selftest` runs one site on Valkey, and switches another to it and back.
