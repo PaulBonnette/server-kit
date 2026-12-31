@@ -46,7 +46,7 @@ Run it from **any** project with server-kit installed. It doesn't deploy your pr
 composer server selftest test --domain=test.example.com
 ```
 
-It checks the server is new and the domain points at it, gets the test app, and asks you to type the server's name. From there it runs on its own (15 to 25 minutes, mostly uploads and apt), printing ✓ for each check and stopping at the first ✗ with the reason.
+It checks the server is new and the domain points at it, gets the test app, and asks you to type the server's name. From there it runs on its own (20 to 30 minutes, mostly uploads and apt), printing ✓ for each check and stopping at the first ✗ with the reason.
 
 ### What it checks
 

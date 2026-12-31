@@ -205,6 +205,8 @@ class CommandsTest extends TestCase
 
             $this->assertSame(['patches', 'security'], $categories, $command);
         }
+        Artisan::call('server:health', ['servers' => ['web'], '--json' => true]);
+        $this->assertContains('system', array_column(json_decode(Artisan::output(), true)[0]['checks'], 'group'), 'asked again without it, in the same process: everything');
         $this->artisan('server:audit', ['servers' => ['web'], '--list' => true])
             ->expectsOutputToContain('audit is now: composer server health --security');
         $this->assertTrue($this->app->make(Kernel::class)->all()['server:audit']->isHidden());

@@ -78,6 +78,8 @@ class HealthCommand extends Command
             return self::FAILURE;
         }
 
+        // Called twice in one process (selftest), it is the same object: --security of the first must not stay on.
+        ['categories' => $this->categories, 'title' => $this->title] = get_class_vars(static::class);
         if ($this->option('security')) {
             [$this->categories, $this->title] = [['security', 'patches'], 'Security'];
         }

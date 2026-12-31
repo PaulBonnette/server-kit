@@ -9,7 +9,9 @@ use GuzzleHttp\Psr7\Utils;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
+use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\FileSearch;
+use PaulBonnette\ServerKit\Health\HealthRunner;
 use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
@@ -1317,6 +1319,11 @@ class SelftestCommand extends Command
         $report = json_decode($buffer->fetch(), true)[0] ?? null;
         $this->expect(is_array($report), 'health printed no report');
         $this->expect((bool) $report['reachable'], 'health could not reach the server: '.($report['error'] ?? ''));
+
+        // A check that never ran would look like one that passed.
+        $all = array_map(fn (Check $check) => $check->name(), $this->laravel->make(HealthRunner::class)->checksFor($this->server()));
+        $missing = array_diff($all, array_column($report['checks'], 'check'));
+        $this->expect($missing === [], 'health left out: '.implode(', ', $missing));
 
         $results = [];
         foreach ($report['checks'] as $check) {
