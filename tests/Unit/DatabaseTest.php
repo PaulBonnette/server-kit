@@ -11,6 +11,7 @@ use PaulBonnette\ServerKit\Setup\Database;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Process\Process;
 
 /** A database service in a type's services is the app's database; none is SQLite. */
 class DatabaseTest extends TestCase
@@ -96,6 +97,36 @@ class DatabaseTest extends TestCase
         $config['servers'] = ['odd' => ['host' => '203.0.113.6', 'user' => 'deploy', 'database' => 'oracle']];
         $this->expectExceptionMessage("Server 'odd' has database 'oracle' (SERVER_KIT_n_DATABASE in .env): use postgresql, mysql, mariadb, sqlite.");
         (new ServerRepository($config))->find('odd');
+    }
+
+    public function test_mysql_and_mariadb_are_not_put_on_one_server(): void
+    {
+        $sites = fn (string $a, string $b, string $host = '203.0.113.9') => new ServerRepository(['servers' => [
+            'shop' => ['host' => '203.0.113.9', 'user' => 'admin', 'path' => '/var/www/shop', 'url' => 'https://example.com', 'database' => $a],
+            'blog' => ['host' => $host, 'user' => 'admin', 'path' => '/var/www/blog', 'url' => 'https://example.com:4430', 'database' => $b],
+        ]] + ConfigFile::standard());
+        $this->assertCount(2, $sites('mysql', 'postgresql')->all());
+        $this->assertCount(2, $sites('mariadb', 'sqlite')->all());
+        $this->assertCount(2, $sites('mysql', 'mysql')->all());
+        $this->assertCount(2, $sites('mysql', 'mariadb', '203.0.113.8')->all(), 'two servers');
+
+        $this->expectExceptionMessage("shop (MySQL) and blog (MariaDB) are both on 203.0.113.9, and one server can't have the two: Ubuntu removes one to install the other. Give both sites the same SERVER_KIT_n_DATABASE in .env.");
+        $sites('mysql', 'mariadb')->all();
+    }
+
+    /** Also when the other one isn't in .env: setup looks before apt removes it. */
+    public function test_setup_stops_when_ubuntu_would_remove_the_other_one(): void
+    {
+        foreach (array_keys(Database::SERVICES) as $service) {
+            $script = Database::install($this->serverWith(['ssh', 'caddy', 'php*-fpm', 'cron', $service]));
+            foreach (['mysql-server', 'mariadb-server', 'postgresql', ''] as $there) {
+                $run = new Process(['bash', '-c', "apt_get() { echo installs; }; asroot() { :; }; dpkg-query() { [ \"\$3\" = '{$there}' ] && echo installed; }\n{$script}"]);
+                $run->run();
+                $stops = ['mysql' => 'mariadb-server', 'mariadb' => 'mysql-server'][$service] ?? 'none';
+                $this->assertSame($there === $stops ? 1 : 0, $run->getExitCode(), "{$service} beside '{$there}': ".$run->getOutput());
+                $this->assertSame($there === $stops, str_contains($run->getOutput(), 'is on this server already, and Ubuntu would remove it'));
+            }
+        }
     }
 
     public function test_the_written_file_tells_how(): void

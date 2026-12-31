@@ -5,6 +5,8 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 ## Not released yet
 
 - **On [Packagist](https://packagist.org/packages/paulbonnette/server-kit):** `composer require --dev paulbonnette/server-kit` is all it takes. You can remove server-kit's lines under `repositories` in your `composer.json`.
+- **MySQL and MariaDB on one server are refused:** Ubuntu would remove one to install the other, and the sites that use it would stop. server-kit says so when it reads `.env`, and setup looks on the server first.
+- `selftest` also tests MySQL and PostgreSQL, each with a site of its own on another port of the same server.
 - `selftest` saves the test server's new login in the `.env` that lists the server. Run from a folder that manages other projects' servers (`SERVER_KIT_PROJECTS`), it left that `.env` on `root`.
 
 ## 0.2.0 - 2026-12-30

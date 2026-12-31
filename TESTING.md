@@ -94,9 +94,22 @@ It checks the server is new and the domain points at it, gets the test app, and 
 - the app's files: nothing owned by root, nothing writable by everyone, `.env` unreadable by others, storage group `www-data` with setgid folders and group-writable files, no PHP in `public/` except `index.php`, `public/storage` linking to `storage/app/public`
 - `health --security`: no failures
 
+**6. Databases: more sites on the same server**
+
+The first site has SQLite. Two more copies of the test app go on the same server and domain: one on port 4430 with **MySQL**, one on 4431 with **PostgreSQL**. They are deployed from a folder on this computer, so that each has a name of its own.
+
+- `setup` and `deploy` of each, with a certificate that is valid on its port
+- a login and an upload on each; the database server itself is asked whether they are in it, and not in SQLite
+- `deploy` again: they are still there
+- the sites stay apart: each refuses the logins of the others, and all keep working when another one is deployed
+- open ports from this computer: only the sites, never a database (3306, 33060, 5432)
+- a reboot: every site and database comes back by itself; health of all three
+
+**MariaDB isn't tested on a real server.** Ubuntu can't have it beside MySQL, so it would need a run of its own.
+
 ### When it passes
 
-Your `.env` logs in to the server as admin, your `known_hosts` has its new host key, and the deploy key is gone from the test app's repository. The server stays set up with the test app; rebuild it before the next run.
+Your `.env` logs in to the server as admin, your `known_hosts` has its new host key, and the deploy key is gone from the test app's repository. The server stays set up with the three sites; rebuild it before the next run.
 
 ### When it fails
 
@@ -261,7 +274,7 @@ The site port is at the end of SERVER_KIT_n_URL (shop.example.com:4430), nothing
 
 Deploy on another branch than the server deploys: a 0/1/2 menu (stop, switch, make this branch the servers). Covered by DeployTest, including git refusing to switch with unsaved changes.
 
-Deploy's database step is tested with stand-ins for psql, pg_isready, sudo and runuser (DatabaseCheckTest). Not tried on a real PostgreSQL or MySQL: the reset of a user, the PostgreSQL 15 public-schema grant, a stopped service.
+Deploy's database step is tested with stand-ins for psql, pg_isready, sudo and runuser (DatabaseCheckTest). The selftest runs it on a real MySQL and PostgreSQL. Not tried there: the reset of a user, the PostgreSQL 15 public-schema grant, a stopped service.
 
 ## How is the site reached? (private network)
 

@@ -24,7 +24,7 @@ use Throwable;
  * server-kit's release test, on a real, brand-new server, from any project
  * with server-kit installed. It deploys the test app (server-kit-testapp:
  * Laravel, Filament, a login, uploads), not your project, to a domain you give
- * it, and checks every result, in four parts:
+ * it, and checks every result, in six parts:
  *
  *   1. setup: health on the new server, user, setup, SSH settings, open ports
  *      (port 80 only redirects), health, setup again
@@ -36,6 +36,10 @@ use Throwable;
  *   5. security: Laravel's log, the web server's and PHP's logs, who owns the
  *      app's files and who can read them, what the site serves (an uploaded
  *      .php never runs), health --security
+ *   6. databases: two more copies of the test app on the same server (each deployed
+ *      from a folder here, so that it has a name of its own), on ports of
+ *      their own, one with MySQL and one with PostgreSQL: each with its own data,
+ *      deploying one leaves the others alone, and all three survive a reboot
  *
  *   composer server selftest            asks which server and its domain
  *   composer server selftest --resume   carries on after setup, after a failure
@@ -77,18 +81,22 @@ class SelftestCommand extends Command
         'App' => 'login, uploads up to 60 MB, private files, a reboot, deleting',
         'Commands' => 'list, info, run, branch, edit, key, access, links, alerts, stats',
         'Security' => 'uploaded PHP, private files over the web, logs, file permissions',
+        'Databases' => 'two more sites on the same server, with MySQL and PostgreSQL, on ports 4430 and 4431; their data stays apart; a reboot',
     ];
+
+    /** The sites beside the first one (which has SQLite), each a copy of the test app: what goes after the alias => database, port. */
+    public const SITES = ['mysql' => ['mysql', 4430], 'postgres' => ['postgresql', 4431]];
 
     private const NO_SCHEDULER = 'SERVER_KIT_1_EXCUSE_SCHEDULER="the selftest runs no jobs"';
 
     private const NOT_CHECKED = 'PHPStan, Pint, tests and the pre-push hook (switched off here); the scheduler and queue workers; '
-        .'the add, env, cache, config and ssh commands.';
+        .'the add, env, cache, config and ssh commands; MariaDB.';
 
     /** On the server: set by a selftest, so --resume only carries on there. */
     public const MARKER = '/etc/server-kit/selftest';
 
     /** Ports looked at from here: what a server could open by mistake. */
-    public const PORTS = [21, 22, 23, 25, 80, 443, 3306, 5432, 6379, 8000, 8080, 9000, 11211];
+    public const PORTS = [21, 22, 23, 25, 80, 443, 3306, 4430, 4431, 5432, 6379, 8000, 8080, 9000, 11211, 33060];
 
     /** After setup, before a deploy: the checks that may be other than ok, and what they may be. */
     public const EXPECTED_AFTER_SETUP = [
@@ -147,6 +155,11 @@ class SelftestCommand extends Command
     private string $admin;
 
     private string $domain = '';
+
+    /** The site being tested: its folder and port. onSite() changes them for a while. */
+    private string $path = self::APP_PATH;
+
+    private int $port = 443;
 
     private string $appRepo = '';
 
@@ -270,7 +283,8 @@ class SelftestCommand extends Command
         $this->newLine();
         $this->line("  The selftest sets up {$server->name} ({$server->host}) as a {$server->type} server, deploys the test app to");
         $this->line("  https://{$this->domain} (without the scheduler or queue workers), logs in, uploads files, reboots it,");
-        $this->line('  and leaves it set up. Your project and its .env are only used for your settings and the server\'s new login.');
+        $this->line('  adds two more sites on ports 4430 (MySQL) and 4431 (PostgreSQL), and leaves it all set up.');
+        $this->line('  Your project and its .env are only used for your settings and the server\'s new login.');
         $this->newLine();
         $this->line('  What it checks:');
         foreach (self::OVERVIEW as $part => $checks) {
@@ -312,6 +326,7 @@ class SelftestCommand extends Command
             $this->theApp();
             $this->otherCommands();
             $this->security();
+            $this->databases();
         } catch (SelftestFailed $failed) {
             $this->newLine();
             $this->components->error("selftest failed: {$failed->getMessage()}");
@@ -326,10 +341,12 @@ class SelftestCommand extends Command
 
         $env = EnvFile::pathFor($this->laravel, $server);
         $this->carryBack($env);
-        $this->removeDeployKey($this->appRepo);
+        foreach (['', ...array_keys(self::SITES)] as $suffix) {
+            $this->removeDeployKey($this->appRepo, $this->alias.$suffix);
+        }
         (new Process(['rm', '-rf', $this->dir]))->run();
         $this->newLine();
-        $this->components->info("selftest passed: {$server->name} is set up, the test app works at https://{$this->domain}, and server-kit did everything it should.");
+        $this->components->info("selftest passed: {$server->name} is set up, the test app works at https://{$this->domain} (SQLite), :4430 (MySQL) and :4431 (PostgreSQL), and server-kit did everything it should.");
         $this->line('  Checked: '.implode(', ', array_map('lcfirst', array_keys(self::OVERVIEW))).($resume ? ' (setup only in part: --resume starts after it)' : '').'.');
         $this->line('  <fg=yellow>Not checked: '.self::NOT_CHECKED.'</>');
         $this->line("  <fg=gray>{$env} now logs in to {$server->name} as {$this->admin}. Rebuild it before the next selftest.</>");
@@ -450,7 +467,8 @@ class SelftestCommand extends Command
         $env = self::readEnv("{$this->dir}/.env");
         $user = (string) ($env['SERVER_KIT_1_USER'] ?? $this->admin);
         // Its own deploy put an .env in the app folder; any other is someone's app.
-        $app = escapeshellarg(($env['SERVER_KIT_1_PATH'] ?? self::APP_PATH).'/*');
+        $app = implode(' ! -path ', array_map(fn (string $path) => escapeshellarg("{$path}/*"),
+            [$env['SERVER_KIT_1_PATH'] ?? self::APP_PATH, ...array_map(self::pathOf(...), array_keys(self::SITES))]));
         $probe = $this->ssh()->script($server->withUser($user), 'if sudo -n test -f '.self::MARKER." ; then echo marker=yes; fi\n"
             .'for f in $(sudo -n find / -xdev -maxdepth 5 -name .env -type f \( -path \'/var/www/*\' -o -path \'/srv/*\' -o -path \'/home/*\' -o -path \'/opt/*\' \) ! -path '.$app.' 2>/dev/null | head -3); do echo "found=an app\'s .env: $f"; done'."\necho probe=done\n", 60);
         $probe->run();
@@ -529,12 +547,15 @@ class SelftestCommand extends Command
 
         $this->step('open ports, from this computer: only what the type needs', 'Of the ports tried from here, only the ones this server type needs answer.');
         $expected = self::expectedPorts($this->server());
+        // Resumed: an earlier run may have added its other sites already.
+        $more = $this->option('resume') ? array_column(self::SITES, 1) : [];
         $open = $this->openPorts();
-        $this->expect($open === $expected, 'open ports: '.(implode(', ', $open) ?: 'none').'; expected only '.implode(', ', $expected));
+        $this->expect(array_diff($expected, $open) === [] && array_diff($open, $expected, $more) === [], 'open ports: '.(implode(', ', $open) ?: 'none').'; expected only '.implode(', ', $expected));
         $this->pass('open: '.implode(', ', $open).'; closed: '.implode(', ', array_diff(self::PORTS, $open)));
 
         $this->step('health after setup', 'Every health check passes, apart from those expected to wait for the first deploy.');
-        $this->expectHealthy($this->health(), 'after setup');
+        // Resumed: an earlier run may have stopped before the firewall knew the port of its next site. Setup again puts that right.
+        $this->expectHealthy($this->health(), 'after setup', may: $this->option('resume') ? ['firewall'] : []);
 
         $this->step('health --list: one line, with the counts', 'The server is shown on one line with its name, domain, address and counts.');
         $list = $this->command('server:health', ['servers' => [$this->alias], '--list' => true], exit: null);
@@ -570,8 +591,8 @@ class SelftestCommand extends Command
     private function expectSite(string $when): void
     {
         $home = $this->http()->get('/');
-        $this->expect($home->getStatusCode() === 200, "{$when}: https://{$this->domain}/ answered {$home->getStatusCode()}");
-        $this->pass("https://{$this->domain}/ answers 200, with a valid certificate");
+        $this->expect($home->getStatusCode() === 200, "{$when}: {$this->site()}/ answered {$home->getStatusCode()}");
+        $this->pass("{$this->site()}/ answers 200, with a valid certificate");
 
         $check = $this->http()->get('/selfcheck');
         $json = json_decode((string) $check->getBody(), true);
@@ -580,6 +601,9 @@ class SelftestCommand extends Command
         $this->expect(($json['user'] ?? null) === 'www-data', "{$when}: PHP runs as ".($json['user'] ?? 'unknown').', not www-data');
         $this->pass('/selfcheck: PHP (www-data) writes the database, session, cache, log, both disks, uploads and views');
 
+        if ($this->port !== 443) {
+            return;   // plain http is the first site's
+        }
         if (! in_array(80, self::expectedPorts($this->server()), true)) {
             $this->expect(! self::connects($this->domain, 80), "{$when}: http://{$this->domain} answers, with port 80 meant to be closed");
             $this->pass("http://{$this->domain} doesn't answer");
@@ -602,9 +626,7 @@ class SelftestCommand extends Command
 
         $this->step('a login for the test app', 'A user with a new random password can be made on the server.');
         $this->password = bin2hex(random_bytes(12));
-        $made = $this->remote($this->inApp('printf %s '.escapeshellarg($this->password).' | sudo -n -u '.escapeshellarg($this->appUser()).' php artisan testapp:user '.escapeshellarg($this->email)));
-        $this->expect(str_contains($made, "Login ready: {$this->email}"), 'testapp:user: '.trim($made));
-        $this->pass("{$this->email}, with a new random password");
+        $this->makeLogin();
 
         $this->step('logging in', 'The admin panel asks for a login, a wrong password is refused and the right one works.');
         $panel = $this->http()->get('/admin', self::AS_BROWSER);
@@ -671,6 +693,14 @@ class SelftestCommand extends Command
         $this->expect(! str_contains($left, 'still='), 'deleted files are still on the server: '.trim($left));
         $this->expect($this->http()->get($gone['public_url'])->getStatusCode() === 404, 'a deleted public file is still served');
         $this->pass('the document and both its files are gone');
+    }
+
+    /** The user $email with $password, on the site being tested. */
+    private function makeLogin(): void
+    {
+        $made = $this->remote($this->inApp('printf %s '.escapeshellarg($this->password).' | sudo -n -u '.escapeshellarg($this->appUser()).' php artisan testapp:user '.escapeshellarg($this->email)));
+        $this->expect(str_contains($made, "Login ready: {$this->email}"), 'testapp:user: '.trim($made));
+        $this->pass("{$this->email}, with a new random password");
     }
 
     /** A new upload, checked: it saves, and each file comes back as it went. */
@@ -864,6 +894,202 @@ class SelftestCommand extends Command
         $this->expect(str_contains($audit, 'checks passed'), 'health --security should say how many checks passed');
     }
 
+    // ── Part 6: more sites, with a database server ──────────────────────────
+
+    private function databases(): void
+    {
+        $this->part('6. databases: more sites on the same server');
+        $first = $this->alias;
+        // Someone who tests with MariaDB can't have MySQL beside it.
+        $all = array_filter(self::SITES, fn (array $site) => $site[0] !== 'mysql' || Database::of($this->server()) !== 'mariadb');
+        $sites = [];
+        foreach ($all as $suffix => [$service, $port]) {
+            $label = Database::SERVICES[$service]['name'];
+            $sites[$suffix] = ['alias' => $first.$suffix, 'path' => self::pathOf($suffix), 'port' => $port,
+                'email' => "selftest-{$suffix}@example.com", 'password' => bin2hex(random_bytes(12)), 'uploads' => [], 'service' => $service, 'label' => $label];
+            $this->addSite($suffix, $service, $port);
+
+            $this->onSite($sites[$suffix], function () use ($service, $port, $label) {
+                $this->step("{$label}: server setup of a second site, on port {$port}", 'Setup installs the database server and opens the port; the database itself can\'t be reached from here.');
+                $this->command('server:setup', ['server-name' => $this->alias, '--yes' => true, '--no-upgrade' => true]);
+                $open = $this->openPorts();
+                $this->expect(array_intersect($open, [3306, 5432, 33060]) === [], 'a database can be reached from here: open ports '.implode(', ', $open));
+                $this->pass("{$label} is installed, and can't be reached from here");
+
+                $this->step("{$label}: server deploy, to {$this->site()}", 'The site works on its own port with a valid certificate, someone can log in and upload, and it is all in this database.');
+                $deploy = $this->command('server:deploy', ['server-name' => $this->alias, '--yes' => true, '--no-interaction' => true]);
+                $this->expect((bool) preg_match('/Deployed the folder to '.preg_quote($this->alias, '/').'/', $deploy), 'deploy should say what it deployed');
+                $this->expectSite('after deploy');
+                $this->makeLogin();
+                [$client, $token] = $this->login();
+                $this->upload($client, $token, "{$service}-100k", $this->file('100k', 100 * 1024), both: true);
+                $this->expectInDatabase($service);
+                $this->expectHealthy($this->health(), 'after deploy', deployed: true, may: ['deployed']);   // a folder has no commit
+
+                $this->step("{$label}: server deploy again", 'The login and the upload from before are still there.');
+                $this->command('server:deploy', ['server-name' => $this->alias, '--yes' => true, '--no-interaction' => true]);
+                [$client] = $this->login();
+                $this->expectUploads($client, 'after deploying again');
+                $this->expectInDatabase($service);
+            });
+        }
+        $here = ['alias' => $first, 'path' => $this->path, 'port' => $this->port, 'email' => $this->email, 'password' => $this->password, 'uploads' => $this->uploads, 'service' => null, 'label' => 'the first site'];
+        $everyone = ['' => $here, ...$sites];
+
+        $this->step('the sites stay apart', 'Every site still works, and a login made for one is refused by the others.');
+        $this->expectApart($everyone);
+
+        $this->step('open ports, from this computer: the sites, and no database', 'Only SSH, the web ports and the ports of the sites answer.');
+        $expected = [...self::expectedPorts($this->server()), ...array_column($all, 1)];
+        sort($expected);
+        $open = $this->openPorts();
+        $this->expect($open === array_values(array_unique($expected)), 'open ports: '.(implode(', ', $open) ?: 'none').'; expected only '.implode(', ', $expected));
+        $this->pass('open: '.implode(', ', $open).'; closed: '.implode(', ', array_diff(self::PORTS, $open)));
+
+        $this->step('reboot: every site and database comes back by itself', 'After a reboot all sites work, with their logins and uploads, and health is good.');
+        $this->reboot();
+        $this->expectApart($everyone);
+        foreach ($sites as &$site) {
+            $this->onSite($site, function () use ($site) {
+                $this->expectInDatabase($site['service']);
+                $this->expectHealthy($this->health(), "of {$this->alias} after the reboot", deployed: true, may: ['deployed']);
+            });
+        }
+        unset($site);
+        $this->expectHealthy($this->health(), 'after the last reboot', deployed: true);
+    }
+
+    /** Where the test app of the site with this suffix goes. */
+    private static function pathOf(string $suffix): string
+    {
+        return self::APP_PATH."-{$suffix}";
+    }
+
+    /** A second or third entry for the same server in the selftest's own .env (once: a resumed run has it already). */
+    private function addSite(string $suffix, string $service, int $port): void
+    {
+        // A copy of the test app under a name of its own: two projects with one name can't share a server.
+        $folder = "{$this->dir}/".basename(self::pathOf($suffix));
+        if (! is_dir("{$folder}/.git")) {
+            $clone = new Process(['git', 'clone', '--quiet', "{$this->dir}/app", $folder], null, null, null, 300);
+        } else {
+            $clone = new Process(['git', 'pull', '--quiet', '--ff-only'], $folder, null, null, 300);
+        }
+        $clone->run();
+        $this->expect($clone->isSuccessful(), "couldn't copy the test app to {$folder}: ".trim($clone->getErrorOutput()));
+
+        $env = self::readEnv("{$this->dir}/.env");
+        if (! in_array($this->alias.$suffix, $env, true)) {
+            file_put_contents("{$this->dir}/.env", "\n".self::siteEnv(count(ServerList::fromEnv($env)) + 1, $suffix, $service, $port, $folder, $env), FILE_APPEND);
+        }
+        $this->reloadEnv();
+    }
+
+    /**
+     * The .env lines of one more site beside the first one.
+     *
+     * @param  array<string, string>  $env  the selftest's .env so far
+     */
+    public static function siteEnv(int $n, string $suffix, string $service, int $port, string $folder, array $env): string
+    {
+        $host = parse_url($env['SERVER_KIT_1_URL'], PHP_URL_HOST);
+        $lines = [
+            'ALIAS' => $env['SERVER_KIT_1_ALIAS'].$suffix,
+            'TYPE' => $env['SERVER_KIT_1_TYPE'],
+            'HOST' => $env['SERVER_KIT_1_HOST'],
+            'USER' => $env['SERVER_KIT_1_USER'],
+            'URL' => "https://{$host}:{$port}",
+            'SOURCE' => $folder,   // its name is the app's folder on the server
+            'DATABASE' => $service,
+            'EXCUSE_SCHEDULER' => '"the selftest runs no jobs"',
+            ...(isset($env['SERVER_KIT_1_PORT']) ? ['PORT' => $env['SERVER_KIT_1_PORT']] : []),
+        ];
+
+        return implode('', array_map(fn (string $key, string $value) => "SERVER_KIT_{$n}_{$key}={$value}\n", array_keys($lines), $lines));
+    }
+
+    /**
+     * Do something with another site than the first: the steps then use its alias, folder, address, login and uploads.
+     *
+     * @param  array{alias: string, path: string, port: int, email: string, password: string, uploads: array<string, mixed>, ...}  $site  its uploads are kept in it
+     */
+    private function onSite(array &$site, callable $do): void
+    {
+        $fields = ['alias', 'path', 'port', 'email', 'password', 'uploads'];
+        $before = array_combine($fields, array_map(fn (string $field) => $this->{$field}, $fields));
+        try {
+            foreach ($fields as $field) {
+                $this->{$field} = $site[$field];
+            }
+            $do();
+            $site['uploads'] = $this->uploads;
+        } finally {
+            foreach ($before as $field => $value) {
+                $this->{$field} = $value;
+            }
+        }
+    }
+
+    /** Every site answers and has its own login and uploads, and none lets in the login of another. */
+    private function expectApart(array $sites): void
+    {
+        foreach ($sites as $suffix => $site) {
+            $this->onSite($site, function () use ($sites, $suffix) {
+                $check = $this->http()->get('/selfcheck');
+                $this->expect($check->getStatusCode() === 200, "{$this->site()}/selfcheck answered {$check->getStatusCode()}: ".substr((string) $check->getBody(), 0, 300));
+                [$client] = $this->login();
+                $this->expectUploads($client, $this->site());
+                foreach (array_diff_key($sites, [$suffix => true]) as $other) {
+                    [$stranger, $token] = $this->session();
+                    $r = $stranger->post('/exercise/login', ['headers' => ['X-CSRF-TOKEN' => $token], 'json' => ['email' => $other['email'], 'password' => $other['password']]]);
+                    $this->expect($r->getStatusCode() === 422, "{$this->site()} answered {$r->getStatusCode()} to the login of {$other['alias']} (expected 422)");
+                }
+                $this->pass("{$this->site()} works, and refuses the logins of the other sites");
+            });
+        }
+    }
+
+    /** What the site saved is in this database server, asked directly, and nothing is in a SQLite file. */
+    private function expectInDatabase(string $service): void
+    {
+        $said = $this->remote($this->inApp(self::databaseScript()));
+        $p = [];
+        foreach (explode("\n", $said) as $line) {
+            [$key, $value] = array_pad(explode('=', trim($line), 2), 2, '');
+            $p[$key] = $value;
+        }
+        $connection = Database::SERVICES[$service]['connection'];
+        $this->expect(($p['connection'] ?? '') === $connection, "the app uses '".($p['connection'] ?? '')."', not {$connection}:\n".trim($said));
+        // Resumed: an earlier run's uploads may be there too.
+        $documents = (int) ($p['documents'] ?? -1);
+        $enough = $this->option('resume') ? $documents >= count($this->uploads) : $documents === count($this->uploads);
+        $this->expect(($p['users'] ?? '') === $this->email && $enough,
+            "{$service} should have the user {$this->email} and ".count($this->uploads)." document(s):\n".trim($said));
+        $this->expect(! isset($p['sqlite']), 'the app also wrote a SQLite file: '.($p['sqlite'] ?? ''));
+        $this->pass('its login and uploads are in '.Database::SERVICES[$service]['name'].' '.($p['version'] ?? '')." (database {$p['database']}), not in SQLite");
+    }
+
+    /** Asks the database server itself, as its own administrator: connection=, database=, version=, users=, documents=, sqlite=. */
+    public static function databaseScript(): string
+    {
+        return <<<'SH'
+        v() { sudo -n sed -n "s/^$1=//p" .env | tail -1 | tr -d '"\r'; }
+        c=$(v DB_CONNECTION); db=$(v DB_DATABASE)
+        echo "connection=$c"
+        echo "database=$db"
+        for f in database/*.sqlite; do if [ -s "$f" ]; then echo "sqlite=$f"; fi; done
+        case "$c" in
+          pgsql) q() { (cd / && sudo -n -u postgres psql -At -d "$db" -c "$1"); }; echo "version=$(q 'show server_version')";;
+          mysql|mariadb) q() { sudo -n mysql -N -B "$db" -e "$1"; }; echo "version=$(q 'select version()')";;
+          *) exit 0;;
+        esac
+        echo "users=$(q 'select email from users order by email' | paste -sd, -)"
+        echo "documents=$(q 'select count(*) from documents')"
+        SH;
+    }
+
+    // ── Reading the server ──────────────────────────────────────────────────
+
     /** Errors since the selftest started, one line each: laravel=, journal=, fpm=, nginx=, denied=. */
     public function logsScript(): string
     {
@@ -947,11 +1173,16 @@ class SelftestCommand extends Command
         return true;
     }
 
+    private function site(): string
+    {
+        return "https://{$this->domain}".($this->port === 443 ? '' : ":{$this->port}");
+    }
+
     /** A Guzzle client for the test domain: TLS verified, no exceptions on 4xx/5xx. */
     private function http(?CookieJar $jar = null): Client
     {
         return new Client([
-            'base_uri' => "https://{$this->domain}",
+            'base_uri' => $this->site(),
             'cookies' => $jar ?? false,
             'http_errors' => false,
             'timeout' => 900,
@@ -1017,7 +1248,7 @@ class SelftestCommand extends Command
     /** A script run in the app's folder on the server. */
     private function inApp(string $script): string
     {
-        $path = escapeshellarg(self::APP_PATH);
+        $path = escapeshellarg($this->path);
 
         return "cd {$path} || exit 1; [ -d current ] && cd current\n{$script}";
     }
@@ -1096,7 +1327,8 @@ class SelftestCommand extends Command
     }
 
     /** Every check ok, except those the expected list names, which must be one of what it allows. */
-    private function expectHealthy(array $results, string $when, bool $deployed = false): void
+    /** @param  list<string>  $may  checks that may say anything here */
+    private function expectHealthy(array $results, string $when, bool $deployed = false, array $may = []): void
     {
         $expected = $deployed ? self::EXPECTED_AFTER_DEPLOY : self::EXPECTED_AFTER_SETUP;
         // Resumed: the earlier run's app is still there until this run deploys again, out of
@@ -1105,6 +1337,7 @@ class SelftestCommand extends Command
             $any = ['ok', 'warn', 'fail', 'skip'];
             $expected = array_merge($expected, array_fill_keys(self::APP_CHECKS, $any));
         }
+        $expected = array_merge($expected, array_fill_keys($may, ['ok', 'warn', 'fail', 'skip']));
         $yours = array_map(fn ($class) => $this->laravel->make($class)->name(), (array) config('server-kit.checks.add', []));
         $wrong = [];
         foreach ($results as $check => $result) {
@@ -1118,10 +1351,10 @@ class SelftestCommand extends Command
     }
 
     /** The read-only key deploy gave the server, taken off the repository again (GitHub, with gh). */
-    private function removeDeployKey(string $url): void
+    private function removeDeployKey(string $url, string $alias): void
     {
         $repo = GitRemote::parse($url);
-        $title = "server-kit: {$this->alias}";
+        $title = "server-kit: {$alias}";
         if ($repo === null || ! $repo->isGitHub()) {
             return;
         }

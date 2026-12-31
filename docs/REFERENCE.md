@@ -533,7 +533,7 @@ The standards live in the package, so `composer update` brings new checks and fi
 'security' => ['login_alerts' => ['admin' => 'first-time']],
 ```
 
-**The database:** `postgresql`, `mysql` or `mariadb` in a type's services (or `SERVER_KIT_n_DATABASE`) and setup installs it, reachable from the server only, and deploy points the app at it. Otherwise the app uses SQLite.
+**The database:** `postgresql`, `mysql` or `mariadb` in a type's services (or `SERVER_KIT_n_DATABASE`) and setup installs it, reachable from the server only, and deploy points the app at it. Otherwise the app uses SQLite. Sites on one server can each have their own, for example one with MySQL and one with PostgreSQL. Not MySQL and MariaDB together: Ubuntu removes one to install the other, so server-kit refuses that. SQLite, MySQL and PostgreSQL are tested on a real server before a release; MariaDB isn't yet.
 
 ## What health checks
 

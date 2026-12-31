@@ -5,6 +5,7 @@ namespace PaulBonnette\ServerKit\Tests\Unit;
 use Dotenv\Dotenv;
 use Illuminate\Console\OutputStyle;
 use Illuminate\Support\Facades\Artisan;
+use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\Console\EnvFile;
 use PaulBonnette\ServerKit\Console\SelftestCommand;
 use PaulBonnette\ServerKit\Health\Check;
@@ -16,6 +17,9 @@ use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
+use PaulBonnette\ServerKit\Servers\ServerRepository;
+use PaulBonnette\ServerKit\Setup\Database;
+use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use PaulBonnette\ServerKit\Tests\TestCase;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -297,5 +301,92 @@ class SelftestTest extends TestCase
             (new Process(['rm', '-rf', $dir]))->run();
         }
         $this->assertStringNotContainsString('EnvFile::path($this->laravel)', (string) file_get_contents(dirname(__DIR__, 2).'/src/Console/SelftestCommand.php'), 'that is the folder it runs from');
+    }
+
+    /** @return array<string, Server> the first site and the ones the selftest adds beside it, as server-kit reads them */
+    private function sites(string $database = 'sqlite'): array
+    {
+        $first = $this->server(['host' => '203.0.113.3', 'port' => 2200, 'database' => $database]);
+        $env = str_replace('USER=root', 'USER=admin', SelftestCommand::testEnv($first, [], 'test.example.com', SelftestCommand::TEST_APP));
+        $n = 1;
+        foreach (SelftestCommand::SITES as $suffix => [$service, $port]) {
+            $env .= SelftestCommand::siteEnv(++$n, $suffix, $service, $port, "/tmp/x/server-kit-testapp-{$suffix}", Dotenv::parse($env));
+        }
+        $this->assertNull(EnvFile::keyProblems($env, fn () => ['scheduler']));
+
+        return (new ServerRepository(['servers' => ServerList::fromEnv(Dotenv::parse($env))] + ConfigFile::standard()))->all();
+    }
+
+    public function test_the_sites_it_adds_can_share_the_server(): void
+    {
+        $sites = $this->sites();
+        $this->assertSame(['web', 'webmysql', 'webpostgres'], array_keys($sites));
+        $this->assertSame([null, 'mysql', 'postgresql'], array_values(array_map(Database::of(...), $sites)));
+        $this->assertSame([443, 4430, 4431], array_values(array_map(Provision::sitePort(...), $sites)));
+        $this->assertSame([SelftestCommand::APP_PATH, SelftestCommand::APP_PATH.'-mysql', SelftestCommand::APP_PATH.'-postgres'], array_values(array_map(fn (Server $s) => $s->path, $sites)));
+        $this->assertCount(3, array_unique(array_map(fn (Server $s) => $s->database(), $sites)), 'a database each');
+        foreach ($sites as $site) {
+            $this->assertNull(Provision::hostProblem($site, $sites));
+            $this->assertSame([2200, 'admin', '203.0.113.3'], [$site->port, $site->user, $site->host]);
+            $this->assertContains((int) Provision::sitePort($site), SelftestCommand::PORTS, 'looked at from outside');
+        }
+        foreach ([3306, 5432, 33060] as $port) {
+            $this->assertContains($port, SelftestCommand::PORTS, 'a database, never open');
+        }
+    }
+
+    /** The database server is asked itself: an app that quietly fell back to SQLite must not pass. */
+    public function test_it_asks_the_database_what_the_site_saved(): void
+    {
+        $dir = sys_get_temp_dir().'/sk-asked-'.bin2hex(random_bytes(4));
+        mkdir("{$dir}/bin", 0700, true);
+        mkdir("{$dir}/database");
+        $stubs = [
+            'sudo' => 'shift; if [ "$1" = -u ]; then shift 2; fi; exec "$@"',
+            'mysql' => 'case "$5" in *version*) echo 8.4.1;; *users*) echo a@example.com;; *) echo "3 $3";; esac',
+            'psql' => 'case "$5" in *version*) echo 18.1;; *users*) printf "a@example.com\\nb@example.com\\n";; *) echo "3 $3";; esac',
+        ];
+        foreach ($stubs as $name => $body) {
+            file_put_contents("{$dir}/bin/{$name}", "#!/bin/bash\n{$body}\n");
+            chmod("{$dir}/bin/{$name}", 0755);
+        }
+        $ask = function (string $connection) use ($dir): string {
+            file_put_contents("{$dir}/.env", "APP_ENV=production\nDB_CONNECTION={$connection}\nDB_DATABASE=\"shop\"\n");
+            $process = new Process(['bash', '-c', SelftestCommand::databaseScript()], $dir, ['PATH' => "{$dir}/bin:".getenv('PATH')]);
+            $process->mustRun();
+
+            return $process->getOutput();
+        };
+        try {
+            $this->assertSame("connection=mysql\ndatabase=shop\nversion=8.4.1\nusers=a@example.com\ndocuments=3 shop\n", $ask('mysql'));
+            $this->assertSame("connection=pgsql\ndatabase=shop\nversion=18.1\nusers=a@example.com,b@example.com\ndocuments=3 shop\n", $ask('pgsql'));
+            file_put_contents("{$dir}/database/database.sqlite", 'x');
+            $this->assertSame("connection=sqlite\ndatabase=shop\nsqlite=database/database.sqlite\n", $ask('sqlite'));
+        } finally {
+            (new Process(['rm', '-rf', $dir]))->run();
+        }
+    }
+
+    /** Also when a step fails there: what is said and kept after it is about the first site again. */
+    public function test_after_another_site_the_first_one_is_back(): void
+    {
+        $command = $this->app->make(SelftestCommand::class);
+        $get = fn (string $name) => (new \ReflectionProperty($command, $name))->getValue($command);
+        (new \ReflectionProperty($command, 'alias'))->setValue($command, 'web');
+        (new \ReflectionProperty($command, 'domain'))->setValue($command, 'test.example.com');
+        $address = fn () => (new \ReflectionMethod($command, 'site'))->invoke($command);
+        $site = ['alias' => 'webmysql', 'path' => '/var/www/b', 'port' => 4430, 'email' => 'b@example.com', 'password' => 'x', 'uploads' => []];
+        $seen = null;
+        try {
+            (new \ReflectionMethod($command, 'onSite'))->invokeArgs($command, [&$site, function () use ($get, $address, &$seen) {
+                $seen = [$get('alias'), $get('path'), $address()];
+                throw new \RuntimeException('a step failed');
+            }]);
+            $this->fail('the failure should be passed on');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('a step failed', $e->getMessage());
+        }
+        $this->assertSame(['webmysql', '/var/www/b', 'https://test.example.com:4430'], $seen);
+        $this->assertSame(['web', SelftestCommand::APP_PATH, 'https://test.example.com'], [$get('alias'), $get('path'), $address()]);
     }
 }

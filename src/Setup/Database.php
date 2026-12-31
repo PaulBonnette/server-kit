@@ -77,7 +77,21 @@ final class Database
         $package = escapeshellarg($db['package']);
         $unit = escapeshellarg($service);
 
-        return <<<SH
+        // MySQL and MariaDB: apt would remove the one that is there, and the sites that use it would stop.
+        $other = ['mysql' => 'mariadb', 'mariadb' => 'mysql'][$service] ?? null;
+        $check = '';
+        if ($other !== null) {
+            $there = self::SERVICES[$other];
+            $check = <<<SH
+            if [ "\$(dpkg-query -W -f='\${db:Status-Status}' {$there['package']} 2>/dev/null)" = installed ]; then
+              echo "error={$there['name']} is on this server already, and Ubuntu would remove it to install {$db['name']}: nothing was changed. Use it for this site too (SERVER_KIT_n_DATABASE={$other} in .env), or, when no site needs it any more, remove it first: sudo apt-get remove {$there['package']}"
+              exit 1
+            fi
+
+            SH;
+        }
+
+        return $check.<<<SH
         apt_get install --no-install-recommends {$package} >/dev/null
         asroot systemctl enable --now {$unit} >/dev/null 2>&1 || true
         if ! asroot systemctl is-active -q {$unit}; then echo "error={$db['name']} did not start"; exit 1; fi

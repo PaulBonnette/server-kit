@@ -99,6 +99,13 @@ final class ServerRepository
                 'IDENTITY' => fn (Server $s) => $s->identity,
                 'SSH_FROM' => fn (Server $s) => ($from = (array) $s->setting('firewall.sources.admin', [])) === [] ? null : implode(',', $from),
             ];
+            $both = [];
+            foreach ($group as $s) {
+                $both[(string) Database::of($s)] ??= $s->name;
+            }
+            if (isset($both['mysql'], $both['mariadb'])) {
+                throw new InvalidArgumentException("{$both['mysql']} (MySQL) and {$both['mariadb']} (MariaDB) are both on {$group[0]->host}, and one server can't have the two: Ubuntu removes one to install the other. Give both sites the same SERVER_KIT_n_DATABASE in .env.");
+            }
             foreach ($fields as $key => $get) {
                 $values = [];
                 foreach ($group as $s) {
