@@ -240,6 +240,24 @@ final class EnvFile
     }
 
     /**
+     * Set the user of several entries, each in the .env that has its lines. Nothing is written.
+     *
+     * @param  list<Server>  $servers
+     * @param  array<string, string>  $files  .env files already changed: path => text
+     * @return array<string, string> path => text
+     */
+    public static function withUser(Container $app, array $servers, string $user, array $files = []): array
+    {
+        foreach ($servers as $server) {
+            $file = self::pathFor($app, $server);
+            $text = $files[$file] ?? (is_readable($file) ? (string) file_get_contents($file) : '');
+            $files[$file] = self::setServerUser($text, $server->name, $user) ?? $text;
+        }
+
+        return $files;
+    }
+
+    /**
      * Set SERVER_KIT_n_{KEY} for the server named $server (replaced, or added
      * after that server's last line). Null if no ALIAS line names that server.
      */

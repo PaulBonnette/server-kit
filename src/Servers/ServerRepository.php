@@ -73,6 +73,16 @@ final class ServerRepository
         return self::withBackupSources(self::withSharedPorts(self::withSharedServer(self::withOneHostname($servers))));
     }
 
+    /** @return list<Server> this server's entry and the others for the same machine, in the order of .env; a tunnel (localhost) stands alone */
+    public function onSameMachine(Server $server): array
+    {
+        if (in_array(strtolower($server->host), ['localhost', '127.0.0.1', '::1'], true)) {
+            return [$server];
+        }
+
+        return array_values(array_filter($this->all(), fn (Server $s) => strtolower($s->host) === strtolower($server->host) && $s->port === $server->port));
+    }
+
     /**
      * Several Laravel apps on one machine: the checks then count only an app's own queue workers and scheduler.
      *

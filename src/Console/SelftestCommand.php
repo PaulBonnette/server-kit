@@ -187,6 +187,9 @@ class SelftestCommand extends Command
     /** Your known_hosts: the selftest uses its own, and gives yours the new key at the end. */
     private string $knownHosts = '';
 
+    /** @var list<Server> the entries in your .env for this machine: they log in as the same user */
+    private array $together = [];
+
     /** The test app's login. */
     private string $email = 'selftest@example.com';
 
@@ -221,6 +224,7 @@ class SelftestCommand extends Command
         }
         $this->alias = $server->name;
         $this->host = $server->host;
+        $this->together = $servers->onSameMachine($server);
         $this->admin = (string) $server->setting('security.user', 'admin');
         $this->dir = sys_get_temp_dir().'/server-kit-selftest-'.substr(sha1($server->host), 0, 10);
         $this->appRepo = (string) $this->option('app');
@@ -1582,14 +1586,16 @@ class SelftestCommand extends Command
         $theirs = self::readEnv("{$this->dir}/.env");
         $mine = self::readEnv($file);
         $content = (string) file_get_contents($file);
-        $content = EnvFile::setServerUser($content, $this->alias, $this->admin) ?? $content;
         if (trim($mine['SERVER_KIT_SSH_FROM'] ?? '') === '' && trim($theirs['SERVER_KIT_SSH_FROM'] ?? '') !== '') {
             $content = EnvFile::setGlobal($content, 'SSH_FROM', $theirs['SERVER_KIT_SSH_FROM'], '');
         }
         if (trim($mine['SERVER_KIT_NTFY_TOPIC'] ?? '') === '' && trim($theirs['SERVER_KIT_NTFY_TOPIC'] ?? '') !== '') {
             $content = EnvFile::setGlobal($content, 'NTFY_TOPIC', $theirs['SERVER_KIT_NTFY_TOPIC'], '# ntfy.sh topic for login alerts (secret: anyone with it can read them)');
         }
-        file_put_contents($file, $content);
+        $content = EnvFile::setServerUser($content, $this->alias, $this->admin) ?? $content;
+        foreach (EnvFile::withUser($this->laravel, $this->together, $this->admin, [$file => $content]) as $path => $text) {
+            file_put_contents($path, $text);
+        }
     }
 
     /**

@@ -308,25 +308,12 @@ class UserCommand extends Command
 
         if ($this->option('yes') || $this->confirm("Update .env so {$server->name} connects as {$name} from now on?", true)) {
             // Every entry for this machine, so they keep agreeing (setup refuses entries that disagree about who logs in).
-            $names = [$server->name];
-            foreach (app(ServerRepository::class)->all() as $other) {
-                if ($other->name !== $server->name && $other->host === $server->host && $other->port === $server->port && $other->user === $server->user) {
-                    $names[] = $other->name;
-                }
-            }
-            // Each entry is in its own folder's .env (SERVER_KIT_PROJECTS), or here.
-            $files = [$env => $updated];
-            foreach (app(ServerRepository::class)->all() as $other) {
-                if (in_array($other->name, $names, true)) {
-                    $file = EnvFile::pathFor($this->laravel, $other);
-                    $text = $files[$file] ?? (is_readable($file) ? (string) file_get_contents($file) : '');
-                    $files[$file] = EnvFile::setServerUser($text, $other->name, $name) ?? $text;
-                }
-            }
+            $together = app(ServerRepository::class)->onSameMachine($server);
+            $files = EnvFile::withUser($this->laravel, $together, $name, [$env => $updated]);
             foreach ($files as $file => $text) {
                 file_put_contents($file, $text);
             }
-            foreach ($names as $each) {
+            foreach (array_unique([$server->name, ...array_map(fn (Server $s) => $s->name, $together)]) as $each) {
                 $this->components->task(".env: {$each} now connects as {$name}", fn () => true);
             }
         }

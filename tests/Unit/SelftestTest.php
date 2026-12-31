@@ -7,6 +7,7 @@ use Illuminate\Console\OutputStyle;
 use Illuminate\Support\Facades\Artisan;
 use PaulBonnette\ServerKit\ConfigFile;
 use PaulBonnette\ServerKit\Console\EnvFile;
+use PaulBonnette\ServerKit\Console\MergeProjects;
 use PaulBonnette\ServerKit\Console\SelftestCommand;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Checks\BackupAge;
@@ -286,21 +287,24 @@ class SelftestTest extends TestCase
         }
         $here = "SERVER_KIT_SSH_FROM=\nSERVER_KIT_PROJECTS={$dir}/shop\n";
         file_put_contents("{$dir}/here/.env", $here);
-        file_put_contents("{$dir}/shop/.env", "SERVER_KIT_SSH_FROM=\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.3\nSERVER_KIT_1_USER=root\n");
+        file_put_contents("{$dir}/shop/.env", "SERVER_KIT_SSH_FROM=\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.3\nSERVER_KIT_1_USER=root\nSERVER_KIT_2_ALIAS=second\nSERVER_KIT_2_TYPE=laravel-caddy\nSERVER_KIT_2_HOST=203.0.113.3\nSERVER_KIT_2_USER=root\n");
         file_put_contents("{$dir}/selftest/.env", "SERVER_KIT_SSH_FROM=198.51.100.7\nSERVER_KIT_NTFY_TOPIC=a-topic\n");
 
         try {
             $this->app->useEnvironmentPath("{$dir}/here");
             $command = $this->app->make(SelftestCommand::class);
+            $command->setLaravel($this->app);
             foreach (['dir' => "{$dir}/selftest", 'alias' => 'test', 'admin' => 'admin'] as $name => $value) {
                 (new \ReflectionProperty($command, $name))->setValue($command, $value);
             }
             $server = $this->server(['host' => '203.0.113.3', 'home' => "{$dir}/shop"]);
+            (new \ReflectionProperty($command, 'together'))->setValue($command, [$server, new Server(name: 'second', host: '203.0.113.3', config: ['home' => "{$dir}/shop"])]);
             (new \ReflectionMethod($command, 'carryBack'))->invoke($command, EnvFile::pathFor($this->app, $server));
 
             $this->assertSame($here, file_get_contents("{$dir}/here/.env"), 'the folder it ran from is left alone');
             $shop = (string) file_get_contents("{$dir}/shop/.env");
             $this->assertStringContainsString("SERVER_KIT_1_USER=admin\n", $shop);
+            $this->assertStringContainsString("SERVER_KIT_2_USER=admin\n", $shop, 'another site on that server');
             $this->assertStringContainsString("SERVER_KIT_SSH_FROM=198.51.100.7\n", $shop);
             $this->assertStringContainsString("SERVER_KIT_NTFY_TOPIC=a-topic\n", $shop);
         } finally {
@@ -396,5 +400,46 @@ class SelftestTest extends TestCase
         }
         $this->assertSame(['webmysql', '/var/www/b', 'https://test.example.com:4430'], $seen);
         $this->assertSame(['web', SelftestCommand::APP_PATH, 'https://test.example.com'], [$get('alias'), $get('path'), $address()]);
+    }
+
+    /** Several sites on one server log in as one user: after a rebuild, one edit puts them all back to root. */
+    public function test_edit_changes_the_login_of_every_site_on_the_server(): void
+    {
+        $dir = sys_get_temp_dir().'/sk-edit-'.bin2hex(random_bytes(4));
+        mkdir("{$dir}/here", 0700, true);
+        mkdir("{$dir}/shop", 0700, true);
+        $entry = fn (int $n, string $name, string $host) => "SERVER_KIT_{$n}_ALIAS={$name}\nSERVER_KIT_{$n}_TYPE=laravel-caddy\nSERVER_KIT_{$n}_HOST={$host}\nSERVER_KIT_{$n}_USER=admin\nSERVER_KIT_{$n}_SOURCE=git@github.com:you/{$name}.git\nSERVER_KIT_{$n}_URL=https://{$name}.example.com\n";
+        file_put_contents("{$dir}/here/.env", $entry(1, 'web', '203.0.113.9')."\n".$entry(2, 'blog', '203.0.113.9')."\n".$entry(3, 'far', '203.0.113.10'));
+        file_put_contents("{$dir}/shop/.env", $entry(1, 'shop', '203.0.113.9'));
+        $this->app->useEnvironmentPath("{$dir}/here");
+        $load = fn () => config(['server-kit.servers' => ServerList::fromEnv(Dotenv::parse((string) file_get_contents("{$dir}/here/.env")))
+            + MergeProjects::entries("{$dir}/shop", (string) file_get_contents("{$dir}/shop/.env"))]);
+        $users = function () use ($dir) {
+            preg_match_all('/_USER=(.*)$/m', file_get_contents("{$dir}/here/.env").file_get_contents("{$dir}/shop/.env"), $m);
+
+            return $m[1];
+        };
+        try {
+            $load();
+            $this->artisan('server:edit', ['--server' => 'web', '--user' => 'root'])
+                ->expectsOutputToContain('.env: web, blog and shop log in as root (one server)')->assertSuccessful();
+            $this->assertSame(['root', 'root', 'admin', 'root'], $users(), 'also the one in another folder; not another server');
+            $this->assertSame('root', $this->app->make(ServerRepository::class)->find('shop')?->user, 'known at once');
+
+            $this->artisan('server:edit', ['--server' => 'far', '--user' => 'root'])
+                ->expectsOutputToContain('user admin → root')->doesntExpectOutputToContain('one server')->assertSuccessful();
+
+            // To another address: only the entry that moves.
+            $this->artisan('server:edit', ['--server' => 'web', '--user' => 'admin', '--host' => '203.0.113.11'])->assertSuccessful();
+            $this->assertSame(['admin', 'root', 'root', 'root'], $users());
+
+            chmod("{$dir}/shop/.env", 0400);
+            if (! is_writable("{$dir}/shop/.env")) {   // root may write anything
+                $this->artisan('server:edit', ['--server' => 'blog', '--user' => 'admin'])->expectsOutputToContain('nothing was changed')->assertFailed();
+                $this->assertSame(['admin', 'root', 'root', 'root'], $users());
+            }
+        } finally {
+            (new Process(['rm', '-rf', $dir]))->run();
+        }
     }
 }

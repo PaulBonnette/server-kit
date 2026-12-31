@@ -151,16 +151,36 @@ class EditCommand extends Command
             $saved = $field === 'url' && $value !== '' ? "https://{$value}" : $value;   // as deploy saves it
             $content = EnvFile::setServerValue($content, $name, self::FIELDS[$field][0], $saved) ?? $content;
         }
-        if ($new !== [] && @file_put_contents($env, $content) === false) {
-            $this->components->error("Couldn't write .env. Check it is writable: ls -l .env");
+        // Who logs in belongs to the machine: every site on it changes along, or their entries would disagree.
+        // With a new address too, only this entry moves.
+        $together = isset($new['user']) && ! isset($new['host']) && ! isset($new['port'])
+            ? $this->laravel->make(ServerRepository::class)->withoutUserCheck()->onSameMachine($server)
+            : [];
+        $files = EnvFile::withUser($this->laravel, $together, $new['user'] ?? '', [$env => $content]);
+        foreach ($new === [] ? [] : array_keys($files) as $file) {
+            if (! is_writable($file)) {
+                $this->components->error("Couldn't write {$file}, so nothing was changed. Check that it is writable: ls -l {$file}");
 
-            return self::FAILURE;
+                return self::FAILURE;
+            }
         }
-        self::loadServersFrom($content, (string) $server->setting('home', ''));
+        foreach ($new === [] ? [] : $files as $file => $text) {
+            file_put_contents($file, $text);
+        }
+        foreach ([$server, ...$together] as $each) {
+            self::loadServersFrom($files[EnvFile::pathFor($this->laravel, $each)], (string) $each->setting('home', ''));
+        }
 
         foreach ($new as $field => $value) {
             if (in_array($field, self::SECRET, true)) {   // never shown
                 $this->components->task('.env: db-password '.($value === '' ? 'cleared' : 'changed'), fn () => true);
+
+                continue;
+            }
+            if ($field === 'user' && count($together) > 1) {
+                $names = array_map(fn (Server $s) => $s->name, $together);
+                $last = array_pop($names);
+                $this->line('  <fg=green>✓</> .env: '.implode(', ', $names)." and {$last} log in as {$value} (one server)");
 
                 continue;
             }
