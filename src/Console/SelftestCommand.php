@@ -286,7 +286,7 @@ class SelftestCommand extends Command
 
         // 5. Its own .env: your SSH_FROM and ntfy topic, the server, the test domain.
         $envPath = $this->laravel->environmentPath();
-        $mine = self::readEnv(EnvFile::path($this->laravel));
+        $mine = self::readEnv(EnvFile::pathFor($this->laravel, $server));
         // setup and deploy want to know where the code comes from: the test app's repository.
         $source = GitRemote::parse($this->appRepo) !== null ? $this->appRepo : $app;
         if (! $resume) {
@@ -324,14 +324,15 @@ class SelftestCommand extends Command
             config(['server-kit.project' => null, 'server-kit.stay_here' => null]);
         }
 
-        $this->carryBack(EnvFile::path($this->laravel));
+        $env = EnvFile::pathFor($this->laravel, $server);
+        $this->carryBack($env);
         $this->removeDeployKey($this->appRepo);
         (new Process(['rm', '-rf', $this->dir]))->run();
         $this->newLine();
         $this->components->info("selftest passed: {$server->name} is set up, the test app works at https://{$this->domain}, and server-kit did everything it should.");
         $this->line('  Checked: '.implode(', ', array_map('lcfirst', array_keys(self::OVERVIEW))).($resume ? ' (setup only in part: --resume starts after it)' : '').'.');
         $this->line('  <fg=yellow>Not checked: '.self::NOT_CHECKED.'</>');
-        $this->line("  <fg=gray>.env now logs in to {$server->name} as {$this->admin}. Rebuild it before the next selftest.</>");
+        $this->line("  <fg=gray>{$env} now logs in to {$server->name} as {$this->admin}. Rebuild it before the next selftest.</>");
         $this->carryHostKey();
 
         return self::SUCCESS;

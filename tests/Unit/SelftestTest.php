@@ -266,4 +266,36 @@ class SelftestTest extends TestCase
         $this->assertNotContains('fail', $after['preflight']);
         $this->assertArrayNotHasKey('hardening', $before, 'setup must get this right on a new server');
     }
+
+    /** Run from a folder that lists other projects' servers: the login goes where the server's lines are. */
+    public function test_the_new_login_is_saved_in_the_env_that_lists_the_server(): void
+    {
+        $dir = sys_get_temp_dir().'/sk-carry-'.bin2hex(random_bytes(4));
+        foreach (['here', 'shop', 'selftest'] as $folder) {
+            mkdir("{$dir}/{$folder}", 0700, true);
+        }
+        $here = "SERVER_KIT_SSH_FROM=\nSERVER_KIT_PROJECTS={$dir}/shop\n";
+        file_put_contents("{$dir}/here/.env", $here);
+        file_put_contents("{$dir}/shop/.env", "SERVER_KIT_SSH_FROM=\nSERVER_KIT_1_ALIAS=test\nSERVER_KIT_1_TYPE=laravel-caddy\nSERVER_KIT_1_HOST=203.0.113.3\nSERVER_KIT_1_USER=root\n");
+        file_put_contents("{$dir}/selftest/.env", "SERVER_KIT_SSH_FROM=198.51.100.7\nSERVER_KIT_NTFY_TOPIC=a-topic\n");
+
+        try {
+            $this->app->useEnvironmentPath("{$dir}/here");
+            $command = $this->app->make(SelftestCommand::class);
+            foreach (['dir' => "{$dir}/selftest", 'alias' => 'test', 'admin' => 'admin'] as $name => $value) {
+                (new \ReflectionProperty($command, $name))->setValue($command, $value);
+            }
+            $server = $this->server(['host' => '203.0.113.3', 'home' => "{$dir}/shop"]);
+            (new \ReflectionMethod($command, 'carryBack'))->invoke($command, EnvFile::pathFor($this->app, $server));
+
+            $this->assertSame($here, file_get_contents("{$dir}/here/.env"), 'the folder it ran from is left alone');
+            $shop = (string) file_get_contents("{$dir}/shop/.env");
+            $this->assertStringContainsString("SERVER_KIT_1_USER=admin\n", $shop);
+            $this->assertStringContainsString("SERVER_KIT_SSH_FROM=198.51.100.7\n", $shop);
+            $this->assertStringContainsString("SERVER_KIT_NTFY_TOPIC=a-topic\n", $shop);
+        } finally {
+            (new Process(['rm', '-rf', $dir]))->run();
+        }
+        $this->assertStringNotContainsString('EnvFile::path($this->laravel)', (string) file_get_contents(dirname(__DIR__, 2).'/src/Console/SelftestCommand.php'), 'that is the folder it runs from');
+    }
 }
