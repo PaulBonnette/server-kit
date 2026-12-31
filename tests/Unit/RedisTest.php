@@ -150,7 +150,7 @@ class RedisTest extends TestCase
     {
         $this->answers('env=yes\nqueue=database\ncache=database\nsessions=database\nours=no\n');
         $this->artisan('server:redis', ['--server' => 'shop'])
-            ->expectsOutputToContain('Laravel database (enough for websites w/o logins)')
+            ->expectsOutputToContain('Laravel database (enough for most websites)')
             ->expectsQuestion('Choose', '1')
             ->expectsOutputToContain('Queues, cache and sessions (signs everyone out once)')
             ->expectsQuestion('Choose', '1')

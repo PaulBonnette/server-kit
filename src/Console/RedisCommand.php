@@ -72,7 +72,7 @@ class RedisCommand extends Command
         $program = Redis::of($server);
 
         $use ??= $this->pick('Queues and caching database (in-memory database engine for large websites)', [
-            'none' => 'Laravel database (enough for websites w/o logins)',
+            'none' => 'Laravel database (enough for most websites)',
             'valkey' => 'Valkey (in-memory, like Redis, installed and updated from Ubuntu)',
         ], $program ?? 'none', $program ?? 'none');
 
