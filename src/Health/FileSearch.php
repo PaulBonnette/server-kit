@@ -10,8 +10,11 @@ use PaulBonnette\ServerKit\Servers\Server;
  */
 final class FileSearch
 {
-    /** Seconds the search may take. */
-    private const PATIENCE = 40;
+    /** Seconds the search may take. Just after a restart nothing is in memory yet, and a small server's disk is slow. */
+    private const PATIENCE = 60;
+
+    /** How the result of a search that ran out of time starts. */
+    public const UNFINISHED = 'not every file was looked at';
 
     public static function command(): string
     {
@@ -28,8 +31,9 @@ final class FileSearch
         while IFS=: read -r u _ _ _ _ home _; do
           [ -e "$home/.ssh/authorized_keys" ] && look "login:$u" "$home" "$home/.ssh" "$home/.ssh/authorized_keys"
         done < /etc/passwd
+        # stdbuf: each line is printed when it is found, so what was found stays when time runs out.
         places=$( { echo /; findmnt -rno TARGET -t ext2,ext3,ext4,xfs,btrfs,f2fs; } 2>/dev/null | sort -u)
-        found=$(timeout "$patience" find $places -xdev \( -path /var/lib/docker -o -path /var/lib/containerd -o -path /var/lib/containers -o -path /var/lib/lxc -o -path /var/lib/lxd -o -path /var/snap/lxd \) -prune -o \( \
+        found=$(timeout "$patience" stdbuf -oL find $places -xdev \( -path /var/lib/docker -o -path /var/lib/containerd -o -path /var/lib/containers -o -path /var/lib/lxc -o -path /var/lib/lxd -o -path /var/snap/lxd \) -prune -o \( \
           \( -type f -perm /6000 -printf 'extra=%m %u %g %p\n' \) , \
           \( -type f -perm -0002 -printf 'open=%p\n' \) , \
           \( -type d -perm -0002 ! -perm -1000 -printf 'open=%p\n' \) , \
@@ -79,6 +83,9 @@ final class FileSearch
                 $lines[$m[1]][] = (string) preg_replace('/[\x00-\x1f\x7f]/', '?', $m[2]);   // a file's name can hold anything
             }
         }
+        if (isset($lines['slow'])) {
+            $lines['extra'] ??= [];   // time ran out before the first one: unfinished() says so
+        }
         if (! isset($lines['read'], $lines['file'], $lines['extra'])) {   // every server has sudo or su, so none found is not read
             return Result::warn('could not read the files', array_slice($output->lines(), 0, 3));
         }
@@ -95,7 +102,8 @@ final class FileSearch
     public static function unfinished(Server $server, array $lines): array
     {
         return isset($lines['slow'])
-            ? [Result::warn('not every file was looked at: the search took over '.self::PATIENCE.' s')->withHint(self::advice($server))] : [];
+            ? [Result::warn(self::UNFINISHED.' in '.self::PATIENCE.' s: just after a restart the disk is slow')
+                ->withHint("Try again in a few minutes: composer server health --server={$server->name} --check=permissions,root-programs")] : [];
     }
 
     /** A path as it can be typed after a command. */

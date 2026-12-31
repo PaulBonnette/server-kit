@@ -9,6 +9,7 @@ use GuzzleHttp\Psr7\Utils;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use PaulBonnette\ServerKit\Deploy\GitRemote;
+use PaulBonnette\ServerKit\Health\FileSearch;
 use PaulBonnette\ServerKit\Servers\Dns;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Servers\ServerList;
@@ -1309,7 +1310,7 @@ class SelftestCommand extends Command
     }
 
     /** @return array<string, array{status: string, message: string}> check name => result */
-    private function health(): array
+    private function health(bool $again = false): array
     {
         $buffer = new BufferedOutput;
         Artisan::call('server:health', ['servers' => [$this->alias], '--json' => true], $buffer);
@@ -1321,6 +1322,12 @@ class SelftestCommand extends Command
         foreach ($report['checks'] as $check) {
             $this->expect(! str_contains($check['message'], 'check crashed'), "{$check['check']}: {$check['message']}");
             $results[$check['check']] = ['status' => $check['status'], 'message' => $check['message']];
+        }
+        // Just after a restart the disk can be too slow to look at every file in time: once more, now that it has been read.
+        if (! $again && preg_grep('/'.FileSearch::UNFINISHED.'/', array_column($results, 'message')) !== []) {
+            $this->line('  <fg=gray>…</> the disk is slow: asking once more');
+
+            return $this->health(again: true);
         }
         $counts = array_count_values(array_column($results, 'status'));
         $this->line('  '.implode('  ', array_map(fn ($s, $n) => "{$n} {$s}", array_keys($counts), $counts)));

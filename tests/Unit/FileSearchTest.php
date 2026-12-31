@@ -38,7 +38,10 @@ class FileSearchTest extends TestCase
 
             $slow = $this->check("slow=yes\n", check: $check);
             $this->assertSame(Status::Warn, $slow->status, 'half a search is not all is well');
-            $this->assertStringContainsString('not every file was looked at', $slow->message);
+            $this->assertSame('not every file was looked at in 60 s: just after a restart the disk is slow', $slow->message);
+            $none = $check->evaluate($this->server(), new Output("read=yes\nfile=settings 644 root root /etc/passwd\nslow=yes\ncount-open=0\ncount-nobody=0\n"));
+            $this->assertSame([Status::Warn, $slow->message], [$none->status, $none->message], 'out of time before it found anything');
+            $this->assertStringContainsString('--check=permissions,root-programs', (string) $none->hint);
         }
     }
 
@@ -111,6 +114,23 @@ class FileSearchTest extends TestCase
         $many = $says($fine('nobody')."count-nobody=30\nnobody=/srv/a\nnobody=/srv/b\n");
         $this->assertSame([Status::Warn, '/srv/a and 29 more: no user on the server owns them'], [$many->status, $many->message]);
         $this->assertStringContainsString('chown root:root /srv/a /srv/b', (string) $many->hint);
+    }
+
+    public function test_what_was_found_stays_when_time_runs_out(): void
+    {
+        $dir = sys_get_temp_dir().'/sk-slow-'.bin2hex(random_bytes(4));
+        mkdir("{$dir}/bin", 0755, true);
+        // A search that finds one file and then waits for the disk.
+        file_put_contents("{$dir}/bin/find", "#!/bin/bash\necho 'open=/srv/x'\nexec sleep 20\n");
+        chmod("{$dir}/bin/find", 0755);
+        $script = str_replace('patience=60', 'patience=1', FileSearch::command(), $replaced);
+        $this->assertSame(1, $replaced);
+        $process = new Process(['bash', '-s'], null, ['PATH' => "{$dir}/bin:".getenv('PATH')], "asroot() { \"\$@\"; }\n{$script}");
+        $process->run();
+        (new Process(['rm', '-rf', $dir]))->run();
+        $said = explode("\n", $process->getOutput());
+        $this->assertContains('slow=yes', $said);
+        $this->assertContains('open=/srv/x', $said);
     }
 
     /** The search itself, in a folder of the test. */
