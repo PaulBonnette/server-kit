@@ -10,6 +10,7 @@ use PaulBonnette\ServerKit\Firewall\FirewallPolicy;
 use PaulBonnette\ServerKit\Project;
 use PaulBonnette\ServerKit\Setup\Database;
 use PaulBonnette\ServerKit\Setup\Provision;
+use PaulBonnette\ServerKit\Setup\Redis;
 use PaulBonnette\ServerKit\Setup\Software;
 
 /**
@@ -376,6 +377,7 @@ final class ServerRepository
             'database_password' => $entry['db_password'] ?? null,
             'queue_workers' => self::queueWorkers($name, $entry['queue_workers'] ?? null),
             'queues' => self::queues($name, $entry['queues'] ?? null),
+            ...self::redis($name, $entry),
             'dns' => isset($entry['dns']) ? strtolower(trim((string) $entry['dns'])) : null,   // SERVER_KIT_n_DNS: certificates by DNS challenge (cloudflare)
             'dns_token' => $entry['dns_token'] ?? null,
             'basic_auth' => isset($entry['basic_auth']) && trim((string) $entry['basic_auth']) !== '' ? trim((string) $entry['basic_auth']) : null,   // SERVER_KIT_n_BASIC_AUTH=user:password in front of the whole site
@@ -615,6 +617,31 @@ final class ServerRepository
         }
 
         return $value === '' ? null : (string) (int) $value;
+    }
+
+    /**
+     * SERVER_KIT_n_REDIS (valkey or none) and SERVER_KIT_n_REDIS_FOR (queue,cache,sessions).
+     *
+     * @return array{redis?: string, redis_for?: string}
+     */
+    private static function redis(string $name, array $entry): array
+    {
+        $settings = [];
+        if (isset($entry['redis'])) {
+            $settings['redis'] = strtolower(trim((string) $entry['redis']));
+            if (! in_array($settings['redis'], [...array_keys(Redis::PROGRAMS), 'none'], true)) {
+                throw new InvalidArgumentException("Server '{$name}' has SERVER_KIT_n_REDIS={$entry['redis']} in .env: use valkey (it works like Redis), or none.");
+            }
+        }
+        if (isset($entry['redis_for'])) {
+            try {
+                $settings['redis_for'] = implode(',', Redis::parseUses((string) $entry['redis_for']));
+            } catch (InvalidArgumentException $e) {
+                throw new InvalidArgumentException("Server '{$name}', SERVER_KIT_n_REDIS_FOR in .env: {$e->getMessage()}");
+            }
+        }
+
+        return $settings;
     }
 
     /** SERVER_KIT_n_QUEUES: queue names by commas, highest priority first, or null when not set. */

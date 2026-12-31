@@ -26,6 +26,7 @@ use PaulBonnette\ServerKit\Setup\BasicAuth;
 use PaulBonnette\ServerKit\Setup\Database;
 use PaulBonnette\ServerKit\Setup\Provision;
 use PaulBonnette\ServerKit\Setup\Reach;
+use PaulBonnette\ServerKit\Setup\Redis;
 use PaulBonnette\ServerKit\Ssh\Ssh;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -53,6 +54,7 @@ class DeployCommand extends Command
     use PicksFromLists;
     use RemoteSteps;
     use ReportsChecks;
+    use SwitchesRedis;
     use Targets;
 
     protected $signature = 'server:deploy
@@ -292,6 +294,7 @@ class DeployCommand extends Command
         $this->line('<options=bold>▸ Final checks</>');
         $problems = $this->finalResults(FinalChecks::serviceResults((string) $this->remote($ssh, $server, FinalChecks::services($server), quiet: true), $server));
         $siteOk = $this->siteState($ssh, $server);
+        $siteOk && $this->useRedis($ssh, $server);
         $problems += $this->finalExtras($server, $siteOk);
         $this->warnAboutReach();
         if ($siteOk) {
@@ -326,7 +329,24 @@ class DeployCommand extends Command
     /** The last HTTP status the site answered with after this deploy (null: no answer). */
     private ?int $siteCode = null;
 
-    /** PHPStan, Pint and the tests (app.before_deploy): run here, before the server is touched. False = no deploy. */
+    /** What .env says about Valkey (setup installed it): the app is switched once the site works. A problem here only warns: it works as before. */
+    private function useRedis(Ssh $ssh, Server $server): void
+    {
+        $setting = (string) $server->setting('app.redis', '');
+        if ($setting === '') {
+            return;   // nothing said: whatever the app uses is its own business
+        }
+        if (Redis::of($server) === null && (self::pairs((string) $this->remote($ssh, $server, Redis::current($server), quiet: true))['ours'] ?? 'no') === 'no') {
+            return;
+        }
+        $state = $this->switchRedis($ssh, $server, Redis::uses($server));
+        if ($state === 'switched') {
+            $this->line('  <fg=green>✓</> '.(Redis::of($server) === null ? 'the app uses its database again, as .env says' : Redis::label($server).' handles '.Redis::said(Redis::uses($server)).' from now on'));
+        } elseif ($state === null) {
+            $this->line("  <fg=yellow>!</> The site works, with the queues and cache it had. When that is put right: composer server deploy {$server->name}");
+        }
+    }
+
     /** security.txt has an end date: every deploy moves it. The site works, so a problem here only warns. */
     private function renewSecurityTxt(Ssh $ssh, Server $server): void
     {
@@ -368,6 +388,7 @@ class DeployCommand extends Command
         return (bool) ($this->option('commit-and-push') || $this->option('commit'));
     }
 
+    /** PHPStan, Pint and the tests (app.before_deploy): run here, before the server is touched. False = no deploy. */
     private function checks(Server $server, ?string $commit, bool $external, ?string $folder, ?GitRemote $repo = null): bool
     {
         $setting = $server->setting('app.before_deploy', 'auto');   // the project's composer.json has the last word

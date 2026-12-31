@@ -249,12 +249,14 @@ final class Provision
         }
 
         $database = Database::install($server);
+        $redis = Redis::install($server);
         $aptInstall = self::aptInstall($server);
         [$upload, $post] = self::uploadLimits($server);
         $workers = self::fpmWorkers($server);
 
         return self::PRELUDE.<<<SH
         {$database}
+        {$redis}
         apt_get install --no-install-recommends php-fpm php-cli {$packageList} >/dev/null
         for unit in \$(asroot systemctl list-unit-files --no-legend 'php*-fpm.service' | awk '{print \$1}'); do asroot systemctl enable --now "\$unit" >/dev/null 2>&1; done
         if ! asroot systemctl list-units --no-legend --plain --state=active 'php*-fpm.service' | grep -q .; then echo "error=PHP-FPM did not start"; exit 1; fi
@@ -444,6 +446,7 @@ final class Provision
         return array_values(array_filter([
             $web,
             Database::summary($server),
+            Redis::summary($server),
             'PHP-FPM'.($extensions !== [] ? ' with '.implode(', ', $extensions) : '').(self::fpmSettings($server) !== null ? ', its workers sized from the server\'s RAM' : ''),
             'Composer'.($node !== null ? ', Node and npm' : ''),
             'app user '.self::appUser($server).': runs the app, no sudo (taken away if it has any)',
@@ -1447,7 +1450,7 @@ final class Provision
             '# Written by server-kit (setup): changes here are replaced.',
             '[Unit]',
             "Description=Laravel queue worker %i of {$server->name} (server-kit)",
-            'After=network-online.target postgresql.service mysql.service mariadb.service',
+            'After=network-online.target postgresql.service mysql.service mariadb.service valkey-server.service redis-server.service',
             'Wants=network-online.target',
             'StartLimitIntervalSec=0',
             '',
@@ -1958,6 +1961,9 @@ final class Provision
         }
         if (($driver = Database::phpPackage($server)) !== null) {
             $packages[] = $driver;
+        }
+        if (Redis::of($server) !== null) {
+            $packages[] = 'php-redis';
         }
         // spatie/laravel-backup zips what it dumps, and dumps SQLite with the sqlite3 program.
         if (Backups::spatie(Backups::folder($server))) {

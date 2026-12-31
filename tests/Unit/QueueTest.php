@@ -151,7 +151,7 @@ class QueueTest extends TestCase
 
     public function test_queues_that_cannot_say_how_long(): void
     {
-        $this->assertSame(Status::Skip, $this->waits("workers=1\ndriver=redis\ndefault=default\nread=yes")->status);
+        $this->assertSame(Status::Skip, $this->waits("workers=1\ndriver=sqs\ndefault=default\nread=yes")->status);
         $this->assertSame(Status::Ok, $this->waits("workers=0\ndriver=sync\nread=yes")->status);
         $this->assertSame(Status::Skip, $this->waits('NO-APP=yes')->status);
         $this->assertSame([Status::Warn, "the app couldn't be asked which jobs wait: no such table"], [($r = $this->waits("workers=1\nerror=no such table"))->status, $r->message]);

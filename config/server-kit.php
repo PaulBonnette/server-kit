@@ -323,8 +323,14 @@ return [
         // or a list. Every worker serves all of them. null = the connection's default queue.
         // Per server: SERVER_KIT_n_QUEUE_WORKERS=2 and SERVER_KIT_n_QUEUES=high,default in .env.
         'queues' => null,
-        // health warns (queue-wait) when a job in the database's queues has waited longer than this.
+        // health warns (queue-wait) when a job (in the database, Valkey or Redis) has waited longer than this.
         'queue_max_wait' => '10 minutes',
+        // Valkey (works like Redis) for queues, cache and sessions, instead of the app's database: 'composer server redis' asks and
+        // sets it up. Per server: SERVER_KIT_n_REDIS=valkey (or none) and SERVER_KIT_n_REDIS_FOR=queue,cache,sessions.
+        'redis' => null,
+        'redis_for' => 'queue,cache',
+        'redis_memory_share' => 10,     // per cent of the server's RAM it may use (at least 64 MB)
+        'redis_max_memory' => null,     // a fixed number of MB instead
         'http_path' => '/up',           // the page that must answer 200
         // 'composer server sitemap NAME' has spatie/laravel-sitemap make the sitemap every night. A sitemap older than
         // this many days fails the check sitemap-job: the job doesn't run.
@@ -866,6 +872,7 @@ return [
             Checks\Scheduler::class,
             Checks\QueueWorkers::class,
             Checks\QueueWait::class,
+            Checks\RedisServer::class,
             Checks\Jobs::class,
             Checks\BackupAge::class,
             Checks\OffsiteAge::class,

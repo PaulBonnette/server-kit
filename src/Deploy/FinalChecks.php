@@ -48,7 +48,7 @@ final class FinalChecks
             fi ;;
         esac
         red=$(asroot cat "$d/.env" 2>/dev/null | grep -cE '^(CACHE_STORE|CACHE_DRIVER|QUEUE_CONNECTION|SESSION_DRIVER)=redis')
-        if [ "${red:-0}" -gt 0 ]; then case "$(envv REDIS_HOST)" in ""|127.0.0.1|localhost) unit redis-server Redis ;; esac; fi
+        if [ "${red:-0}" -gt 0 ]; then case "$(envv REDIS_HOST)" in ""|127.0.0.1|localhost) if systemctl cat valkey-server >/dev/null 2>&1; then unit valkey-server Valkey; else unit redis-server Redis; fi ;; esac; fi
         exit 0
         SH;
 

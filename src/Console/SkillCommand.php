@@ -45,6 +45,7 @@ class SkillCommand extends Command
         'setup NAME' => 'sets up or re-checks the server itself: packages, users, firewall, web server (asks first)',
         'edit NAME --option=value' => "changes a server's settings in .env (address, domain, type, software, DNS…)",
         'excuse --server=NAME|all --check=CHECK --reason="…" [--as=warning] [--until=DATE|forever]' => 'excuses a check that may fail on a server, for a month unless --until says otherwise, in .env (the user must give the reason: never make one up; --check=CHECK --remove takes it out)',
+        'redis --server=NAME --use=valkey|none [--for=queue,cache,sessions]' => 'what handles queues and cache: installs Valkey (works like Redis) and switches the app to it, or back (ask the user first; sessions signs everyone out)',
         'sitemap NAME' => 'adds spatie/laravel-sitemap and its nightly job to the project (asks first), or makes the sitemap on the server now',
         'security-txt --server=NAME [--contact=/PAGE]' => 'makes the file that says where people report a security problem (ask the user which page or address: an email address becomes public)',
         'security-txt --server=NAME --test' => 'asks whether a test message to that contact arrived (ask the user to do this one: only they can send it and see it arrive)',

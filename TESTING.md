@@ -104,7 +104,7 @@ It checks the server is new and the domain points at it, gets the test app, and 
 
 **6. Databases: more sites on the same server**
 
-The first site has SQLite. Two more copies of the test app go on the same server and domain: one on port 4430 with **MySQL**, one on 4431 with **PostgreSQL**. They are deployed from a folder on this computer, so that each has a name of its own.
+The first site has SQLite. Two more copies of the test app go on the same server and domain: one on port 4430 with **MySQL**, one on 4431 with **PostgreSQL**. They are deployed from a folder on this computer, so that each has a name of its own. The PostgreSQL site has its queues, cache and sessions in **Valkey** from its first setup on; the MySQL site is switched to Valkey with `redis --use=valkey` and back, and its jobs run each time. A job that waits in Valkey is still there after the reboot.
 
 - `setup` and `deploy` of each, with a certificate that is valid on its port
 - a login and an upload on each; the database server itself is asked whether they are in it, and not in SQLite
@@ -202,7 +202,7 @@ By hand on a droplet:
 1. `SERVER_KIT_n_SOFTWARE=ibm-i-odbc,tailscale` in `.env`, then `composer server setup NAME`. Every recipe says `step=NAME installed`. Run it again: nothing is downloaded again.
 2. `composer server health NAME`: the `software` line is Pass. Set `SERVER_KIT_n_IBMI_HOST` to an address that doesn't answer: Fail, saying so.
 3. A pinned file with the wrong `sha256` in `config/server-kit.php`: setup stops with "the file downloaded is not the one pinned" and installs nothing.
-4. Addresses in the recipes were checked in December 2026. Check again before relying on a recipe: the Redis key answered 403 to a script once (a browser may be fine), MySQL's `mysql-8.4-lts` suite and Datadog's key are as the vendors document them but were not installed here.
+4. Addresses in the recipes were checked in December 2026. Check again before relying on a recipe: **the `redis` recipe doesn't install**: Redis withdrew its signing key on December 16, 2026 after a break-in, and the recipe still names the old one, so setup stops with an error, MySQL's `mysql-8.4-lts` suite and Datadog's key are as the vendors document them but were not installed here.
 
 ## nginx and the web server switch
 

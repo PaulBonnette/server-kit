@@ -11,8 +11,8 @@ use PaulBonnette\ServerKit\Setup\Provision;
 
 /**
  * Do jobs wait too long? A job in a queue that no worker serves waits forever, and nothing else says so; too few workers
- * is a slower way to the same. The app is asked itself, so its own settings count. Only for queues in the database:
- * the others don't say how long a job has waited. A delayed job counts from when it may run.
+ * is a slower way to the same. The app is asked itself, so its own settings count. For queues in the database, Valkey
+ * or Redis: the others don't say how long a job has waited. A delayed job counts from when it may run.
  */
 class QueueWait extends Check
 {
@@ -70,6 +70,32 @@ class QueueWait extends Check
                     $line('wait', (time() - (int) $row->since).' '.(int) $row->jobs.' '.$row->queue);
                 }
             }
+            if (($queue['driver'] ?? '') === 'redis') {
+                $redis = Illuminate\Support\Facades\Redis::connection($queue['connection'] ?? null);
+                $names = [];
+                foreach ((array) $redis->keys('queues:*') as $key) {
+                    $names[] = preg_replace('/:(delayed|reserved|notify)$/', '', substr($key, strrpos($key, 'queues:') + 7));
+                }
+                foreach (array_unique($names) as $name) {
+                    $since = time();
+                    // The oldest are first. One that is tried again says when it was made, not since when it waits.
+                    foreach ((array) $redis->lrange("queues:{$name}", 0, 49) as $job) {
+                        $job = json_decode($job, true);
+                        if (($job['attempts'] ?? 0) == 0) {
+                            isset($job['createdAt']) || $line('unknown', 'yes');
+                            $since = min($since, ($job['createdAt'] ?? time()) + max(0, (int) ($job['delay'] ?? 0)));
+                        }
+                    }
+                    // A worker moves a delayed job to the others when its time comes: without one it stays here.
+                    foreach ((array) $redis->zrangebyscore("queues:{$name}:delayed", '-inf', time(), ['withscores' => true, 'limit' => [0, 1]]) as $due) {
+                        $since = min($since, (int) $due);
+                    }
+                    $jobs = $redis->llen("queues:{$name}") + $redis->zcount("queues:{$name}:delayed", '-inf', time());
+                    if ($jobs > 0) {
+                        $line('wait', (time() - $since).' '.$jobs.' '.$name);
+                    }
+                }
+            }
             $line('read', 'yes');
         } catch (Throwable $e) {
             $line('error', substr($e->getMessage(), 0, 160));
@@ -92,7 +118,10 @@ class QueueWait extends Check
         if ($driver === 'sync') {
             return Result::ok('jobs run at once, without a queue');
         }
-        if ($driver !== 'database') {
+        if (isset($p['unknown'])) {
+            return Result::skip("not checked: this version of Laravel doesn't write down when a job was made");
+        }
+        if (! in_array($driver, ['database', 'redis'], true)) {
             return Result::skip("not checked: the jobs are in {$driver}, which doesn't say how long they wait");
         }
 

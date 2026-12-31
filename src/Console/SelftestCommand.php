@@ -86,10 +86,14 @@ class SelftestCommand extends Command
         'Commands' => 'list, info, run, branch, edit, key, access, links, alerts, stats',
         'Security' => 'uploaded PHP, private files over the web, logs, file permissions',
         'Databases' => 'two more sites on the same server, with MySQL and PostgreSQL, on ports 4430 and 4431; their data stays apart; a reboot',
+        'Valkey' => 'one site has its queues, cache and sessions in it from the start, another is switched to it and back; a job that waits is still there after a reboot',
     ];
 
     /** The sites beside the first one (which has SQLite), each a copy of the test app: what goes after the alias => database, port. */
     public const SITES = ['mysql' => ['mysql', 4430], 'postgres' => ['postgresql', 4431]];
+
+    /** The site that uses Valkey from its first setup on; the one before it is switched there and back. */
+    public const ON_VALKEY = 'postgres';
 
     /** The queues the test's worker serves, and one that nobody does. */
     public const QUEUES = ['default', 'emails'];
@@ -698,11 +702,13 @@ class SelftestCommand extends Command
     }
 
     /** A job in a queue the worker doesn't serve: queue-wait names it, and is content once it is gone. */
-    private function expectWaitFound(): void
+    private function expectWaitFound(bool $give = true): void
     {
-        [$client, $token] = $this->login();
-        $this->giveJob($client, $token, self::NOBODYS_QUEUE, 'waits');
-        sleep(5);
+        if ($give) {
+            [$client, $token] = $this->login();
+            $this->giveJob($client, $token, self::NOBODYS_QUEUE, 'waits');
+            sleep(5);
+        }
         $limit = config('server-kit.app.queue_max_wait');
         config(['server-kit.app.queue_max_wait' => '1 second']);
         try {
@@ -1071,6 +1077,17 @@ class SelftestCommand extends Command
                 [$client] = $this->login();
                 $this->expectUploads($client, 'after deploying again');
                 $this->expectInDatabase($service);
+
+                if ($this->alias !== $first.self::ON_VALKEY) {
+                    $this->step("{$label}: server redis, to Valkey and back", 'The site and its jobs work on Valkey, and again on the database.');
+                    foreach (['valkey' => 'on Valkey', 'none' => 'back on the database'] as $use => $where) {
+                        $this->command('server:redis', ['--server' => $this->alias, '--use' => $use, '--no-interaction' => true]);
+                        $this->reloadEnv();
+                        $this->expectSite($where);
+                        $this->expectRuns($where);
+                        $this->expectHealthy($this->health(), $where, deployed: true, may: ['deployed']);
+                    }
+                }
             });
         }
         $here = ['alias' => $first, 'path' => $this->path, 'port' => $this->port, 'email' => $this->email, 'password' => $this->password, 'uploads' => $this->uploads, 'service' => null, 'label' => 'the first site'];
@@ -1089,6 +1106,11 @@ class SelftestCommand extends Command
         $this->expect($open === array_values(array_unique($expected)), 'open ports: '.(implode(', ', $open) ?: 'none').'; expected only '.implode(', ', $expected));
         $this->pass('open: '.implode(', ', $open).'; closed: '.implode(', ', array_diff(self::PORTS, $open)));
 
+        $this->onSite($sites[self::ON_VALKEY], function () {
+            [$client, $token] = $this->login();
+            $this->giveJob($client, $token, self::NOBODYS_QUEUE, 'waits');
+            sleep(2);   // it is on the disk within a second
+        });
         $this->step('reboot: every site and database comes back by itself', 'After a reboot all sites work, with their logins and uploads, and health is good.');
         $back = $this->reboot();
         $this->expectApart($everyone);
@@ -1100,6 +1122,8 @@ class SelftestCommand extends Command
             });
         }
         unset($site);
+        $this->step('a job that waited in Valkey is still there after the reboot', 'health finds it, in the queue that nobody serves.');
+        $this->onSite($sites[self::ON_VALKEY], fn () => $this->expectWaitFound(give: false));
         $this->expectHealthy($this->health(), 'after the last reboot', deployed: true);
     }
 
@@ -1147,6 +1171,7 @@ class SelftestCommand extends Command
             'DATABASE' => $service,
             'QUEUE_WORKERS' => '1',
             'QUEUES' => implode(',', self::QUEUES),
+            ...($suffix === self::ON_VALKEY ? ['REDIS' => 'valkey', 'REDIS_FOR' => 'queue,cache,sessions'] : []),
             ...(isset($env['SERVER_KIT_1_PORT']) ? ['PORT' => $env['SERVER_KIT_1_PORT']] : []),
         ];
 

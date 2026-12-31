@@ -18,7 +18,7 @@ final class ServerList
     public const REMOVED = ['ROLE' => 'was removed: SERVER_KIT_{n}_TYPE says what the server is. Delete this line.'];
 
     /** NAME: the old spelling of ALIAS, still read so a server keeps its name (and production stays production). */
-    public const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD', 'DATABASE', 'QUEUE_WORKERS', 'QUEUES', 'SOURCE', 'REPO', 'RUN_EVERY', 'COMMAND', 'SITE_PACKAGES', 'APT_INSTALL', 'INTERFACES', 'BACKUP_TO', 'PROVIDER', 'DNS', 'DNS_TOKEN', 'SOFTWARE', 'IBMI_HOST', 'BASIC_AUTH', 'SECURITY_CONTACT'];
+    public const KEYS = ['ALIAS', 'NAME', 'HOST', 'USER', 'PORT', 'PATH', 'URL', 'TYPE', 'TAGS', 'IDENTITY', 'SSH_FROM', 'BRANCH', 'DB_PASSWORD', 'DATABASE', 'QUEUE_WORKERS', 'QUEUES', 'REDIS', 'REDIS_FOR', 'SOURCE', 'REPO', 'RUN_EVERY', 'COMMAND', 'SITE_PACKAGES', 'APT_INSTALL', 'INTERFACES', 'BACKUP_TO', 'PROVIDER', 'DNS', 'DNS_TOKEN', 'SOFTWARE', 'IBMI_HOST', 'BASIC_AUTH', 'SECURITY_CONTACT'];
 
     /**
      * @param  array<string, mixed>|null  $env  defaults to $_ENV + $_SERVER + getenv()

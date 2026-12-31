@@ -32,6 +32,7 @@ composer server health    # see what's wrong, and the command that fixes it
 | Install security updates every day, and know when a restart is due | `composer server setup`, `health` |
 | Apply dozens of small security settings from the CIS list | `composer server setup` |
 | Give files the right owner and permissions, so a hacked site can't change its own code | `composer server deploy` |
+| Move queues and cache from the database to Valkey (works like Redis), and back | `composer server redis` |
 | Run several projects on one server, each with its own site, queue workers and scheduler | `composer server setup`, `deploy` |
 | Go back to the version that worked | `composer server rollback` |
 | Find a leaked `.env`, an open port or a program that shouldn't be there | `composer server health` |
@@ -248,7 +249,7 @@ For Laravel sites, `setup` keeps the web server's log for `composer server stats
 | Laravel settings | debugging on, no app key, insecure session cookies, `.env` readable by all |
 | PHP workers | PHP ran out of workers so visitors waited, more workers than the RAM holds, requests cut off for taking too long, crashed workers |
 | Preflight | keys defined twice in `.env`, placeholder or guessable passwords, mail going to the log, test-mode payment keys on a live site, migrations not run, queue workers on old code, no `public/storage` link |
-| Laravel running | no scheduler, too few queue workers, jobs that wait in a queue that no worker serves, folders the app can't write |
+| Laravel running | no scheduler, too few queue workers, jobs that wait in a queue that no worker serves, Valkey stopped, full or open to others, folders the app can't write |
 | Versions | PHP, its extensions, Composer, Node or Python missing or too old |
 | Latest code | the server is behind your git branch |
 | Python programs | a program stopped or keeps restarting, a timer off or its last run failed |
@@ -363,6 +364,7 @@ The numbers come from your site's own log on your server. Nothing is added to yo
 |---|---|---|
 | Set up | `setup` | turns a new server or Pi into a locked-down one that's ready for your project |
 | Deploy | `deploy`, `branch` | puts your project on a server from git or a folder; builds the front end on your computer |
+| Queues and cache | `redis` | asks what handles them, the database or Valkey, installs it and switches the app |
 | Sitemap | `sitemap` | adds a sitemap for search engines that is made every night, and makes it now |
 | security.txt | `security-txt` | tells people where to report a security problem; your contact form is checked, `--test` asks whether a message arrives, and every deploy renews the file |
 | Link checker | `links` | visits every page of your site and reports what's broken |
@@ -464,6 +466,7 @@ composer server health --list
 | `deploy`, `branch` | put the project on a server; choose its branch |
 | `env`, `cache` | edit a server's `.env` (Laravel or Python); rebuild Laravel's config cache |
 | `ssh`, `run` | a shell on a server; one command on several at once |
+| `redis` | queues, cache and sessions in Valkey instead of the database |
 | `stats`, `links`, `sitemap` | visitors; does every link work; a sitemap that stays up to date |
 | `probes` | attack attempts; judge new addresses |
 | `security-txt` | says on your site where people can report a security problem |
