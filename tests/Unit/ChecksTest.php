@@ -2,6 +2,9 @@
 
 namespace PaulBonnette\ServerKit\Tests\Unit;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
+use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Health\Checks;
 use PaulBonnette\ServerKit\Health\Checks\HttpOk;
 use PaulBonnette\ServerKit\Health\HealthRunner;
@@ -378,6 +381,27 @@ class ChecksTest extends TestCase
         $this->assertNull($check->command($none));
         $this->assertSame(Status::Warn, $check->evaluate($none, null)->status);
         $this->assertSame(Status::Warn, (new HttpOk)->evaluate($none, null)->status);
+    }
+
+    public function test_a_port_that_is_blocked_outside_the_server_is_said_plainly(): void
+    {
+        $server = $this->server(['url' => 'https://example.com:4430']);
+        $says = function (string $error) use ($server) {
+            Http::fake(fn () => throw new ConnectionException($error));
+
+            return (new HttpOk)->evaluate($server, null);
+        };
+        $blocked = $says('cURL error 28: Connection timed out after 10002 milliseconds (see https://curl.se)');
+        $this->assertSame([Status::Fail, "https://example.com:4430/up can't be reached: port 4430 doesn't answer"], [$blocked->status, $blocked->message]);
+        $this->assertStringContainsString('open TCP 4430 at your hosting company', (string) $blocked->hint);
+        $this->assertStringContainsString('--check=firewall', (string) $blocked->hint);
+    }
+
+    public function test_a_slow_site_is_not_called_blocked(): void
+    {
+        $this->assertFalse(SiteCheck::unreachable('cURL error 28: Operation timed out after 10001 milliseconds with 0 bytes received'));
+        $this->assertTrue(SiteCheck::unreachable('cURL error 28: Failed to connect to example.com port 4430 after 10002 ms: Timeout was reached'));
+        $this->assertStringContainsString('open TCP 4430', SiteCheck::fetchError('cURL error 28: Connection timed out after 15001 milliseconds', 'https://example.com:4430')[1]);
     }
 
     public function test_jobs(): void

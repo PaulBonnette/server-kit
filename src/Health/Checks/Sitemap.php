@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Health\Checks;
 
 use Illuminate\Support\Facades\Http;
+use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
@@ -58,7 +59,8 @@ class Sitemap extends Check
             $named = $text !== null && preg_match('/^\s*Sitemap:\s*(\S+)/mi', $text, $m) ? $m[1] : null;
             $sitemap = BasicAuth::apply(Http::timeout(15), $server)->get($named ?? $server->url.'/sitemap.xml');
         } catch (Throwable $e) {
-            return Result::warn("{$server->url} did not answer: ".strtok($e->getMessage(), "\n"));
+            return Result::warn("{$server->url} did not answer: ".strtok($e->getMessage(), "\n"))
+                ->withHint(SiteCheck::askHttp($server->name));
         }
 
         $results = [];

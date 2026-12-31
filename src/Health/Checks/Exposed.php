@@ -2,6 +2,7 @@
 
 namespace PaulBonnette\ServerKit\Health\Checks;
 
+use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Probes;
@@ -65,7 +66,8 @@ class Exposed extends Check
                 ->withHint('The web server must serve only the app\'s public/ folder, and nothing private may be in it. Change any passwords or keys in those files: they may already be copied.');
         }
         if ($silent === count($paths)) {
-            return Result::warn("{$server->url} did not answer".($error !== null ? ": {$error}" : ''));
+            return Result::warn("{$server->url} did not answer".($error !== null ? ": {$error}" : ''))
+                ->withHint(SiteCheck::askHttp($server->name));
         }
 
         return Result::ok(count($paths).' private files checked: none served');

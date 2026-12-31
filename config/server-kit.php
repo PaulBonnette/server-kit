@@ -182,7 +182,8 @@ return [
 
     // The server's hostname, shown in its prompt (admin@production). true = its name
     // in server-kit, a string = that name, false = leave it. Servers reached by a
-    // .local name are left alone: that name comes from the hostname.
+    // .local name are left alone: that name comes from the hostname. With several
+    // sites on one server it is the name of the first one in .env.
     'hostname' => true,
 
     /*

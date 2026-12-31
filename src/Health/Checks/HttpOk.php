@@ -3,11 +3,13 @@
 namespace PaulBonnette\ServerKit\Health\Checks;
 
 use Illuminate\Support\Facades\Http;
+use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
 use PaulBonnette\ServerKit\Servers\Server;
 use PaulBonnette\ServerKit\Setup\BasicAuth;
+use PaulBonnette\ServerKit\Setup\Provision;
 use Throwable;
 
 /** Local check: the site answers 200 on SERVER_KIT_n_URL + app.http_path. */
@@ -51,6 +53,12 @@ class HttpOk extends Check
             $response = BasicAuth::apply(Http::timeout(10), $server)->withoutRedirecting()->get($url);
             $ms = (int) round((microtime(true) - $start) * 1000);
         } catch (Throwable $e) {
+            if (SiteCheck::unreachable($e->getMessage())) {
+                $port = Provision::sitePort($server);
+
+                return Result::fail("{$url} can't be reached: port {$port} doesn't answer")->withHint(SiteCheck::unreachableHint($server->name, $port));
+            }
+
             return Result::fail("{$url} did not answer: ".strtok($e->getMessage(), "\n"));
         }
 

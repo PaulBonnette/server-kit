@@ -909,12 +909,14 @@ class SelftestCommand extends Command
                 'email' => "selftest-{$suffix}@example.com", 'password' => bin2hex(random_bytes(12)), 'uploads' => [], 'service' => $service, 'label' => $label];
             $this->addSite($suffix, $service, $port);
 
-            $this->onSite($sites[$suffix], function () use ($service, $port, $label) {
+            $this->onSite($sites[$suffix], function () use ($service, $port, $label, $first) {
                 $this->step("{$label}: server setup of a second site, on port {$port}", 'Setup installs the database server and opens the port; the database itself can\'t be reached from here.');
                 $this->command('server:setup', ['server-name' => $this->alias, '--yes' => true, '--no-upgrade' => true]);
                 $open = $this->openPorts();
                 $this->expect(array_intersect($open, [3306, 5432, 33060]) === [], 'a database can be reached from here: open ports '.implode(', ', $open));
                 $this->pass("{$label} is installed, and can't be reached from here");
+                $hostname = trim($this->remote('hostname'));
+                $this->expect($hostname === strtolower($first), "setting up a second site renamed the server to {$hostname}");
 
                 $this->step("{$label}: server deploy, to {$this->site()}", 'The site works on its own port with a valid certificate, someone can log in and upload, and it is all in this database.');
                 $deploy = $this->command('server:deploy', ['server-name' => $this->alias, '--yes' => true, '--no-interaction' => true]);

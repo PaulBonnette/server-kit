@@ -110,6 +110,12 @@ class DatabaseTest extends TestCase
         $this->assertCount(2, $sites('mysql', 'mysql')->all());
         $this->assertCount(2, $sites('mysql', 'mariadb', '203.0.113.8')->all(), 'two servers');
 
+        // The server keeps the name of the first site, whichever is set up; a name in the settings wins.
+        $names = array_map(fn ($s) => Provision::hostnameFor($s), $sites('mysql', 'postgresql')->all());
+        $this->assertSame(['shop' => 'shop', 'blog' => 'shop'], $names);
+        $names = array_map(fn ($s) => Provision::hostnameFor($s), $sites('mysql', 'postgresql', '203.0.113.10')->all());
+        $this->assertSame('blog', $names['blog'], 'another machine');
+
         $this->expectExceptionMessage("shop (MySQL) and blog (MariaDB) are both on 203.0.113.9, and one server can't have the two: Ubuntu removes one to install the other. Give both sites the same SERVER_KIT_n_DATABASE in .env.");
         $sites('mysql', 'mariadb')->all();
     }

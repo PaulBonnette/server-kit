@@ -114,7 +114,7 @@ class Firewall extends Check
             $problems[] = Result::fail("SSH ({$open->portKey()}) is open to everyone")->withHint(self::sshHint($server));
         } elseif (($single = $this->singleSshAddress($server, $policy)) !== null) {
             $problems[] = Result::warn("SSH is allowed only from {$single}: if that IP changes, you're locked out")
-                ->withHint('Add a second address or range to SERVER_KIT_SSH_FROM in .env (comma separated), then: composer server setup --server='.$server->name.' --no-upgrade');
+                ->withHint('Add a second address or range to SERVER_KIT_SSH_FROM in .env, with a comma between them, then: composer server setup --server='.$server->name.' --no-upgrade');
         }
 
         foreach ($diff['unexpected'] as $rule) {

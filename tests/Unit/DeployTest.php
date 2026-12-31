@@ -1158,7 +1158,7 @@ class DeployTest extends TestCase
     public function test_install_runs_composer_then_migrations_then_caches(): void
     {
         $script = DeployScripts::install('/var/www/shop');
-        $order = array_map(fn ($s) => strpos($script, $s), ['composer install --no-dev', 'umask 007', 'migrate --force', 'artisan optimize', 'queue:restart']);
+        $order = array_map(fn ($s) => strpos($script, $s), ['composer install --no-dev', "umask 007\n", 'migrate --force', 'artisan optimize', 'queue:restart']);
         $sorted = $order;
         sort($sorted);
         $this->assertNotContains(false, $order);

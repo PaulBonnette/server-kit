@@ -457,13 +457,14 @@ final class DeployScripts
             [ -z "\$other" ] || msg="\${msg:+\$msg\\n}\$other isn't a standard PHP extension for server-kit. Add it to standards.php.extensions in config/server-kit.php, then run \"composer server setup {$setup}\"."
             echo "error=\$msg"; exit 1
           fi
+          # A folder copied from another computer comes without these, and Laravel needs them during composer install.
+          (umask 007; mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache)
           run 'composer install' composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress
           echo "step=composer installed (no dev packages)"
         fi
         # From here on, files are written for the group www-data (PHP-FPM) too. Owners and modes
         # are put right with sudo afterwards (Provision::storagePermissions).
         umask 007
-        mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
         [ -e public/storage ] || run 'storage:link' php artisan storage:link --no-interaction
         out=\$(php artisan migrate --force --no-interaction 2>&1) || {
           if printf '%s' "\$out" | grep -qiE 'password authentication failed|access denied for user'; then

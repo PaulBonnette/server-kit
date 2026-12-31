@@ -83,8 +83,9 @@ class Listening extends Check
             $see = 'See what it is: composer server run --server='.$server->name.' -- '
                 .($unit === '-' ? 'sudo ss -tulnp' : 'systemctl status '.escapeshellarg($unit));
 
-            // Caddy also takes 443/udp (HTTP/3) and 80 (to redirect), whether the firewall opens them or not.
-            if (in_array($program, self::WEB, true) && in_array($port, [80, 443], true)) {
+            // Caddy also takes 443/udp (HTTP/3) and 80 (to redirect), whether the firewall opens them or not,
+            // and for a site on another port the same number over udp.
+            if (in_array($program, self::WEB, true) && (in_array($port, [80, 443], true) || $proto === 'udp' && self::inPolicy($policy, 'tcp', $port))) {
                 $open[$program][] = "{$port}/{$proto}";
             } elseif ($program === 'docker-proxy' && ! self::inPolicy($policy, $proto, $port)) {
                 $results[] = Result::fail("{$shown} is open to everyone: Docker goes around the firewall")

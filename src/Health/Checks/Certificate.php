@@ -33,7 +33,9 @@ class Certificate extends Check
 
     public function advice(Server $server): ?string
     {
-        return "Check that the domain points at this server and port 443 is open: composer server health --server={$server->name} --check=dns,firewall,caddy";
+        $port = parse_url((string) $server->url, PHP_URL_PORT) ?: 443;
+
+        return "Check that the domain points at this server and port {$port} is open: composer server health --server={$server->name} --check=dns,firewall,caddy";
     }
 
     public function command(Server $server): ?string
@@ -56,7 +58,7 @@ class Certificate extends Check
 
         $client = @stream_socket_client("ssl://{$host}:{$port}", $errno, $error, 10, STREAM_CLIENT_CONNECT, $context);
         if ($client === false) {
-            return Result::fail("TLS connection to {$host} failed: ".($error ?: "error {$errno}"));
+            return Result::fail("TLS connection to {$host}:{$port} failed: ".($error ?: "error {$errno}"));
         }
 
         $cert = openssl_x509_parse(stream_context_get_params($client)['options']['ssl']['peer_certificate']);

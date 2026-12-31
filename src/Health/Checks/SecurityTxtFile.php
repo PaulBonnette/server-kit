@@ -3,6 +3,7 @@
 namespace PaulBonnette\ServerKit\Health\Checks;
 
 use Illuminate\Support\Facades\Http;
+use PaulBonnette\ServerKit\Deploy\SiteCheck;
 use PaulBonnette\ServerKit\Health\Check;
 use PaulBonnette\ServerKit\Health\Output;
 use PaulBonnette\ServerKit\Health\Result;
@@ -60,7 +61,7 @@ class SecurityTxtFile extends Check
             $file = Http::timeout(8)->get(SecurityTxt::url($server));
         } catch (Throwable $e) {
             return Result::warn(SecurityTxt::url($server).' did not answer: '.strtok($e->getMessage(), "\n"))
-                ->withHint("Run: composer server health --server={$server->name} --check=http  (does the site itself answer?)");
+                ->withHint(SiteCheck::askHttp($server->name));
         }
         $says = $file->successful() ? SecurityTxt::parse($file->body()) : null;
         if ($says === null) {

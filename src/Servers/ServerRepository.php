@@ -70,7 +70,35 @@ final class ServerRepository
 
         self::sameMachine($servers);
 
-        return self::withBackupSources(self::withSharedPorts($servers));
+        return self::withBackupSources(self::withSharedPorts(self::withOneHostname($servers)));
+    }
+
+    /**
+     * Several sites on one machine: its hostname is the first one's in .env, so setting up another
+     * doesn't rename the server. A hostname set in an entry's own settings stays.
+     *
+     * @param  array<string, Server>  $servers
+     * @return array<string, Server>
+     */
+    private static function withOneHostname(array $servers): array
+    {
+        $first = [];
+        foreach ($servers as $name => $server) {
+            $machine = strtolower($server->host).':'.$server->port;
+            if (in_array(strtolower($server->host), ['localhost', '127.0.0.1', '::1'], true)) {
+                continue;   // a tunnel can lead anywhere
+            }
+            if (! isset($first[$machine])) {
+                $first[$machine] = $server;
+            } elseif ($server->setting('hostname', true) === true) {
+                $config = $server->config;
+                $set = $first[$machine]->setting('hostname', true);
+                $config['hostname'] = $set === true ? $first[$machine]->name : $set;
+                $servers[$name] = $server->withConfig($config);
+            }
+        }
+
+        return $servers;
     }
 
     /**

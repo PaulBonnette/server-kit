@@ -6,6 +6,10 @@ What changed in each version, and what to do about it. Versions follow [Semantic
 
 - **On [Packagist](https://packagist.org/packages/paulbonnette/server-kit):** `composer require --dev paulbonnette/server-kit` is all it takes. You can remove server-kit's lines under `repositories` in your `composer.json`.
 - **MySQL and MariaDB on one server are refused:** Ubuntu would remove one to install the other, and the sites that use it would stop. server-kit says so when it reads `.env`, and setup looks on the server first.
+- **The first deploy of a Laravel project from a folder** (`SERVER_KIT_n_SOURCE=~/my-project`) works: it stopped at `composer install`, because `bootstrap/cache` wasn't there.
+- **Setting up a second site no longer renames the server:** its hostname stays the name of the first site in `.env`.
+- **A site whose port is blocked outside the server:** `health` and `deploy` say so, and where to open it, instead of a cURL error. When a site doesn't answer, `leaked-secrets` and `sitemap` point at the `http` check.
+- `listening` no longer warns about Caddy's HTTP/3 (udp) for a site on another port than 443.
 - `selftest` also tests MySQL and PostgreSQL, each with a site of its own on another port of the same server.
 - `selftest` saves the test server's new login in the `.env` that lists the server. Run from a folder that manages other projects' servers (`SERVER_KIT_PROJECTS`), it left that `.env` on `root`.
 

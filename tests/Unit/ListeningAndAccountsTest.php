@@ -47,12 +47,12 @@ class ListeningAndAccountsTest extends TestCase
         return $process->getOutput();
     }
 
-    private function web(array $logins = []): Server
+    private function web(array $logins = [], ?string $url = null): Server
     {
         $config = (array) config('server-kit');
         $config['firewall']['sources']['admin'] = ['198.51.100.7'];
         $config['security']['logins'] = $logins;
-        $config['servers'] = ['web' => ['host' => '203.0.113.9', 'user' => 'admin', 'type' => 'laravel-caddy', 'source' => 'git@github.com:you/shop.git']];
+        $config['servers'] = ['web' => ['host' => '203.0.113.9', 'user' => 'admin', 'type' => 'laravel-caddy', 'source' => 'git@github.com:you/shop.git', 'url' => $url]];
 
         return (new ServerRepository($config))->find('web');
     }
@@ -92,6 +92,10 @@ class ListeningAndAccountsTest extends TestCase
     {
         $result = $this->listening(self::WEB."listen udp 68 systemd-networkd.service systemd-network\n");
         $this->assertSame([Status::Ok, 'only caddy (443/tcp, 80/tcp, 443/udp), sshd (22/tcp)'], [$result->status, $result->message]);
+        $other = $this->web(url: 'https://example.com:4430');
+        $http3 = (new Listening)->evaluate($other, new Output("listen tcp 4430 caddy.service caddy\nlisten udp 4430 caddy.service caddy\n"));
+        $this->assertSame([Status::Ok, 'only caddy (4430/tcp, 4430/udp)'], [$http3->status, $http3->message], 'HTTP/3 for a site on another port');
+        $this->assertSame(Status::Warn, (new Listening)->evaluate($other, new Output("listen udp 5000 caddy.service caddy\n"))->status);
         $this->assertSame(Status::Ok, $this->listening("listen tcp 22 - systemd\n")->status, 'systemd starts sshd when someone connects');
 
         foreach ([

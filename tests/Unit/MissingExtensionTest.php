@@ -48,6 +48,17 @@ class MissingExtensionTest extends TestCase
         return trim($run->getOutput());
     }
 
+    public function test_a_folder_that_came_without_laravels_own_folders_can_be_installed(): void
+    {
+        // What Laravel does after composer install: it stops when bootstrap/cache isn't there.
+        file_put_contents("{$this->dir}/composer.json", json_encode(['scripts' => ['post-autoload-dump' => 'test -w bootstrap/cache && test -w storage/logs']]));
+        unlink("{$this->dir}/composer.lock");
+        $run = new Process(['bash'], input: DeployScripts::install($this->dir, 'deploy', 'website', []));
+        $run->run();
+        $this->assertStringContainsString('step=composer installed', $run->getOutput());
+        $this->assertStringNotContainsString('composer install failed', $run->getOutput());
+    }
+
     public function test_a_standard_extension_only_asks_whether_setup_was_run(): void
     {
         $out = $this->failing(['json', 'nonexistentzip']);

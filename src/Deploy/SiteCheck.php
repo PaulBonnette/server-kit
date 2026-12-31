@@ -78,11 +78,30 @@ final class SiteCheck
         return match (true) {
             ! $plain && (str_contains($message, 'cURL error 35') || str_contains($message, 'alert internal error')) => [true, 'no HTTPS certificate yet'],
             ! $plain && str_contains($message, 'cURL error 60') => [true, "its certificate isn't trusted (Caddy may have a test certificate while the real one fails)"],
+            self::unreachable($message) => [false, "can't be reached: port {$port} doesn't answer from here. When the server's own firewall allows it, a firewall outside the server blocks it: open TCP {$port} at your hosting company (DigitalOcean: Networking → Firewalls)"],
             str_contains($message, 'cURL error 28') => [false, "doesn't answer (timed out)"],
             str_contains($message, 'cURL error 7') => [false, "refused the connection: nothing listening on port {$port}, or a firewall"],
             str_contains($message, 'cURL error 6') => [false, "the domain doesn't resolve"],
             default => [false, mb_strimwidth(strtok($message, "\n") ?: $message, 0, 160, '…')],
         };
+    }
+
+    /** No connection was made at all, which is a firewall or a wrong address, not a slow site ("Operation timed out"). */
+    public static function unreachable(string $message): bool
+    {
+        return preg_match('/connection timed out|failed to connect to .*(timed out|timeout)/i', $message) === 1;
+    }
+
+    /** What to look at when nothing answers on the site's port: the server's own firewall, then the one outside it. */
+    public static function unreachableHint(string $name, int $port): string
+    {
+        return "composer server health --server={$name} --check=firewall  (all well there? Then a firewall outside the server blocks it: open TCP {$port} at your hosting company; at DigitalOcean under Networking → Firewalls)";
+    }
+
+    /** For a check that couldn't fetch a page: whether the site answers at all is the http check's to say. */
+    public static function askHttp(string $name): string
+    {
+        return "composer server health --server={$name} --check=http  (does the site itself answer?)";
     }
 
     /** PHP-FPM or Caddy was just reloaded and may need a moment: 502, 503 and 504 are worth asking again. */
