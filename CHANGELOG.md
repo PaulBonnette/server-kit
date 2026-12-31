@@ -2,6 +2,10 @@
 
 What changed in each version, and what to do about it. Versions follow [Semantic Versioning](https://semver.org): below 1.0, a new middle number (0.1 to 0.2) can rename or remove things, and a new last number (0.1.0 to 0.1.1) can't. `composer update` stays within the middle number.
 
+## Not released yet
+
+- **On [Packagist](https://packagist.org/packages/paulbonnette/server-kit):** `composer require --dev paulbonnette/server-kit` is all it takes. You can remove server-kit's lines under `repositories` in your `composer.json`.
+
 ## 0.2.0 - 2026-12-30
 
 ### What to do when you update
