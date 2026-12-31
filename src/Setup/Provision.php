@@ -1772,7 +1772,7 @@ final class Provision
                 return "{$server->name} and {$other->name} are both on {$server->host} but have different DNS tokens, and the web server there keeps one. Give both the same token (one that can edit the zones of both domains): composer server edit {$server->name} --dns-token=THE_TOKEN";
             }
             if ($other->path !== null && $other->path === $server->path) {
-                return "{$server->name} and {$other->name} would both put their app in {$server->path}: their sources have the same name. Rename one project, or give one its own folder: SERVER_KIT_n_PATH=/var/www/NAME.";
+                return "{$server->name} and {$other->name} would both put their app in {$server->path}: their sources have the same name. The folder follows the source's name. For one project twice, clone it into a folder with another name (git clone ADDRESS ~/NAME) and make that the source: SERVER_KIT_n_SOURCE=~/NAME.";
             }
             if (self::sitePort($other) === $port && self::siteHost($other) === $mine['host'] && $mine['host'] !== '') {
                 return "{$server->name} and {$other->name} are both {$mine['host']} on port {$port}. Give one a different :PORT at the end of its SERVER_KIT_n_URL (443 if none).";

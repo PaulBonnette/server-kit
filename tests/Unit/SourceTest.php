@@ -244,7 +244,7 @@ class SourceTest extends TestCase
         ], 'a'));
     }
 
-    public function test_one_repository_twice_for_two_branches_each_with_its_own_port_and_folder(): void
+    public function test_one_repository_twice_the_second_from_a_folder_with_another_name(): void
     {
         $entries = [
             'shop' => ['url' => 'example.com', 'source' => 'git@github.com:you/shop.git', 'branch' => 'main'],
@@ -256,15 +256,14 @@ class SourceTest extends TestCase
             return (new ServerRepository((array) config('server-kit')))->all();
         };
 
-        // Without a folder of its own the second copy would land in the first one's.
+        // From the same address the second copy would land in the first one's.
         $all = $load($entries);
-        $this->assertStringContainsString('SERVER_KIT_n_PATH=/var/www/NAME', (string) Provision::hostProblem($all['feature'], $all));
+        $this->assertStringContainsString('SERVER_KIT_n_SOURCE=~/NAME', (string) Provision::hostProblem($all['feature'], $all));
 
-        $all = $load(['feature' => $entries['feature'] + ['path' => '/var/www/shop-feature']] + $entries);
+        $all = $load(['feature' => ['url' => 'example.com:4431', 'source' => '~/shop-feature']] + $entries);
         foreach ($all as $server) {
             $this->assertNull(Provision::hostProblem($server, $all), $server->name);
         }
-        $this->assertSame('invoice-pdf', $all['feature']->branch);
         $this->assertSame('main', $all['shop']->branch);
         $this->assertSame('/var/www/shop-feature', $all['feature']->path);
         $this->assertSame('https://example.com:4431', Provision::siteUrl($all['feature']));

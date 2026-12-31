@@ -413,16 +413,23 @@ SERVER_KIT_2_URL=example.com:4430                          # https://example.com
 SERVER_KIT_2_SOURCE=git@github.com:you/blog.git
 ```
 
-The same repository can run twice, one entry per branch, for example production and a feature branch to try on the same machine. Give the second copy its own `BRANCH`, its own `PATH` (two copies of one repository would otherwise share a folder), and its own domain or port:
+The same project can run twice on one server, for example production and a feature branch to try there. The app's folder on the server follows the name of the source, so the second copy needs a source with another name: a clone of the repository in a folder on this computer, on the branch you want.
+
+```bash
+git clone --branch invoice-pdf git@github.com:you/shop.git ~/shop-feature
+```
+
+Name that folder as the source, and give the entry its own domain or port. This one goes to `/var/www/shop-feature`:
 
 ```
 SERVER_KIT_3_ALIAS=feature
+SERVER_KIT_3_TYPE=laravel-caddy
 SERVER_KIT_3_HOST=203.0.113.9
 SERVER_KIT_3_URL=example.com:4431
-SERVER_KIT_3_SOURCE=git@github.com:you/shop.git
-SERVER_KIT_3_BRANCH=invoice-pdf
-SERVER_KIT_3_PATH=/var/www/shop-feature
+SERVER_KIT_3_SOURCE=~/shop-feature
 ```
+
+A folder is copied as it is now, so run `git pull` in it before you deploy.
 
 A port other than 443 needs a `laravel-caddy` server (nginx serves 443 only), and a certificate that does not depend on port 443 (a DNS provider, see below) unless another app on the machine uses 443.
 
