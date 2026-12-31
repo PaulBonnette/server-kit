@@ -375,12 +375,12 @@ The numbers come from your site's own log on your server. Nothing is added to yo
 | Web servers | `edit --type`, `setup` | Caddy or nginx, and switching between them: the new one is tested while the old keeps serving, and the old one's settings are kept |
 | Software recipes | `edit --software`, `setup` | vendor software such as the IBM i ODBC driver, Docker or Chrome, installed safely and health-checked (thirty ready examples) |
 | Several apps | | more than one Laravel app on one server |
-| Several projects | | one folder that manages the servers of all your projects |
+| [Several projects](#where-to-install-it) | `health --list` | one separate project that sees and maintains the servers of all your projects |
 | Your own rules | `config` | change a standard, or add your own health check |
 
 ## Install
 
-In your Laravel project's folder:
+In a Laravel project's folder:
 
 ```bash
 composer require --dev paulbonnette/server-kit
@@ -389,6 +389,23 @@ composer require --dev paulbonnette/server-kit
 That takes the newest version from [Packagist](https://packagist.org/packages/paulbonnette/server-kit), and `composer update` then brings fixes but no renamed or removed commands: see the [changelog](CHANGELOG.md).
 
 Allow the plugin when Composer asks: it adds `composer server`. You need `ssh` where you run it (on the host, not inside Sail).
+
+### Where to install it
+
+Any Laravel project will do. There are two ways, and you can use both:
+
+| | Good for |
+|---|---|
+| **In the project you deploy** | one project: its servers are listed in its own `.env` |
+| **In a separate project**, called `ops` for example | all your projects: see and maintain every server from one place |
+
+For the second way, make an empty Laravel project, install server-kit in it, and name your projects in its `.env`:
+
+```dotenv
+SERVER_KIT_PROJECTS=~/shop,~/blog,~/greenhouse
+```
+
+Each server stays listed in its own project's `.env`, so nothing is written twice. `composer server health --list` in `ops` then shows them all. To set up or deploy a Laravel project, `ops` gives you the line to run in that project's folder. More in [One folder that sees every project](docs/REFERENCE.md#one-folder-that-sees-every-project).
 
 ## A new server, start to finish
 
@@ -543,13 +560,7 @@ SERVER_KIT_1_SOFTWARE=ibm-i-odbc,docker   # optional: software recipes, installe
 
 For nginx, use `SERVER_KIT_1_TYPE=laravel-nginx` with `SERVER_KIT_1_DNS=cloudflare` and `SERVER_KIT_1_DNS_TOKEN=...` (nginx serves HTTPS only, with certificates through DNS). Changing the type of a running server and running `composer server setup shop` swaps its web server.
 
-Keep `.env` out of git. **Several projects?** Let one folder see them all, with each server still written in one place:
-
-```dotenv
-SERVER_KIT_PROJECTS=~/shop,~/blog,greenhouse
-```
-
-You see all their servers there. To `deploy` or `setup` a Laravel project's server, server-kit gives you the line to run in that project's folder, so its own code and settings are used. The `Fix` lines of `health` have that folder in them already.
+Keep `.env` out of git. **Several projects?** One separate project can [see all their servers](#where-to-install-it).
 
 
 ## If you are locked out

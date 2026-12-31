@@ -89,10 +89,10 @@ It tells names and line numbers, never values. With `SERVER_KIT_PROJECTS` each l
 Each setting is written in one place. A project keeps its servers in its own `.env`, and a folder beside them reads those files as if their lines were its own:
 
 ```dotenv
-SERVER_KIT_PROJECTS=~/shop,greenhouse
+SERVER_KIT_PROJECTS=~/shop,~/blog,~/greenhouse
 ```
 
-A bare name is the folder beside this one; it needs nothing installed and needn't be a Laravel project. You pick from all the servers here. `deploy` and `setup` of another Laravel project's server don't run here: server-kit prints the line to run in that project's folder, where its code, its `.env`, its `config/server-kit.php` and its own copy of server-kit count. (If server-kit isn't installed there, or the folder isn't a Laravel project, they run here.) Every other command runs here, with this folder's `config/server-kit.php`. A change to a server (the login user, its branch, an address allowed to SSH) is written to the `.env` it came from. A setting for every server that a file doesn't have, such as `SERVER_KIT_SSH_FROM`, comes from this folder. Aliases must differ between files.
+A name without a path, such as `greenhouse`, is the folder beside this one. A listed folder needs nothing installed and needn't be a Laravel project. You pick from all the servers here. `deploy` and `setup` of another Laravel project's server don't run here: server-kit prints the line to run in that project's folder, where its code, its `.env`, its `config/server-kit.php` and its own copy of server-kit count. (If server-kit isn't installed there, or the folder isn't a Laravel project, they run here.) Every other command runs here, with this folder's `config/server-kit.php`. A change to a server (the login user, its branch, an address allowed to SSH) is written to the `.env` it came from. A setting for every server that a file doesn't have, such as `SERVER_KIT_SSH_FROM`, comes from this folder. Aliases must differ between files.
 
 ## Raspberry Pi (`pi-python`)
 
