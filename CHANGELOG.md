@@ -2,9 +2,9 @@
 
 What changed in each version, and what to do about it. Versions follow [Semantic Versioning](https://semver.org): below 1.0, a new middle number (0.1 to 0.2) can rename or remove things, and a new last number (0.1.0 to 0.1.1) can't. `composer update` stays within the middle number.
 
-## Not released yet
+## 0.3.0 - 2027-01-01
 
-Nothing to do when you update, and nothing changes for your sites.
+To update: `composer require --dev paulbonnette/server-kit:^0.3` (`composer update` stays within 0.2). Nothing changes for your sites.
 
 - **New command `composer server redis`:** moves a Laravel site's queues, cache and sessions from its database to Valkey (which works like Redis), and back. It installs Valkey from Ubuntu, closed to everyone outside the server and with a password, tries the app with the new settings before it changes anything, and goes back by itself when the site stops answering. The cache it moves to starts empty. In `.env`: `SERVER_KIT_n_REDIS=valkey` and `SERVER_KIT_n_REDIS_FOR=queue,cache`.
 - **New check `redis`,** for sites that use Valkey: it runs, takes the app's password, answers nobody outside, and isn't full.
